@@ -1,0 +1,10 @@
+Reviewed-Content-Hash: autoload/NPCPortraitGenerator.gd c2d557277176df95e2c29c5f1c6dc5181f60dc6c
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 349360242646d5cf88badfec51bd03666e29a4ce
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 61ffb649c77373119e00edd50353af9312c76abe
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 1a5cd1044fb1d1b8780ff102f532cd3aa78f2e2a
+Reviewed-Content-Hash: scenes/ui/portrait/organic_path_renderer.gd 2c26ca7172b46fd9eca7b8980a556eb42ba1cc42
+Reviewed-Content-Hash: scenes/ui/portrait/painterly_shading_renderer.gd 9aad238aaed308f8ebc06d3547350b13f8e5e972
+Reviewed-Content-Hash: scenes/ui/portrait/face_renderer.gd a17d6f5ab35d8a40e3d7ea3020eb2388045765ab
+Reviewed-Content-Hash: scenes/ui/portrait/hair_renderer.gd 78614398ebe8892ffc67db459e25daa6a2253519
+Reviewed-Content-Hash: scenes/ui/portrait/clothing_renderer.gd bf78a3ccc38defd5c900076d3cf108baaa2f5cd6
+Reviewed-Content-Hash: scenes/ui/portrait/character_composer.gd d44a40f6dfb804cfe62db8dd0943cbf2ef3f9dbc

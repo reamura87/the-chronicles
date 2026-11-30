@@ -1,0 +1,242 @@
+extends Node
+
+# ==============================================================================
+# NPC PORTRAIT GENERATOR v6.0 - ORGANIC PAINTERLY PORTRAIT (story 012,
+# design/game-brief.md Features item 10)
+# ------------------------------------------------------------------------------
+# The dialogue portrait is an organic, painterly illustration drawn by CharacterComposer
+# (scenes/ui/portrait/): Bezier contours, tapered hair locks, warm lights and cool
+# shadows, rasterized from SVG by Godot. It faces FRONT and reads the SAME appearance dict,
+# defaults and palette (PixelArtFactory.get_appearance_colors) as the world sprite, and the
+# SAME face-structure tables (PixelArtFactory._hm_param_fitur / _hm_param_wajah), so
+# gender, skin, hair colour and style, outfit, fitur and tekstur stay in step with it.
+#
+# USE_ORGANIC_RENDERER = false switches back to the sprite renderer's own portrait
+# (PixelArtFactory.gambar_potret, v5.0), which stays available.
+#
+# First-build cost: ~15-50 ms the first time (then cached). VillagerNPC still asks for its
+# "netral" portrait when the player first comes near (request_prebuild); the queue builds
+# at most PREBUILD_PER_FRAME portraits per frame.
+# ==============================================================================
+
+## true: the organic painterly portrait; false: PixelArtFactory.gambar_potret (v5.0).
+const USE_ORGANIC_RENDERER: bool = true
+## Raster scale of the organic portrait (1.2 -> 288x360 px: the dialogue frame's height
+## from its top down to the dialogue card, so the portrait is drawn at 1:1).
+const ORGANIC_RENDER_SCALE: float = 1.2
+## Output scale passed to PixelArtFactory.gambar_potret when the organic renderer is off (6 -> 144x180 px).
+const PORTRAIT_SCALE: int = 6
+## Facing of the portrait: "bawah" = front, the same view as the sprite's front.
+const PORTRAIT_FACING: String = "bawah"
+## Time budget for one first build, in milliseconds. Exceeding it prints a warning.
+const PORTRAIT_BUILD_BUDGET_MS: float = 250.0
+## Most portraits built from the pre-build queue in one frame.
+const PREBUILD_PER_FRAME: int = 1
+## Expression pre-built before the dialogue opens.
+const PREBUILD_EXPRESSION: String = "netral"
+## Expressions queued (one per frame) when a dialogue opens, so a later change of
+## expression does not stall the conversation. "netral" is built on open already.
+const DIALOGUE_PREBUILD_EXPRESSIONS: Array[String] = ["senang", "ragu", "bangga"]
+## Era range drawn by the sprite renderer (PixelArtFactory._hm_render clamps to it).
+const ERA_MAX: int = 3
+
+var _portrait_cache: Dictionary = {}
+var _composer: CharacterComposer = CharacterComposer.new()
+## Pending pre-builds: Array of { "npc": Node, "expr": String }.
+var _prebuild_queue: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	set_process(false)
+
+
+func _process(_delta: float) -> void:
+	var built: int = 0
+	while built < PREBUILD_PER_FRAME and not _prebuild_queue.is_empty():
+		var job: Dictionary = _prebuild_queue.pop_front()
+		var npc: Node = job.get("npc") as Node
+		if not is_instance_valid(npc):
+			continue
+		var expr: String = str(job.get("expr", PREBUILD_EXPRESSION))
+		if _portrait_cache.has(_cache_key(_sprite_appearance(npc), _era(), expr)):
+			continue
+		get_npc_portrait(npc, expr)
+		built += 1
+	if _prebuild_queue.is_empty():
+		set_process(false)
+
+
+# ==============================================================================
+# APPEARANCE (what the world sprite sees)
+# ==============================================================================
+func _detect_npc_gender(npc: Node, app: Dictionary) -> String:
+	var raw_gender: String = ""
+	if is_instance_valid(npc):
+		for prop in ["gender", "jenis_kelamin", "sex"]:
+			if npc.get(prop) != null and str(npc.get(prop)).strip_edges() != "":
+				raw_gender = str(npc.get(prop)).to_lower()
+				break
+			if npc.has_meta(prop):
+				raw_gender = str(npc.get_meta(prop)).to_lower()
+				break
+		if raw_gender == "" and npc.get("is_male") != null:
+			raw_gender = "laki" if bool(npc.get("is_male")) else "perempuan"
+
+	# The appearance's own gender wins: it is what the world sprite draws (PixelArtFactory._hm_is_female).
+	for prop in ["gender", "jenis_kelamin", "sex"]:
+		if app.has(prop) and str(app[prop]).strip_edges() != "":
+			raw_gender = str(app[prop]).to_lower()
+			break
+
+	if raw_gender in ["laki", "laki-laki", "male", "pria", "cowok", "m", "l"]:
+		return "laki"
+	if raw_gender in ["perempuan", "wanita", "female", "cewek", "f", "p"]:
+		return "perempuan"
+
+	# Unknown: the world sprite draws a man (PixelArtFactory._hm_is_female defaults to "laki").
+	return "laki"
+
+
+## The appearance dict exactly as the NPC's world sprite reads it (npc.appearance), with
+## "gender" filled from the NPC when the dict lacks it.
+func _sprite_appearance(npc: Node) -> Dictionary:
+	var app: Dictionary = {}
+	if is_instance_valid(npc) and npc.get("appearance") is Dictionary:
+		app = (npc.get("appearance") as Dictionary).duplicate(true)
+	if not app.has("gender") or str(app["gender"]).strip_edges() == "":
+		app["gender"] = _detect_npc_gender(npc, app)
+	# Face seed: two villagers with the same look (hair, skin, outfit) still get their own
+	# face, eye/lip/face-age type and pose. The world sprite ignores this key.
+	if not app.has("wajah_seed") and is_instance_valid(npc) and npc.get("npc_id") != null:
+		app["wajah_seed"] = hash(str(npc.get("npc_id")))
+	return app
+
+
+## Era drawn by the world sprite (VillagerNPC passes GameManager.current_era).
+func _era() -> int:
+	return clampi(GameManager.current_era, 0, ERA_MAX)
+
+
+func _cache_key(app: Dictionary, era: int, expression: String) -> String:
+	return "%d|%d|%s|%s" % [app.hash(), era, expression, ("organic%.2f" % ORGANIC_RENDER_SCALE) if USE_ORGANIC_RENDERER else str(PORTRAIT_SCALE)]
+
+
+# ==============================================================================
+# PUBLIC API
+# ==============================================================================
+## Recipe summary of the NPC's appearance, read from the same dict the sprite uses.
+## Values absent from the appearance are -1 for fitur/tekstur ("sprite default").
+func resolve_portrait_recipe(npc: Node) -> Dictionary:
+	var app: Dictionary = _sprite_appearance(npc)
+	return {
+		"gender": "perempuan" if str(app.get("gender", "laki")) == "perempuan" else "laki",
+		"kulit_id": int(app.get("kulit", 1)),
+		"rambut_id": int(app.get("rambut", 0)),
+		"gaya_id": int(app.get("gaya", 0)) % 5,
+		"wajah_id": clampi(int(app.get("wajah", 0)), 0, 3),
+		"baju_id": int(app.get("baju", 0)),
+		"fitur_id": int(app.get("fitur", -1)),
+		"tekstur_id": int(app.get("tekstur", -1)),
+		"era_id": _era()
+	}
+
+
+## One-line badge text for a recipe from resolve_portrait_recipe().
+func format_recipe_badge(recipe: Dictionary) -> String:
+	var kelas_txt: String = "Laki-Laki" if str(recipe.get("gender", "laki")) == "laki" else "Perempuan"
+	var fitur_id: int = int(recipe.get("fitur_id", -1))
+	var tekstur_id: int = int(recipe.get("tekstur_id", -1))
+	var fitur_txt: String = "auto" if fitur_id < 0 else str(fitur_id + 1)
+	var tekstur_txt: String = "auto" if tekstur_id < 0 else str(tekstur_id + 1)
+	return "Kelas: %s  |  Kulit #%d  |  Rambut #%d•G%d  |  Wajah #%d•F%s•T%s  |  Pakaian #%d  |  Era %d" % [
+		kelas_txt,
+		int(recipe.get("kulit_id", 0)) + 1,
+		int(recipe.get("rambut_id", 0)) + 1, int(recipe.get("gaya_id", 0)) + 1,
+		int(recipe.get("wajah_id", 0)) + 1, fitur_txt, tekstur_txt,
+		int(recipe.get("baju_id", 0)) + 1,
+		int(recipe.get("era_id", 0)) + 1
+	]
+
+
+## Front-facing head-and-shoulders portrait of the NPC with the given expression
+## ("netral", "senang", "ragu", "bangga"): the organic painterly portrait, or the sprite
+## renderer's portrait when USE_ORGANIC_RENDERER is false (and as a fallback if the
+## organic raster fails). Cached per (appearance, era, expression, renderer); a first
+## build over PORTRAIT_BUILD_BUDGET_MS warns.
+## Frame variants of an expression, written as "expression#variant": "m1" mouth slightly
+## open, "m2" mouth open (talking), "b" eyes closed (blink).
+const FRAME_SEPARATOR: String = "#"
+const TALK_VARIANTS: Array[String] = ["m1", "m2"]
+const BLINK_VARIANT: String = "b"
+
+
+## Split "senang#m2" into its expression and variant ("" when there is none).
+static func split_frame(expression: String) -> Array[String]:
+	var i: int = expression.find(FRAME_SEPARATOR)
+	if i < 0:
+		return [expression, ""]
+	return [expression.substr(0, i), expression.substr(i + 1)]
+
+
+func get_npc_portrait(npc: Node, expression: String = "netral") -> ImageTexture:
+	var app: Dictionary = _sprite_appearance(npc)
+	var era: int = _era()
+	var key: String = _cache_key(app, era, expression)
+	if _portrait_cache.has(key):
+		return _portrait_cache[key] as ImageTexture
+
+	var t0: int = Time.get_ticks_usec()
+	var tex: ImageTexture = null
+	var parts: Array[String] = split_frame(expression)
+	if USE_ORGANIC_RENDERER:
+		var img: Image = _composer.render(app, era, parts[0], false, PixelArtFactory, ORGANIC_RENDER_SCALE, parts[1])
+		if img != null:
+			tex = ImageTexture.create_from_image(img)
+	if tex == null:
+		tex = PixelArtFactory.gambar_potret(app, era, PORTRAIT_FACING, PORTRAIT_SCALE, false, parts[0])
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	if ms > PORTRAIT_BUILD_BUDGET_MS:
+		push_warning("NPCPortraitGenerator: portrait first build took %.1f ms (budget %.1f ms), expression '%s'." % [ms, PORTRAIT_BUILD_BUDGET_MS, expression])
+
+	_portrait_cache[key] = tex
+	return tex
+
+
+## Queue a portrait build so the dialogue opens without a stall. Call it with
+## call_deferred; builds run from _process, at most PREBUILD_PER_FRAME per frame.
+## Already-cached or already-queued portraits are skipped.
+func request_prebuild(npc: Node, expression: String = PREBUILD_EXPRESSION) -> void:
+	if not is_instance_valid(npc):
+		return
+	if _portrait_cache.has(_cache_key(_sprite_appearance(npc), _era(), expression)):
+		return
+	for job in _prebuild_queue:
+		if job.get("npc") == npc and str(job.get("expr", "")) == expression:
+			return
+	_prebuild_queue.append({"npc": npc, "expr": expression})
+	set_process(true)
+
+
+## The already-built frame for `expression` ("senang#m1" etc.), or null. Never builds: the
+## dialogue uses it to swap frames without a stall.
+func get_cached_portrait(npc: Node, expression: String) -> ImageTexture:
+	var key: String = _cache_key(_sprite_appearance(npc), _era(), expression)
+	if _portrait_cache.has(key):
+		return _portrait_cache[key] as ImageTexture
+	return null
+
+
+## Queue the talking and blink frames of one expression, so they are ready before the
+## mouth moves or the eyes close. Built one per frame like the other pre-builds.
+func request_variant_prebuilds(npc: Node, expression: String) -> void:
+	var base: String = split_frame(expression)[0]
+	for v in TALK_VARIANTS:
+		request_prebuild(npc, base + FRAME_SEPARATOR + v)
+	request_prebuild(npc, base + FRAME_SEPARATOR + BLINK_VARIANT)
+
+
+## Queue the non-netral dialogue expressions (DIALOGUE_PREBUILD_EXPRESSIONS) for the NPC
+## through the pre-build queue, one build per frame. Call it when a dialogue opens.
+func request_expression_prebuilds(npc: Node) -> void:
+	for expr in DIALOGUE_PREBUILD_EXPRESSIONS:
+		request_prebuild(npc, expr)

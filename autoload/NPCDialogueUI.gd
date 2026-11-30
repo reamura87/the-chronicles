@@ -1,0 +1,2479 @@
+extends CanvasLayer
+
+# ==============================================================================
+# JRPG / VISUAL-NOVEL NPC DIALOGUE OVERLAY  v2  (ERA-AWARE)
+# ------------------------------------------------------------------------------
+# - Tema visual otomatis mengikuti zaman: PALEOLITIKUM (gua, api, oker, tulang)
+#   dan NEOLITIKUM (ladang, gandum, tembikar, sinar matahari).
+# - Semua dekorasi digambar lewat kode (tanpa aset tambahan): lukisan gua yang
+#   "hidup", stalaktit, bara api, anyaman, gandum bergoyang, sinar matahari.
+# - Potret bernapas / berbicara / "pop" saat ekspresi berubah.
+# - Typewriter dengan jeda tanda baca + blip suara prosedural.
+# - Dialog bercabang: halaman bertingkat, topik, sub-topik, kondisi stok sumber
+#   daya, tingkat hubungan, sifat NPC, kisah leluhur per zaman, diplomasi desa.
+#
+# DETEKSI ZAMAN (otomatis): membaca GameManager.<current_era | era | current_age |
+# zaman | current_zaman | era_name | current_epoch>. Boleh berupa String
+# ("Paleolitikum", "Neolitikum") atau int (0 = paleo, >=1 = neo).
+# Jika ada signal era_changed / age_changed / zaman_changed, tema ikut berganti.
+# Untuk menambah zaman baru: tambah entri di _build_themes() + _normalize_era().
+# ==============================================================================
+
+const ENABLE_BLIP := true
+const ERA_PALEO := "paleolitikum"
+const ERA_NEO := "neolitikum"
+
+const PORTRAIT_L := 20.0
+const PORTRAIT_R := 330.0
+const BOX_TOP := -146.0
+const BOX_BOTTOM := -22.0
+## Top of the portrait frame; its bottom tucks a few pixels behind the dialogue card
+## (story 012: no gap between the portrait and the card).
+const PORTRAIT_TOP := -500.0
+const PORTRAIT_BOTTOM := BOX_TOP + 6.0
+const NO_PUSH := ["lore_next", "lore_moral"]
+const NAV_FAMILIES := [["news_food", "news_safe", "news_season"], ["fv_history", "fv_customs", "fv_threat"]]
+
+const JOBS := {
+	"paleolitikum": {
+		"food": {"name": "Pemburu", "icon": "🍖", "desc": "berburu dan mengumpulkan makanan"},
+		"wood": {"name": "Pengumpul Kayu", "icon": "🪵", "desc": "mencari kayu bakar dan bahan bangunan"},
+		"stone": {"name": "Pemecah Batu", "icon": "🪨", "desc": "memecah batu api dan membuat perkakas"},
+		"guard": {"name": "Penjaga Api", "icon": "🛡️", "desc": "berjaga di api dan mulut gua"},
+		"craft": {"name": "Penyamak Kulit", "icon": "🧶", "desc": "menyamak kulit dan membuat pakaian"}
+	},
+	"neolitikum": {
+		"food": {"name": "Petani", "icon": "🌾", "desc": "menggarap ladang dan memanen hasilnya"},
+		"wood": {"name": "Penebang", "icon": "🪓", "desc": "menebang kayu untuk gubuk dan pagar"},
+		"stone": {"name": "Penambang Batu", "icon": "⛏️", "desc": "menggali dan memahat batu"},
+		"guard": {"name": "Penjaga Gerbang", "icon": "🛡️", "desc": "menjaga gerbang, pagar, dan lumbung"},
+		"craft": {"name": "Pembuat Tembikar", "icon": "🏺", "desc": "membentuk tembikar dan menenun serat"}
+	}
+}
+
+const DUTIES := {
+	"watch": {"min_rel": 15,
+		"paleolitikum": {"name": "Giliran Jaga Malam", "desc": "berjaga di api dan mulut gua setiap malam"},
+		"neolitikum": {"name": "Giliran Jaga Lumbung", "desc": "berjaga di lumbung dan pagar setiap malam"}},
+	"commune": {"min_rel": 10,
+		"paleolitikum": {"name": "Gotong Royong", "desc": "ikut bergotong royong memperbaiki tempat tinggal dan perkakas"},
+		"neolitikum": {"name": "Gotong Royong", "desc": "ikut bergotong royong membangun gubuk, pagar, dan saluran air"}},
+	"tithe": {"min_rel": 35,
+		"paleolitikum": {"name": "Setor Hasil Buruan", "desc": "menyerahkan sebagian hasil buruan ke simpanan bersama"},
+		"neolitikum": {"name": "Setor Hasil Panen", "desc": "menyerahkan sebagian hasil panen ke lumbung desa"}},
+	"teach": {"min_rel": 45,
+		"paleolitikum": {"name": "Ajari Anak-anak", "desc": "mengajari anak-anak menyalakan api dan membaca jejak"},
+		"neolitikum": {"name": "Ajari Anak-anak", "desc": "mengajari anak-anak menanam, menenun, dan membuat tembikar"}}
+}
+
+const REACT := {
+	"scold": {
+		"fierce": "“Kau menegurku? Baik, kudengar. Tapi jangan kira aku akan diam kalau terus begini.”",
+		"meek": "[i]{name} menunduk dalam-dalam.[/i] “M-maaf... aku akan lebih berhati-hati.”",
+		"calm": "[i]{name} menarik napas dan mengangguk.[/i] “Aku mengerti. Akan kuperbaiki.”"
+	},
+	"punish": {
+		"fierce": "[i]Rahang {name} mengeras.[/i] “Ini tidak adil! Orang yang diperlakukan begini akan mengingatnya.”",
+		"meek": "[i]Mata {name} berkaca-kaca.[/i] “Aku hanya ingin bertahan hidup. Maafkan aku...”",
+		"calm": "[i]{name} terdiam lama.[/i] “Kalau itu keputusanmu, aku terima. Tapi hatiku mencatatnya.”"
+	},
+	"insult": {
+		"fierce": "[i]Mata {name} menyala.[/i] “Ucapkan sekali lagi, dan kau akan menyesal!”",
+		"meek": "[i]{name} mundur selangkah, bahunya bergetar.[/i] “Kenapa kau berkata begitu padaku...?”",
+		"calm": "[i]{name} menatapmu datar.[/i] “Kata-katamu bicara lebih banyak tentang dirimu daripada tentangku.”"
+	},
+	"threat": {
+		"fierce": "“Mengancamku? Kau pikir aku akan lari? Coba saja.”",
+		"meek": "[i]{name} gemetar dan mundur menjauh.[/i] “J-jangan... aku tak mau ada masalah...”",
+		"calm": "[i]{name} tidak bergerak sedikit pun.[/i] “Ancaman jarang menyelesaikan apa pun. Pikirkan baik-baik.”"
+	},
+	"hostile": {
+		"fierce": "“Maka jadilah musuh! Mulai hari ini, jangan harap aku menolongmu.”",
+		"meek": "[i]Air mata menggenang di mata {name}.[/i] “Aku tak mengira akan sampai begini. Tolong jangan sakiti aku.”",
+		"calm": "[i]{name} menutup mata sejenak.[/i] “Baik. Kita bukan lagi teman. Semoga kau tak menyesalinya.”"
+	},
+	"apology": {
+		"fierce": "“Hmph. Baiklah, kuterima. Tapi jangan diulangi.”",
+		"meek": "[i]{name} menyeka mata dan tersenyum kecil.[/i] “T-terima kasih sudah mau meminta maaf.”",
+		"calm": "“Permintaan maafmu kuterima. Mari kita lanjutkan.”"
+	}
+}
+
+const VREACT := {
+	"paleolitikum": {
+		"demand_ok": ["[i]{name} memberi isyarat; para pemburu menyeret beberapa bungkus daging kering ke hadapanmu.[/i]", "“Ambillah. Tapi daging ini kami berikan karena takut, bukan karena hormat. Ingat itu.”"],
+		"demand_no": ["[i]Para pemburu Desa {village} serentak mengangkat tombak.[/i]", "“Berani sekali meminta upeti dari kami?! Pergi sebelum kami lupa aturan tamu!”"],
+		"insult": ["[i]Gumaman marah menjalar di antara warga Desa {village}.[/i]", "“Kata-katamu akan kami ceritakan di setiap api unggun—sebagai contoh orang tak tahu adat.”"],
+		"hostile": ["[i]{name} mematahkan sebatang ranting di depan kakimu.[/i]", "“Maka jadilah. Mulai hari ini, Desa {village} bukan sahabatmu. Jaga punggungmu di hutan.”"]
+	},
+	"neolitikum": {
+		"demand_ok": ["[i]{name} mengangguk muram; beberapa keranjang gandum dibawa keluar dari lumbung.[/i]", "“Ambil. Tapi ingat, upeti yang dipaksa tak akan menumbuhkan persahabatan.”"],
+		"demand_no": ["[i]Para petani Desa {village} berdiri di depan gerbang dengan cangkul terhunus.[/i]", "“Upeti? Kau pikir lumbung kami milikmu? Enyah dari tanah kami!”"],
+		"insult": ["[i]Para penenun dan petani saling berbisik dengan wajah masam.[/i]", "“Hinaanmu akan kami kenang tiap musim tanam. Jangan harap disambut ramah lagi.”"],
+		"hostile": ["[i]{name} menutup gerbang pagar dengan keras.[/i]", "“Baik. Mulai hari ini Desa {village} dan desamu berseteru. Jaga ladangmu baik-baik.”"]
+	}
+}
+
+const DREAMS := {
+	"paleolitikum": [
+		["“Impianku? Menjatuhkan seekor mamut sendirian—dan membuat semua orang bernyanyi di sekeliling api.”", "“Yang kutakutkan hanya satu: suatu malam api padam dan tak ada yang terbangun menyalakannya.”"],
+		["“Aku ingin melukis di dinding gua, supaya anak-anak kelak tahu wajahku.”", "“Aku khawatir musim dingin datang lebih cepat dari persiapan kita.”"],
+		["“Aku ingin melihat gunung di balik hutan. Kata orang, di sana ada batu hitam yang tajam sekali.”", "“Aku takut wilayah baru berarti taring baru. Tapi rasa ingin tahuku lebih besar.”"]
+	],
+	"neolitikum": [
+		["“Aku ingin menanam sepetak ladang yang hasilnya cukup untuk seluruh desa, sampai tak ada lagi yang kelaparan.”", "“Yang kutakutkan gagal panen. Satu musim buruk bisa menghapus kerja setahun.”"],
+		["“Aku ingin membuat kendi sebesar manusia, supaya bisa menyimpan benih sampai dua musim.”", "“Aku khawatir banjir. Sungai itu baik, tapi kadang lupa batasnya.”"],
+		["“Aku ingin anak-anak desa bisa menenun dan menanam tanpa perlu takut pada serigala atau perampok.”", "“Aku takut desa kita membesar terlalu cepat dan kita lupa saling mengenal.”"]
+	]
+}
+
+const EXPEL := {
+	"paleolitikum": ["[i]{name} memandangmu lama, lalu memungut kapak batu dan sehelai kulit.[/i]", "“Jadi begini akhirnya. Api yang kita nyalakan bersama kini kau pisahkan. Aku akan pergi... tapi bumi ini luas.”"],
+	"neolitikum": ["[i]{name} meletakkan kunci lumbung dan menutup pintu gubuknya perlahan.[/i]", "“Ladang yang kutanam akan kutinggalkan. Semoga kau tak menyesali hari ini.”"]
+}
+
+
+# ------------------------------------------------------------------------------
+# DATABASE DIALOG (placeholder: {name} {trait} {village} {food} {wood})
+# Tag [i]...[/i] = narasi, kutipan “...” = ucapan.
+# ------------------------------------------------------------------------------
+const GREETINGS := {
+	"paleolitikum": {
+		"stranger": [
+			["[i]{name} menatapmu waspada, kapak batu tergenggam erat di balik jubah bulu.[/i]", "“Bau asapmu asing... Aku {name}. Orang bilang aku [b]{trait}[/b]. Bicaralah pelan—jangan sampai hewan buas menoleh kemari.”"],
+			["[i]{name} menggeser duduknya mendekati api, memberi ruang untukmu.[/i]", "“Kau lagi. Api ini cukup untuk dua orang, jadi duduklah. Ada kabar dari belantara?”"],
+			["[i]Wajah {name} cerah begitu melihatmu.[/i]", "“Sahabat! Tiap kali kau lewat, malam terasa sedikit lebih aman. Apa yang bisa kubantu?”"],
+			["[i]{name} menepuk dada dua kali—salam kehormatan antar pemburu.[/i]", "“Darahku dan darahmu seperti satu api. Katakan saja, aku siap berdiri di sisimu.”"]
+		],
+		"friend": [
+			["[i]{name} bangkit dari sisi api, ragu apakah harus menunduk.[/i]", "“Kepala Desa... aku mengikutimu karena api dan makanan. Semoga itu cukup untuk saling percaya.”"],
+			["[i]{name} sedang mengasah mata tombak dari batu api.[/i]", "“Kepala Desa. Malam ini giliranku berjaga. Gua cukup hangat—tapi suara di luar membuatku gelisah.”"],
+			["[i]{name} tersenyum, noda arang masih menempel di pipinya.[/i]", "“Kepala Desa! Anak-anak meniru caramu memegang tombak. Tempat ini mulai terasa seperti rumah.”"],
+			["[i]{name} menempelkan telapak tangan berlumur oker ke dinding gua, lalu menoleh padamu.[/i]", "“Tanganmu dan tanganku akan ada di dinding ini selamanya. Apa pun yang kau minta, aku ada.”"]
+		],
+		"foreign_citizen": [
+			["[i]Seorang warga Desa {village} menghalangi jalanmu dengan tombak melintang.[/i]", "“Berhenti, orang asing. Aku {name}, [b]{trait}[/b]. Kami belum tahu apakah asapmu membawa damai atau perang.”"],
+			["[i]{name} menurunkan tombaknya sedikit.[/i]", "“Kau pernah berbagi api dengan Desa {village}, jadi kau tak sepenuhnya asing. Untuk urusan besar, temui Kepala kami.”"],
+			["[i]{name} melambai dan memanggil anak-anak untuk melihatmu.[/i]", "“Sahabat Desa {village} telah tiba! Duduklah, makanlah. Kepala kami pasti senang melihatmu.”"]
+		],
+		"foreign_chief": [
+			["[i]Kepala Desa {village} duduk tegak di atas tumpukan kulit beruang, mata menyipit menilaimu.[/i]", "“Pemimpin dari seberang hutan... Aku {name}. Katakan maksudmu, dan jangan buang napas dengan kebohongan.”"],
+			["[i]{name} mengangguk, bahunya sedikit mengendur.[/i]", "“Kau cukup jujur untuk orang asing. Desa {village} bersedia mendengar tawaranmu—dagang atau kata-kata.”"],
+			["[i]{name} berdiri dan merentangkan tangan lebar-lebar.[/i]", "“Sahabat Desa {village}! Api kami adalah apimu. Duduk, dan mari bicara seperti dua suku yang satu darah.”"]
+		]
+	},
+	"neolitikum": {
+		"stranger": [
+			["[i]{name} berhenti mencabut rumput liar dan memandangmu dari balik topi anyaman.[/i]", "“Oh, orang baru? Aku {name}. Orang bilang aku [b]{trait}[/b]. Jangan injak bedeng, ya—benihnya baru kutanam.”"],
+			["[i]{name} menyeka tangan di kain tenun dan tersenyum tipis.[/i]", "“Kau lagi! Sini, duduk dekat tungku. Buburnya hampir matang, kau boleh mencicipi.”"],
+			["[i]{name} melambai riang dari tengah ladang.[/i]", "“Sahabat! Panen tahun ini terasa lebih manis sejak kau sering mampir. Ada yang bisa kubantu?”"],
+			["[i]{name} menaruh keranjang dan menggenggam kedua tanganmu.[/i]", "“Rumahku adalah rumahmu. Lumbungku, lumbungmu. Katakan saja apa yang kau perlukan.”"]
+		],
+		"friend": [
+			["[i]{name} merapikan jerami di atap gubuknya sambil sesekali melirikmu.[/i]", "“Kepala Desa... aku masih belajar bagaimana hidup menetap. Tapi atap ini cukup kokoh—terima kasih.”"],
+			["[i]{name} sedang memintal serat di depan rumah.[/i]", "“Kepala Desa. Ladang bagianku sudah kusiangi. Kalau ada tugas lain, bilang saja.”"],
+			["[i]{name} menyodorkan segenggam biji gandum yang mengilap.[/i]", "“Lihat, Kepala Desa! Bijinya bernas. Desa kita akan makmur kalau terus begini.”"],
+			["[i]{name} meletakkan kendi buatan sendiri di kakimu sebagai hadiah.[/i]", "“Kendi pertama yang tidak bocor—untukmu. Apa pun yang kau rencanakan untuk desa ini, aku ikut.”"]
+		],
+		"foreign_citizen": [
+			["[i]Seorang warga Desa {village} menutup gerbang pagar kayu dengan hati-hati.[/i]", "“Ada perlu apa, pengembara? Aku {name}, [b]{trait}[/b]. Lumbung kami dijaga ketat—maaf kalau terdengar kasar.”"],
+			["[i]{name} membuka gerbang setengah.[/i]", "“Kau yang pernah membawa kabar baik untuk Desa {village}, bukan? Masuklah. Urusan dagang ada pada Kepala kami.”"],
+			["[i]{name} berlari kecil menyambutmu dengan kendi air.[/i]", "“Selamat datang kembali, sahabat Desa {village}! Minumlah dulu. Kepala kami pasti ingin menemuimu.”"]
+		],
+		"foreign_chief": [
+			["[i]Kepala Desa {village} menatapmu dari balik pagar gerbang, tongkat panen di tangan.[/i]", "“Pemimpin dari negeri seberang... Aku {name}. Berdagang boleh, tetapi jangan harap kami membuka lumbung begitu saja.”"],
+			["[i]{name} mempersilakanmu duduk di bangku kayu.[/i]", "“Desa {village} mulai mempercayaimu. Ada yang ingin kau tukar, atau kau ingin bicara tentang masa depan kedua desa?”"],
+			["[i]{name} menyambutmu dengan sebuah karangan gandum.[/i]", "“Sahabat Desa {village}! Dua desa yang rukun adalah lumbung yang tak pernah kosong. Silakan, apa yang bisa kita bicarakan?”"]
+		]
+	}
+}
+
+const HUB_PROMPTS := {
+	"paleolitikum": [
+		"“Hm. Ada lagi yang ingin kau bicarakan? Api masih cukup besar.”",
+		"[i]{name} melempar sepotong kayu ke api.[/i] “Teruskan, aku mendengarkan.”",
+		"“Kalau masih mau bicara, bicaralah. Malam panjang.”"
+	],
+	"neolitikum": [
+		"“Ada lagi? Tak ada yang terburu-buru—panen masih lama.”",
+		"[i]{name} mengaduk bubur di tungku.[/i] “Mau bicara apa lagi?”",
+		"“Silakan, silakan. Aku bisa bekerja sambil mengobrol.”"
+	]
+}
+
+const SEASON_LINES := {
+	"paleolitikum": [
+		["[i]{name} menengadah, membaui angin.[/i]", "“Angin berbau salju. Para tetua bilang musim dingin akan datang lebih awal. Kita harus menimbun kulit dan daging.”"],
+		["[i]{name} menunjuk jejak kawanan rusa di tanah lembap.[/i]", "“Kawanan sedang bergerak ke lembah. Kalau kita beruntung, perburuan besar bisa dilakukan sebelum bulan purnama.”"],
+		["[i]{name} memandang langit jingga di ufuk barat.[/i]", "“Langit merah malam ini. Pertanda baik untuk berburu, atau pertanda murka roh. Aku belum yakin yang mana.”"]
+	],
+	"neolitikum": [
+		["[i]{name} menyentuh tanah di ladang dan meremasnya.[/i]", "“Tanahnya mulai lembap. Hujan akan segera turun—waktu terbaik untuk menanam benih jelai.”"],
+		["[i]{name} mengusap keringat sambil menatap bulir yang menguning.[/i]", "“Sebentar lagi panen. Kalau cuaca bersahabat, lumbung kita bisa penuh sampai musim dingin habis.”"],
+		["[i]{name} menunjuk awan kelabu di atas bukit.[/i]", "“Awan itu terlalu gelap. Sebaiknya jemuran serat dan tembikar yang belum dibakar dipindahkan ke bawah atap.”"]
+	]
+}
+
+const LORE := {
+	"paleolitikum": [
+		{
+			"title": "Asal Mula Api",
+			"pages": [
+				"[i]{name} meraih sepotong arang dan memutar-mutarnya di jari.[/i]",
+				"“Dulu, kata para tetua, langit murka dan melempar taring cahaya ke pohon tua. Hutan terbakar semalaman. Yang berani mendekat pulang membawa dahan menyala—sejak itu kita tak lagi mati kedinginan.”",
+				"“Karena itu, api bukan milik siapa pun. Ia pinjaman dari langit. Jaga, atau ia akan pergi.”"
+			],
+			"moral": "“Maknanya? Yang paling berharga bukan yang paling kuat atau cepat, melainkan yang paling tekun menjaga. Penjaga api rela tak tidur demi seluruh suku.”"
+		},
+		{
+			"title": "Perburuan Mamut",
+			"pages": [
+				"[i]{name} merentangkan kedua lengannya selebar mungkin.[/i]",
+				"“Mamut itu setinggi tiga orang berdiri. Satu tombak tak akan menembus kulitnya. Tetapi para leluhur menggiringnya ke tebing—belasan orang, berteriak serempak, dengan obor di tangan.”",
+				"“Sebagian pulang. Sebagian tidak. Tapi suku itu makan sampai musim dingin berikutnya.”"
+			],
+			"moral": "“Dari sana kita belajar: sendirian kita mangsa, bersama-sama kita pemburu.”"
+		},
+		{
+			"title": "Tangan di Dinding Gua",
+			"pages": [
+				"[i]{name} menyentuh dinding gua dengan jemari yang gemetar pelan.[/i]",
+				"“Lihat bekas tangan di sana? Itu para leluhur. Mereka menyemburkan oker dari mulut, menutupi tangan, lalu menarik tangan pergi. Yang tersisa hanya bayangan.”",
+				"“Kata tetua, selama bayangan itu ada, roh mereka ikut menjaga kita dalam gelap.”"
+			],
+			"moral": "“Artinya, kita ingin dikenang. Bukan karena sombong—tetapi karena kita ingin yang datang kemudian tahu: kita pernah ada, dan kita bertahan.”"
+		},
+		{
+			"title": "Musim Es Panjang",
+			"pages": [
+				"[i]{name} merapatkan jubah bulunya, seolah dinginnya masih terasa.[/i]",
+				"“Ada satu musim dingin ketika salju tak mencair berbulan-bulan. Kawanan rusa menghilang. Orang mulai makan kulit yang direbus.”",
+				"“Tapi seorang tetua membagi persediaan terakhir sama rata, termasuk untuk orang asing yang tersesat. Mereka semua selamat sampai salju pertama menipis.”"
+			],
+			"moral": "“Moral kisahnya sederhana: yang berbagi saat susah akan dikenang saat senang.”"
+		}
+	],
+	"neolitikum": [
+		{
+			"title": "Biji Pertama",
+			"pages": [
+				"[i]{name} membuka telapak tangan, memperlihatkan sebutir biji kecil.[/i]",
+				"“Konon, seorang perempuan pengumpul menjatuhkan segenggam biji di dekat tempat tinggalnya. Musim berikutnya, tempat itu hijau penuh bulir. Ia mengira roh tanah sedang berbaik hati.”",
+				"“Sejak itu ia menanam dengan sengaja. Dari kebiasaan itulah desa-desa pertama lahir.”"
+			],
+			"moral": "“Maknanya? Kesabaran. Menanam hari ini, makan nanti. Itulah beda orang yang mengejar dan orang yang menumbuhkan.”"
+		},
+		{
+			"title": "Kendi dari Lumpur Sungai",
+			"pages": [
+				"[i]{name} mengetuk kendi tanah liat dengan buku jari; terdengar bunyi dung yang dalam.[/i]",
+				"“Tembikar pertama tak sengaja ditemukan. Seorang anak membentuk lumpur sungai menjadi mangkuk kecil, lalu menaruhnya dekat api. Esoknya mangkuk itu keras seperti batu.”",
+				"“Sejak itu biji tak lagi dimakan tikus, dan air bisa dibawa jauh. Rasanya seperti mendapat dua tangan tambahan.”"
+			],
+			"moral": "“Dari kendi kita belajar menyimpan. Orang yang pandai menyimpan tak takut pada musim paceklik.”"
+		},
+		{
+			"title": "Domba yang Mau Ikut",
+			"pages": [
+				"[i]{name} tertawa kecil sambil memandang kandang di ujung desa.[/i]",
+				"“Dahulu kala, seorang pemburu menemukan anak domba sendirian dan membawanya pulang karena kasihan. Anak domba itu tumbuh, beranak, dan tak mau pergi ke mana pun tanpa dia.”",
+				"“Orang-orang mulai meniru. Dan kita tak lagi harus mengejar buruan—buruan yang ikut pulang bersama kita.”"
+			],
+			"moral": "“Kita menjaga mereka, mereka menjaga kita lewat susu dan wol. Saling menjaga—itu inti kehidupan menetap.”"
+		},
+		{
+			"title": "Batu Besar Para Leluhur",
+			"pages": [
+				"[i]{name} menunjuk siluet batu tegak di bukit jauh.[/i]",
+				"“Ratusan orang menarik batu itu dengan tali serat dan gelondongan kayu, bertahun-tahun. Tak ada yang tahu persis mengapa. Ada yang bilang untuk memanggil hujan, ada yang bilang untuk mengenang yang mati.”",
+				"“Yang pasti, tak ada satu orang pun yang bisa melakukannya sendirian.”"
+			],
+			"moral": "“Gotong royong, Kepala Desa. Hal-hal yang tampak mustahil menjadi mungkin bila semua menarik tali di arah yang sama.”"
+		}
+	]
+}
+
+const TRAIT_FLAVOR := [
+	{"keys": ["ramah", "ceria", "periang"],
+		"paleolitikum": "“Aku suka berbagi daging di sekitar api. Wajah-wajah yang tertawa membuat malam terasa lebih pendek.”",
+		"neolitikum": "“Aku suka mengundang tetangga ke tungku saat bubur matang. Rumah yang ramai terasa seperti rumah sungguhan.”"},
+	{"keys": ["malu", "pendiam", "tertutup"],
+		"paleolitikum": "“Aku lebih suka mendengar suara angin daripada suaraku sendiri. Tapi bukan berarti aku tak peduli.”",
+		"neolitikum": "“Aku lebih tenang bekerja di ladang sendirian. Tanaman tak menuntutku banyak bicara.”"},
+	{"keys": ["berani", "gagah", "tangguh"],
+		"paleolitikum": "“Akulah yang biasa maju paling depan kalau bekas cakar ditemukan di dekat tempat tidur.”",
+		"neolitikum": "“Akulah yang biasa memeriksa pagar saat ternak gelisah di tengah malam.”"},
+	{"keys": ["rajin", "pekerja", "tekun", "ulet"],
+		"paleolitikum": "“Tanganku tak betah menganggur. Selalu ada kulit yang harus disamak, atau mata tombak yang harus diasah.”",
+		"neolitikum": "“Matahari belum terbit pun aku sudah di ladang. Tanah yang dirawat tak pernah mengecewakan.”"},
+	{"keys": ["malas", "santai"],
+		"paleolitikum": "“Kenapa harus terburu-buru? Buruan datang sendiri kalau kita cukup sabar duduk di dekat api.”",
+		"neolitikum": "“Tanaman tumbuh juga kalau kita tidur siang sebentar, bukan?”"},
+	{"keys": ["bijak", "cerdas", "pintar", "kritis"],
+		"paleolitikum": "“Aku memperhatikan bagaimana asap naik, bagaimana hewan bergerak. Kalau mau selamat, belajarlah membaca tanda.”",
+		"neolitikum": "“Aku mencatat dalam ingatan kapan hujan turun dan kapan bulir matang. Pola itu lebih berharga dari emas.”"},
+	{"keys": ["serakah", "pelit", "tamak"],
+		"paleolitikum": "“Daging yang kusimpan adalah jaminan anak-anakku. Jangan salahkan aku kalau berhitung.”",
+		"neolitikum": "“Lumbung yang penuh tak pernah terlalu penuh. Aku selalu menghitung ulang, siapa tahu ada yang tercecer.”"},
+	{"keys": ["takut", "penakut", "waspada", "cemas"],
+		"paleolitikum": "“Aku selalu mendengar sesuatu bergerak di semak. Mungkin hanya angin—tapi aku lebih suka berhati-hati.”",
+		"neolitikum": "“Aku suka mengecek pintu tiga kali sebelum tidur. Banjir, serigala, atau perampok... siapa tahu?”"},
+	{"keys": ["marah", "pemarah", "keras", "galak"],
+		"paleolitikum": "“Jangan salah paham, aku keras karena aku peduli. Kelalaian kecil bisa membuat orang mati.”",
+		"neolitikum": "“Kalau suaraku meninggi, itu karena aku tak suka melihat hasil kerja keras dibuang percuma.”"}
+]
+
+# ------------------------------------------------------------------------------
+# NODE UI
+# ------------------------------------------------------------------------------
+var _root: Control
+var _dim_bg: ColorRect
+var _vignette: TextureRect
+var _scene_deco: Control
+var _glow: TextureRect
+var _particles: CPUParticles2D
+var _portrait_holder: Control
+var _portrait_deco: Control
+var _portrait_rect: TextureRect
+var _recipe_lbl: Label
+var _era_banner: PanelContainer
+var _era_banner_lbl: Label
+var _dialogue_box: PanelContainer
+var _deco_back: Control
+var _deco_front: Control
+var _name_tab: PanelContainer
+var _era_icon_lbl: Label
+var _name_lbl: Label
+var _trait_lbl: Label
+var _rel_lbl: Label
+var _rel_bar: ProgressBar
+var _dialogue_text: RichTextLabel
+var _next_indicator: Label
+var _choices_vbox: VBoxContainer
+var _hint_lbl: Label
+var _blip_player: AudioStreamPlayer
+
+var _themes: Dictionary = {}
+var _theme: Dictionary = {}
+var _era: String = ERA_PALEO
+var _box_style: StyleBoxFlat
+var _blip_streams: Dictionary = {}
+
+# ------------------------------------------------------------------------------
+# STATE
+# ------------------------------------------------------------------------------
+var _current_npc: Node2D = null
+var _current_expression: String = "netral"
+var _portrait_gen_cache: Node = null
+
+var _pages: Array = []
+var _page_idx: int = 0
+var _pending_choices: Array = []
+var _plain_text: String = ""
+var _visible_chars: float = 0.0
+var _last_count: int = 0
+var _pause_t: float = 0.0
+var _is_typing: bool = false
+var _choice_buttons: Array[Button] = []
+var _selected_choice_idx: int = 0
+var _choice_ready_ms: int = 0
+
+var _flags: Dictionary = {}
+var _lore_idx: int = -1
+var _nav_stack: Array = []
+var _current_node_id: String = "hub"
+var _menu_text: String = ""
+var _menu_title: Label
+var _closing: bool = false
+var _voice_pitch: float = 1.0
+
+var _anim_time: float = 0.0
+var _talk: float = 0.0
+## Portrait frames: the mouth follows the typed letters (vowels open it wider), eyes blink
+## at random. The frame shown is always one the generator already has built.
+const MOUTH_STEP_SEC: float = 0.09
+const BLINK_TIME: float = 0.13
+const BLINK_GAP_MIN: float = 2.8
+const BLINK_GAP_MAX: float = 6.0
+const VOWELS: String = "aiueoAIUEOéèàâ"
+var _mouth_variant: String = ""
+var _mouth_t: float = 0.0
+var _blink_left: float = 0.0
+var _blink_cd: float = 3.5
+var _frame_key: String = ""
+var _punch: float = 0.0
+var _open_tween: Tween
+var _close_tween: Tween
+var _banner_tween: Tween
+
+# ==============================================================================
+# LIFECYCLE
+# ==============================================================================
+func _ready() -> void:
+	layer = 30
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_themes = _build_themes()
+	_theme = _themes[ERA_PALEO]
+	_build_dialogue_ui()
+	_build_blip_streams()
+	_root.visible = false
+
+	if GameManager.has_signal("npc_interaction_requested"):
+		GameManager.npc_interaction_requested.connect(_open_dialogue_for_npc)
+	if GameManager.has_signal("conversation_interrupted"):
+		GameManager.conversation_interrupted.connect(_on_conversation_interrupted)
+	for sig in ["era_changed", "age_changed", "zaman_changed"]:
+		if GameManager.has_signal(sig):
+			GameManager.connect(sig, Callable(self, "_on_era_signal"))
+	get_viewport().size_changed.connect(_layout_scene)
+
+func _on_era_signal(_a = null, _b = null) -> void:
+	if _root.visible:
+		_apply_era_theme(_detect_era())
+
+# ==============================================================================
+# ERA & THEME
+# ==============================================================================
+func _detect_era() -> String:
+	for prop in ["current_era", "era", "current_age", "zaman", "current_zaman", "era_name", "current_epoch"]:
+		var v: Variant = GameManager.get(prop)
+		if v != null:
+			return _normalize_era(v)
+	return ERA_PALEO
+
+func _normalize_era(v: Variant) -> String:
+	if v is int or v is float:
+		return ERA_PALEO if int(v) <= 0 else ERA_NEO
+	var s: String = str(v).to_lower()
+	if "neo" in s:
+		return ERA_NEO
+	if "paleo" in s or "palaeo" in s or "meso" in s:
+		return ERA_PALEO
+	for k in ["mega", "perunggu", "besi", "logam", "bronze", "iron"]:
+		if k in s:
+			return ERA_NEO
+	return ERA_PALEO
+
+func _build_themes() -> Dictionary:
+	return {
+		ERA_PALEO: {
+			"label": "🔥  ZAMAN BATU TUA  ·  Paleolitikum",
+			"icon": "🔥",
+			"dim": Color(0.035, 0.02, 0.015, 0.58),
+			"glow": Color(1.0, 0.42, 0.10, 0.30),
+			"bg": Color("#231a15"),
+			"border": Color("#8f6b47"),
+			"accent": Color("#fb923c"),
+			"text": Color("#f3e6d3"),
+			"name_text": Color("#ffd9a0"),
+			"trait_text": Color("#d6b894"),
+			"tab_bg": Color("#3a2c22"),
+			"choice_bg": Color(0.19, 0.14, 0.105, 0.95),
+			"choice_edge": Color("#b9854d"),
+			"choice_hover": Color("#a1301a"),
+			"rel_fill": Color("#e2572b"),
+			"rel_bg": Color("#150f0c"),
+			"particle": Color(1.0, 0.62, 0.22, 0.95),
+			"speed": 38.0,
+			"radius": [3, 14, 5, 12],
+			"border_w": 5
+		},
+		ERA_NEO: {
+			"label": "🌾  ZAMAN BATU BARU  ·  Neolitikum",
+			"icon": "🌾",
+			"dim": Color(0.04, 0.07, 0.03, 0.40),
+			"glow": Color(1.0, 0.88, 0.45, 0.22),
+			"bg": Color("#1f2a1c"),
+			"border": Color("#d8b45a"),
+			"accent": Color("#facc15"),
+			"text": Color("#fbf6e4"),
+			"name_text": Color("#fde68a"),
+			"trait_text": Color("#bfd49a"),
+			"tab_bg": Color("#33452a"),
+			"choice_bg": Color(0.13, 0.19, 0.12, 0.94),
+			"choice_edge": Color("#c9a24a"),
+			"choice_hover": Color("#4d7c0f"),
+			"rel_fill": Color("#a3c64b"),
+			"rel_bg": Color("#121a10"),
+			"particle": Color(0.84, 0.92, 0.45, 0.9),
+			"speed": 46.0,
+			"radius": [16, 16, 16, 16],
+			"border_w": 5
+		}
+	}
+
+func _c(key: String) -> Color:
+	return _theme.get(key, Color.WHITE)
+
+func _pick(paleo: Variant, neo: Variant) -> Variant:
+	return paleo if _era == ERA_PALEO else neo
+
+func _apply_era_theme(era: String) -> void:
+	_era = era
+	_theme = _themes.get(era, _themes[ERA_PALEO])
+
+	_dim_bg.color = _c("dim")
+
+	# Kotak dialog
+	_box_style = StyleBoxFlat.new()
+	_box_style.bg_color = _c("bg")
+	_box_style.border_color = _c("border")
+	_box_style.set_border_width_all(int(_theme["border_w"]))
+	var rr: Array = _theme["radius"]
+	_box_style.corner_radius_top_left = int(rr[0])
+	_box_style.corner_radius_top_right = int(rr[1])
+	_box_style.corner_radius_bottom_right = int(rr[2])
+	_box_style.corner_radius_bottom_left = int(rr[3])
+	var sh: Color = _c("accent")
+	sh.a = 0.26
+	_box_style.shadow_color = sh
+	_box_style.shadow_size = 12
+	_box_style.content_margin_left = 26
+	_box_style.content_margin_right = 60
+	_box_style.content_margin_top = 16
+	_box_style.content_margin_bottom = 10
+	_dialogue_box.add_theme_stylebox_override("panel", _box_style)
+	_dialogue_text.add_theme_color_override("default_color", _c("text"))
+
+	# Nameplate
+	var tab_style := StyleBoxFlat.new()
+	tab_style.bg_color = _c("tab_bg")
+	tab_style.border_color = _c("border")
+	tab_style.set_border_width_all(3)
+	tab_style.corner_radius_top_left = int(rr[0])
+	tab_style.corner_radius_top_right = int(rr[1])
+	tab_style.corner_radius_bottom_left = 4
+	tab_style.corner_radius_bottom_right = 4
+	tab_style.content_margin_left = 14
+	tab_style.content_margin_right = 14
+	tab_style.content_margin_top = 4
+	tab_style.content_margin_bottom = 4
+	_name_tab.add_theme_stylebox_override("panel", tab_style)
+	_name_lbl.add_theme_color_override("font_color", _c("name_text"))
+	_trait_lbl.add_theme_color_override("font_color", _c("trait_text"))
+	_era_icon_lbl.text = str(_theme["icon"])
+
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = _c("rel_bg")
+	bar_bg.set_corner_radius_all(5)
+	bar_bg.border_color = _c("border")
+	bar_bg.set_border_width_all(1)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = _c("rel_fill")
+	bar_fill.set_corner_radius_all(5)
+	_rel_bar.add_theme_stylebox_override("background", bar_bg)
+	_rel_bar.add_theme_stylebox_override("fill", bar_fill)
+
+	# Banner zaman
+	var bn := StyleBoxFlat.new()
+	bn.bg_color = _c("tab_bg")
+	bn.border_color = _c("accent")
+	bn.set_border_width_all(2)
+	bn.set_corner_radius_all(int(rr[1]))
+	bn.content_margin_left = 22
+	bn.content_margin_right = 22
+	bn.content_margin_top = 5
+	bn.content_margin_bottom = 5
+	_era_banner.add_theme_stylebox_override("panel", bn)
+	_era_banner_lbl.text = str(_theme["label"])
+	_era_banner_lbl.add_theme_color_override("font_color", _c("name_text"))
+
+	_recipe_lbl.add_theme_color_override("font_color", _c("name_text"))
+	_hint_lbl.add_theme_color_override("font_color", Color(_c("accent"), 0.75))
+	_next_indicator.add_theme_color_override("font_color", _c("accent"))
+	_menu_title.add_theme_color_override("font_color", _c("name_text"))
+
+	_glow.modulate = _c("glow")
+	_particles.color = _c("particle")
+	_layout_scene()
+	_configure_particles()
+
+func _layout_scene() -> void:
+	if _glow == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if _era == ERA_PALEO:
+		_glow.position = Vector2(-160.0, vp.y - 640.0)
+		_glow.size = Vector2(820.0, 820.0)
+	else:
+		_glow.position = Vector2(vp.x - 620.0, -380.0)
+		_glow.size = Vector2(860.0, 860.0)
+	if _particles:
+		_particles.position = Vector2(vp.x * 0.5, vp.y + 6.0) if _era == ERA_PALEO else Vector2(vp.x * 0.5, -8.0)
+		_particles.emission_rect_extents = Vector2(vp.x * 0.5, 4.0)
+
+func _configure_particles() -> void:
+	var p := _particles
+	p.local_coords = false
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.amount = 46
+	p.preprocess = 4.0
+	if _era == ERA_PALEO:   # bara api naik
+		p.lifetime = 5.5
+		p.direction = Vector2(0.25, -1.0)
+		p.spread = 22.0
+		p.gravity = Vector2(6.0, -14.0)
+		p.initial_velocity_min = 24.0
+		p.initial_velocity_max = 70.0
+		p.scale_amount_min = 1.2
+		p.scale_amount_max = 3.2
+		p.angular_velocity_min = -60.0
+		p.angular_velocity_max = 60.0
+	else:                   # serbuk sari / daun melayang turun
+		p.lifetime = 8.0
+		p.direction = Vector2(-0.5, 1.0)
+		p.spread = 30.0
+		p.gravity = Vector2(-6.0, 10.0)
+		p.initial_velocity_min = 14.0
+		p.initial_velocity_max = 40.0
+		p.scale_amount_min = 1.8
+		p.scale_amount_max = 4.0
+		p.angular_velocity_min = -120.0
+		p.angular_velocity_max = 120.0
+	_layout_scene()
+	p.emitting = true
+	p.restart()
+
+# ==============================================================================
+# BUILD UI
+# ==============================================================================
+func _make_radial(inverted: bool) -> GradientTexture2D:
+	var g := Gradient.new()
+	if inverted:   # vinyet: tengah bening, tepi gelap
+		g.offsets = PackedFloat32Array([0.45, 1.0])
+		g.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.78)])
+	else:          # cahaya: tengah terang, tepi bening
+		g.offsets = PackedFloat32Array([0.0, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 256
+	gt.height = 256
+	return gt
+
+func _build_dialogue_ui() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+
+	# ---- Latar: peredup, vinyet, dekor adegan, cahaya, partikel ----
+	_dim_bg = ColorRect.new()
+	_dim_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dim_bg.color = Color(0.05, 0.04, 0.03, 0.4)
+	_dim_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dim_bg.gui_input.connect(_on_dialogue_box_gui_input)
+	_root.add_child(_dim_bg)
+
+	_vignette = TextureRect.new()
+	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_vignette.texture = _make_radial(true)
+	_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_vignette)
+
+	_scene_deco = Control.new()
+	_scene_deco.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scene_deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scene_deco.draw.connect(_draw_scene)
+	_root.add_child(_scene_deco)
+
+	_glow = TextureRect.new()
+	_glow.texture = _make_radial(false)
+	_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_glow.stretch_mode = TextureRect.STRETCH_SCALE
+	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_glow)
+
+	_particles = CPUParticles2D.new()
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	_particles.color_ramp = ramp
+	_root.add_child(_particles)
+
+	# ---- Potret NPC (kiri) ----
+	_portrait_holder = Control.new()
+	_portrait_holder.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_portrait_holder.offset_left = PORTRAIT_L
+	_portrait_holder.offset_top = PORTRAIT_TOP
+	_portrait_holder.offset_right = PORTRAIT_R
+	_portrait_holder.offset_bottom = PORTRAIT_BOTTOM
+	_portrait_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_portrait_holder)
+
+	_portrait_deco = Control.new()
+	_portrait_deco.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_portrait_deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_deco.draw.connect(_draw_portrait_frame)
+	_portrait_holder.add_child(_portrait_deco)
+
+	_portrait_rect = TextureRect.new()
+	_portrait_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# Story 012: the organic portrait is a painted illustration; smooth filtering keeps it
+	# from turning blocky when the frame scales it.
+	_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_holder.add_child(_portrait_rect)
+
+	_recipe_lbl = Label.new()
+	_recipe_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_recipe_lbl.offset_left = 12
+	_recipe_lbl.offset_top = 2
+	_recipe_lbl.add_theme_font_size_override("font_size", 10)
+	_recipe_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	_recipe_lbl.add_theme_constant_override("outline_size", 3)
+	_root.add_child(_recipe_lbl)
+
+	# ---- Pilihan (kanan) ----
+	_choices_vbox = VBoxContainer.new()
+	_choices_vbox.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_choices_vbox.offset_left = -392
+	_choices_vbox.offset_top = -520
+	_choices_vbox.offset_right = -24
+	_choices_vbox.offset_bottom = -160
+	_choices_vbox.alignment = BoxContainer.ALIGNMENT_END
+	_choices_vbox.add_theme_constant_override("separation", 4)
+	_root.add_child(_choices_vbox)
+
+	_menu_title = Label.new()
+	_menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_menu_title.add_theme_font_size_override("font_size", 13)
+	_menu_title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_menu_title.add_theme_constant_override("outline_size", 4)
+	_menu_title.visible = false
+	_menu_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_choices_vbox.add_child(_menu_title)
+
+	# ---- Kotak dialog ----
+	_dialogue_box = PanelContainer.new()
+	_dialogue_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_dialogue_box.offset_left = 24
+	_dialogue_box.offset_right = -24
+	_dialogue_box.offset_top = BOX_TOP
+	_dialogue_box.offset_bottom = BOX_BOTTOM
+	_dialogue_box.gui_input.connect(_on_dialogue_box_gui_input)
+	_root.add_child(_dialogue_box)
+
+	_deco_back = Control.new()
+	_deco_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_deco_back.draw.connect(_draw_box_back)
+	_dialogue_box.add_child(_deco_back)
+
+	var text_margin := MarginContainer.new()
+	text_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialogue_box.add_child(text_margin)
+
+	_dialogue_text = RichTextLabel.new()
+	_dialogue_text.bbcode_enabled = true
+	_dialogue_text.fit_content = false
+	_dialogue_text.scroll_active = false
+	_dialogue_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialogue_text.add_theme_font_size_override("normal_font_size", 17)
+	_dialogue_text.add_theme_font_size_override("bold_font_size", 17)
+	_dialogue_text.add_theme_font_size_override("italics_font_size", 16)
+	text_margin.add_child(_dialogue_text)
+
+	_deco_front = Control.new()
+	_deco_front.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_deco_front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_deco_front.draw.connect(_draw_box_front)
+	_root.add_child(_deco_front)
+
+	_next_indicator = Label.new()
+	_next_indicator.text = "▼"
+	_next_indicator.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_next_indicator.offset_left = -64
+	_next_indicator.offset_top = -52
+	_next_indicator.offset_right = -44
+	_next_indicator.offset_bottom = -30
+	_next_indicator.add_theme_font_size_override("font_size", 17)
+	_root.add_child(_next_indicator)
+
+	_hint_lbl = Label.new()
+	_hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_hint_lbl.offset_left = 30
+	_hint_lbl.offset_right = -30
+	_hint_lbl.offset_top = -20
+	_hint_lbl.offset_bottom = -4
+	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint_lbl.add_theme_font_size_override("font_size", 11)
+	_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hint_lbl)
+
+	# ---- Nameplate ----
+	_name_tab = PanelContainer.new()
+	_name_tab.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_name_tab.offset_left = 30
+	_name_tab.offset_top = -190
+	_name_tab.offset_right = 540
+	_name_tab.offset_bottom = -150
+	_root.add_child(_name_tab)
+
+	var tab_hbox := HBoxContainer.new()
+	tab_hbox.add_theme_constant_override("separation", 8)
+	_name_tab.add_child(tab_hbox)
+
+	_era_icon_lbl = Label.new()
+	_era_icon_lbl.add_theme_font_size_override("font_size", 16)
+	tab_hbox.add_child(_era_icon_lbl)
+
+	_name_lbl = Label.new()
+	_name_lbl.add_theme_font_size_override("font_size", 16)
+	tab_hbox.add_child(_name_lbl)
+
+	_trait_lbl = Label.new()
+	_trait_lbl.add_theme_font_size_override("font_size", 12)
+	tab_hbox.add_child(_trait_lbl)
+
+	_rel_lbl = Label.new()
+	_rel_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rel_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_rel_lbl.add_theme_font_size_override("font_size", 12)
+	_rel_lbl.add_theme_color_override("font_color", Color("#fda4af"))
+	tab_hbox.add_child(_rel_lbl)
+
+	_rel_bar = ProgressBar.new()
+	_rel_bar.min_value = 0
+	_rel_bar.max_value = 100
+	_rel_bar.show_percentage = false
+	_rel_bar.custom_minimum_size = Vector2(64, 10)
+	_rel_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tab_hbox.add_child(_rel_bar)
+
+	# ---- Banner zaman (atas tengah) ----
+	_era_banner = PanelContainer.new()
+	_era_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_era_banner.offset_left = -165
+	_era_banner.offset_right = 165
+	_era_banner.offset_top = 16
+	_era_banner.offset_bottom = 52
+	_era_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_era_banner)
+
+	_era_banner_lbl = Label.new()
+	_era_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_era_banner_lbl.add_theme_font_size_override("font_size", 14)
+	_era_banner.add_child(_era_banner_lbl)
+
+	# ---- Audio blip ----
+	_blip_player = AudioStreamPlayer.new()
+	_blip_player.volume_db = -17.0
+	add_child(_blip_player)
+
+	_apply_era_theme(ERA_PALEO)
+
+# ==============================================================================
+# AUDIO PROSEDURAL
+# ==============================================================================
+func _make_blip(freq: float, dur: float, square: bool) -> AudioStreamWAV:
+	var rate: int = 22050
+	var n: int = int(float(rate) * dur)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in range(n):
+		var env: float = 1.0 - float(i) / float(n)
+		var ph: float = TAU * freq * float(i) / float(rate)
+		var s: float = (signf(sin(ph)) * 0.45) if square else (sin(ph) * 0.55 + sin(ph * 2.0) * 0.12)
+		data.encode_s16(i * 2, int(clampf(s * env * 0.6, -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = false
+	w.data = data
+	return w
+
+func _build_blip_streams() -> void:
+	_blip_streams[ERA_PALEO] = _make_blip(150.0, 0.05, true)
+	_blip_streams[ERA_NEO] = _make_blip(260.0, 0.05, false)
+
+func _play_blip(pitch: float = 1.0) -> void:
+	if not ENABLE_BLIP or _blip_player == null:
+		return
+	var st: Variant = _blip_streams.get(_era, null)
+	if st == null:
+		return
+	_blip_player.stream = st
+	_blip_player.pitch_scale = pitch * randf_range(0.92, 1.1)
+	_blip_player.play()
+
+# ==============================================================================
+# GAMBAR DEKORASI (semua prosedural)
+# ==============================================================================
+func _hash(i: int) -> float:
+	return fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
+
+func _ellipse_pts(center: Vector2, radii: Vector2, rot: float = 0.0, n: int = 22) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(n):
+		var a: float = TAU * float(i) / float(n)
+		pts.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y).rotated(rot))
+	return pts
+
+func _fill_ellipse(c: CanvasItem, center: Vector2, radii: Vector2, col: Color, rot: float = 0.0) -> void:
+	c.draw_colored_polygon(_ellipse_pts(center, radii, rot), col)
+
+func _draw_scene() -> void:
+	var sz: Vector2 = _scene_deco.size
+	var t: float = _anim_time
+	if _era == ERA_PALEO:
+		# Stalaktit gua menggantung di langit-langit
+		var col := Color(0.035, 0.025, 0.02, 0.78)
+		var x: float = -20.0
+		var i: int = 0
+		while x < sz.x + 40.0:
+			var h: float = 36.0 + 90.0 * _hash(i + 3)
+			var w: float = 44.0 + 44.0 * _hash(i + 11)
+			var tip_x: float = x + w * 0.5 + (_hash(i) - 0.5) * 10.0
+			_scene_deco.draw_colored_polygon(PackedVector2Array([Vector2(x, -2), Vector2(x + w, -2), Vector2(tip_x, h)]), col)
+			x += w * 0.78
+			i += 1
+	else:
+		# Matahari + berkas sinar bergoyang pelan
+		var origin := Vector2(sz.x * 0.86, -60.0)
+		for k in range(6):
+			var a: float = PI * 0.5 + 0.18 + float(k) * 0.16 + sin(t * 0.35 + float(k)) * 0.025
+			var dir := Vector2(cos(a), sin(a))
+			var perp := Vector2(-dir.y, dir.x)
+			var ln: float = sz.y * 1.5
+			var w2: float = 40.0 + 12.0 * float(k)
+			var col2 := Color(1.0, 0.92, 0.55, 0.035 + 0.02 * sin(t * 0.9 + float(k) * 1.7))
+			_scene_deco.draw_colored_polygon(PackedVector2Array([origin, origin + dir * ln + perp * w2, origin + dir * ln - perp * w2]), col2)
+		_scene_deco.draw_circle(Vector2(sz.x * 0.86, 10.0), 52.0, Color(1.0, 0.9, 0.5, 0.10))
+		_scene_deco.draw_circle(Vector2(sz.x * 0.86, 10.0), 34.0, Color(1.0, 0.92, 0.55, 0.14))
+
+func _draw_portrait_frame() -> void:
+	var c: Control = _portrait_deco
+	var sz: Vector2 = c.size
+	var t: float = _anim_time
+	var cx: float = sz.x * 0.5
+	# Bayangan tanah
+	_fill_ellipse(c, Vector2(cx, sz.y - 12.0), Vector2(sz.x * 0.30, 10.0), Color(0, 0, 0, 0.40))
+
+	if _era == ERA_PALEO:
+		# Lengkung mulut gua + api unggun berkedip
+		var center := Vector2(cx, sz.y * 0.46)
+		var r: float = sz.x * 0.46
+		var pts := PackedVector2Array()
+		for i in range(31):
+			var a: float = PI + PI * float(i) / 30.0
+			pts.append(center + Vector2(cos(a) * r, sin(a) * r))
+		pts.append(Vector2(cx + r, sz.y - 8.0))
+		pts.append(Vector2(cx - r, sz.y - 8.0))
+		c.draw_colored_polygon(pts, Color(0.055, 0.035, 0.028, 0.80))
+		var flick: float = 0.65 + 0.20 * sin(t * 9.0) + 0.10 * sin(t * 15.3 + 1.1)
+		for k in range(6):
+			var rad: float = 30.0 + 26.0 * float(k)
+			c.draw_circle(Vector2(cx, sz.y - 28.0), rad, Color(1.0, 0.45, 0.12, 0.045 * flick * (1.0 - float(k) * 0.12)))
+		# Batu pada tepi lengkung
+		for i in range(26):
+			var a2: float = PI + PI * float(i) / 25.0
+			var pos: Vector2 = center + Vector2(cos(a2), sin(a2)) * (r + 2.0)
+			var rad2: float = 5.0 + 4.0 * _hash(i + 5)
+			var sh: float = 0.30 + 0.35 * _hash(i + 21)
+			c.draw_circle(pos, rad2, Color(0.32 + sh * 0.3, 0.26 + sh * 0.24, 0.20 + sh * 0.18))
+		# Dua api kecil di kaki lengkung
+		for side in [-1.0, 1.0]:
+			var fx: float = cx + side * (r - 14.0)
+			var fh: float = 14.0 + 5.0 * sin(t * 11.0 + side)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(fx - 6, sz.y - 10), Vector2(fx + 6, sz.y - 10), Vector2(fx + sin(t * 8.0 + side) * 3.0, sz.y - 10 - fh)]), Color(1.0, 0.6, 0.15, 0.85))
+	else:
+		# Karangan melingkar dari daun & gandum yang berputar pelan
+		var center2 := Vector2(cx, sz.y * 0.48)
+		var r2: float = sz.x * 0.42
+		c.draw_circle(center2, r2, Color(0.20, 0.33, 0.16, 0.55))
+		c.draw_circle(center2, r2 * 0.80, Color(1.0, 0.95, 0.70, 0.07))
+		c.draw_arc(center2, r2, 0.0, TAU, 72, Color("#d8b45a"), 5.0, true)
+		for i in range(20):
+			var a3: float = TAU * float(i) / 20.0 + t * 0.15
+			var pos2: Vector2 = center2 + Vector2(cos(a3), sin(a3)) * (r2 + 3.0)
+			var col: Color = Color(0.45, 0.68, 0.22, 0.95) if i % 2 == 0 else Color(0.90, 0.72, 0.30, 0.95)
+			_fill_ellipse(c, pos2, Vector2(12.0, 4.5), col, a3 + PI * 0.5 * (1.0 if i % 2 == 0 else 0.0) + 0.5)
+
+func _draw_box_back() -> void:
+	var c: Control = _deco_back
+	var sz: Vector2 = c.size
+	var t: float = _anim_time
+	if _era == ERA_PALEO:
+		var ochre := Color(0.85, 0.38, 0.20, 0.12)
+		var hand := Color(0.92, 0.64, 0.36, 0.12)
+		var bx: float = sz.x - 250.0
+		var by: float = sz.y * 0.60
+		_draw_bison(c, Vector2(bx, by), 0.9, ochre, t)
+		_draw_hunter(c, Vector2(bx - 130.0, by + 8.0), ochre, t)
+		_draw_hand(c, Vector2(sz.x - 62.0, sz.y * 0.30), 0.8, hand, -0.2)
+		_draw_hand(c, Vector2(sz.x - 400.0, sz.y * 0.26), 0.65, hand, 0.35)
+	else:
+		var col := Color(0.98, 0.80, 0.35, 0.10)
+		for band in range(2):
+			var y0: float = sz.y - 12.0 - float(band) * 10.0
+			var pts := PackedVector2Array()
+			var x: float = 0.0
+			var up: bool = (band == 1)
+			while x <= sz.x:
+				pts.append(Vector2(x, y0 + (0.0 if up else 7.0)))
+				x += 12.0
+				up = not up
+			c.draw_polyline(pts, col, 2.0)
+		# Spiral berputar pelan
+		var sp := PackedVector2Array()
+		var ctr := Vector2(sz.x - 90.0, sz.y * 0.5)
+		var th: float = 0.0
+		while th < TAU * 3.0:
+			var rr: float = 3.0 + th * 3.4
+			sp.append(ctr + Vector2(cos(th + t * 0.25), sin(th + t * 0.25)) * rr)
+			th += 0.3
+		c.draw_polyline(sp, col, 2.0)
+		# Matahari kecil bergaris
+		var sun := Vector2(sz.x - 330.0, sz.y * 0.32)
+		c.draw_arc(sun, 14.0, 0.0, TAU, 24, col, 2.0)
+		for k in range(10):
+			var a: float = TAU * float(k) / 10.0 + t * 0.2
+			c.draw_line(sun + Vector2(cos(a), sin(a)) * 20.0, sun + Vector2(cos(a), sin(a)) * 30.0, col, 2.0)
+
+func _draw_hand(c: CanvasItem, p: Vector2, s: float, col: Color, rot: float) -> void:
+	c.draw_circle(p, 12.0 * s, col)
+	var angs: Array = [-160.0, -115.0, -90.0, -65.0, -30.0]
+	var lens: Array = [16.0, 22.0, 25.0, 22.0, 17.0]
+	for k in range(5):
+		var dir := Vector2.from_angle(deg_to_rad(float(angs[k]))).rotated(rot)
+		var tip: Vector2 = p + dir * float(lens[k]) * s * 1.35
+		c.draw_line(p + dir * 6.0 * s, tip, col, 5.0 * s)
+		c.draw_circle(tip, 2.6 * s, col)
+
+func _draw_bison(c: CanvasItem, p: Vector2, s: float, col: Color, t: float) -> void:
+	_fill_ellipse(c, p, Vector2(46, 24) * s, col)
+	_fill_ellipse(c, p + Vector2(-16, -14) * s, Vector2(26, 22) * s, col)
+	_fill_ellipse(c, p + Vector2(50, 6) * s, Vector2(16, 13) * s, col)
+	c.draw_arc(p + Vector2(56, -6) * s, 9.0 * s, -PI * 0.9, -PI * 0.1, 8, col, 3.0)
+	var xs: Array = [-30.0, -14.0, 18.0, 34.0]
+	for i in range(4):
+		var ph: float = sin(t * 3.0 + float(i) * 1.6) * 7.0
+		c.draw_line(p + Vector2(float(xs[i]), 18.0) * s, p + Vector2(float(xs[i]) + ph, 44.0) * s, col, 6.0 * s)
+	c.draw_line(p + Vector2(-46, -4) * s, p + Vector2(-60.0, 8.0 + sin(t * 5.0) * 4.0) * s, col, 3.0)
+
+func _draw_hunter(c: CanvasItem, p: Vector2, col: Color, t: float) -> void:
+	var s: float = 1.2
+	c.draw_circle(p + Vector2(0, -30) * s, 5.0 * s, col)
+	c.draw_line(p + Vector2(0, -24) * s, p, col, 3.0)
+	c.draw_line(p + Vector2(0, -18) * s, p + Vector2(18, -26) * s, col, 3.0)
+	c.draw_line(p + Vector2(4, -28) * s, p + Vector2(50, -42) * s, col, 2.0)
+	var sw: float = sin(t * 6.0) * 6.0
+	c.draw_line(p, p + Vector2(-8.0 + sw, 18) * s, col, 3.0)
+	c.draw_line(p, p + Vector2(10.0 - sw, 18) * s, col, 3.0)
+
+func _draw_bone(c: CanvasItem, a: Vector2, b: Vector2, col: Color) -> void:
+	c.draw_line(a, b, col, 5.0)
+	var perp: Vector2 = (b - a).normalized().rotated(PI * 0.5) * 3.2
+	for e in [a, b]:
+		c.draw_circle(e + perp, 4.0, col)
+		c.draw_circle(e - perp, 4.0, col)
+
+func _draw_wheat(c: CanvasItem, base: Vector2, ang: float, ln: float, col: Color) -> void:
+	var dir := Vector2.from_angle(ang)
+	var tip: Vector2 = base + dir * ln
+	c.draw_line(base, tip, Color(0.55, 0.62, 0.25), 2.5)
+	var perp := Vector2(-dir.y, dir.x)
+	for k in range(6):
+		var f: float = 0.42 + 0.10 * float(k)
+		var pos: Vector2 = base + dir * ln * f
+		_fill_ellipse(c, pos + perp * 4.5, Vector2(7.5, 3.0), col, ang - 0.6)
+		_fill_ellipse(c, pos - perp * 4.5, Vector2(7.5, 3.0), col, ang + 0.6)
+	_fill_ellipse(c, tip, Vector2(7.0, 3.0), col, ang)
+
+func _draw_box_front() -> void:
+	if _dialogue_box == null:
+		return
+	var c: Control = _deco_front
+	var r: Rect2 = _dialogue_box.get_rect()
+	var top: float = r.position.y
+	var t: float = _anim_time
+	if _era == ERA_PALEO:
+		var n: int = int(r.size.x / 20.0)
+		for i in range(n):
+			var x: float = r.position.x + 14.0 + float(i) * 20.0 + (_hash(i) - 0.5) * 6.0
+			var rad: float = 3.0 + 3.5 * _hash(i + 40)
+			var sh: float = 0.35 + 0.35 * _hash(i + 7)
+			var col := Color(0.45 + 0.25 * sh, 0.36 + 0.20 * sh, 0.28 + 0.15 * sh)
+			c.draw_circle(Vector2(x, top + (_hash(i + 80) - 0.5) * 3.0), rad, col)
+			c.draw_circle(Vector2(x, r.end.y + (_hash(i + 90) - 0.5) * 3.0), rad * 0.8, col)
+		var bone := Color("#e8dcc0")
+		_draw_bone(c, r.position + Vector2(-4, -4), r.position + Vector2(24, 24), bone)
+		_draw_bone(c, Vector2(r.end.x + 4, r.position.y - 4), Vector2(r.end.x - 24, r.position.y + 24), bone)
+		_draw_bone(c, Vector2(r.position.x - 4, r.end.y + 4), Vector2(r.position.x + 24, r.end.y - 24), bone)
+		_draw_bone(c, r.end + Vector2(4, 4), r.end - Vector2(24, 24), bone)
+	else:
+		var band := Rect2(r.position.x + 18.0, top - 5.0, r.size.x - 36.0, 10.0)
+		c.draw_rect(band, Color("#d9b04a"))
+		var x: float = band.position.x
+		var flip: bool = false
+		while x < band.end.x - 14.0:
+			var col2: Color = Color("#b4532a") if flip else Color("#5a7a2a")
+			c.draw_colored_polygon(PackedVector2Array([Vector2(x, band.end.y), Vector2(x + 8.0, band.position.y), Vector2(x + 16.0, band.end.y)]), col2)
+			x += 16.0
+			flip = not flip
+		var sway: float = sin(t * 1.5) * 0.05
+		_draw_wheat(c, Vector2(r.position.x + 14.0, top + 2.0), -PI * 0.62 + sway, 52.0, Color("#e9c35a"))
+		_draw_wheat(c, Vector2(r.position.x + 30.0, top + 2.0), -PI * 0.50 - sway, 40.0, Color("#d4aa45"))
+		_draw_wheat(c, Vector2(r.end.x - 14.0, top + 2.0), -PI * 0.38 - sway, 52.0, Color("#e9c35a"))
+		_draw_wheat(c, Vector2(r.end.x - 30.0, top + 2.0), -PI * 0.50 + sway, 40.0, Color("#d4aa45"))
+
+# ==============================================================================
+# KONTEKS NPC
+# ==============================================================================
+func _npc_name() -> String:
+	if not is_instance_valid(_current_npc): return "Warga"
+	var v: Variant = _current_npc.get("npc_name")
+	return str(v) if v != null else "Warga"
+
+func _npc_trait() -> String:
+	if not is_instance_valid(_current_npc): return "Ramah"
+	var v: Variant = _current_npc.get("trait_name")
+	return str(v) if v != null else "Ramah"
+
+func _is_foreign() -> bool:
+	return is_instance_valid(_current_npc) and _current_npc.has_meta("village_id")
+
+func _is_recruited() -> bool:
+	return is_instance_valid(_current_npc) and _current_npc.get("is_recruited") == true
+
+func _is_chief() -> bool:
+	if not is_instance_valid(_current_npc): return false
+	return (_current_npc.get_meta("is_village_chief", false) == true) or _current_npc.is_in_group("village_chiefs")
+
+func _village_id() -> String:
+	return str(_current_npc.get_meta("village_id", "")) if is_instance_valid(_current_npc) else ""
+
+func _village_name() -> String:
+	return str(_current_npc.get_meta("village_name", "Tetangga")) if is_instance_valid(_current_npc) else "Tetangga"
+
+func _vmgr() -> Node:
+	return get_node_or_null("/root/VillageDiplomacyManager")
+
+func _relationship() -> int:
+	if not is_instance_valid(_current_npc): return 0
+	var v: Variant = _current_npc.get("relationship")
+	return int(v) if v != null else 15
+
+func _village_relation() -> int:
+	var rel: int = _relationship()
+	var vm: Node = _vmgr()
+	var vid: String = _village_id()
+	if vm and vm.get("villages") is Dictionary and (vm.get("villages") as Dictionary).has(vid):
+		var vd: Dictionary = (vm.get("villages") as Dictionary)[vid]
+		rel = int(vd.get("relation", rel))
+	return rel
+
+func _rel_value() -> int:
+	return _village_relation() if _is_foreign() else _relationship()
+
+func _res(key: String) -> int:
+	return int(GameManager.resources.get(key, 0))
+
+func _ctx() -> Dictionary:
+	return {
+		"name": _npc_name(),
+		"trait": _npc_trait(),
+		"village": _village_name(),
+		"food": _res("makanan"),
+		"wood": _res("kayu")
+	}
+
+func _fmt_pages(pages: Array) -> Array:
+	var ctx: Dictionary = _ctx()
+	var out: Array = []
+	for p in pages:
+		out.append(str(p).format(ctx))
+	return out
+
+func _trait_line() -> String:
+	var tl: String = _npc_trait().to_lower()
+	for entry in TRAIT_FLAVOR:
+		for k in entry["keys"]:
+			if str(k) in tl:
+				return str(entry[_era]).format(_ctx())
+	return str(_pick("“Aku hanyalah salah satu dari sekian yang berusaha bertahan hari ini.”", "“Aku hanyalah satu dari sekian yang berusaha menumbuhkan hidup di tanah ini.”"))
+
+# ==============================================================================
+# MEMBUKA / MENUTUP
+# ==============================================================================
+func _open_dialogue_for_npc(npc: Node2D) -> void:
+	if not is_instance_valid(npc):
+		return
+	if _close_tween and _close_tween.is_valid():
+		_close_tween.kill()
+	_closing = false
+	_root.modulate.a = 1.0
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dim_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	_current_npc = npc
+	_flags.clear()
+	_lore_idx = -1
+	_nav_stack.clear()
+	_current_node_id = "hub"
+	_current_expression = "netral"
+	_root.visible = true
+
+	_apply_era_theme(_detect_era())
+	call_deferred("_hide_legacy_npc_popups")
+
+	var gender: String = str(npc.get("gender") if npc.get("gender") != null else "perempuan")
+	_voice_pitch = 1.25 if gender == "perempuan" else 0.9
+
+	_refresh_npc_header_and_portrait()
+	# Story 012: build the other expressions in the background (one per frame).
+	var portrait_gen: Node = _get_portrait_gen()
+	if portrait_gen != null and portrait_gen.has_method("request_expression_prebuilds"):
+		portrait_gen.call("request_expression_prebuilds", npc)
+	_play_open_animation()
+
+	var rel: int = _rel_value()
+	var expr: String = "senang" if rel >= 50 else "netral"
+	_show_node({"pages": _get_greeting_pages(), "expr": expr, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
+
+func _play_open_animation() -> void:
+	if _open_tween and _open_tween.is_valid():
+		_open_tween.kill()
+	_dim_bg.modulate.a = 0.0
+	_portrait_holder.modulate.a = 0.0
+	_portrait_holder.offset_left = PORTRAIT_L - 46.0
+	_portrait_holder.offset_right = PORTRAIT_R - 46.0
+	_dialogue_box.modulate.a = 0.0
+	_dialogue_box.offset_top = BOX_TOP + 90.0
+	_dialogue_box.offset_bottom = BOX_BOTTOM + 90.0
+	_name_tab.modulate.a = 0.0
+	_name_tab.offset_left = -30.0
+	_name_tab.offset_right = 480.0
+	_era_banner.modulate.a = 0.0
+	_era_banner.offset_top = -30.0
+	_era_banner.offset_bottom = 6.0
+
+	var tw := create_tween().set_parallel(true)
+	_open_tween = tw
+	tw.tween_property(_dim_bg, "modulate:a", 1.0, 0.30)
+	tw.tween_property(_portrait_holder, "modulate:a", 1.0, 0.28)
+	tw.tween_property(_portrait_holder, "offset_left", PORTRAIT_L, 0.40).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_portrait_holder, "offset_right", PORTRAIT_R, 0.40).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_dialogue_box, "modulate:a", 1.0, 0.25)
+	tw.tween_property(_dialogue_box, "offset_top", BOX_TOP, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_dialogue_box, "offset_bottom", BOX_BOTTOM, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_name_tab, "modulate:a", 1.0, 0.30).set_delay(0.12)
+	tw.tween_property(_name_tab, "offset_left", 30.0, 0.38).set_delay(0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_name_tab, "offset_right", 540.0, 0.38).set_delay(0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	# Banner zaman: turun, tampil sebentar, lalu pudar
+	if _banner_tween and _banner_tween.is_valid():
+		_banner_tween.kill()
+	var bt := create_tween()
+	_banner_tween = bt
+	bt.set_parallel(true)
+	bt.tween_property(_era_banner, "modulate:a", 1.0, 0.35).set_delay(0.2)
+	bt.tween_property(_era_banner, "offset_top", 22.0, 0.45).set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	bt.tween_property(_era_banner, "offset_bottom", 56.0, 0.45).set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	bt.chain().tween_property(_era_banner, "modulate:a", 0.0, 0.8).set_delay(2.4)
+
+## Story-010: ends the conversation when the player was hurt (npc_node null) or when the
+## villager in conversation was attacked or died.
+func _on_conversation_interrupted(npc_node: Node) -> void:
+	if npc_node == null or npc_node == _current_npc:
+		close_dialogue()
+
+func close_dialogue() -> void:
+	_current_npc = null
+	if _closing or not _root.visible:
+		return
+	_closing = true
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_close_tween = create_tween()
+	_close_tween.tween_property(_root, "modulate:a", 0.0, 0.18)
+	_close_tween.tween_callback(func() -> void:
+		if not _closing:
+			return
+		_root.visible = false
+		_root.modulate.a = 1.0
+		_dim_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+		_root.mouse_filter = Control.MOUSE_FILTER_STOP
+		_closing = false
+	)
+
+# ==============================================================================
+# HAPUS POPUP LAMA DARI HUD
+# ==============================================================================
+func _get_portrait_gen() -> Node:
+	if is_instance_valid(_portrait_gen_cache):
+		return _portrait_gen_cache
+	var autoload_node := get_node_or_null("/root/NPCPortraitGenerator")
+	if autoload_node:
+		_portrait_gen_cache = autoload_node
+		return _portrait_gen_cache
+	if ResourceLoader.exists("res://autoload/NPCPortraitGenerator.gd"):
+		var script_res := load("res://autoload/NPCPortraitGenerator.gd") as Script
+		if script_res:
+			_portrait_gen_cache = script_res.new()
+			_portrait_gen_cache.name = "NPCPortraitGeneratorFallback"
+			add_child(_portrait_gen_cache)
+	return _portrait_gen_cache
+
+func _hide_legacy_npc_popups() -> void:
+	for hud in get_tree().get_nodes_in_group("hud"):
+		if is_instance_valid(hud):
+			var old_ov = hud.get("npc_dialog_overlay")
+			if old_ov is CanvasItem:
+				(old_ov as CanvasItem).visible = false
+				(old_ov as Node).queue_free()
+				hud.set("npc_dialog_overlay", null)
+	var scene_root: Node = get_tree().current_scene
+	if scene_root:
+		_scan_and_hide_old_dialog(scene_root)
+
+func _scan_and_hide_old_dialog(node: Node) -> void:
+	if node == self or not is_instance_valid(node):
+		return
+	if node is Control and (node as Control).visible:
+		var nm: String = node.name.to_lower()
+		if ("npc" in nm or "dialog" in nm or "interact" in nm) and ("panel" in nm or "box" in nm or "popup" in nm or "modal" in nm):
+			(node as Control).visible = false
+			return
+	for child in node.get_children():
+		_scan_and_hide_old_dialog(child)
+
+# ==============================================================================
+# HEADER & POTRET
+# ==============================================================================
+func _refresh_npc_header_and_portrait() -> void:
+	if not is_instance_valid(_current_npc):
+		return
+
+	var gen := _get_portrait_gen()
+	if gen:
+		var recipe: Dictionary = gen.call("resolve_portrait_recipe", _current_npc)
+		_portrait_rect.texture = gen.call("get_npc_portrait", _current_npc, _current_expression)
+		gen.call("request_variant_prebuilds", _current_npc, _current_expression)
+		_frame_key = ""
+		_update_portrait_frame(0.0)
+		_recipe_lbl.text = "🎨 Potret Komposit: " + str(gen.call("format_recipe_badge", recipe))
+
+	var gender: String = str(_current_npc.get("gender") if _current_npc.get("gender") != null else "perempuan")
+	var g_icon: String = "♀" if gender == "perempuan" else "♂"
+	var nm: String = _npc_name()
+	_trait_lbl.text = "• " + _npc_trait()
+
+	var rel_shown: int = 0
+	if _is_foreign():
+		var vm: Node = _vmgr()
+		rel_shown = _village_relation()
+		var status_v: String = str(vm.call("get_relation_status_label", rel_shown)) if (vm and vm.has_method("get_relation_status_label")) else "Netral"
+		_name_lbl.text = "%s %s%s" % [g_icon, nm, " ★ Kepala" if _is_chief() else ""]
+		_rel_lbl.text = "🏛 Relasi %d · %s" % [rel_shown, status_v]
+	else:
+		rel_shown = _relationship()
+		var rel_title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Kenalan"
+		_name_lbl.text = "%s %s%s" % [g_icon, nm, " • Warga Desa" if _is_recruited() else ""]
+		_rel_lbl.text = "♥ %d · %s" % [rel_shown, rel_title]
+
+	var tw := create_tween()
+	tw.tween_property(_rel_bar, "value", float(rel_shown), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _pop_portrait() -> void:
+	_punch = 1.0
+	var tw := create_tween()
+	tw.tween_property(self, "_punch", 0.0, 0.40).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+func _spawn_float(txt: String, col: Color) -> void:
+	var lbl := Label.new()
+	lbl.text = txt
+	lbl.add_theme_font_size_override("font_size", 24)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gr: Rect2 = _portrait_holder.get_global_rect()
+	lbl.position = Vector2(gr.position.x + gr.size.x * 0.5 - 30.0, gr.position.y + 40.0)
+	_root.add_child(lbl)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 70.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 1.1).set_delay(0.35)
+	tw.chain().tween_callback(lbl.queue_free)
+
+# ==============================================================================
+# SISTEM DIALOG: NODE, HALAMAN, PILIHAN
+# ==============================================================================
+func _go(label: String, node_id: String, enabled: bool = true, hint: String = "") -> Dictionary:
+	return {"label": label, "goto": node_id, "enabled": enabled, "hint": hint}
+
+func _act(label: String, action: String, enabled: bool = true, hint: String = "") -> Dictionary:
+	return {"label": label, "action": action, "enabled": enabled, "hint": hint}
+
+func _get_greeting_pages() -> Array:
+	var db: Dictionary = GREETINGS[_era]
+	var pages: Array = []
+	if _is_foreign():
+		var key: String = "foreign_chief" if _is_chief() else "foreign_citizen"
+		var rel: int = _village_relation()
+		var tier: int = 0 if rel < 30 else (1 if rel < 60 else 2)
+		pages = (db[key] as Array)[tier]
+	else:
+		var key2: String = "friend" if _is_recruited() else "stranger"
+		var rel2: int = _relationship()
+		var tier2: int = 0 if rel2 < 20 else (1 if rel2 < 50 else (2 if rel2 < 80 else 3))
+		pages = (db[key2] as Array)[tier2]
+	return _fmt_pages(pages)
+
+func _hub_choices() -> Array:
+	var c: Array = []
+	if _is_foreign():
+		c.append(_go("💬 Berbicara Santai", "fv_casual"))
+		c.append(_go("🎁 Memberi Hadiah (Upeti)", "gift"))
+		c.append(_go("🏛️ Tentang Desa & Diplomasi", "fv_village"))
+		c.append(_go("⚔️ Konflik", "conflict"))
+	elif _is_recruited():
+		c.append(_go("💬 Berbicara Santai", "casual"))
+		c.append(_go("🎁 Memberi Hadiah", "gift"))
+		c.append(_go("🏡 Tentang Desa", "village"))
+		c.append(_go("⚔️ Konflik", "conflict"))
+	else:
+		var chance: int = int(_current_npc.call("get_recruit_chance_percent")) if _current_npc.has_method("get_recruit_chance_percent") else 25
+		c.append(_go("💬 Berbicara Santai", "casual"))
+		c.append(_go("🎁 Memberi Hadiah", "gift"))
+		c.append(_act("🤝 Ajak Bergabung ke Desa (%d%%)" % chance, "recruit"))
+		c.append(_go("⚔️ Konflik", "conflict"))
+	c.append(_act("🚪 Keluar", "close"))
+	return c
+
+func _back_choice() -> Dictionary:
+	return _go("↩ Kembali", "__back")
+
+func _menu_node(p_paleo: String, p_neo: String, choices: Array, menu: String) -> Dictionary:
+	return {"pages": _fmt_pages([str(_pick(p_paleo, p_neo))]), "expr": "netral", "choices": choices, "menu": menu, "menu_only": true}
+
+# ---------------------------------------------------------------- helper data
+func _trait_kind() -> String:
+	var tl: String = _npc_trait().to_lower()
+	for k in ["marah", "keras", "galak", "berani", "gagah", "tangguh"]:
+		if k in tl:
+			return "fierce"
+	for k in ["takut", "penakut", "malu", "pendiam", "waspada", "cemas"]:
+		if k in tl:
+			return "meek"
+	return "calm"
+
+func _prop(names: Array) -> Variant:
+	if not is_instance_valid(_current_npc):
+		return null
+	for n in names:
+		var v: Variant = _current_npc.get(n)
+		if v != null:
+			return v
+	return null
+
+func _job_from_text(txt: String) -> String:
+	var t: String = txt.to_lower()
+	if "buru" in t or "tani" in t or "makan" in t or "food" in t or "gembala" in t:
+		return "food"
+	if "kayu" in t or "tebang" in t or "wood" in t:
+		return "wood"
+	if "batu" in t or "tambang" in t or "stone" in t or "miner" in t:
+		return "stone"
+	if "jaga" in t or "guard" in t or "prajurit" in t:
+		return "guard"
+	if "kulit" in t or "tembikar" in t or "kriya" in t or "craft" in t or "kerajinan" in t:
+		return "craft"
+	return ""
+
+func _get_job_id() -> String:
+	if not is_instance_valid(_current_npc):
+		return ""
+	var m: String = str(_current_npc.get_meta("job_id", ""))
+	if m != "":
+		return m
+	var v: Variant = _prop(["job", "profession", "pekerjaan", "role", "current_job", "occupation"])
+	return _job_from_text(str(v)) if v != null else ""
+
+func _job_name(jid: String, fallback: String) -> String:
+	var jobs: Dictionary = JOBS[_era]
+	return str((jobs[jid] as Dictionary)["name"]) if jobs.has(jid) else fallback
+
+func _assign_job(job_id: String, permanent: bool) -> void:
+	var npc: Node2D = _current_npc
+	var methods: Array = ["set_job", "change_job", "assign_job", "assign_task"] if permanent else ["assign_task", "set_task", "set_job"]
+	var called: bool = false
+	for m in methods:
+		if npc.has_method(m):
+			npc.call(m, job_id)
+			called = true
+			break
+	if not called:
+		var props: Array = ["job", "profession", "pekerjaan"] if permanent else ["current_task", "task"]
+		for pn in props:
+			if npc.get(pn) is String:
+				npc.set(pn, _job_name(job_id, job_id) if permanent else job_id)
+				break
+	npc.set_meta("job_id" if permanent else "task_id", job_id)
+	var sig: String = "npc_job_changed" if permanent else "npc_task_assigned"
+	if GameManager.has_signal(sig):
+		GameManager.emit_signal(sig, npc, job_id)
+
+func _expel_npc() -> void:
+	var npc: Node2D = _current_npc
+	for m in ["expel_from_village", "kick_out", "leave_village", "remove_from_village", "expel"]:
+		if npc.has_method(m):
+			npc.call(m)
+			break
+	if npc.get("is_recruited") == true:
+		npc.set("is_recruited", false)
+	npc.set_meta("expelled", true)
+	_change_rel(-40, false)
+	if GameManager.has_signal("npc_expelled"):
+		GameManager.emit_signal("npc_expelled", npc)
+
+# ---------------------------------------------------------------- MENU NODES
+func _node_casual() -> Dictionary:
+	var c: Array = [
+		_go("📖 Latar Belakang", "about"),
+		_go("🪪 Status & Kondisi", "status"),
+		_go("💭 Impian & Kekhawatiran", "dream"),
+		_go("🍃 Tanya Kabar", "news"),
+		_go("📜 Kisah Leluhur", "lore"),
+		_act("🗨️ Obrolan Ringan (+♥)", "chat"),
+		_back_choice()
+	]
+	return _menu_node("“Mau mengobrol? Duduklah dekat api, kita bicara santai.”", "“Santai saja. Mau bicara soal apa?”", c, "💬 Berbicara Santai")
+
+func _node_fv_casual() -> Dictionary:
+	var c: Array = [
+		_act("💬 Berbincang Keadaan Desa (+4)", "village_chat"),
+		_go("🏛️ Sejarah Desa", "fv_history"),
+		_go("🪶 Adat & Kebiasaan", "fv_customs"),
+		_go("⚠️ Ancaman di Sekitar", "fv_threat"),
+		_go("📜 Dengar Sebuah Kisah", "lore"),
+		_go("📖 Tentang Lawan Bicara", "about"),
+		_back_choice()
+	]
+	return _menu_node("“Kau ingin bertukar kabar? Silakan, tamu.”", "“Mari bercakap-cakap. Apa yang ingin kau tahu?”", c, "💬 Berbicara Santai")
+
+func _node_village() -> Dictionary:
+	var c: Array = [
+		_go("📋 Beri Tugas Hari Ini", "task"),
+		_go("🔄 Mutasi Pekerjaan", "transfer"),
+		_go("🧾 Kewajiban Desa", "duty"),
+		_go("📊 Laporan Kinerja & Desa", "report"),
+		_go("🎓 Minta Nasihat / Usul", "advice"),
+		_act("🏅 Beri Penghargaan (+5 ♥)", "praise", not _flags.get("praise", false), "Hanya sekali per percakapan"),
+		_back_choice()
+	]
+	return _menu_node("“Urusan suku, ya? Katakan, Kepala Desa.”", "“Soal desa? Aku siap menerima perintahmu.”", c, "🏡 Tentang Desa")
+
+func _node_fv_village() -> Dictionary:
+	var kn: String = str(_pick("🔥 Bertukar Pengetahuan: Api & Buru (+6)", "🌾 Bertukar Pengetahuan: Benih (+6)"))
+	var c: Array = [
+		_act("⚖️ Berdagang Barter", "village_trade"),
+		_go("🕊️ Bicarakan Persekutuan", "fv_alliance"),
+		_act(kn, "village_knowledge", not _flags.get("knowledge", false), "Hanya sekali per percakapan"),
+		_back_choice()
+	]
+	return _menu_node("“Urusan antar desa? Baik, mari bicara.”", "“Urusan antar desa? Silakan duduk.”", c, "🏛️ Desa & Diplomasi")
+
+func _node_gift() -> Dictionary:
+	var f: int = _res("makanan")
+	var w: int = _res("kayu")
+	var s: int = _res("batu")
+	var nope: String = "Stok tidak cukup"
+	var c: Array = []
+	if _is_foreign():
+		c = [
+			_act("🍖 Upeti Makanan ×5 (+12 Relasi) • %d" % f, "tribute|makanan|5|12", f >= 5, nope),
+			_act("🍖 Upeti Besar ×15 (+30 Relasi) • %d" % f, "tribute|makanan|15|30", f >= 15, nope),
+			_act("🪵 Upeti Kayu ×5 (+9 Relasi) • %d" % w, "tribute|kayu|5|9", w >= 5, nope),
+			_act("🪨 Upeti Batu ×5 (+9 Relasi) • %d" % s, "tribute|batu|5|9", s >= 5, nope),
+			_back_choice()
+		]
+		return _menu_node("“Kau membawa upeti? Letakkan di sini.”", "“Upeti? Kami menerima hadiah yang tulus.”", c, "🎁 Upeti Persahabatan")
+	c = [
+		_act("🍖 Makanan ×3 • stok %d" % f, "gift|makanan|3", f >= 3, nope),
+		_act("🍖 Bekal Besar ×10 • stok %d" % f, "gift|makanan|10", f >= 10, nope),
+		_act("🪵 Kayu ×3 • stok %d" % w, "gift|kayu|3", w >= 3, nope),
+		_act("🪵 Kayu ×10 • stok %d" % w, "gift|kayu|10", w >= 10, nope),
+		_act("🪨 Batu ×3 • stok %d" % s, "gift|batu|3", s >= 3, nope),
+		_act("🪨 Batu ×10 • stok %d" % s, "gift|batu|10", s >= 10, nope),
+		_back_choice()
+	]
+	return _menu_node("[i]{name} melirik tanganmu, penasaran.[/i] “Kau membawa sesuatu?”", "[i]{name} mengangkat alis, tersenyum.[/i] “Apa itu untukku?”", c, "🎁 Memberi Hadiah")
+
+func _node_task() -> Dictionary:
+	var c: Array = []
+	for jid in ["food", "wood", "stone", "guard", "craft"]:
+		var j: Dictionary = (JOBS[_era] as Dictionary)[jid]
+		c.append(_act("%s %s" % [j["icon"], j["name"]], "task|" + jid, true, "Tugas: " + str(j["desc"])))
+	c.append(_act("🌙 Istirahatkan Hari Ini (+1 ♥)", "task|rest", not _flags.get("rest", false), "Hanya sekali per percakapan"))
+	c.append(_back_choice())
+	return _menu_node("“Tugas apa yang kau berikan untukku hari ini?”", "“Apa yang harus kukerjakan hari ini?”", c, "📋 Beri Tugas Hari Ini")
+
+func _node_transfer() -> Dictionary:
+	var cur: String = _get_job_id()
+	var c: Array = []
+	for jid in ["food", "wood", "stone", "guard", "craft"]:
+		var j: Dictionary = (JOBS[_era] as Dictionary)[jid]
+		c.append(_act("🔄 Jadikan %s" % j["name"], "job|" + jid, cur != jid, "Sudah menjabat" if cur == jid else "Bidang: " + str(j["desc"])))
+	c.append(_back_choice())
+	var title: String = "🔄 Mutasi • Kini: " + _job_name(cur, "belum ada")
+	return _menu_node("“Mau memindahkan tugas tetapku?”", "“Kau ingin aku berganti pekerjaan?”", c, title)
+
+func _node_duty() -> Dictionary:
+	var c: Array = []
+	for did in DUTIES.keys():
+		var d: Dictionary = DUTIES[did]
+		var info: Dictionary = d[_era]
+		var active: bool = _current_npc.get_meta("duty_" + str(did), false) == true
+		var asked: bool = _flags.get("duty_asked_" + str(did), false) == true
+		var lbl: String = "%s %s" % ["✅" if active else "📌", info["name"]]
+		c.append(_act(lbl, "duty|" + str(did), (not active) and (not asked), "Butuh relasi ≥ %d • %s" % [int(d["min_rel"]), info["desc"]]))
+	c.append(_back_choice())
+	return _menu_node("“Kewajiban apa yang kau tetapkan untukku?”", "“Kewajiban desa apa yang harus kupikul?”", c, "🧾 Kewajiban Desa")
+
+func _node_report() -> Dictionary:
+	var jid: String = _get_job_id()
+	var jname: String = _job_name(jid, "belum ditetapkan")
+	var dnames: Array = []
+	for did in DUTIES.keys():
+		if _current_npc.get_meta("duty_" + str(did), false) == true:
+			dnames.append(str(((DUTIES[did] as Dictionary)[_era] as Dictionary)["name"]))
+	var duty_txt: String = ", ".join(dnames) if dnames.size() > 0 else "belum ada kewajiban khusus"
+	var f: int = _res("makanan")
+	var w: int = _res("kayu")
+	var s: int = _res("batu")
+	var need: String = "makanan" if (f <= w and f <= s) else ("kayu" if w <= s else "batu")
+	var pages: Array = [
+		"[i]{name} merapikan pikirannya sebelum melapor.[/i]",
+		"“Jabatanku: [b]%s[/b]. Kewajiban: %s.”" % [jname, duty_txt],
+		"“Simpanan desa: makanan {food}, kayu {wood}, batu %d. Yang paling perlu ditambah: [b]%s[/b].”" % [s, need]
+	]
+	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("🎓 Minta Nasihat / Usul", "advice"), _back_choice()], "menu": "📊 Laporan Kinerja"}
+
+func _node_status() -> Dictionary:
+	var jid: String = _get_job_id()
+	var rel: int = _relationship()
+	var title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Kenalan"
+	var job_txt: String = _job_name(jid, "belum ditetapkan") if _is_recruited() else "— (belum bergabung)"
+	var p1: String = "[b]%s[/b]  •  Sifat: %s\nPekerjaan: %s\nHubungan: ♥ %d/100 (%s)" % [_npc_name(), _npc_trait(), job_txt, rel, title]
+	var pairs: Array = [
+		["Kesehatan", ["health", "hp", "kesehatan"]],
+		["Energi", ["energy", "stamina", "energi"]],
+		["Rasa Lapar", ["hunger", "lapar"]],
+		["Suasana Hati", ["mood", "happiness", "kebahagiaan", "morale"]]
+	]
+	var lines: Array = []
+	for pr in pairs:
+		var v: Variant = _prop(pr[1])
+		if v != null and (v is int or v is float or v is String):
+			lines.append("%s %s" % [pr[0], String.num(float(v), 1) if v is float else str(v)])
+	var p2: String = ("Kondisi: " + ", ".join(lines) + ".") if lines.size() > 0 else _npc_name() + " tampak sehat dan cukup bertenaga hari ini."
+	return {"pages": [p1, p2, _trait_line()], "expr": "netral", "choices": [_go("📖 Latar Belakang", "about"), _back_choice()], "menu": "🪪 Status & Kondisi"}
+
+func _node_dream() -> Dictionary:
+	var db: Array = DREAMS[_era]
+	var pair: Array = db[randi() % db.size()]
+	var pages: Array = [str(_pick("[i]{name} menatap api cukup lama sebelum menjawab.[/i]", "[i]{name} menatap cakrawala cukup lama sebelum menjawab.[/i]")), pair[0], pair[1]]
+	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("💭 Dengar Yang Lain", "dream"), _back_choice()], "menu": "💭 Impian & Kekhawatiran"}
+
+func _node_conflict() -> Dictionary:
+	var apology_ok: bool = _flags.get("conflict", false) == true
+	var c: Array = []
+	if _is_foreign():
+		c = [
+			_act("💰 Tuntut Upeti dari Desa Ini", "conflict|demand"),
+			_act("😠 Hina Warga & Adat Desa (-12)", "conflict|insult"),
+			_go("⚔️ Nyatakan Permusuhan Antar Desa", "confirm_hostile"),
+			_act("🕊️ Minta Damai (+5 Relasi)", "conflict|apology", apology_ok, "Hanya setelah terjadi konflik"),
+			_back_choice()
+		]
+	else:
+		var own: bool = _is_recruited()
+		c.append(_act("😠 Tegur Keras (-3)" if own else "😠 Hina (-4)", "conflict|scold" if own else "conflict|insult"))
+		if own:
+			c.append(_act("⚖️ Hukum & Potong Jatah (-6)", "conflict|punish"))
+		else:
+			c.append(_act("🗡️ Ancam (-8)", "conflict|threat"))
+		c.append(_go("⚔️ Nyatakan Permusuhan (-25)", "confirm_hostile"))
+		c.append(_act("🕊️ Minta Maaf / Berdamai (+4)", "conflict|apology", apology_ok, "Hanya setelah terjadi konflik"))
+		if own:
+			c.append(_go("🚪 Keluarkan dari Desa", "confirm_expel"))
+		c.append(_back_choice())
+	return _menu_node("[i]Suasana mendadak menegang.[/i]", "[i]Udara terasa lebih berat.[/i]", c, "⚔️ Konflik")
+
+func _node_confirm_hostile() -> Dictionary:
+	var pages: Array
+	if _is_foreign():
+		pages = ["[i]Semua mata tertuju padamu.[/i]", "Menyatakan permusuhan pada Desa {village} akan merusak relasi dan menutup jalur dagang serta diplomasi. Lanjutkan?"]
+	else:
+		pages = ["[i]Kata-kata ini tak mudah ditarik kembali.[/i]", "Menyatakan permusuhan pada {name} akan menghancurkan hubungan kalian. Lanjutkan?"]
+	return {"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("⚔️ Ya, Nyatakan Permusuhan", "conflict|hostile"), _go("↩ Batal", "__back")], "menu": "⚠️ Konfirmasi", "menu_only": true}
+
+func _node_confirm_expel() -> Dictionary:
+	var pages: Array = ["[i]Keputusan ini akan mengubah hidup {name}.[/i]", "{name} akan diusir dari desa dan hubungan akan rusak parah. Yakin?"]
+	return {"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("🚪 Ya, Usir dari Desa", "expel"), _go("↩ Batal", "__back")], "menu": "⚠️ Konfirmasi", "menu_only": true}
+
+# ---------------------------------------------------------------- AKSI BERPARAMETER
+func _do_gift(res_key: String, amt: int) -> Dictionary:
+	if _res(res_key) < amt:
+		return {"msg": ["Stok %s tidak cukup untuk hadiah ini." % res_key], "expr": "ragu"}
+	var r: Dictionary = {}
+	if _current_npc.has_method("interact_gift"):
+		var rv: Variant = _current_npc.call("interact_gift", res_key, amt)
+		if rv is Dictionary:
+			r = rv
+	if r.is_empty():
+		GameManager.resources[res_key] = _res(res_key) - amt
+		GameManager.resources_changed.emit()
+		_change_rel(maxi(1, int(ceil(float(amt) / 3.0))), false)
+		r = {"ok": true, "msg": "{name} menerima %d %s dengan senang hati." % [amt, res_key]}
+	var txt: String = str(r.get("msg", ""))
+	if txt == "":
+		txt = "{name} menerima pemberianmu."
+	return {"msg": _fmt_pages([txt]), "expr": "senang" if r.get("ok", false) == true else "ragu"}
+
+func _do_tribute(res_key: String, amt: int, gain: int) -> Dictionary:
+	GameManager.resources[res_key] = _res(res_key) - amt
+	GameManager.resources_changed.emit()
+	var vm: Node = _vmgr()
+	var vid: String = _village_id()
+	var new_rel: int = int(vm.call("modify_village_relation", vid, gain)) if (vm and vid != "") else gain
+	var st: String = str(vm.call("get_relation_status_label", new_rel)) if (vm and vm.has_method("get_relation_status_label")) else "Netral"
+	return {"msg": ["[i]Upeti diletakkan di hadapan utusan desa.[/i]",
+		"Desa %s menyambut baik upetimu! Hubungan antar desa kini %d/100 (%s)." % [_village_name(), new_rel, st]], "expr": "senang"}
+
+func _do_task(tid: String) -> Dictionary:
+	if tid == "rest":
+		_flags["rest"] = true
+		_change_rel(1, false)
+		return {"msg": _fmt_pages([str(_pick("[i]{name} merebahkan diri dekat api dan menutup mata.[/i]", "[i]{name} duduk di bawah atap rumbia dan menyeruput air.[/i]")), "“Sudah lama tak ada yang menyuruhku istirahat. Terima kasih.”"]), "expr": "senang"}
+	var j: Dictionary = (JOBS[_era] as Dictionary)[tid]
+	_assign_job(tid, false)
+	var tones: Dictionary = {
+		"fierce": "“Beri aku tugas seberat apa pun—akan kuselesaikan lebih cepat dari siapa pun.”",
+		"meek": "“B-baik. Aku akan berusaha sebaik mungkin, jangan kecewa ya.”",
+		"calm": "“Siap. Akan kukerjakan sebaik-baiknya.”"
+	}
+	return {"msg": _fmt_pages(["[i]{name} mengangguk mantap.[/i]", "“Hari ini aku bertugas sebagai [b]%s[/b]: %s.”" % [j["name"], j["desc"]], str(tones[_trait_kind()])]), "expr": "senang"}
+
+func _do_job(jid: String) -> Dictionary:
+	var j: Dictionary = (JOBS[_era] as Dictionary)[jid]
+	var rel: int = _relationship()
+	_assign_job(jid, true)
+	if rel >= 30:
+		_change_rel(1, false)
+		return {"msg": _fmt_pages(["[i]{name} menerima penugasan baru dengan antusias.[/i]", "“Mulai sekarang aku [b]%s[/b]. Aku akan belajar dengan cepat!”" % j["name"]]), "expr": "senang"}
+	_change_rel(-2, false)
+	return {"msg": _fmt_pages(["[i]{name} mengerutkan dahi.[/i]", "“Pindah lagi...? Baiklah, aku jadi [b]%s[/b]. Tapi lain kali tanyakan pendapatku dulu.”" % j["name"]]), "expr": "ragu"}
+
+func _do_duty(did: String) -> Dictionary:
+	_flags["duty_asked_" + did] = true
+	var d: Dictionary = DUTIES[did]
+	var info: Dictionary = d[_era]
+	if _relationship() >= int(d["min_rel"]):
+		_current_npc.set_meta("duty_" + did, true)
+		_change_rel(1, false)
+		return {"msg": _fmt_pages(["[i]{name} mengangguk tanpa membantah.[/i]", "“Baik, Kepala Desa. Mulai sekarang aku akan %s.”" % info["desc"]]), "expr": "senang"}
+	return {"msg": _fmt_pages(["[i]{name} bergeming.[/i]", "“Untuk %s... aku belum cukup percaya. Beri aku waktu, dan tunjukkan dulu kepedulianmu.”" % info["desc"]]), "expr": "ragu"}
+
+func _do_conflict(kind: String) -> Dictionary:
+	var vm: Node = _vmgr()
+	var vid: String = _village_id()
+	var msg: Array = []
+	var expr: String = "ragu"
+	if kind != "apology":
+		_flags["conflict"] = true
+	if _is_foreign():
+		var vr: Dictionary = VREACT[_era]
+		match kind:
+			"demand":
+				if _village_relation() >= 50:
+					GameManager.resources["makanan"] = _res("makanan") + 5
+					GameManager.resources_changed.emit()
+					_change_rel(-8, false)
+					msg = vr["demand_ok"]
+				else:
+					_change_rel(-10, false)
+					msg = vr["demand_no"]
+			"insult":
+				_change_rel(-12, false)
+				msg = vr["insult"]
+			"hostile":
+				if vm and vm.has_method("declare_hostility"):
+					vm.call("declare_hostility", vid)
+				_change_rel(-40, false)
+				msg = vr["hostile"]
+			"apology":
+				_flags["conflict"] = false
+				_change_rel(5, false)
+				msg = ["[i]{name} menimbang permintaan maafmu dengan wajah datar.[/i]", "“Maaf diterima... perlahan. Kepercayaan tak kembali dalam semalam.”"]
+				expr = "netral"
+	else:
+		var amounts: Dictionary = {"scold": -3, "punish": -6, "insult": -4, "threat": -8, "hostile": -25, "apology": 4}
+		_change_rel(int(amounts.get(kind, -2)), false)
+		msg = [str((REACT[kind] as Dictionary)[_trait_kind()])]
+		if kind == "apology":
+			_flags["conflict"] = false
+			expr = "netral"
+	return {"msg": _fmt_pages(msg), "expr": expr}
+
+func _expel_flow() -> void:
+	_expel_npc()
+	var pages: Array = _pick(EXPEL["paleolitikum"], EXPEL["neolitikum"])
+	_show_node({"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("🚪 Tinggalkan Percakapan", "close")], "menu": ""})
+
+func _get_node(id: String) -> Dictionary:
+	var f: int = _res("makanan")
+	var w: int = _res("kayu")
+	var rel: int = _relationship()
+	match id:
+		"casual": return _node_casual()
+		"fv_casual": return _node_fv_casual()
+		"village": return _node_village()
+		"fv_village": return _node_fv_village()
+		"gift": return _node_gift()
+		"task": return _node_task()
+		"transfer": return _node_transfer()
+		"duty": return _node_duty()
+		"report": return _node_report()
+		"status": return _node_status()
+		"dream": return _node_dream()
+		"conflict": return _node_conflict()
+		"confirm_hostile": return _node_confirm_hostile()
+		"confirm_expel": return _node_confirm_expel()
+		"hub":
+			var lines: Array = HUB_PROMPTS[_era]
+			return {"pages": _fmt_pages([lines[randi() % lines.size()]]), "expr": "netral", "choices": _hub_choices(), "menu": "Pilih Percakapan", "menu_only": true}
+
+		# ------------------------------ KABAR ------------------------------
+		"news":
+			var q: String = str(_pick("[i]{name} mengangguk, memberi isyarat agar kau bertanya.[/i]", "[i]{name} menepuk debu dari tangan dan menoleh padamu.[/i]"))
+			return {"pages": _fmt_pages([q, str(_pick("“Kabar tentang apa yang ingin kau dengar?”", "“Kabar apa yang kau cari?”"))]), "expr": "netral",
+				"choices": [_go("🍖 Soal Persediaan Makanan", "news_food"), _go("🛡️ Soal Keamanan & Kayu", "news_safe"), _go("🌦️ Soal Cuaca & Musim", "news_season"), _back_choice()]}
+		"news_food":
+			var mood: int = 0 if f < 8 else (1 if f < 30 else 2)
+			var paleo_txt: Array = [
+				["[i]{name} meraba perutnya dan menggeleng pelan.[/i]", "“Simpanan daging kering nyaris habis—tinggal {food} bagian. Para pemburu pulang dengan tangan kosong. Kalau buruan tak datang, kita mengunyah umbi pahit.”"],
+				["“Cukup untuk beberapa malam ({food} bagian). Tapi jangan lengah; kawanan rusa bisa pindah kapan saja.”"],
+				["[i]{name} tertawa sambil menunjuk tumpukan daging asap.[/i]", "“Simpanan penuh—{food} bagian! Tak ada anak yang menangis lapar malam ini. Semoga roh buruan masih ramah pada kita.”"]
+			]
+			var neo_txt: Array = [
+				["[i]{name} membuka lumbung dan memperlihatkan dasar keranjang yang nyaris kosong.[/i]", "“Lumbung tinggal {food} bagian. Panen belum tiba, sementara mulut yang harus diberi makan terus bertambah.”"],
+				["“Persediaan cukup ({food} bagian), asal tak ada gagal panen. Tapi aku lebih tenang kalau lumbung lebih penuh.”"],
+				["[i]{name} menepuk guci-guci penyimpanan yang berjejer rapi.[/i]", "“Lumbung melimpah—{food} bagian! Kita bisa berbagi, bahkan menukar kelebihannya dengan desa lain.”"]
+			]
+			var all: Array = _pick(paleo_txt, neo_txt)
+			return {"pages": _fmt_pages(all[mood]), "expr": ["ragu", "netral", "senang"][mood],
+				"choices": [_go("🛡️ Soal Keamanan & Kayu", "news_safe"), _go("🌦️ Soal Cuaca & Musim", "news_season"), _back_choice()]}
+		"news_safe":
+			var low_wood: bool = w < 10
+			var p_txt: Array = [
+				["[i]{name} melempar ranting terakhir ke api dan memandang gelap di luar gua.[/i]", "“Kayu bakar menipis—{wood} potong. Api yang kecil mengundang mata-mata di kegelapan. Macan tutul mencium kelemahan.”"],
+				["“Api menyala besar ({wood} kayu di simpanan). Macan tutul hanya berani mengintai dari jauh. Tidur nyenyaklah malam ini.”"]
+			]
+			var n_txt: Array = [
+				["[i]{name} memeriksa pagar yang miring di beberapa sisi.[/i]", "“Kayu cuma {wood} potong, pagar belum lengkap. Serigala sudah beberapa kali mengitari kandang ternak.”"],
+				["“Pagar kokoh dan kayu cukup ({wood}). Ternak aman, begitu pula anak-anak yang bermain di tepi ladang.”"]
+			]
+			var set_txt: Array = _pick(p_txt, n_txt)
+			var idx: int = 0 if low_wood else 1
+			return {"pages": _fmt_pages(set_txt[idx]), "expr": "ragu" if low_wood else "bangga",
+				"choices": [_go("🍖 Soal Persediaan Makanan", "news_food"), _go("🌦️ Soal Cuaca & Musim", "news_season"), _back_choice()]}
+		"news_season":
+			var sl: Array = SEASON_LINES[_era]
+			var pages: Array = (sl[randi() % sl.size()] as Array).duplicate()
+			pages.append(_trait_line())
+			return {"pages": _fmt_pages(pages), "expr": "netral",
+				"choices": [_go("🍖 Soal Persediaan Makanan", "news_food"), _go("🛡️ Soal Keamanan & Kayu", "news_safe"), _back_choice()]}
+
+		# ----------------------------- PEKERJAAN ---------------------------
+		"work":
+			var need: String = "food" if f < 15 else ("wood" if w < 15 else "none")
+			var txt: Dictionary = {
+				ERA_PALEO: {
+					"food": ["[i]{name} mengusap mata tombak sambil menghela napas.[/i]", "“Pekerjaanku mengikuti jejak, mengasah batu, dan menunggu. Tapi mulut kita lebih banyak dari daging. Kalau bisa, kirim lebih banyak orang berburu.”"],
+					"wood": ["[i]{name} menunjuk tumpukan ranting yang menyusut.[/i]", "“Aku mencari kayu kering setiap hari, tapi api lahap sekali. Tolong, tambah tenaga untuk mengumpulkan kayu.”"],
+					"none": ["[i]{name} memperlihatkan serpihan batu api yang baru dipecah.[/i]", "“Hari ini tenang. Aku menyiapkan kulit, tulang, dan batu untuk perkakas baru. Kalau ada ide alat yang kau perlukan, katakan.”"]
+				},
+				ERA_NEO: {
+					"food": ["[i]{name} menyeka keringat sambil memandang bedeng yang masih hijau muda.[/i]", "“Aku menyiangi dan mengairi dari pagi. Tapi ladang butuh waktu, sementara lumbung menipis. Tambahkan petani dan jangan telat musim tanam.”"],
+					"wood": ["[i]{name} menunjuk tiang rumah yang belum selesai.[/i]", "“Gubuk tambahan sudah dirancang, tapi kayunya kurang. Tolong, kirim orang menebang di hutan.”"],
+					"none": ["[i]{name} memutar roda tembikar sederhana sambil tersenyum.[/i]", "“Pekerjaan lancar. Aku sedang mencoba corak baru untuk kendi—mungkin bisa ditukar dengan desa tetangga.”"]
+				}
+			}
+			var mood2: int = {"food": 0, "wood": 0, "none": 2}[need]
+			return {"pages": _fmt_pages(txt[_era][need]), "expr": "ragu" if need != "none" else "senang",
+				"choices": [
+					_act("📋 Janji Mengatur Pasokan (+2 ♥)", "work_promise", not _flags.get("promise", false), "Hanya sekali per percakapan"),
+					_act("🌙 Suruh Beristirahat Sejenak (+1 ♥)", "work_rest", not _flags.get("rest", false), "Hanya sekali per percakapan"),
+					_back_choice()]}
+
+		# ------------------------------ KISAH ------------------------------
+		"lore", "lore_next":
+			var db: Array = LORE[_era]
+			var pick: int = randi() % db.size()
+			if db.size() > 1:
+				while pick == _lore_idx:
+					pick = randi() % db.size()
+			_lore_idx = pick
+			var entry: Dictionary = db[pick]
+			return {"pages": _fmt_pages(entry["pages"]), "expr": "netral",
+				"choices": [_go("❓ Apa Makna Kisah Itu?", "lore_moral"), _go("🔁 Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
+		"lore_moral":
+			var entry2: Dictionary = (LORE[_era] as Array)[maxi(_lore_idx, 0)]
+			return {"pages": _fmt_pages([entry2["moral"]]), "expr": "bangga",
+				"rel_delta": 2, "once": "lore_bonus",
+				"choices": [_go("🔁 Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
+
+		# ------------------------------ NASIHAT ----------------------------
+		"advice":
+			var pages2: Array
+			if w < 10:
+				pages2 = _pick(
+					["[i]{name} menatap api yang lemah.[/i]", "“Nasihatku sederhana: jangan biarkan api padam. Simpan kayu lebih dari sepuluh potong. Tanpa api, tak ada yang aman—baik dari dingin maupun dari taring.”"],
+					["[i]{name} menyentuh tiang pagar yang rapuh.[/i]", "“Jangan menunda: kayu itu pondasi segalanya, dari rumah, pagar, hingga tungku. Simpan lebih dari sepuluh potong sebelum membangun yang lain.”"])
+			elif f < 10:
+				pages2 = _pick(
+					["[i]{name} berpikir sambil menggaruk kepala.[/i]", "“Lapar membuat orang gegabah dan lemah. Utamakan makanan sebelum memikirkan hal lain. Perut kenyang, suku tenang.”"],
+					["[i]{name} berlutut dan mengambil segenggam tanah.[/i]", "“Prioritaskan ladang dan lumbung. Dengan pangan yang aman, desa bisa memikirkan perkakas, kendi, dan dagang.”"])
+			else:
+				pages2 = _pick(
+					["[i]{name} menatap langit penuh bintang, lama.[/i]", "“Kita masih hidup dari apa yang alam beri hari ini. Kalau suatu saat kita belajar menanam dan menjinakkan hewan, kita tak lagi harus mengikuti jejak buruan.”", "“Itu perubahan besar. Tapi mungkin kau yang akan memimpinnya.”"],
+					["[i]{name} menatap jauh ke arah bukit.[/i]", "“Desa kita sudah stabil. Tapi desa tetangga juga tumbuh—dan lumbung yang penuh mengundang iri. Pikirkan dagang dan pagar, bukan hanya panen.”"])
+			return {"pages": _fmt_pages(pages2), "expr": "bangga",
+				"choices": [_go("📜 Dengar Kisah Leluhur", "lore"), _back_choice()]}
+
+		# ---------------------------- ORANG ASING --------------------------
+		"about":
+			var back_story: String = str(_pick(
+				"“Aku lahir saat salju terakhir mencair. Sukuku terpecah oleh kawanan serigala. Sejak itu aku berkelana, mencari api yang tak akan padam.”",
+				"“Dulu kami panen bersama di lembah sungai. Banjir menghanyutkan lumbung kami. Sejak itu aku mencari tanah subur yang tak gampang berubah.”"))
+			var ch: Array = [_go("📜 Dengar Sebuah Kisah", "lore")]
+			if not _is_recruited():
+				ch.append(_act("🤝 Ajak Bergabung ke Desa", "recruit"))
+			ch.append(_back_choice())
+			return {"pages": _fmt_pages(["[i]{name} berpikir sejenak, memilih kata-kata.[/i]", _trait_line(), back_story]), "expr": "netral", "choices": ch}
+
+		# ----------------------------- DESA ASING --------------------------
+		"fv_about":
+			return {"pages": _fmt_pages([str(_pick("“Apa yang ingin kau ketahui tentang Desa {village}? Tanyakan, tapi hati-hati dengan kata-katamu.”", "“Silakan tanya soal Desa {village}. Kami tak punya banyak rahasia—kecuali jumlah isi lumbung.”"))]), "expr": "netral",
+				"choices": [_go("🏛️ Sejarah Desa", "fv_history"), _go("🪶 Adat & Kebiasaan", "fv_customs"), _go("⚠️ Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+		"fv_history":
+			var h_p: Array = [
+				["[i]{name} menatap api seolah melihat masa lalu.[/i]", "“Desa {village} dimulai dari tiga keluarga yang selamat dari musim dingin panjang. Kami bertahan karena tak meninggalkan yang lemah.”"],
+				["“Para tetua kami pernah bentrok dengan suku di seberang sungai. Perdamaian dicapai setelah dua pemimpin berbagi daging di tengah lembah.”"]
+			]
+			var h_n: Array = [
+				["[i]{name} mengusap pagar kayu yang menua.[/i]", "“Desa {village} dibangun setelah banjir memaksa kami meninggalkan lembah. Kami memilih tanah tinggi, dan sejak itu belum pernah kehilangan benih.”"],
+				["“Kepala desa pertama kami adalah perempuan penenun. Ia menukar kain dan kendi dengan benih dari desa-desa jauh.”"]
+			]
+			var hh: Array = _pick(h_p, h_n)
+			return {"pages": _fmt_pages(hh[randi() % hh.size()]), "expr": "bangga", "choices": [_go("🪶 Adat & Kebiasaan", "fv_customs"), _go("⚠️ Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+		"fv_customs":
+			var cu_p: Array = ["[i]{name} menunjukkan kalung taring di lehernya.[/i]", "“Setiap pemburu yang berhasil menjatuhkan mangsa besar menerima satu taring. Kalung ini adalah kisah hidupku. Orang asing yang membawa daging sebagai hadiah selalu disambut.”"]
+			var cu_n: Array = ["[i]{name} menunjuk pola anyaman di dinding gubuk.[/i]", "“Setiap keluarga punya corak sendiri di tembikar dan tenun. Menukar kendi dengan corak keluarga lain adalah tanda persahabatan tertinggi di desa kami.”"]
+			return {"pages": _fmt_pages(_pick(cu_p, cu_n)), "expr": "senang", "choices": [_go("🏛️ Sejarah Desa", "fv_history"), _go("⚠️ Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+		"fv_threat":
+			var vr: int = _village_relation()
+			var open_up: bool = vr >= 40
+			var th_p: Array = [
+				["[i]{name} melirik kiri-kanan sebelum menjawab.[/i]", "“Hal itu bukan untuk telinga orang asing. Datanglah kembali kalau api kita sudah saling kenal.”"],
+				["[i]{name} merendahkan suara.[/i]", "“Kawanan serigala besar mengitari lembah barat. Jangan lewat sana saat senja. Kami kehilangan dua pemburu di sana.”"]
+			]
+			var th_n: Array = [
+				["[i]{name} melirik kiri-kanan sebelum menjawab.[/i]", "“Aku tak bisa membuka keadaan pertahanan desa pada orang yang belum kami kenal.”"],
+				["[i]{name} merendahkan suara.[/i]", "“Ada kelompok pengembara lapar di hutan utara. Mereka sudah dua kali mencoba mencuri benih dari lumbung kami. Waspadalah.”"]
+			]
+			var tt: Array = _pick(th_p, th_n)
+			return {"pages": _fmt_pages(tt[1 if open_up else 0]), "expr": "netral" if open_up else "ragu",
+				"choices": [_go("🏛️ Sejarah Desa", "fv_history"), _go("🪶 Adat & Kebiasaan", "fv_customs"), _back_choice()]}
+		"fv_alliance":
+			var vr2: int = _village_relation()
+			if not _is_chief():
+				return {"pages": _fmt_pages([str(_pick("“Aku hanya pemburu biasa. Soal ikatan antar suku... bicaralah pada Kepala kami.”", "“Soal pakta antar desa, itu bukan wewenangku. Bicaralah pada Kepala Desa kami.”"))]), "expr": "ragu", "choices": [_back_choice()]}
+			if vr2 < 30:
+				return {"pages": _fmt_pages(["[i]{name} menggeleng tegas.[/i]", str(_pick("“Persekutuan? Kau bahkan belum pernah berbagi daging dengan kami. Buktikan dulu niat baikmu.”", "“Persekutuan? Kami bahkan belum saling bertukar benih. Pertemanan itu ditanam, bukan diminta.”"))]), "expr": "ragu", "choices": [_back_choice()]}
+			if vr2 < 60:
+				return {"pages": _fmt_pages(["[i]{name} berpikir lama sambil memainkan jarinya.[/i]", str(_pick("“Kami mulai percaya padamu, tetapi belum cukup. Tambah satu-dua upeti, dan mungkin dewan kami setuju.”", "“Kami menimbang-nimbang. Tambah beberapa kali dagang yang adil, dan aku akan bujuk para tetua untuk menyetujui.”"))]), "expr": "netral", "choices": [_go("🤝 Bagaimana Cara Meningkatkan Kepercayaan?", "fv_trust_hint"), _back_choice()]}
+			return {"pages": _fmt_pages(["[i]{name} berdiri, menatapmu lama, lalu mengangguk.[/i]", str(_pick("“Darah kami dan darahmu sudah berbagi api. Kalau kau mengusulkan pakta, aku akan membawanya ke dewan dengan bangga.”", "“Desa kami dan desamu telah berbagi banyak. Aku siap membawa usulan pakta persahabatan ini ke para tetua.”"))]), "expr": "senang",
+				"choices": [_act("🕊️ Ajukan Pakta Persahabatan", "village_alliance", not _flags.get("alliance", false)), _back_choice()]}
+		"fv_trust_hint":
+			return {"pages": _fmt_pages([str(_pick("“Bawa daging sebagai hadiah, dengarkan cerita kami, dan bagikan pengetahuanmu tentang api dan perburuan. Orang mudah percaya pada yang murah hati.”", "“Berdaganglah dengan adil, kirim upeti hasil panen, dan bertukar pengetahuan benih. Kepercayaan itu seperti tanaman—butuh air tiap hari.”"))]), "expr": "bangga", "choices": [_back_choice()]}
+	return {"pages": ["..."], "expr": "netral", "choices": [_back_choice()]}
+
+# ------------------------------------------------------------------------------
+func _show_node(node: Dictionary) -> void:
+	_pages = node.get("pages", ["..."])
+	_page_idx = 0
+	_pending_choices = node.get("choices", [])
+	_menu_text = str(node.get("menu", ""))
+	_current_expression = str(node.get("expr", _current_expression))
+	_clear_choices()
+	_apply_node_effects(node)
+	_refresh_npc_header_and_portrait()
+	_pop_portrait()
+	_show_page(0)
+	if node.get("menu_only", false) == true:
+		_present_choices()
+
+func _apply_node_effects(node: Dictionary) -> void:
+	var d: int = int(node.get("rel_delta", 0))
+	if d == 0:
+		return
+	var once: String = str(node.get("once", ""))
+	if once != "":
+		if _flags.get(once, false):
+			return
+		_flags[once] = true
+	_change_rel(d)
+
+func _change_rel(d: int, show: bool = true) -> void:
+	if not is_instance_valid(_current_npc):
+		return
+	var before: int = _rel_value()
+	if _is_foreign():
+		var vm: Node = _vmgr()
+		if vm and _village_id() != "":
+			vm.call("modify_village_relation", _village_id(), d)
+	elif _current_npc.has_method("change_relationship"):
+		_current_npc.call("change_relationship", d)
+	var after: int = _rel_value()
+	if show:
+		_show_rel_delta(after - before)
+
+func _show_rel_delta(delta: int) -> void:
+	if delta > 0:
+		_spawn_float("♥ +%d" % delta, Color("#fda4af"))
+	elif delta < 0:
+		_spawn_float("♥ %d" % delta, Color("#f87171"))
+
+func _show_page(i: int) -> void:
+	_page_idx = i
+	var is_last: bool = (i >= _pages.size() - 1)
+	_hint_lbl.text = ("[Klik / Spasi] Lanjut" if not is_last else "[↑↓] Pilih  •  [Enter] Konfirmasi  •  [1-9] Pintasan  •  [Esc] Tutup")
+	_start_typewriter(str(_pages[i]))
+
+func _start_typewriter(text_str: String) -> void:
+	_dialogue_text.text = text_str
+	_dialogue_text.visible_characters = 0
+	_plain_text = _dialogue_text.get_parsed_text()
+	_visible_chars = 0.0
+	_last_count = 0
+	_pause_t = 0.0
+	_is_typing = true
+
+func _finish_typing() -> void:
+	_dialogue_text.visible_characters = -1
+	_is_typing = false
+	_on_typing_finished()
+
+func _on_typing_finished() -> void:
+	if _page_idx >= _pages.size() - 1 and _choice_buttons.is_empty():
+		_present_choices()
+
+func _advance() -> void:
+	if _is_typing:
+		_finish_typing()
+	elif _page_idx < _pages.size() - 1:
+		_play_blip(0.8)
+		_show_page(_page_idx + 1)
+
+# ------------------------------------------------------------------------------
+# PILIHAN
+# ------------------------------------------------------------------------------
+func _clear_choices() -> void:
+	for child in _choices_vbox.get_children():
+		if child == _menu_title:
+			continue
+		child.queue_free()
+	_choice_buttons.clear()
+	_menu_title.visible = false
+
+func _present_choices() -> void:
+	_clear_choices()
+	var list: Array = _pending_choices.duplicate()
+	if list.is_empty():
+		list.append(_act("👋 Tutup Percakapan", "close"))
+	if _menu_text != "":
+		_menu_title.text = _menu_text
+		_menu_title.visible = true
+	for i in range(list.size()):
+		var ch: Dictionary = list[i]
+		var btn := _create_choice_button(str(ch.get("label", "")), ch.get("enabled", true) == true, i)
+		var hint: String = str(ch.get("hint", ""))
+		btn.tooltip_text = hint if hint != "" else str(ch.get("label", ""))
+		btn.pressed.connect(func() -> void: _on_choice_pressed(ch))
+		btn.mouse_entered.connect(func() -> void:
+			_selected_choice_idx = i
+			_refresh_choice_highlights()
+		)
+		btn.modulate.a = 0.0
+		btn.scale = Vector2(0.88, 1.0)
+		btn.pivot_offset = Vector2(btn.custom_minimum_size.x, 15.0)
+		_choices_vbox.add_child(btn)
+		_choice_buttons.append(btn)
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(btn, "modulate:a", 1.0, 0.20).set_delay(0.04 * float(i))
+		tw.tween_property(btn, "scale:x", 1.0, 0.26).set_delay(0.04 * float(i)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	_selected_choice_idx = 0
+	for j in range(_choice_buttons.size()):
+		if not _choice_buttons[j].disabled:
+			_selected_choice_idx = j
+			break
+	_choice_ready_ms = Time.get_ticks_msec() + 250
+	_refresh_choice_highlights()
+
+func _create_choice_button(label_txt: String, is_enabled: bool, idx: int) -> Button:
+	var btn := Button.new()
+	btn.set_meta("label", label_txt)
+	btn.set_meta("idx", idx)
+	btn.text = "   %d  %s" % [idx + 1, label_txt]
+	btn.disabled = not is_enabled
+	btn.custom_minimum_size = Vector2(372, 30)
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.clip_text = true
+	btn.add_theme_font_size_override("font_size", 13)
+
+	var rr: Array = _theme["radius"]
+	var st_normal := StyleBoxFlat.new()
+	st_normal.bg_color = _c("choice_bg")
+	st_normal.border_color = Color(_c("choice_edge"), 0.65)
+	st_normal.border_width_left = 7
+	st_normal.border_width_bottom = 3
+	if _era == ERA_NEO:
+		st_normal.border_width_top = 1
+		st_normal.border_width_right = 1
+		st_normal.set_corner_radius_all(12)
+	else:
+		st_normal.corner_radius_top_left = 2
+		st_normal.corner_radius_top_right = int(rr[1]) - 4
+		st_normal.corner_radius_bottom_right = 3
+		st_normal.corner_radius_bottom_left = int(rr[3]) - 4
+	st_normal.content_margin_left = 16
+	st_normal.content_margin_right = 14
+	st_normal.content_margin_top = 4
+	st_normal.content_margin_bottom = 4
+
+	var st_hover: StyleBoxFlat = st_normal.duplicate()
+	st_hover.bg_color = _c("choice_hover")
+	st_hover.border_color = _c("accent")
+	st_hover.border_width_left = 10
+
+	var st_disabled: StyleBoxFlat = st_normal.duplicate()
+	st_disabled.bg_color = Color(0.12, 0.12, 0.13, 0.7)
+	st_disabled.border_color = Color(0.4, 0.4, 0.4, 0.35)
+
+	btn.set_meta("st_normal", st_normal)
+	btn.set_meta("st_hover", st_hover)
+	btn.add_theme_stylebox_override("normal", st_normal)
+	btn.add_theme_stylebox_override("hover", st_hover)
+	btn.add_theme_stylebox_override("pressed", st_hover)
+	btn.add_theme_stylebox_override("disabled", st_disabled)
+	btn.add_theme_color_override("font_color", _c("text"))
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_disabled_color", Color("#8b8f98"))
+	return btn
+
+func _refresh_choice_highlights() -> void:
+	for i in range(_choice_buttons.size()):
+		var btn: Button = _choice_buttons[i]
+		if not is_instance_valid(btn) or btn.disabled:
+			continue
+		var sel: bool = (i == _selected_choice_idx)
+		btn.add_theme_stylebox_override("normal", btn.get_meta("st_hover") if sel else btn.get_meta("st_normal"))
+		btn.text = "%s%d  %s" % ["▶ " if sel else "   ", i + 1, str(btn.get_meta("label"))]
+
+# ------------------------------------------------------------------------------
+# AKSI
+# ------------------------------------------------------------------------------
+func _on_choice_pressed(ch: Dictionary) -> void:
+	if _closing:
+		return
+	_play_blip(0.7)
+	if ch.has("goto"):
+		_navigate(str(ch["goto"]))
+		return
+	_run_action(str(ch.get("action", "")))
+
+func _in_same_family(a: String, b: String) -> bool:
+	for fam in NAV_FAMILIES:
+		if a in fam and b in fam:
+			return true
+	return false
+
+func _navigate(target: String) -> void:
+	if target == "__back":
+		target = str(_nav_stack.pop_back()) if not _nav_stack.is_empty() else "hub"
+	elif not (target in NO_PUSH) and target != _current_node_id and not _in_same_family(_current_node_id, target):
+		_nav_stack.append(_current_node_id)
+	if target == "hub":
+		_nav_stack.clear()
+	_current_node_id = "lore" if target == "lore_next" else target
+	_show_node(_get_node(target))
+
+func _show_result(msg_pages: Array, expr: String) -> void:
+	var nid: String = _current_node_id
+	if nid == "confirm_hostile" or nid == "confirm_expel":
+		nid = "conflict"
+		_current_node_id = nid
+		if not _nav_stack.is_empty():
+			_nav_stack.pop_back()
+	var nd: Dictionary = _get_node(nid)
+	_show_node({"pages": msg_pages, "expr": expr, "choices": nd.get("choices", []), "menu": nd.get("menu", "")})
+
+func _run_action(action: String) -> void:
+	if not is_instance_valid(_current_npc):
+		close_dialogue()
+		return
+
+	var p: PackedStringArray = action.split("|")
+	var vm: Node = _vmgr()
+	var vid: String = _village_id()
+	var vname: String = _village_name()
+	var before: int = _rel_value()
+	var msg: Array = []
+	var expr: String = "netral"
+
+	match p[0]:
+		"close":
+			close_dialogue()
+			return
+		"expel":
+			_expel_flow()
+			return
+		"village_trade":
+			close_dialogue()
+			if vm and vid != "":
+				vm.call("open_trade_window", vid)
+			return
+		"village_chat":
+			var nr: int = int(vm.call("modify_village_relation", vid, 4)) if (vm and vid != "") else 4
+			msg = ["Warga Desa %s senang bertukar kabar denganmu! Hubungan desa sekarang %d/100." % [vname, nr]]
+			expr = "bangga"
+		"village_knowledge":
+			_flags["knowledge"] = true
+			if vm and vid != "":
+				vm.call("modify_village_relation", vid, 6)
+			msg = _fmt_pages([
+				str(_pick("[i]Kalian berjongkok di sekitar api, saling memperagakan cara membuat percikan dan menggiring buruan.[/i]", "[i]Kalian membandingkan biji dan corak tembikar, saling menukar rahasia kecil.[/i]")),
+				str(_pick("“Teknikmu cerdik! Suku kami akan membicarakan ini berhari-hari.”", "“Cara menyimpan benihmu bagus sekali. Para penanam kami pasti senang.”"))])
+			expr = "senang"
+		"village_alliance":
+			_flags["alliance"] = true
+			var res_a: Variant = null
+			if vm and vm.has_method("propose_alliance"):
+				res_a = vm.call("propose_alliance", vid)
+			if res_a is Dictionary and (res_a as Dictionary).has("msg"):
+				msg = [str((res_a as Dictionary)["msg"])]
+			else:
+				if vm and vid != "":
+					vm.call("modify_village_relation", vid, 5)
+				msg = ["[i]Dewan Desa %s berembuk, lalu satu per satu mengangguk setuju.[/i]" % vname, "Pakta persahabatan disepakati! Hubungan kedua desa menjadi semakin erat."]
+			expr = "senang"
+		"chat":
+			var reply: String = str(_current_npc.call("interact_chat")) if _current_npc.has_method("interact_chat") else "Senang mengobrol denganmu!"
+			msg = [reply]
+			expr = "bangga"
+		"recruit":
+			var res3: Dictionary = _current_npc.call("attempt_recruit") if _current_npc.has_method("attempt_recruit") else {}
+			var ok: bool = (res3.get("success", false) == true)
+			msg = [str(res3.get("msg", ""))]
+			if not ok:
+				msg.append(str(_pick("[i]{name} menggeleng pelan. Mungkin dengan lebih banyak kepercayaan—makanan, kayu, atau obrolan—ia akan berubah pikiran.[/i]", "[i]{name} menggeleng pelan. Mungkin dengan lebih banyak kepercayaan—hadiah atau obrolan—ia akan berubah pikiran.[/i]")).format(_ctx()))
+			expr = "senang" if ok else "ragu"
+		"praise":
+			_flags["praise"] = true
+			_change_rel(5, false)
+			msg = ["%s: “Terima kasih atas apresiasimu, Kepala Desa! Aku makin bersemangat bekerja!”" % _npc_name()]
+			expr = "senang"
+		"gift", "tribute", "task", "job", "duty", "conflict":
+			var r: Dictionary = {}
+			match p[0]:
+				"gift": r = _do_gift(str(p[1]), int(p[2]))
+				"tribute": r = _do_tribute(str(p[1]), int(p[2]), int(p[3]))
+				"task": r = _do_task(str(p[1]))
+				"job": r = _do_job(str(p[1]))
+				"duty": r = _do_duty(str(p[1]))
+				"conflict": r = _do_conflict(str(p[1]))
+			msg = r.get("msg", [])
+			expr = str(r.get("expr", "netral"))
+		_:
+			return
+
+	_show_rel_delta(_rel_value() - before)
+	_show_result(msg, expr)
+
+# ==============================================================================
+# PROSES PER FRAME
+# ==============================================================================
+## Pick the frame to show: a blink while the eyes are closed, else the mouth frame for the
+## letter being typed, else the expression's still face. Only frames already built are
+## shown; the rest are queued by the generator and appear when ready.
+func _update_portrait_frame(delta: float) -> void:
+	if not is_instance_valid(_current_npc) or _portrait_rect == null:
+		return
+	var gen := _get_portrait_gen()
+	if gen == null:
+		return
+	# blink timer
+	_blink_cd -= delta
+	if _blink_left > 0.0:
+		_blink_left -= delta
+	elif _blink_cd <= 0.0 and delta > 0.0:
+		_blink_left = BLINK_TIME
+		_blink_cd = randf_range(BLINK_GAP_MIN, BLINK_GAP_MAX)
+	# mouth follows the typed letters: a vowel opens wide, another letter a little, a space
+	# or punctuation closes; changes are spaced so the mouth does not flicker
+	_mouth_t -= delta
+	if _mouth_t <= 0.0:
+		_mouth_t = MOUTH_STEP_SEC
+		if _is_typing and _last_count > 0 and _last_count <= _plain_text.length():
+			var ch: String = _plain_text.substr(_last_count - 1, 1)
+			if ch == " " or ch == "." or ch == "," or ch == "!" or ch == "?" or ch == "-" or ch == "
+":
+				_mouth_variant = ""
+			elif VOWELS.find(ch) >= 0:
+				_mouth_variant = "m2"
+			else:
+				_mouth_variant = "m1"
+		else:
+			_mouth_variant = ""
+	var want: String = _current_expression
+	if _blink_left > 0.0:
+		want = _current_expression + "#b"
+	elif _mouth_variant != "":
+		want = _current_expression + "#" + _mouth_variant
+	if want == _frame_key:
+		return
+	var tex: Variant = gen.call("get_cached_portrait", _current_npc, want)
+	if tex == null:
+		return
+	_frame_key = want
+	_portrait_rect.texture = tex
+
+func _process(delta: float) -> void:
+	if not _root.visible:
+		return
+
+	_anim_time += delta
+	var t: float = _anim_time
+
+	# Potret: napas, bicara, goyang
+	_talk = lerpf(_talk, 1.0 if _is_typing else 0.0, minf(1.0, delta * 8.0))
+	_update_portrait_frame(delta)
+	_portrait_rect.pivot_offset = Vector2(_portrait_rect.size.x * 0.5, _portrait_rect.size.y)
+	var breathe: float = sin(t * 2.2)
+	_portrait_rect.scale = Vector2(1.0 - breathe * 0.004 + _punch * 0.05, 1.0 + breathe * 0.010 - _punch * 0.06)
+	_portrait_rect.position.y = -absf(sin(t * 14.0)) * 2.2 * _talk + sin(t * 2.6) * 1.5
+	_portrait_rect.rotation = sin(t * 1.3) * 0.004 + sin(t * 11.0) * 0.006 * _talk
+
+	# Cahaya: api berkedip (paleo) / matahari bernapas (neo)
+	var flick: float
+	if _era == ERA_PALEO:
+		flick = 0.78 + 0.14 * sin(t * 7.3) + 0.08 * sin(t * 13.1 + 1.3) + 0.05 * sin(t * 23.7)
+	else:
+		flick = 0.92 + 0.08 * sin(t * 0.8)
+	var gc: Color = _c("glow")
+	_glow.modulate = Color(gc.r, gc.g, gc.b, gc.a * flick)
+	if _box_style:
+		_box_style.shadow_size = int(10.0 + 5.0 * flick)
+
+	# Dekorasi digambar ulang tiap frame (animasi)
+	_scene_deco.queue_redraw()
+	_portrait_deco.queue_redraw()
+	_deco_back.queue_redraw()
+	_deco_front.queue_redraw()
+
+	# Indikator lanjut
+	var more: bool = (not _is_typing) and (_page_idx < _pages.size() - 1)
+	_next_indicator.visible = more
+	if more:
+		var bob: float = sin(t * 7.0) * 3.0
+		_next_indicator.offset_top = -52.0 + bob
+		_next_indicator.offset_bottom = -30.0 + bob
+
+	# Typewriter dengan jeda tanda baca + blip
+	if _is_typing:
+		if _pause_t > 0.0:
+			_pause_t -= delta
+		else:
+			_visible_chars += delta * float(_theme.get("speed", 42.0))
+			var target: int = int(_visible_chars)
+			var total: int = _dialogue_text.get_total_character_count()
+			while _last_count < target and _last_count < total:
+				var ch: String = _plain_text.substr(_last_count, 1)
+				_last_count += 1
+				if ch != " " and ch != "\n" and _last_count % 2 == 0:
+					_play_blip(_voice_pitch)
+				if ch in ".!?…":
+					_pause_t = 0.22
+					_visible_chars = float(_last_count)
+					break
+				elif ch in ",;:—":
+					_pause_t = 0.10
+					_visible_chars = float(_last_count)
+					break
+			if _last_count >= total:
+				_finish_typing()
+			else:
+				_dialogue_text.visible_characters = _last_count
+
+# ==============================================================================
+# INPUT
+# ==============================================================================
+func _on_dialogue_box_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_advance()
+		get_viewport().set_input_as_handled()
+
+func _activate_selected() -> void:
+	if Time.get_ticks_msec() < _choice_ready_ms:
+		return
+	if _selected_choice_idx >= 0 and _selected_choice_idx < _choice_buttons.size():
+		var btn: Button = _choice_buttons[_selected_choice_idx]
+		if is_instance_valid(btn) and not btn.disabled:
+			btn.pressed.emit()
+
+func _input(event: InputEvent) -> void:
+	if not _root.visible or _closing:
+		return
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc: int = event.keycode
+		if kc == KEY_ESCAPE:
+			close_dialogue()
+			get_viewport().set_input_as_handled()
+		elif kc in [KEY_UP, KEY_W]:
+			if _choice_buttons.size() > 0:
+				_selected_choice_idx = (_selected_choice_idx + _choice_buttons.size() - 1) % _choice_buttons.size()
+				_refresh_choice_highlights()
+				_play_blip(1.3)
+			get_viewport().set_input_as_handled()
+		elif kc in [KEY_DOWN, KEY_S]:
+			if _choice_buttons.size() > 0:
+				_selected_choice_idx = (_selected_choice_idx + 1) % _choice_buttons.size()
+				_refresh_choice_highlights()
+				_play_blip(1.3)
+			get_viewport().set_input_as_handled()
+		elif kc in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_E]:
+			if _is_typing or _page_idx < _pages.size() - 1:
+				_advance()
+			else:
+				_activate_selected()
+			get_viewport().set_input_as_handled()
+		elif kc >= KEY_1 and kc <= KEY_9:
+			var n: int = kc - KEY_1
+			if not _is_typing and _page_idx >= _pages.size() - 1 and n < _choice_buttons.size():
+				_selected_choice_idx = n
+				_refresh_choice_highlights()
+				_activate_selected()
+			get_viewport().set_input_as_handled()
