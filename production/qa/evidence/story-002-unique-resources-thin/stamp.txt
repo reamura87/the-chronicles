@@ -1,0 +1,11 @@
+Reviewed-Content-Hash: scenes/world/UniqueResources.gd 94d6f7d01996a337be9bfcdbb056c2cdb1694530
+Reviewed-Content-Hash: autoload/GameManager.gd 77e2f522942640556b552218b8da738d656bac7f
+Reviewed-Content-Hash: autoload/survival_tech_system.gd ae32e0b63100a7ca4657540171ed6a539366d57c
+Reviewed-Content-Hash: scenes/world/ResourceNode.gd 0e5208949b68cf3104448d259355713f577208a6
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd a3b6d04794d64d6c3c0c5c63b0e9a8dfed284001
+Reviewed-Content-Hash: scenes/ui/HUD.gd 88da42aef548e41a38913176617c5ec574f1692a
+Reviewed-Content-Hash: scenes/ui/CraftingTechUI.gd e27492ae217816fa964767aaa86cd9458bcff48c
+Reviewed-Content-Hash: scenes/ui/TechTreeScreen.gd fb8d594c537f7f26b44106528256cf34dd3c222c
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd f4dc831243c9ebecd7b2b0cbb1b42e6fb10d63a0
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 61ffb649c77373119e00edd50353af9312c76abe
+Reviewed-Content-Hash: scenes/world/Building.gd e820473044e32f5ec2a3a23e2691db65e8cd3f80

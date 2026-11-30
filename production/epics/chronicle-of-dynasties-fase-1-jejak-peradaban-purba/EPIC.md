@@ -18,7 +18,7 @@ Skeleton first (brief has a Your systems list): core → every system thin → d
 | # | Story | Type | Status | ADR |
 |---|-------|------|--------|-----|
 | 001 | Tech tree screen with icons and CK3-style tooltips | UI | Complete | N/A |
-| 002 | Unique resources and cultural paths (thin) | Integration | Ready | N/A |
+| 002 | Unique resources and cultural paths (thin) | Integration | Complete | N/A |
 | 003 | Time, aging, death and dynasty (thin) | Integration | Ready | N/A |
 | 004 | Religion, culture and politics (thin) | Integration | Ready | N/A |
 | 005 | Neighbour villages and diplomacy (deepen) | Integration | Ready | N/A |

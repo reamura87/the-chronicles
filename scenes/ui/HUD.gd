@@ -1,0 +1,1564 @@
+extends CanvasLayer
+
+const GRID_SIZE: float = 32.0
+
+# Tema HUD per zaman (indeks = GameManager.current_era; zaman di luar daftar memakai tema terakhir).
+# Zaman awal: hangat & membulat (tanah/api). Zaman maju: lebih dingin & bersudut tegas.
+const ERA_THEMES: Array[Dictionary] = [
+	{ "glyph": "🔥", "accent": Color("#f59e0b"), "bg": Color(0.10, 0.075, 0.05), "edge": Color("#6b4a2a"), "text": Color("#fff3d6"), "radius": 9 },
+	{ "glyph": "⚒", "accent": Color("#d98a4a"), "bg": Color(0.11, 0.08, 0.06), "edge": Color("#8a5a35"), "text": Color("#fde7cf"), "radius": 6 },
+	{ "glyph": "⚔", "accent": Color("#7dd3fc"), "bg": Color(0.07, 0.09, 0.12), "edge": Color("#475569"), "text": Color("#e2f1fb"), "radius": 4 },
+	{ "glyph": "♛", "accent": Color("#c4b5fd"), "bg": Color(0.09, 0.07, 0.12), "edge": Color("#6d5aa8"), "text": Color("#efeaff"), "radius": 3 },
+	{ "glyph": "⚜", "accent": Color("#f87171"), "bg": Color(0.12, 0.07, 0.07), "edge": Color("#8b3a3a"), "text": Color("#ffe4e4"), "radius": 2 },
+	{ "glyph": "⚙", "accent": Color("#34d399"), "bg": Color(0.06, 0.10, 0.09), "edge": Color("#2f7a63"), "text": Color("#dcfce7"), "radius": 2 }
+]
+const DIM_TEXT: Color = Color("#8a7c68")
+
+var top_bar: PanelContainer            # = klaster kiri (era + resource)
+var left_cluster: PanelContainer
+var right_cluster: PanelContainer      # tombol aksi (kanan atas)
+var toast_box: VBoxContainer
+var era_label: Label
+var kayu_label: Label
+var makanan_label: Label
+var batu_label: Label
+var upgrade_btn: Button
+var build_toggle_btn: Button
+var build_panel: PanelContainer
+var cards_container: HBoxContainer
+var grid_overlay: Control
+var ghost_sprite: Sprite2D
+var hp_pill: PanelContainer
+var hp_bar: ProgressBar
+var hp_fill: StyleBoxFlat
+var hp_label: Label
+var heal_btn: Button
+var death_overlay: ColorRect
+var death_desc_lbl: Label
+var sub_header_row: HBoxContainer
+var coord_panel: PanelContainer
+var coord_label: Label
+var warga_label: Label
+var npc_dialog_overlay: ColorRect
+var active_npc: Node = null
+var npc_portrait: TextureRect
+var npc_title_lbl: Label
+var npc_sub_lbl: Label
+var npc_rel_bar: ProgressBar
+var npc_rel_lbl: Label
+var npc_chance_lbl: Label
+var npc_speech_lbl: Label
+var npc_recruit_btn: Button
+
+var dragging_building_id: String = ""
+var current_grid_cell: Vector2i = Vector2i.ZERO
+var is_valid_placement: bool = false
+var invalid_reason: String = ""
+var _last_drag_screen_pos: Vector2 = Vector2.ZERO
+
+var _cached_kayu: int = -1
+var _cached_makanan: int = -1
+var _cached_batu: int = -1
+## Unique resource chips (story-002): id -> value Label. A chip shows only once the player has ever owned the resource.
+var unique_labels: Dictionary = {}
+## id -> last shown count, or -1 while the chip is hidden (never owned); drives change detection.
+var _cached_unique: Dictionary = {}
+var _cached_era: int = -1
+
+var save_menu_overlay: ColorRect
+var save_slots_box: VBoxContainer
+
+var _th: Dictionary = {}
+var _styled_panels: Array[Dictionary] = []
+var _styled_buttons: Array[Dictionary] = []
+var _coord_full: String = ""
+var _coord_detail: bool = false
+var _coord_re := RegEx.new()
+var _tech_connected: bool = false
+
+
+func _ready() -> void:
+	# Hanya batalkan jika sudah ada HUD lain yang benar-benar aktif (bukan yang sedang queue_free)
+	for existing_hud in get_tree().get_nodes_in_group("hud"):
+		if existing_hud != self and is_instance_valid(existing_hud) and not existing_hud.is_queued_for_deletion():
+			queue_free()
+			return
+	if GameManager.has_signal("villagers_changed"):
+		GameManager.villagers_changed.connect(_refresh_ui)
+
+	layer = 20
+	visible = true
+	add_to_group("hud")
+	_coord_re.compile("X:\\s*(-?\\d+),\\s*Y:\\s*(-?\\d+).*?Bioma:\\s*([^\\n]+)")
+	_th = _theme_for_era(int(GameManager.current_era))
+	_setup_hud_nodes()
+
+	for sig_name in ["resources_changed", "resource_changed", "resources_updated", "resource_updated", "inventory_changed", "era_upgraded", "era_changed"]:
+		if GameManager.has_signal(sig_name):
+			GameManager.connect(sig_name, _refresh_ui)
+
+	if GameManager.has_signal("autosave_triggered"):
+		GameManager.autosave_triggered.connect(_show_toast_notification)
+
+	if GameManager.has_signal("health_changed"):
+		GameManager.health_changed.connect(_on_health_changed)
+	if GameManager.has_signal("conversation_interrupted"):
+		GameManager.conversation_interrupted.connect(_on_conversation_interrupted)
+	if GameManager.has_signal("player_died"):
+		GameManager.player_died.connect(_on_player_died)
+	if GameManager.has_signal("home_tent_changed"):
+		GameManager.home_tent_changed.connect(func(_h: bool, _p: Vector2) -> void:
+			_show_toast_notification("Tenda diklaim sebagai Tempat Tinggal!")
+		)
+
+	_rebuild_building_cards()
+	_refresh_ui()
+
+
+# ============================== TEMA PER ZAMAN ==============================
+func _theme_for_era(era: int) -> Dictionary:
+	return ERA_THEMES[clampi(era, 0, ERA_THEMES.size() - 1)]
+
+
+func _make_box(alpha: float, px: float, py: float, radius_add: int = 0, shadow: int = 0) -> StyleBoxFlat:
+	var bg: Color = _th["bg"]
+	var edge: Color = _th["edge"]
+	return UIStyle.box(Color(bg.r, bg.g, bg.b, alpha), Color(edge.r, edge.g, edge.b, 0.8), 1,
+		int(_th["radius"]) + radius_add, px, py, shadow, Color(0, 0, 0, 0.35))
+
+
+func _reg_panel(p: PanelContainer, alpha: float, px: float, py: float, radius_add: int = 0, shadow: int = 0) -> void:
+	var entry: Dictionary = { "node": p, "a": alpha, "px": px, "py": py, "r": radius_add, "sh": shadow }
+	_styled_panels.append(entry)
+	p.add_theme_stylebox_override("panel", _make_box(alpha, px, py, radius_add, shadow))
+
+
+func _reg_btn(b: Button, fill: bool = false) -> void:
+	_styled_buttons.append({ "btn": b, "fill": fill })
+	_apply_btn_style(b, fill)
+
+
+func _apply_btn_style(btn: Button, fill: bool) -> void:
+	var bg: Color = _th["bg"]
+	var accent: Color = _th["accent"]
+	var edge: Color = _th["edge"]
+	var txt: Color = _th["text"]
+	var r: int = int(_th["radius"])
+	var n_bg: Color = Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.92) if fill \
+		else Color(bg.r + 0.06, bg.g + 0.06, bg.b + 0.06, 0.88)
+	var n_edge: Color = accent if fill else edge
+	btn.add_theme_stylebox_override("normal", UIStyle.box(n_bg, n_edge, 1, r, 8.0, 3.0))
+	btn.add_theme_stylebox_override("hover", UIStyle.box(n_bg.lightened(0.15), accent, 1, r, 8.0, 3.0))
+	btn.add_theme_stylebox_override("pressed", UIStyle.box(n_bg.darkened(0.25), accent, 1, r, 8.0, 3.0))
+	btn.add_theme_stylebox_override("focus", UIStyle.box(Color(0, 0, 0, 0), accent, 1, r))
+	btn.add_theme_stylebox_override("disabled", UIStyle.box(Color(bg.r, bg.g, bg.b, 0.55), Color(edge.r, edge.g, edge.b, 0.4), 1, r, 8.0, 3.0))
+	btn.add_theme_color_override("font_color", txt)
+	btn.add_theme_color_override("font_hover_color", accent.lightened(0.35))
+	btn.add_theme_color_override("font_pressed_color", accent)
+	btn.add_theme_color_override("font_focus_color", txt)
+	btn.add_theme_color_override("font_disabled_color", DIM_TEXT)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func _restyle_all() -> void:
+	for e in _styled_panels:
+		if is_instance_valid(e["node"]):
+			(e["node"] as PanelContainer).add_theme_stylebox_override("panel",
+				_make_box(float(e["a"]), float(e["px"]), float(e["py"]), int(e["r"]), int(e["sh"])))
+	for e in _styled_buttons:
+		if is_instance_valid(e["btn"]):
+			_apply_btn_style(e["btn"] as Button, bool(e["fill"]))
+	if era_label:
+		era_label.add_theme_color_override("font_color", _th["accent"])
+	if GameManager.is_building_mode:
+		_rebuild_building_cards()
+
+
+func _make_label(txt: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	return l
+
+
+func _vline() -> ColorRect:
+	var v := ColorRect.new()
+	var edge: Color = _th["edge"]
+	v.color = Color(edge.r, edge.g, edge.b, 0.7)
+	v.custom_minimum_size = Vector2(1, 16)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return v
+
+
+# ============================== SUSUN HUD ==============================
+func _setup_hud_nodes() -> void:
+	# 1. Grid Overlay untuk Build Mode
+	grid_overlay = get_node_or_null("GridOverlay") as Control
+	if not grid_overlay:
+		grid_overlay = Control.new()
+		grid_overlay.name = "GridOverlay"
+		grid_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		grid_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(grid_overlay)
+	grid_overlay.visible = false
+	if not grid_overlay.draw.is_connected(_on_draw_grid):
+		grid_overlay.draw.connect(_on_draw_grid)
+
+	# 2. Ghost Sprite preview bangunan
+	ghost_sprite = get_node_or_null("GhostSprite") as Sprite2D
+	if not ghost_sprite:
+		ghost_sprite = Sprite2D.new()
+		ghost_sprite.name = "GhostSprite"
+		ghost_sprite.z_index = 5
+		add_child(ghost_sprite)
+	ghost_sprite.visible = false
+
+	# 3. Klaster kiri-atas: Zaman + resource (kecil & transparan, tengah layar dibiarkan kosong)
+	left_cluster = get_node_or_null("TopBar") as PanelContainer
+	if not left_cluster:
+		left_cluster = PanelContainer.new()
+		left_cluster.name = "TopBar"
+		add_child(left_cluster)
+	top_bar = left_cluster
+	for child in left_cluster.get_children():
+		child.queue_free()
+	left_cluster.mouse_filter = Control.MOUSE_FILTER_STOP
+	left_cluster.add_to_group("hud_blocker")
+	left_cluster.anchor_left = 0.0
+	left_cluster.anchor_right = 0.0
+	left_cluster.anchor_top = 0.0
+	left_cluster.anchor_bottom = 0.0
+	left_cluster.offset_left = 8.0
+	left_cluster.offset_right = 8.0
+	left_cluster.offset_top = 8.0
+	left_cluster.offset_bottom = 8.0
+	_reg_panel(left_cluster, 0.78, 10.0, 5.0, 0, 6)
+
+	var l_row := HBoxContainer.new()
+	l_row.add_theme_constant_override("separation", 10)
+	left_cluster.add_child(l_row)
+
+	era_label = _make_label("", 12, _th["accent"])
+	l_row.add_child(era_label)
+	l_row.add_child(_vline())
+
+	var res_group := HBoxContainer.new()
+	res_group.add_theme_constant_override("separation", 10)
+	l_row.add_child(res_group)
+	kayu_label = _buat_badge_resource(res_group, "icon_kayu", "Jumlah Kayu")
+	makanan_label = _buat_badge_resource(res_group, "icon_makanan", "Jumlah Makanan")
+	batu_label = _buat_badge_resource(res_group, "icon_batu", "Jumlah Batu")
+	for uid in UniqueResources.IDS:
+		var u_lbl: Label = _buat_badge_resource(res_group, "icon_" + uid, "Jumlah " + str(UniqueResources.DATA[uid]["name"]))
+		unique_labels[uid] = u_lbl
+		_cached_unique[uid] = -1
+		(u_lbl.get_parent() as Control).visible = false   # shown by _refresh_ui once unique_seen has the id
+	warga_label = _buat_badge_resource(res_group, "icon_warga", "Populasi Warga Desa")
+
+	# 4. Klaster kanan-atas: tombol aksi
+	if is_instance_valid(right_cluster):
+		right_cluster.queue_free()
+	right_cluster = PanelContainer.new()
+	right_cluster.name = "TopActions"
+	right_cluster.mouse_filter = Control.MOUSE_FILTER_STOP
+	right_cluster.add_to_group("hud_blocker")
+	add_child(right_cluster)
+	right_cluster.anchor_left = 1.0
+	right_cluster.anchor_right = 1.0
+	right_cluster.anchor_top = 0.0
+	right_cluster.anchor_bottom = 0.0
+	right_cluster.offset_left = -8.0
+	right_cluster.offset_right = -8.0
+	right_cluster.offset_top = 8.0
+	right_cluster.offset_bottom = 8.0
+	right_cluster.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_reg_panel(right_cluster, 0.78, 6.0, 4.0, 0, 6)
+
+	var r_row := HBoxContainer.new()
+	r_row.add_theme_constant_override("separation", 6)
+	right_cluster.add_child(r_row)
+
+	upgrade_btn = Button.new()
+	upgrade_btn.text = "⬆ Zaman"
+	upgrade_btn.tooltip_text = "Naik ke zaman berikutnya (butuh resource)"
+	upgrade_btn.custom_minimum_size = Vector2(0, 28)
+	upgrade_btn.add_theme_font_size_override("font_size", 12)
+	upgrade_btn.pressed.connect(_on_upgrade_pressed)
+	_reg_btn(upgrade_btn, true)
+	r_row.add_child(upgrade_btn)
+
+	build_toggle_btn = Button.new()
+	build_toggle_btn.text = "🔨 Bangun"
+	build_toggle_btn.tooltip_text = "Mode bangun [B]"
+	build_toggle_btn.custom_minimum_size = Vector2(0, 28)
+	build_toggle_btn.add_theme_font_size_override("font_size", 12)
+	build_toggle_btn.pressed.connect(_on_toggle_build_mode)
+	_reg_btn(build_toggle_btn)
+	r_row.add_child(build_toggle_btn)
+
+	var menu_btn := Button.new()
+	menu_btn.text = "💾 Menu"
+	menu_btn.tooltip_text = "Simpan / Muat / Keluar"
+	menu_btn.custom_minimum_size = Vector2(0, 28)
+	menu_btn.add_theme_font_size_override("font_size", 12)
+	menu_btn.pressed.connect(_toggle_save_menu)
+	_reg_btn(menu_btn)
+	r_row.add_child(menu_btn)
+
+	# 5. Baris kedua: Darah + koordinat (ringkas, 1 baris)
+	if is_instance_valid(sub_header_row):
+		sub_header_row.queue_free()
+	sub_header_row = HBoxContainer.new()
+	sub_header_row.position = Vector2(8, 50)
+	sub_header_row.add_theme_constant_override("separation", 6)
+	sub_header_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(sub_header_row)
+
+	hp_pill = PanelContainer.new()
+	hp_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	hp_pill.add_to_group("hud_blocker")
+	_reg_panel(hp_pill, 0.78, 8.0, 4.0)
+	sub_header_row.add_child(hp_pill)
+
+	var hp_row := HBoxContainer.new()
+	hp_row.add_theme_constant_override("separation", 6)
+	hp_pill.add_child(hp_row)
+
+	var heart_ic := TextureRect.new()
+	heart_ic.texture = PixelArtFactory.get_sprite("icon_hati")
+	heart_ic.custom_minimum_size = Vector2(16, 16)
+	heart_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	heart_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	heart_ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	heart_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hp_row.add_child(heart_ic)
+
+	var hp_holder := Control.new()
+	hp_holder.custom_minimum_size = Vector2(104, 16)
+	hp_holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hp_row.add_child(hp_holder)
+
+	hp_bar = ProgressBar.new()
+	hp_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_bar.max_value = GameManager.max_health
+	hp_bar.value = GameManager.health
+	hp_bar.show_percentage = false
+	hp_bar.add_theme_stylebox_override("background", UIStyle.box(Color(0.05, 0.03, 0.03, 0.9), Color(0.32, 0.12, 0.12, 0.9), 1, 4))
+	hp_fill = UIStyle.box(Color("#ef4444"), Color(0, 0, 0, 0), 0, 3)
+	hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	hp_holder.add_child(hp_bar)
+
+	hp_label = _make_label("%d/%d" % [GameManager.health, GameManager.max_health], 10, Color("#fff5f5"))
+	hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_holder.add_child(hp_label)
+
+	heal_btn = Button.new()
+	heal_btn.text = "🍗"
+	heal_btn.custom_minimum_size = Vector2(26, 20)
+	heal_btn.add_theme_font_size_override("font_size", 11)
+	heal_btn.tooltip_text = "Makan 2 Makanan untuk memulihkan +25 HP [H]"
+	heal_btn.pressed.connect(func() -> void: GameManager.eat_food_to_heal())
+	_reg_btn(heal_btn)
+	hp_row.add_child(heal_btn)
+
+	coord_panel = PanelContainer.new()
+	coord_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	coord_panel.add_to_group("hud_blocker")
+	coord_panel.tooltip_text = "Tekan [F3] untuk detail posisi"
+	_reg_panel(coord_panel, 0.55, 8.0, 4.0)
+	sub_header_row.add_child(coord_panel)
+
+	coord_label = _make_label("", 11, Color("#f5eedc"))
+	coord_panel.add_child(coord_label)
+	set_coord_text("Pos: X: 0, Y: 0 | Chunk: [0, 0] | Bioma: Padang Rumput\nTokoh: %s | Status: Diam | Seed: %d" % [
+		GameManager.player_name, GameManager.world_seed
+	])
+
+	# 6. Notifikasi (toast) di tengah-atas, bertumpuk rapi
+	if is_instance_valid(toast_box):
+		toast_box.queue_free()
+	toast_box = VBoxContainer.new()
+	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_box.add_theme_constant_override("separation", 4)
+	add_child(toast_box)
+	toast_box.anchor_left = 0.5
+	toast_box.anchor_right = 0.5
+	toast_box.offset_left = -170.0
+	toast_box.offset_right = 170.0
+	toast_box.offset_top = 52.0
+
+	# 7. Panel bangunan (melayang di bawah, tidak memakai seluruh lebar tepi)
+	build_panel = get_node_or_null("BuildPanel") as PanelContainer
+	if not build_panel:
+		build_panel = PanelContainer.new()
+		build_panel.name = "BuildPanel"
+		add_child(build_panel)
+	for child in build_panel.get_children():
+		child.queue_free()
+
+	build_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	build_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	build_panel.offset_left = 10.0
+	build_panel.offset_right = -10.0
+	build_panel.offset_top = -104.0
+	build_panel.offset_bottom = -8.0
+	_reg_panel(build_panel, 0.86, 10.0, 8.0, 2, 8)
+
+	var b_vbox := VBoxContainer.new()
+	b_vbox.add_theme_constant_override("separation", 4)
+	build_panel.add_child(b_vbox)
+	b_vbox.add_child(_make_label("Bangunan — seret kartu ke peta · [B] tutup · [Esc]/klik kanan batal", 10, DIM_TEXT))
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	b_vbox.add_child(scroll)
+
+	cards_container = HBoxContainer.new()
+	cards_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cards_container.add_theme_constant_override("separation", 8)
+	scroll.add_child(cards_container)
+
+	build_panel.visible = GameManager.is_building_mode
+
+
+func _buat_badge_resource(parent: Control, icon_key: String, tooltip: String) -> Label:
+	var chip := HBoxContainer.new()
+	chip.tooltip_text = tooltip
+	chip.mouse_filter = Control.MOUSE_FILTER_PASS
+	chip.add_theme_constant_override("separation", 4)
+	parent.add_child(chip)
+
+	var icon_rect := TextureRect.new()
+	icon_rect.texture = PixelArtFactory.get_sprite(icon_key)
+	icon_rect.custom_minimum_size = Vector2(18, 18)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(icon_rect)
+
+	var val_lbl := _make_label("0", 14, _th["text"])
+	val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(val_lbl)
+	return val_lbl
+
+
+# ============================== KOORDINAT ==============================
+func set_coord_text(txt: String) -> void:
+	_coord_full = txt
+	if not coord_label:
+		return
+	if _coord_detail:
+		coord_label.text = txt
+		return
+	var m: RegExMatch = _coord_re.search(txt)
+	if m:
+		coord_label.text = "X %s · Y %s · %s" % [m.get_string(1), m.get_string(2), m.get_string(3).strip_edges()]
+	else:
+		coord_label.text = txt.split("\n")[0]
+
+
+func _toggle_coord_detail() -> void:
+	_coord_detail = not _coord_detail
+	set_coord_text(_coord_full)
+
+
+# ============================== BUILD MODE ==============================
+func _on_toggle_build_mode() -> void:
+	GameManager.is_building_mode = not GameManager.is_building_mode
+	build_panel.visible = GameManager.is_building_mode
+	grid_overlay.visible = GameManager.is_building_mode
+	if build_toggle_btn:
+		build_toggle_btn.text = "✖ Tutup" if GameManager.is_building_mode else "🔨 Bangun"
+	if GameManager.is_building_mode:
+		_rebuild_building_cards()
+		grid_overlay.queue_redraw()
+	else:
+		_cancel_drag()
+
+
+func _process(_delta: float) -> void:
+	if not _tech_connected: _connect_tech()
+	var k_now: int = int(GameManager.resources.get("kayu", 0))
+	var m_now: int = int(GameManager.resources.get("makanan", 0))
+	var b_now: int = int(GameManager.resources.get("batu", 0))
+	var era_now: int = int(GameManager.current_era)
+
+	if k_now != _cached_kayu or m_now != _cached_makanan or b_now != _cached_batu or era_now != _cached_era or _unique_changed():
+		_refresh_ui()
+
+	if GameManager.is_building_mode and grid_overlay.visible:
+		grid_overlay.queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_B:
+			_on_toggle_build_mode()
+			return
+		elif event.keycode == KEY_F3:
+			_toggle_coord_detail()
+			return
+		elif event.keycode == KEY_ESCAPE and dragging_building_id != "":
+			_cancel_drag()
+			return
+
+	if not GameManager.is_building_mode or dragging_building_id == "":
+		return
+
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		_update_drag_preview(event.position)
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			_cancel_drag()
+		elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_update_drag_preview(event.position)
+			_finish_drop()
+	elif event is InputEventScreenTouch and not event.pressed:
+		_update_drag_preview(event.position)
+		_finish_drop()
+
+
+# Mengecek apakah posisi kursor layar berada di atas area HUD (klaster, BuildPanel, atau Menu)
+func _is_screen_pos_over_hud(screen_pos: Vector2) -> bool:
+	if save_menu_overlay and save_menu_overlay.visible:
+		return true
+	if npc_dialog_overlay and npc_dialog_overlay.visible:
+		return true
+	if top_bar and top_bar.visible and top_bar.get_global_rect().has_point(screen_pos):
+		return true
+	if build_panel and build_panel.visible and build_panel.get_global_rect().has_point(screen_pos):
+		return true
+	for blocker in get_tree().get_nodes_in_group("hud_blocker"):
+		if blocker is Control and blocker.visible and blocker.get_global_rect().has_point(screen_pos):
+			return true
+	return false
+
+
+func _screen_to_world(screen_pos: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+
+
+func _world_to_screen(world_pos: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform() * world_pos
+
+
+
+
+func _get_footprint_cells(anchor_cell: Vector2i, b_id: String) -> Array[Vector2i]:
+	var fp: Vector2i = _get_building_footprint(b_id)
+	var start_x: int = anchor_cell.x - (fp.x / 2)
+	var start_y: int = anchor_cell.y - (fp.y - 1)
+	var cells: Array[Vector2i] = []
+	for dy in range(fp.y):
+		for dx in range(fp.x):
+			cells.append(Vector2i(start_x + dx, start_y + dy))
+	return cells
+
+
+func _get_footprint_world_rect(anchor_cell: Vector2i, b_id: String) -> Rect2:
+	var fp: Vector2i = _get_building_footprint(b_id)
+	var start_x: int = anchor_cell.x - (fp.x / 2)
+	var start_y: int = anchor_cell.y - (fp.y - 1)
+	return Rect2(
+		Vector2(float(start_x) * GRID_SIZE, float(start_y) * GRID_SIZE),
+		Vector2(float(fp.x) * GRID_SIZE, float(fp.y) * GRID_SIZE)
+	)
+
+
+func _start_building_drag(b_id: String, start_screen_pos: Vector2) -> void:
+	var lock_msg: String = GameManager.get_building_lock_reason(b_id)
+	if lock_msg != "":
+		_show_toast_notification("🔒 %s — buka teknologinya dengan [T]" % lock_msg)
+		return
+	if not GameManager.can_afford_building(b_id):
+		_show_toast_notification("Resource belum cukup untuk bangunan ini.")
+		return
+	dragging_building_id = b_id
+	ghost_sprite.texture = PixelArtFactory.get_sprite(b_id)
+	if ghost_sprite.texture:
+		var th: float = float(ghost_sprite.texture.get_height())
+		var bottom_pad: float = 16.0 if b_id == "tenda_purba" else 8.0
+		ghost_sprite.offset = Vector2(0, -th * 0.5 + bottom_pad)
+	ghost_sprite.visible = true
+	_update_drag_preview(start_screen_pos)
+
+
+func _update_drag_preview(screen_pos: Vector2) -> void:
+	_last_drag_screen_pos = screen_pos
+	var over_hud: bool = _is_screen_pos_over_hud(screen_pos)
+
+	var world_pos: Vector2 = _screen_to_world(screen_pos)
+	current_grid_cell = Vector2i(
+		int(floor(world_pos.x / GRID_SIZE)),
+		int(floor(world_pos.y / GRID_SIZE))
+	)
+	var w_rect: Rect2 = _get_footprint_world_rect(current_grid_cell, dragging_building_id)
+	var anchor_world := Vector2(w_rect.get_center().x, w_rect.end.y - GRID_SIZE * 0.35)
+
+	ghost_sprite.scale = get_viewport().get_canvas_transform().get_scale()
+	ghost_sprite.position = _world_to_screen(anchor_world)
+
+	if over_hud:
+		is_valid_placement = false
+		invalid_reason = "Geser ke area peta (di luar HUD)"
+		# Sembunyikan bayangan bangunan saat kursor masih di atas panel HUD agar tidak menimpa UI
+		ghost_sprite.visible = false
+	else:
+		ghost_sprite.visible = true
+		is_valid_placement = _check_grid_valid(current_grid_cell, anchor_world)
+		ghost_sprite.modulate = Color(0.45, 1.0, 0.55, 0.80) if is_valid_placement else Color(1.0, 0.35, 0.35, 0.80)
+
+
+func _check_grid_valid(cell: Vector2i, _world_pos: Vector2) -> bool:
+	invalid_reason = ""
+	if _is_screen_pos_over_hud(_last_drag_screen_pos):
+		invalid_reason = "Geser ke area peta (di luar HUD)"
+		return false
+
+	var lock_msg: String = GameManager.get_building_lock_reason(dragging_building_id)
+	if lock_msg != "":
+		invalid_reason = "Terkunci: " + lock_msg
+		return false
+	if not GameManager.can_afford_building(dragging_building_id):
+		invalid_reason = "Resource tidak cukup!"
+		return false
+
+	var fp_cells: Array[Vector2i] = _get_footprint_cells(cell, dragging_building_id)
+	var w_rect: Rect2 = _get_footprint_world_rect(cell, dragging_building_id)
+
+	# 1. Cek tabrakan dengan bangunan lain
+	for c in fp_cells:
+		if GameManager.occupied_cells.has(c):
+			invalid_reason = "Area sudah ada bangunan!"
+			return false
+
+	# 2. Cek constraint medan (air, tebing, air terjun)
+	var wm := get_tree().get_first_node_in_group("world_manager")
+	if wm and wm.has_method("is_footprint_buildable"):
+		var terrain_err: String = wm.is_footprint_buildable(w_rect.grow(-2.0))
+		if terrain_err != "":
+			invalid_reason = terrain_err
+			return false
+
+	# 3. Cek tabrakan dengan pemain
+	var player_rect: Rect2 = w_rect.grow(10.0)
+	for player in get_tree().get_nodes_in_group("player"):
+		if player_rect.has_point(player.global_position):
+			invalid_reason = "Terhalang Kepala Desa!"
+			return false
+
+	# 4. Cek tabrakan dengan pohon, batu, dan semak
+	var res_rect: Rect2 = w_rect.grow(14.0)
+	for res in get_tree().get_nodes_in_group("gatherable"):
+		if res_rect.has_point(res.global_position):
+			invalid_reason = "Terhalang pohon / batu!"
+			return false
+
+	return true
+
+
+func _finish_drop() -> void:
+	# Tolak mutlak jika dilepas di atas HUD atau pada posisi tidak valid
+	if not _is_screen_pos_over_hud(_last_drag_screen_pos) and is_valid_placement and dragging_building_id != "":
+		var w_rect: Rect2 = _get_footprint_world_rect(current_grid_cell, dragging_building_id)
+		var anchor_world := Vector2(w_rect.get_center().x, w_rect.end.y - GRID_SIZE * 0.35)
+		var fp_cells: Array[Vector2i] = _get_footprint_cells(current_grid_cell, dragging_building_id)
+
+		if GameManager.purchase_building(dragging_building_id, current_grid_cell):
+			for c in fp_cells:
+				GameManager.occupied_cells[c] = dragging_building_id
+			_spawn_placed_building(dragging_building_id, anchor_world)
+			_refresh_ui()
+
+	_cancel_drag()
+
+
+func _spawn_placed_building(b_id: String, world_pos: Vector2) -> void:
+	var building_script := load("res://scenes/world/Building.gd") as GDScript
+	var new_building := StaticBody2D.new()
+	new_building.set_script(building_script)
+	new_building.building_id = b_id
+
+	var wm := get_tree().get_first_node_in_group("world_manager")
+	var c_coord := Vector2i(
+		int(floor(world_pos.x / 256.0)),
+		int(floor(world_pos.y / 256.0))
+	)
+
+	if wm and wm.active_chunks.has(c_coord):
+		new_building.position = world_pos - wm.active_chunks[c_coord].position
+		wm.active_chunks[c_coord].add_child(new_building)
+	else:
+		new_building.global_position = world_pos
+		get_tree().current_scene.add_child(new_building)
+
+	if wm and wm.has_method("register_building"):
+		wm.register_building(b_id, world_pos, current_grid_cell)
+
+	# [DEBUG] Memunculkan Kandidat NPC (Perempuan & Laki-laki) saat membangun rumah
+	if _is_house(b_id):
+		_debug_spawn_house_npcs(world_pos)
+
+
+func _debug_spawn_house_npcs(house_pos: Vector2) -> void:
+	var root_scene: Node = get_tree().current_scene
+	var npc_script := load("res://scenes/world/VillagerNPC.gd") as GDScript
+	if not root_scene or not npc_script:
+		return
+
+	var existing_npcs: int = get_tree().get_nodes_in_group("npc").size()
+	var genders_to_spawn: Array[String] = []
+	if existing_npcs == 0:
+		genders_to_spawn = ["perempuan", "laki"]
+	else:
+		genders_to_spawn = [""]
+
+	for idx in range(genders_to_spawn.size()):
+		var profile: Dictionary = GameManager.generate_npc_profile(genders_to_spawn[idx], "debug_house")
+		var spawn_offset := Vector2(-22.0 + float(idx) * 44.0, 28.0)
+		var spawn_pos: Vector2 = house_pos + spawn_offset
+
+		var npc := CharacterBody2D.new()
+		npc.set_script(npc_script)
+		npc.setup_from_profile(profile, spawn_pos)
+		root_scene.add_child(npc)
+		npc.setup_from_profile(profile, spawn_pos)
+
+	_show_toast_notification("Kandidat warga baru muncul di depan rumah! Tekan [E] untuk interaksi.")
+
+
+func _cancel_drag() -> void:
+	dragging_building_id = ""
+	ghost_sprite.visible = false
+	is_valid_placement = false
+	invalid_reason = ""
+
+
+func _on_draw_grid() -> void:
+	var grid_color := Color(1.0, 1.0, 1.0, 0.12)
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	var top_left_w: Vector2 = _screen_to_world(Vector2.ZERO)
+	var bot_right_w: Vector2 = _screen_to_world(vp_size)
+
+	var start_x: int = int(floor(top_left_w.x / GRID_SIZE)) * int(GRID_SIZE)
+	var end_x: int = int(ceil(bot_right_w.x / GRID_SIZE)) * int(GRID_SIZE)
+	var start_y: int = int(floor(top_left_w.y / GRID_SIZE)) * int(GRID_SIZE)
+	var end_y: int = int(ceil(bot_right_w.y / GRID_SIZE)) * int(GRID_SIZE)
+
+	for wx in range(start_x, end_x + 1, int(GRID_SIZE)):
+		var sx: float = _world_to_screen(Vector2(float(wx), 0.0)).x
+		grid_overlay.draw_line(Vector2(sx, 0.0), Vector2(sx, vp_size.y), grid_color, 1.0)
+	for wy in range(start_y, end_y + 1, int(GRID_SIZE)):
+		var sy: float = _world_to_screen(Vector2(0.0, float(wy))).y
+		grid_overlay.draw_line(Vector2(0.0, sy), Vector2(vp_size.x, sy), grid_color, 1.0)
+
+	# Jangan gambar kotak sorotan di belakang HUD saat kursor masih di atas HUD
+	if dragging_building_id != "" and not _is_screen_pos_over_hud(_last_drag_screen_pos):
+		var w_rect: Rect2 = _get_footprint_world_rect(current_grid_cell, dragging_building_id)
+		var s_tl: Vector2 = _world_to_screen(w_rect.position)
+		var s_br: Vector2 = _world_to_screen(w_rect.end)
+		var s_rect := Rect2(s_tl, s_br - s_tl)
+
+		var fill_col := Color(0.20, 0.95, 0.40, 0.28) if is_valid_placement else Color(0.95, 0.20, 0.20, 0.34)
+		var border_col := Color(0.35, 1.0, 0.55, 0.90) if is_valid_placement else Color(1.0, 0.35, 0.35, 0.95)
+		grid_overlay.draw_rect(s_rect, fill_col, true)
+		grid_overlay.draw_rect(s_rect, border_col, false, 2.0)
+
+		if not is_valid_placement and invalid_reason != "":
+			var font: Font = ThemeDB.fallback_font
+			grid_overlay.draw_string(font, s_tl + Vector2(0, -8), invalid_reason, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fca5a5"))
+
+
+# ============================== KARTU BANGUNAN ==============================
+# Angka biaya hijau jika cukup, merah jika kurang
+func _update_cost_colors(card: Control) -> void:
+	var arr: Array = card.get_meta("cost_lbls", [])
+	for e in arr:
+		var lbl: Label = e["lbl"]
+		if not is_instance_valid(lbl):
+			continue
+		var have: int = int(GameManager.resources.get(e["key"], 0))
+		lbl.add_theme_color_override("font_color", Color("#86efac") if have >= int(e["need"]) else Color("#fca5a5"))
+
+
+func _apply_card_style(card: PanelContainer, affordable: bool) -> void:
+	var bg: Color = _th["bg"]
+	var accent: Color = _th["accent"]
+	var edge: Color = _th["edge"]
+	card.add_theme_stylebox_override("panel", UIStyle.box(
+		Color(bg.r + 0.06, bg.g + 0.05, bg.b + 0.04, 0.95 if affordable else 0.8),
+		accent if affordable else Color(edge.r, edge.g, edge.b, 0.5), 1, int(_th["radius"]), 8.0, 6.0))
+
+
+func _on_card_gui_input(event: InputEvent, card: PanelContainer, b_id: String) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		card.accept_event()
+		_start_building_drag(b_id, event.global_position)
+	elif event is InputEventScreenTouch and event.pressed:
+		card.accept_event()
+		_start_building_drag(b_id, event.position)
+
+
+## True when any unique resource count or its "ever owned" flag differs from what the HUD last showed.
+func _unique_changed() -> bool:
+	for uid in unique_labels.keys():
+		var seen: bool = GameManager.unique_seen.has(uid)
+		var shown: int = int(GameManager.resources.get(uid, 0)) if seen else -1
+		if shown != int(_cached_unique.get(uid, -1)):
+			return true
+	return false
+
+
+func _refresh_ui(_arg1 = null, _arg2 = null) -> void:
+	var k_now: int = int(GameManager.resources.get("kayu", 0))
+	var m_now: int = int(GameManager.resources.get("makanan", 0))
+	var b_now: int = int(GameManager.resources.get("batu", 0))
+	var era_now: int = int(GameManager.current_era)
+
+	# Ganti tema HUD otomatis saat zaman berubah
+	if era_now != _cached_era:
+		_th = _theme_for_era(era_now)
+		_restyle_all()
+
+	if era_label:
+		era_label.text = "%s %s" % [str(_th["glyph"]), GameManager.era_names[era_now]]
+
+	if warga_label:
+		warga_label.text = str(GameManager.get_recruited_villager_count())
+
+	if kayu_label:
+		kayu_label.text = str(k_now)
+		if _cached_kayu >= 0 and k_now > _cached_kayu:
+			_flash_label(kayu_label)
+	if makanan_label:
+		makanan_label.text = str(m_now)
+		if _cached_makanan >= 0 and m_now > _cached_makanan:
+			_flash_label(makanan_label)
+	if batu_label:
+		batu_label.text = str(b_now)
+		if _cached_batu >= 0 and b_now > _cached_batu:
+			_flash_label(batu_label)
+
+	for uid in unique_labels.keys():
+		var u_lbl: Label = unique_labels[uid]
+		if not is_instance_valid(u_lbl):
+			continue
+		var seen: bool = GameManager.unique_seen.has(uid)
+		var u_now: int = int(GameManager.resources.get(uid, 0))
+		(u_lbl.get_parent() as Control).visible = seen
+		u_lbl.text = str(u_now)
+		var u_prev: int = int(_cached_unique.get(uid, -1))
+		if u_prev >= 0 and u_now > u_prev:
+			_flash_label(u_lbl)
+		_cached_unique[uid] = u_now if seen else -1
+
+	_cached_kayu = k_now
+	_cached_makanan = m_now
+	_cached_batu = b_now
+	_cached_era = era_now
+
+	if upgrade_btn:
+		_update_upgrade_button(era_now)
+
+	if GameManager.is_building_mode and cards_container:
+		for child in cards_container.get_children():
+			if child is PanelContainer and child.has_meta("b_id"):
+				var bid: String = child.get_meta("b_id")
+				var ok: bool = GameManager.can_afford_building(bid)
+				child.modulate = Color.WHITE if ok else Color(0.6, 0.6, 0.6, 0.85)
+				child.mouse_default_cursor_shape = Control.CURSOR_DRAG if ok else Control.CURSOR_FORBIDDEN
+				_apply_card_style(child, ok)
+				_update_cost_colors(child)
+
+
+func _flash_label(lbl: Label) -> void:
+	lbl.add_theme_color_override("font_color", Color("#86efac"))
+	var tw := create_tween()
+	tw.tween_interval(0.22)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(lbl):
+			lbl.add_theme_color_override("font_color", _th["text"])
+	)
+
+
+
+
+
+func _show_toast_notification(msg: String) -> void:
+	if not toast_box:
+		return
+	var toast := PanelContainer.new()
+	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var accent: Color = _th["accent"]
+	toast.add_theme_stylebox_override("panel", UIStyle.box(
+		Color(0.06, 0.07, 0.06, 0.9), Color(accent.r, accent.g, accent.b, 0.8), 1, int(_th["radius"]), 12.0, 6.0))
+	toast_box.add_child(toast)
+
+	var lbl := _make_label("✦ " + msg, 12, Color("#f4f1e6"))
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	lbl.custom_minimum_size = Vector2(300, 0)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast.add_child(lbl)
+
+	toast.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(toast, "modulate:a", 1.0, 0.18)
+	tw.tween_interval(3.0)
+	tw.tween_property(toast, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(toast.queue_free)
+
+
+# ============================== MENU SIMPAN ==============================
+func _toggle_save_menu() -> void:
+	if not save_menu_overlay:
+		_build_in_game_save_menu()
+	save_menu_overlay.visible = not save_menu_overlay.visible
+	if save_menu_overlay.visible:
+		_refresh_in_game_save_slots()
+
+
+func _build_in_game_save_menu() -> void:
+	save_menu_overlay = ColorRect.new()
+	save_menu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	save_menu_overlay.color = Color(0, 0, 0, 0.6)
+	add_child(save_menu_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	save_menu_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(520, 0)
+	_reg_panel(panel, 0.97, 18.0, 14.0, 4, 16)
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+
+	var top_row := HBoxContainer.new()
+	vbox.add_child(top_row)
+	var title := _make_label("💾 Simpan & Muat — %s" % GameManager.world_name, 15, _th["accent"])
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.clip_text = true
+	top_row.add_child(title)
+
+	var close_btn := Button.new()
+	close_btn.text = "✖"
+	close_btn.custom_minimum_size = Vector2(32, 28)
+	close_btn.pressed.connect(func() -> void: save_menu_overlay.visible = false)
+	_reg_btn(close_btn)
+	top_row.add_child(close_btn)
+
+	save_slots_box = VBoxContainer.new()
+	save_slots_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	save_slots_box.add_theme_constant_override("separation", 6)
+	vbox.add_child(save_slots_box)
+
+	var bottom_row := HBoxContainer.new()
+	bottom_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(bottom_row)
+
+	var to_menu_btn := Button.new()
+	to_menu_btn.text = "🏠 Autosave & Menu Utama"
+	to_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	to_menu_btn.custom_minimum_size = Vector2(0, 34)
+	to_menu_btn.pressed.connect(func() -> void:
+		GameManager.save_autosave()
+		GameManager.is_in_world = false
+		get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")
+	)
+	_reg_btn(to_menu_btn)
+	bottom_row.add_child(to_menu_btn)
+
+	var quit_btn := Button.new()
+	quit_btn.text = "🚪 Autosave & Keluar"
+	quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quit_btn.custom_minimum_size = Vector2(0, 34)
+	quit_btn.pressed.connect(func() -> void:
+		GameManager.quit_game_with_autosave()
+	)
+	_reg_btn(quit_btn)
+	bottom_row.add_child(quit_btn)
+
+
+func _refresh_in_game_save_slots() -> void:
+	for c in save_slots_box.get_children():
+		c.queue_free()
+
+	_add_in_game_slot_row("⚡ Autosave (tiap 5 menit & saat keluar)", GameManager.AUTOSAVE_PATH, -1)
+	for i in range(1, 4):
+		_add_in_game_slot_row("💾 Slot Manual %d" % i, GameManager.get_manual_slot_path(i), i)
+
+
+func _add_in_game_slot_row(label_txt: String, path: String, manual_slot_idx: int) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _make_box(0.9, 10.0, 6.0, 0))
+	save_slots_box.add_child(card)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+
+	var meta: Dictionary = GameManager.read_save_metadata(path)
+	var desc := _make_label("", 12, _th["text"])
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desc.clip_text = true
+	if meta.is_empty():
+		desc.text = "%s\n[Kosong]" % label_txt
+		desc.add_theme_color_override("font_color", DIM_TEXT)
+	else:
+		desc.text = "%s\n%s · Seed %d · %s" % [
+			label_txt,
+			meta.get("world_name", "Dunia"),
+			int(meta.get("world_seed", 0)),
+			meta.get("timestamp", "-")
+		]
+	row.add_child(desc)
+
+	if manual_slot_idx > 0:
+		var save_btn := Button.new()
+		save_btn.text = "Simpan"
+		save_btn.add_theme_font_size_override("font_size", 12)
+		save_btn.pressed.connect(func() -> void:
+			if GameManager.save_manual(manual_slot_idx):
+				_refresh_in_game_save_slots()
+				_show_toast_notification("Tersimpan ke Slot Manual %d" % manual_slot_idx)
+		)
+		_apply_btn_style(save_btn, true)
+		row.add_child(save_btn)
+
+	if not meta.is_empty():
+		var load_btn := Button.new()
+		load_btn.text = "Muat"
+		load_btn.add_theme_font_size_override("font_size", 12)
+		load_btn.pressed.connect(func() -> void:
+			if GameManager.load_from_path(path):
+				get_tree().change_scene_to_file("res://scenes/ui/LoadingScreen.tscn")
+		)
+		_apply_btn_style(load_btn, false)
+		row.add_child(load_btn)
+
+
+# ============================== DARAH & KEMATIAN ==============================
+func _on_health_changed(cur_hp: int, max_hp: int) -> void:
+	if hp_bar:
+		hp_bar.max_value = max_hp
+		hp_bar.value = cur_hp
+	if hp_label:
+		hp_label.text = "%d/%d" % [cur_hp, max_hp]
+	if hp_fill:
+		var low: bool = float(cur_hp) / float(maxi(max_hp, 1)) < 0.3
+		hp_fill.bg_color = Color("#f97316") if low else Color("#ef4444")
+
+
+func _on_player_died() -> void:
+	if not death_overlay:
+		death_overlay = ColorRect.new()
+		death_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		death_overlay.color = Color(0.25, 0.02, 0.02, 0.72)
+		add_child(death_overlay)
+
+		var center := CenterContainer.new()
+		center.set_anchors_preset(Control.PRESET_FULL_RECT)
+		death_overlay.add_child(center)
+
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(400, 0)
+		panel.add_theme_stylebox_override("panel", UIStyle.box(Color(0.14, 0.08, 0.08, 0.97), Color("#ef4444"), 2, 10, 20.0, 18.0, 16))
+		center.add_child(panel)
+
+		var vbox := VBoxContainer.new()
+		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		vbox.add_theme_constant_override("separation", 12)
+		panel.add_child(vbox)
+
+		var title := _make_label("💀 KEPALA DESA TEWAS!", 20, Color("#fca5a5"))
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vbox.add_child(title)
+
+		death_desc_lbl = _make_label("", 13, Color("#f4e9e9"))
+		death_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		death_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+		vbox.add_child(death_desc_lbl)
+
+		var respawn_btn := Button.new()
+		respawn_btn.text = "✨ Bangkit Kembali"
+		respawn_btn.custom_minimum_size = Vector2(0, 40)
+		respawn_btn.pressed.connect(func() -> void:
+			death_overlay.visible = false
+			GameManager.respawn_player()
+		)
+		_reg_btn(respawn_btn, true)
+		vbox.add_child(respawn_btn)
+
+	if GameManager.has_home_tent:
+		death_desc_lbl.text = "Anda akan bangkit kembali di Tenda Tempat Tinggal yang telah diklaim."
+	else:
+		death_desc_lbl.text = "Anda belum mengklaim tenda tempat tinggal.\nAnda akan bangkit kembali di Titik Awal (0, 0)."
+	death_overlay.visible = true
+
+
+# ============================== PANEL INTERAKSI NPC ==============================
+## Story-010: closes the HUD-side conversation when the player was hurt (npc_node null)
+## or when the villager in conversation was attacked or died.
+func _on_conversation_interrupted(npc_node: Node) -> void:
+	if npc_node == null or npc_node == active_npc:
+		if npc_dialog_overlay:
+			npc_dialog_overlay.visible = false
+		active_npc = null
+
+
+func _open_npc_interaction(npc_node: Node) -> void:
+	if not is_instance_valid(npc_node):
+		return
+	active_npc = npc_node
+	if not npc_dialog_overlay:
+		_build_npc_dialog_ui()
+	_refresh_npc_dialog()
+	npc_dialog_overlay.visible = true
+
+
+func _build_npc_dialog_ui() -> void:
+	npc_dialog_overlay = ColorRect.new()
+	npc_dialog_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	npc_dialog_overlay.color = Color(0, 0, 0, 0.55)
+	add_child(npc_dialog_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	npc_dialog_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(470, 0)
+	_reg_panel(panel, 0.97, 18.0, 14.0, 4, 16)
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+
+	# Header profil: potret + nama + sifat + relasi
+	var head_row := HBoxContainer.new()
+	head_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(head_row)
+
+	var portrait_box := PanelContainer.new()
+	portrait_box.custom_minimum_size = Vector2(64, 74)
+	portrait_box.add_theme_stylebox_override("panel", UIStyle.box(Color(0.16, 0.2, 0.13, 0.9), _th["accent"], 1, int(_th["radius"])))
+	head_row.add_child(portrait_box)
+
+	npc_portrait = TextureRect.new()
+	npc_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	npc_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	npc_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	portrait_box.add_child(npc_portrait)
+
+	var info_col := VBoxContainer.new()
+	info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_col.add_theme_constant_override("separation", 4)
+	head_row.add_child(info_col)
+
+	npc_title_lbl = _make_label("", 16, _th["accent"])
+	npc_title_lbl.clip_text = true
+	info_col.add_child(npc_title_lbl)
+
+	npc_sub_lbl = _make_label("", 12, Color("#d6cfc2"))
+	npc_sub_lbl.clip_text = true
+	info_col.add_child(npc_sub_lbl)
+
+	var rel_row := HBoxContainer.new()
+	rel_row.add_theme_constant_override("separation", 6)
+	info_col.add_child(rel_row)
+
+	var rel_ic := TextureRect.new()
+	rel_ic.texture = PixelArtFactory.get_sprite("icon_relasi")
+	rel_ic.custom_minimum_size = Vector2(16, 16)
+	rel_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rel_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rel_ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rel_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rel_row.add_child(rel_ic)
+
+	npc_rel_bar = ProgressBar.new()
+	npc_rel_bar.custom_minimum_size = Vector2(120, 14)
+	npc_rel_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	npc_rel_bar.max_value = 100
+	npc_rel_bar.show_percentage = false
+	npc_rel_bar.add_theme_stylebox_override("background", UIStyle.box(Color(0.06, 0.04, 0.05, 0.9), Color(0.3, 0.15, 0.22, 0.9), 1, 4))
+	npc_rel_bar.add_theme_stylebox_override("fill", UIStyle.box(Color("#ec4899"), Color(0, 0, 0, 0), 0, 3))
+	rel_row.add_child(npc_rel_bar)
+
+	npc_rel_lbl = _make_label("", 12, _th["text"])
+	rel_row.add_child(npc_rel_lbl)
+
+	npc_chance_lbl = _make_label("", 12, Color("#86efac"))
+	npc_chance_lbl.clip_text = true
+	info_col.add_child(npc_chance_lbl)
+
+	var close_btn := Button.new()
+	close_btn.text = "✖"
+	close_btn.custom_minimum_size = Vector2(30, 30)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	close_btn.pressed.connect(func() -> void:
+		npc_dialog_overlay.visible = false
+		active_npc = null
+	)
+	_reg_btn(close_btn)
+	head_row.add_child(close_btn)
+
+	# Kotak percakapan
+	var speech_panel := PanelContainer.new()
+	speech_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	speech_panel.add_theme_stylebox_override("panel", UIStyle.box(Color(0.05, 0.04, 0.03, 0.9), Color(0.4, 0.3, 0.18, 0.7), 1, int(_th["radius"]), 12.0, 10.0))
+	vbox.add_child(speech_panel)
+
+	npc_speech_lbl = _make_label("", 13, Color("#fef3c7"))
+	npc_speech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	npc_speech_lbl.custom_minimum_size = Vector2(0, 48)
+	speech_panel.add_child(npc_speech_lbl)
+
+	# Tombol aksi
+	var act_grid := GridContainer.new()
+	act_grid.columns = 2
+	act_grid.add_theme_constant_override("h_separation", 8)
+	act_grid.add_theme_constant_override("v_separation", 8)
+	vbox.add_child(act_grid)
+
+	var chat_btn := Button.new()
+	chat_btn.text = "💬 Mengobrol (+Rel)"
+	chat_btn.custom_minimum_size = Vector2(0, 34)
+	chat_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_btn.pressed.connect(func() -> void:
+		if is_instance_valid(active_npc):
+			var reply: String = active_npc.interact_chat()
+			_refresh_npc_dialog(reply)
+	)
+	_reg_btn(chat_btn)
+	act_grid.add_child(chat_btn)
+
+	var gift_food_btn := Button.new()
+	gift_food_btn.text = "🍖 Beri 3 Makanan (+18)"
+	gift_food_btn.custom_minimum_size = Vector2(0, 34)
+	gift_food_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gift_food_btn.pressed.connect(func() -> void:
+		if is_instance_valid(active_npc):
+			var res: Dictionary = active_npc.interact_gift("makanan", 3)
+			_refresh_npc_dialog(res["msg"])
+			_refresh_ui()
+	)
+	_reg_btn(gift_food_btn)
+	act_grid.add_child(gift_food_btn)
+
+	var gift_wood_btn := Button.new()
+	gift_wood_btn.text = "🪵 Beri 3 Kayu (+15)"
+	gift_wood_btn.custom_minimum_size = Vector2(0, 34)
+	gift_wood_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gift_wood_btn.pressed.connect(func() -> void:
+		if is_instance_valid(active_npc):
+			var res: Dictionary = active_npc.interact_gift("kayu", 3)
+			_refresh_npc_dialog(res["msg"])
+			_refresh_ui()
+	)
+	_reg_btn(gift_wood_btn)
+	act_grid.add_child(gift_wood_btn)
+
+	npc_recruit_btn = Button.new()
+	npc_recruit_btn.custom_minimum_size = Vector2(0, 34)
+	npc_recruit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	npc_recruit_btn.pressed.connect(func() -> void:
+		if is_instance_valid(active_npc):
+			var res: Dictionary = active_npc.attempt_recruit()
+			_refresh_npc_dialog(res["msg"])
+			_refresh_ui()
+	)
+	_reg_btn(npc_recruit_btn, true)
+	act_grid.add_child(npc_recruit_btn)
+
+
+func _refresh_npc_dialog(custom_speech: String = "") -> void:
+	if not is_instance_valid(active_npc):
+		return
+	var is_fem: bool = (active_npc.gender == "perempuan")
+	var gender_txt: String = "♀ Perempuan" if is_fem else "♂ Laki-laki"
+	var status_txt: String = "Warga Desa" if active_npc.is_recruited else "Kandidat Warga"
+
+	npc_portrait.texture = PixelArtFactory.gambar_npc(
+		"bawah", 0, false, GameManager.current_era, active_npc.appearance
+	)
+	npc_title_lbl.text = "%s (%s)" % [active_npc.npc_name, gender_txt]
+	npc_sub_lbl.text = "Sifat: %s  |  Status: %s" % [active_npc.trait_name, status_txt]
+	npc_rel_bar.value = active_npc.relationship
+	npc_rel_lbl.text = "%d/100 (%s)" % [active_npc.relationship, active_npc.get_relationship_title()]
+
+	var chance: int = active_npc.get_recruit_chance_percent()
+	if active_npc.is_recruited:
+		npc_chance_lbl.text = "✔ Sudah menetap di desamu & membantu mengumpulkan resource."
+		npc_recruit_btn.text = "✔ Sudah Warga Desa"
+		npc_recruit_btn.disabled = true
+	else:
+		npc_chance_lbl.text = "Peluang diajak ke desa: %d%%" % chance
+		npc_recruit_btn.text = "🏘️ Ajak ke Desa (%d%%)" % chance
+		npc_recruit_btn.disabled = false
+
+	if custom_speech != "":
+		npc_speech_lbl.text = custom_speech
+	else:
+		npc_speech_lbl.text = "%s: \"Halo Kepala Desa! Ada yang bisa kita bicarakan?\"" % active_npc.npc_name
+
+# ==============================================================================
+# PATCH HUD  (hud.gd)  -  menu Bangun yang mengenal TEKNOLOGI
+# ------------------------------------------------------------------------------
+# Yang berubah:
+#  - Kartu bangunan yang belum diriset tampil TERKUNCI (🔒 Riset: <nama tech>);
+#    ditekan -> toast alasan + petunjuk [T]. Hanya zaman <= zaman saat ini yang tampil.
+#  - Begitu teknologi selesai diriset, kartu rumah/bangunan baru langsung muncul
+#    (HUD mendengar SurvivalTechSystem.state_changed).
+#  - Rumah baru punya footprint sendiri (joglo & benteng lebih lebar) dan semua
+#    bangunan berkategori "rumah" memunculkan kandidat warga (sebelumnya hanya
+#    rumah_purba & tenda_purba).
+#  - Tombol "⬆ Zaman" tidak lagi mati diam-diam: jika belum memenuhi syarat teknologi,
+#    ditekan akan menampilkan alasannya dan membuka panel Teknologi.
+#  - Pesan penempatan tidak valid kini menyebut "Terkunci: ..." bila penyebabnya riset.
+#
+# CARA PASANG (6 langkah, semuanya di hud.gd):
+#  1. Tambah satu variabel anggota di dekat "var _coord_re":
+#         var _tech_connected: bool = false
+#  2. Ganti fungsi  _get_building_footprint  dengan versi di bawah (+ konstanta FOOTPRINTS).
+#  3. Ganti fungsi  _rebuild_building_cards  dengan versi di bawah.
+#  4. Di _start_building_drag, ganti baris pertama
+#         if not GameManager.can_afford_building(b_id):
+#             return
+#     dengan blok "CEK AWAL DRAG" di bawah.
+#  5. Di _check_grid_valid, ganti blok
+#         if not GameManager.can_afford_building(dragging_building_id):
+#             invalid_reason = "Resource tidak cukup!"
+#             return false
+#     dengan blok "CEK PENEMPATAN" di bawah.
+#  6. Ganti _on_upgrade_pressed dengan versi di bawah; di _refresh_ui ganti
+#         upgrade_btn.disabled = not GameManager.can_upgrade_era()
+#     dengan  _update_upgrade_button(era_now)
+#     Di _process (baris pertama) tambah:  if not _tech_connected: _connect_tech()
+#     Di _spawn_placed_building ganti kondisi  if b_id in ["rumah_purba", "tenda_purba"]:
+#     dengan  if _is_house(b_id):
+#  Lalu tempel fungsi baru: _is_house, _connect_tech, _on_tech_changed, _update_upgrade_button.
+# ==============================================================================
+
+# ---------------------------------------------------------------- (2)
+const FOOTPRINTS := {
+	"tenda_purba": Vector2i(4, 2),
+	"api_unggun": Vector2i(1, 1),
+	"ladang_berry": Vector2i(2, 1),
+	"rumah_purba": Vector2i(2, 2),
+	"gubuk_kayu": Vector2i(2, 2),
+	"rumah_panggung": Vector2i(2, 2),
+	"rumah_batu": Vector2i(2, 2),
+	"lumbung_desa": Vector2i(2, 2),
+	"bengkel_perunggu": Vector2i(2, 2),
+	"bengkel_batu_hitam": Vector2i(2, 2),
+	"rumah_joglo": Vector2i(3, 2),
+	"rumah_bangsawan": Vector2i(3, 2),
+	"benteng_desa": Vector2i(4, 2)
+}
+
+func _get_building_footprint(b_id: String) -> Vector2i:
+	return FOOTPRINTS.get(b_id, Vector2i(2, 2))
+
+
+# ---------------------------------------------------------------- (3)
+func _rebuild_building_cards() -> void:
+	if not cards_container:
+		return
+	for child in cards_container.get_children():
+		child.queue_free()
+
+	var catalog: Dictionary = GameManager.buildings
+	var ids: Array = catalog.keys()
+	# urut: zaman -> rumah dulu -> nama
+	ids.sort_custom(func(a, b) -> bool:
+		var ia: Dictionary = catalog[a]
+		var ib: Dictionary = catalog[b]
+		var ea: int = int(ia.get("era", 0))
+		var eb: int = int(ib.get("era", 0))
+		if ea != eb:
+			return ea < eb
+		var ha: int = 0 if str(ia.get("kategori", "")) == "rumah" else 1
+		var hb: int = 0 if str(ib.get("kategori", "")) == "rumah" else 1
+		if ha != hb:
+			return ha < hb
+		return str(ia.get("nama", a)) < str(ib.get("nama", b))
+	)
+
+	for b_id in ids:
+		var info: Dictionary = catalog[b_id]
+		if int(info.get("era", 0)) > GameManager.current_era:
+			continue
+
+		var lock_reason: String = GameManager.get_building_lock_reason(b_id)
+		var locked: bool = lock_reason != ""
+		var affordable: bool = GameManager.can_afford_building(b_id)
+		var is_home: bool = str(info.get("kategori", "")) == "rumah"
+
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(158, 58)
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.mouse_default_cursor_shape = Control.CURSOR_DRAG if affordable else Control.CURSOR_FORBIDDEN
+		if locked:
+			card.tooltip_text = "Terkunci — %s\nBuka panel Teknologi dengan [T]" % lock_reason
+		else:
+			card.tooltip_text = "%s • %s" % [("Rumah" if is_home else "Fasilitas"), str(info.get("nama", ""))]
+		card.set_meta("b_id", b_id)
+		card.modulate = Color.WHITE if affordable else Color(0.6, 0.6, 0.6, 0.85)
+		_apply_card_style(card, affordable)
+		card.gui_input.connect(_on_card_gui_input.bind(card, b_id))
+		cards_container.add_child(card)
+
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(hb)
+
+		var icon := TextureRect.new()
+		icon.texture = PixelArtFactory.get_sprite(b_id)
+		icon.custom_minimum_size = Vector2(38, 38)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if locked:
+			icon.modulate = Color(0.35, 0.35, 0.4, 1.0)   # siluet gelap = belum "ditemukan"
+		hb.add_child(icon)
+
+		var vbox := VBoxContainer.new()
+		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		vbox.add_theme_constant_override("separation", 2)
+		vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(vbox)
+
+		var nama_lbl := _make_label(str(info.get("nama", str(b_id).capitalize())), 12, _th["text"])
+		nama_lbl.clip_text = true
+		nama_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_child(nama_lbl)
+
+		var cost_lbls: Array[Dictionary] = []
+		if locked:
+			var lock_lbl := _make_label("🔒 " + lock_reason, 10, Color("#fca5a5"))
+			lock_lbl.clip_text = true
+			lock_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vbox.add_child(lock_lbl)
+		else:
+			var cost_row := HBoxContainer.new()
+			cost_row.add_theme_constant_override("separation", 6)
+			cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vbox.add_child(cost_row)
+			var cost: Dictionary = info.get("cost", {})
+			for k in cost.keys():
+				var ic := TextureRect.new()
+				ic.texture = PixelArtFactory.get_sprite("icon_%s" % str(k))
+				ic.custom_minimum_size = Vector2(12, 12)
+				ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cost_row.add_child(ic)
+				var c_lbl := _make_label(str(int(cost[k])), 11, _th["text"])
+				c_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cost_row.add_child(c_lbl)
+				cost_lbls.append({ "lbl": c_lbl, "key": str(k), "need": int(cost[k]) })
+		card.set_meta("cost_lbls", cost_lbls)
+		_update_cost_colors(card)
+
+
+# ---------------------------------------------------------------- (4) CEK AWAL DRAG
+#	var lock_msg: String = GameManager.get_building_lock_reason(b_id)
+#	if lock_msg != "":
+#		_show_toast_notification("🔒 %s — buka teknologinya dengan [T]" % lock_msg)
+#		return
+#	if not GameManager.can_afford_building(b_id):
+#		_show_toast_notification("Resource belum cukup untuk bangunan ini.")
+#		return
+
+
+# ---------------------------------------------------------------- (5) CEK PENEMPATAN
+#	var lock_msg: String = GameManager.get_building_lock_reason(dragging_building_id)
+#	if lock_msg != "":
+#		invalid_reason = "Terkunci: " + lock_msg
+#		return false
+#	if not GameManager.can_afford_building(dragging_building_id):
+#		invalid_reason = "Resource tidak cukup!"
+#		return false
+
+
+# ---------------------------------------------------------------- (6)
+func _on_upgrade_pressed() -> void:
+	var sys: Node = get_node_or_null("/root/SurvivalTechSystem")
+	if GameManager.can_upgrade_era():
+		# Through SurvivalTechSystem so the road taken is recorded as the culture path
+		# and the new era is announced; this button always takes the standard (metal) road.
+		var upgraded: bool = sys.upgrade_era() if sys != null else GameManager.upgrade_era()
+		if upgraded:
+			_refresh_ui()
+		return
+	# Belum memenuhi syarat: jelaskan & buka panel Teknologi
+	var gate: Dictionary = GameManager.get_era_tech_gate()
+	if not bool(gate.get("ok", true)):
+		_show_toast_notification("Naik zaman terkunci — %s" % str(gate.get("reason", "")))
+	elif sys != null and sys.has_era_alt_path():
+		_show_toast_notification("Resource naik zaman belum cukup. Jalur lokal tersedia di panel Teknologi [T].")
+	else:
+		_show_toast_notification("Resource untuk naik zaman belum cukup.")
+	var ui: Node = get_tree().get_first_node_in_group("survival_tech_ui")
+	if ui != null and ui.has_method("toggle_tech_mode") and not ui.is_panel_open():
+		ui.toggle_tech_mode()
+
+func _update_upgrade_button(era_now: int) -> void:
+	if not upgrade_btn:
+		return
+	upgrade_btn.disabled = false   # selalu bisa ditekan: jika terkunci, tombol menjelaskan alasannya
+	if era_now >= GameManager.era_names.size() - 1:
+		upgrade_btn.modulate = Color(1, 1, 1, 0.5)
+		upgrade_btn.tooltip_text = "Sudah di zaman tertinggi"
+		return
+	var can_up: bool = GameManager.can_upgrade_era()
+	upgrade_btn.modulate = Color.WHITE if can_up else Color(1, 1, 1, 0.6)
+	var gate: Dictionary = GameManager.get_era_tech_gate()
+	var cost: Dictionary = GameManager.era_upgrade_costs[era_now]
+	var parts: Array[String] = []
+	for k in cost.keys():
+		parts.append("%d %s" % [int(cost[k]), str(k).capitalize()])
+	var cost_txt: String = ", ".join(parts)
+	if not bool(gate.get("ok", true)):
+		upgrade_btn.tooltip_text = "Terkunci — %s\nBiaya: %s\nBuka panel Teknologi dengan [T]" % [str(gate.get("reason", "")), cost_txt]
+	else:
+		upgrade_btn.tooltip_text = "Naik ke %s\nBiaya: %s" % [GameManager.era_names[era_now + 1], cost_txt]
+
+func _is_house(b_id: String) -> bool:
+	return b_id == "tenda_purba" or str(GameManager.buildings.get(b_id, {}).get("kategori", "")) == "rumah"
+
+func _connect_tech() -> void:
+	var tech: Node = get_node_or_null("/root/SurvivalTechSystem")
+	if tech == null:
+		tech = get_tree().get_first_node_in_group("survival_tech_system")
+	if tech != null:
+		if not tech.state_changed.is_connected(_on_tech_changed):
+			tech.state_changed.connect(_on_tech_changed)
+		_tech_connected = true
+
+func _on_tech_changed() -> void:
+	if GameManager.is_building_mode:
+		_rebuild_building_cards()
+	_refresh_ui()

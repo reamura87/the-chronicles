@@ -1,0 +1,676 @@
+extends Node
+
+signal resources_changed
+signal era_upgraded
+signal autosave_triggered(message: String)
+signal health_changed(current_hp: int, max_hp: int)
+signal player_died
+signal player_respawned
+signal home_tent_changed(has_home: bool, pos: Vector2)
+signal villagers_changed
+signal npc_interaction_requested(npc_node: Node)
+## Emitted when a conversation must end by itself (story-010): the player took damage
+## ([param npc_node] = null, ends any conversation) or the villager being talked to was
+## attacked / died ([param npc_node] = that villager).
+signal conversation_interrupted(npc_node: Node)
+## Emitted when a cultural path choice is recorded; [param path] is the resulting get_culture_path().
+signal culture_path_changed(path: String)
+
+var villagers_data: Array[Dictionary] = []
+var _npc_spawn_counter: int = 0
+
+var max_health: int = 100
+var health: int = 100
+var is_dead: bool = false
+
+var has_home_tent: bool = false
+var home_tent_pos: Vector2 = Vector2.ZERO
+
+# Versi generator dunia. Save lama (versi < 2) berasal dari dunia tak terbatas lama:
+# era & resource dipertahankan, tetapi dunia dibuat ulang dengan titik awal baru.
+const WORLD_GEN_VERSION: int = 2
+
+# Titik awal pemain (acak tiap dunia baru) = lokasi Desa Utama & titik respawn bila belum klaim tenda.
+var spawn_pos: Vector2 = Vector2.ZERO
+var spawn_pending: bool = true   # true = WorldManager akan memilih titik awal acak
+
+const SAVE_DIR: String = "user://saves/"
+const AUTOSAVE_PATH: String = "user://saves/autosave.dat"
+const AUTOSAVE_INTERVAL: float = 300.0 # 5 menit (300 detik) waktu bermain aktif
+
+var era_names: Array[String] = [
+	"Zaman Batu Tua",
+	"Zaman Batu Muda",
+	"Zaman Perunggu",
+	"Zaman Besi"
+]
+
+# Biaya resource naik zaman. Syarat TEKNOLOGI dicek oleh SurvivalTechSystem.
+var era_upgrade_costs: Array[Dictionary] = [
+	{ "kayu": 40, "makanan": 30, "batu": 20 },
+	{ "kayu": 100, "makanan": 80, "batu": 60 },
+	{ "kayu": 220, "makanan": 180, "batu": 150, "besi": 15 }
+]
+
+# Jalur budaya (story 002): "logam" = jalan baku dengan resource unik, "lokal" = jalan bahan lokal.
+const PATH_LOGAM: String = "logam"
+const PATH_LOKAL: String = "lokal"
+
+# Biaya alternatif naik zaman tanpa resource unik (jalur lokal). era index -> {cost, slot}.
+# "slot" = nama pilihan jalur yang dicatat di path_choices saat zaman dinaikkan.
+var era_upgrade_alt_costs: Dictionary = {
+	2: { "cost": { "kayu": 300, "makanan": 240, "batu": 220 }, "slot": "zaman_besi" }
+}
+
+# Pilihan jalur budaya yang sudah diambil: slot -> "logam" | "lokal". Disimpan di save.
+var path_choices: Dictionary = {}
+
+# "req_tech" = teknologi yang membuka bangunan ini ("" = langsung tersedia).
+# "kategori" = "rumah" untuk bentuk rumah, "fasilitas" untuk lainnya.
+# CATATAN: id baru (rumah_panggung, rumah_batu, lumbung_desa, rumah_joglo,
+# rumah_bangsawan, benteng_desa) perlu visual/handler di sistem Build Anda.
+var buildings: Dictionary = {
+	"api_unggun": { "nama": "Api Unggun", "era": 0, "kategori": "fasilitas", "req_tech": "", "cost": { "kayu": 5, "batu": 3 } },
+	"tenda_purba": { "nama": "Tenda Purba", "era": 0, "kategori": "rumah", "req_tech": "", "cost": { "kayu": 12, "batu": 4 } },
+	"ladang_berry": { "nama": "Ladang Berry", "era": 0, "kategori": "fasilitas", "req_tech": "", "cost": { "kayu": 6, "makanan": 4 } },
+	"rumah_purba": { "nama": "Rumah Purba", "era": 0, "kategori": "rumah", "req_tech": "", "cost": { "kayu": 6, "batu": 2 } },
+	"gubuk_kayu": { "nama": "Gubuk Kayu", "era": 0, "kategori": "rumah", "req_tech": "konstruksi_awal", "cost": { "kayu": 25, "batu": 10 } },
+
+	"rumah_panggung": { "nama": "Rumah Panggung", "era": 1, "kategori": "rumah", "req_tech": "arsitektur_panggung", "cost": { "kayu": 40, "batu": 12 } },
+	"rumah_batu": { "nama": "Rumah Batu", "era": 1, "kategori": "rumah", "req_tech": "pondasi_batu", "cost": { "kayu": 20, "batu": 50 } },
+	"lumbung_desa": { "nama": "Lumbung Desa", "era": 1, "kategori": "fasilitas", "req_tech": "logistik_desa", "cost": { "kayu": 45, "batu": 15 } },
+
+	"bengkel_perunggu": { "nama": "Bengkel Perunggu", "era": 2, "kategori": "fasilitas", "req_tech": "metalurgi_perunggu", "path": "logam", "cost": { "kayu": 40, "batu": 35, "tembaga": 8 } },
+	# Local (lokal) road counterpart of the bronze workshop: no tembaga, its own building style.
+	"bengkel_batu_hitam": { "nama": "Bengkel Batu Hitam", "era": 2, "kategori": "fasilitas", "req_tech": "kerajinan_obsidian", "path": "lokal", "cost": { "kayu": 45, "batu": 50 } },
+	"rumah_joglo": { "nama": "Rumah Joglo", "era": 2, "kategori": "rumah", "req_tech": "arsitektur_joglo", "cost": { "kayu": 90, "batu": 40 } },
+
+	"rumah_bangsawan": { "nama": "Rumah Kepala Suku", "era": 3, "kategori": "rumah", "req_tech": "arsitektur_benteng", "cost": { "kayu": 120, "batu": 100 } },
+	"benteng_desa": { "nama": "Benteng Desa", "era": 3, "kategori": "fasilitas", "req_tech": "arsitektur_benteng", "cost": { "kayu": 150, "batu": 160 } }
+}
+
+# Data Sesi Permainan Aktif
+var is_in_world: bool = false
+var defer_initial_chunks: bool = false
+var is_building_mode: bool = false
+var world_name: String = "Nusantara Purba"
+var world_seed: int = 20260513
+var player_name: String = "Kepala Desa"
+var player_appearance: Dictionary = {
+	"kulit": 1,
+	"rambut": 0,
+	"gaya": 2,
+	"wajah": 0,
+	"baju": 0
+}
+
+var current_era: int = 0
+var resources: Dictionary = _default_resources()
+## id -> true once the player has ever owned any of that unique resource (drives HUD chip visibility).
+var unique_seen: Dictionary = {}
+var occupied_cells: Dictionary = {}
+var saved_player_pos: Vector2 = Vector2.ZERO
+var pending_chunks_data: Dictionary = {}
+var has_pending_load: bool = false
+
+var playtime_seconds: float = 0.0
+var _autosave_timer: float = 0.0
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	get_tree().set_auto_accept_quit(false)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if _can_save_now():
+			save_autosave()
+		get_tree().quit()
+
+func _process(delta: float) -> void:
+	if not is_in_world:
+		return
+
+	playtime_seconds += delta
+	_autosave_timer += delta
+
+	if _autosave_timer >= AUTOSAVE_INTERVAL:
+		_autosave_timer = 0.0
+		if save_autosave():
+			autosave_triggered.emit("Autosave tersimpan (5 menit bermain)")
+
+func _can_save_now() -> bool:
+	if is_in_world:
+		return true
+	return get_tree().get_first_node_in_group("player") != null
+
+# ---------- AKSES SurvivalTechSystem ----------
+func _tech() -> Node:
+	var n: Node = get_node_or_null("/root/SurvivalTechSystem")
+	if n != null:
+		return n
+	return get_tree().get_first_node_in_group("survival_tech_system")
+
+# ---------- INISIALISASI DUNIA BARU ----------
+func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_seed: int) -> void:
+	player_name = p_name.strip_edges() if p_name.strip_edges() != "" else "Kepala Desa"
+	player_appearance = appearance.duplicate(true)
+	world_name = w_name.strip_edges() if w_name.strip_edges() != "" else "Nusantara Purba"
+	world_seed = w_seed
+	villagers_data.clear()
+	_npc_spawn_counter = 0
+
+	current_era = 0
+	max_health = 100
+	health = 100
+	is_dead = false
+	has_home_tent = false
+	home_tent_pos = Vector2.ZERO
+	resources = _default_resources()
+	unique_seen = {}
+	path_choices = {}
+	occupied_cells = {}
+	saved_player_pos = Vector2.ZERO
+	spawn_pos = Vector2.ZERO
+	spawn_pending = true        # titik awal acak dipilih WorldManager setelah peta dunia dibuat
+	pending_chunks_data = {}
+	has_pending_load = false
+	is_building_mode = false
+	playtime_seconds = 0.0
+	_autosave_timer = 0.0
+	is_in_world = true
+
+	var tech: Node = _tech()
+	if tech != null:
+		tech.reset_state()
+
+# ---------- EKONOMI ----------
+func get_resource(res_type: String) -> int:
+	return int(resources.get(res_type, 0))
+
+func has_resources(cost: Dictionary) -> bool:
+	for k in cost.keys():
+		if int(resources.get(k, 0)) < int(cost[k]):
+			return false
+	return true
+
+## Fresh resource table: the base resources plus every unique resource, all at 0.
+func _default_resources() -> Dictionary:
+	var d: Dictionary = { "kayu": 0, "makanan": 0, "batu": 0 }
+	for id in UniqueResources.IDS:
+		d[id] = 0
+	return d
+
+## Adds [param amount] of [param res_type]; marks a unique resource as "ever owned" when amount > 0.
+func add_resource(res_type: String, amount: int) -> void:
+	resources[res_type] = maxi(0, int(resources.get(res_type, 0)) + amount)
+	if amount > 0 and UniqueResources.is_unique(res_type):
+		unique_seen[res_type] = true
+	resources_changed.emit()
+
+func spend_resource(res_type: String, amount: int) -> bool:
+	if int(resources.get(res_type, 0)) < amount:
+		return false
+	resources[res_type] = int(resources[res_type]) - amount
+	resources_changed.emit()
+	return true
+
+# ---------- BANGUNAN (era + teknologi) ----------
+# Mengembalikan "" jika terbuka, selain itu alasan terkunci.
+func get_building_lock_reason(b_id: String) -> String:
+	if not buildings.has(b_id):
+		return "Bangunan tidak dikenal"
+	var b: Dictionary = buildings[b_id]
+	var need_era: int = int(b.get("era", 0))
+	if current_era < need_era:
+		return "Butuh %s" % era_names[clampi(need_era, 0, era_names.size() - 1)]
+	var req_tech: String = str(b.get("req_tech", ""))
+	if req_tech != "":
+		var tech: Node = _tech()
+		if tech != null and not tech.is_tech_unlocked(req_tech):
+			return "Riset: %s" % tech.get_tech_name(req_tech)
+	return ""
+
+func is_building_unlocked(b_id: String) -> bool:
+	return get_building_lock_reason(b_id) == ""
+
+func can_afford_building(b_id: String) -> bool:
+	if not buildings.has(b_id):
+		return false
+	if not is_building_unlocked(b_id):
+		return false
+	return has_resources(buildings[b_id].get("cost", {}))
+
+func purchase_building(b_id: String, cell: Vector2i) -> bool:
+	if not can_afford_building(b_id):
+		return false
+	var cost: Dictionary = buildings[b_id].get("cost", {})
+	for k in cost.keys():
+		resources[k] = int(resources[k]) - int(cost[k])
+	occupied_cells[cell] = b_id
+	resources_changed.emit()
+	return true
+
+# ---------- ERA ----------
+## Resource cost to leave the current era by [param path] (PATH_LOGAM standard, PATH_LOKAL
+## local road). Returns {} at the top era or when this era has no road of that kind.
+func get_era_cost(path: String = PATH_LOGAM) -> Dictionary:
+	if current_era >= era_names.size() - 1 or current_era >= era_upgrade_costs.size():
+		return {}
+	if path == PATH_LOKAL:
+		var alt: Dictionary = era_upgrade_alt_costs.get(current_era, {}) as Dictionary
+		return alt.get("cost", {}) as Dictionary
+	return era_upgrade_costs[current_era]
+
+## True when the resources cover the era-upgrade cost of [param path].
+func can_afford_era_cost(path: String = PATH_LOGAM) -> bool:
+	var cost: Dictionary = get_era_cost(path)
+	if cost.is_empty():
+		return false
+	return has_resources(cost)
+
+# Syarat teknologi zaman (diisi SurvivalTechSystem). {ok, reason}
+func get_era_tech_gate() -> Dictionary:
+	var tech: Node = _tech()
+	if tech != null and tech.has_method("check_era_techs"):
+		return tech.check_era_techs()
+	return { "ok": true, "reason": "" }
+
+## True when the era can be upgraded by [param path] (cost affordable and tech gate met).
+func can_upgrade_era(path: String = PATH_LOGAM) -> bool:
+	if not can_afford_era_cost(path):
+		return false
+	return bool(get_era_tech_gate().get("ok", true))
+
+## Pays the standard or local-road cost of [param path] and advances the era.
+func upgrade_era(path: String = PATH_LOGAM) -> bool:
+	if not can_upgrade_era(path):
+		return false
+	var cost: Dictionary = get_era_cost(path)
+	for k in cost.keys():
+		resources[k] = int(resources[k]) - int(cost[k])
+	current_era += 1
+	resources_changed.emit()
+	era_upgraded.emit()
+	return true
+
+## Records that [param slot] (e.g. "perunggu", "zaman_besi") was reached by [param path]
+## (PATH_LOGAM | PATH_LOKAL) and emits culture_path_changed with the overall culture path.
+func set_path_choice(slot: String, path: String) -> void:
+	if slot == "":
+		return
+	path_choices[slot] = path
+	culture_path_changed.emit(get_culture_path())
+
+## Overall culture: "lokal" if any choice is local, else "logam" if any is metal, else "".
+func get_culture_path() -> String:
+	var values: Array = path_choices.values()
+	if values.has(PATH_LOKAL):
+		return PATH_LOKAL
+	if values.has(PATH_LOGAM):
+		return PATH_LOGAM
+	return ""
+
+# Dipakai tombol debug (tanpa biaya & syarat)
+func debug_set_era(idx: int) -> void:
+	current_era = clampi(idx, 0, era_names.size() - 1)
+	resources_changed.emit()
+	era_upgraded.emit()
+
+# ---------- SISTEM SAVE & LOAD (MANUAL VS AUTOSAVE TERPISAH) ----------
+func get_manual_slot_path(slot_idx: int) -> String:
+	return "%smanual_%d.dat" % [SAVE_DIR, slot_idx]
+
+func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
+	var p_pos: Vector2 = saved_player_pos
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if player:
+		# Dunia melingkar: simpan selalu dalam koordinat terbungkus (-16000..15999 tile)
+		p_pos = WorldGen.wrap_pos(player.global_position)
+		if "kustom_penampilan" in player:
+			player_appearance = player.kustom_penampilan.duplicate(true)
+
+	var chunks_snapshot: Dictionary = pending_chunks_data
+	var wm := get_tree().get_first_node_in_group("world_manager")
+	if wm and wm.has_method("export_chunks_data"):
+		chunks_snapshot = wm.export_chunks_data()
+
+	var dt: Dictionary = Time.get_datetime_dict_from_system()
+	var timestamp_str: String = "%04d-%02d-%02d %02d:%02d" % [
+		dt["year"], dt["month"], dt["day"], dt["hour"], dt["minute"]
+	]
+
+	var tech_state: Dictionary = {}
+	var tech: Node = _tech()
+	if tech != null:
+		tech_state = tech.export_state()
+
+	return {
+		"world_gen_version": WORLD_GEN_VERSION,
+		"spawn_pos": spawn_pos,
+		"health": health,
+		"max_health": max_health,
+		"has_home_tent": has_home_tent,
+		"home_tent_pos": WorldGen.wrap_pos(home_tent_pos),
+		"save_label": save_label,
+		"is_autosave": is_auto,
+		"timestamp": timestamp_str,
+		"playtime": playtime_seconds,
+		"world_name": world_name,
+		"world_seed": world_seed,
+		"player_name": player_name,
+		"player_appearance": player_appearance.duplicate(true),
+		"player_pos": p_pos,
+		"current_era": current_era,
+		"resources": resources.duplicate(true),
+		"unique_seen": unique_seen.duplicate(true),
+		"path_choices": path_choices.duplicate(true),
+		"occupied_cells": occupied_cells.duplicate(true),
+		"chunks": chunks_snapshot,
+		"villagers_data": serialize_all_active_npcs(),
+		"npc_spawn_counter": _npc_spawn_counter,
+		"tech_state": tech_state
+	}
+
+func save_autosave() -> bool:
+	if not _can_save_now():
+		return false
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var data: Dictionary = _collect_current_state("Autosave", true)
+	var file := FileAccess.open(AUTOSAVE_PATH, FileAccess.WRITE)
+	if file:
+		file.store_var(data)
+		file.flush()
+		file.close()
+		return true
+	return false
+
+func save_manual(slot_idx: int) -> bool:
+	if not _can_save_now():
+		return false
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var normalized_slot: int = maxi(1, slot_idx)
+	var data: Dictionary = _collect_current_state("Slot Manual %d" % normalized_slot, false)
+	var file := FileAccess.open(get_manual_slot_path(normalized_slot), FileAccess.WRITE)
+	if file:
+		file.store_var(data)
+		file.flush()
+		file.close()
+		return true
+	return false
+
+func save_game(slot_idx: int = 1) -> bool:
+	return save_manual(slot_idx)
+
+func read_save_metadata(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if not file:
+		return {}
+	var data: Variant = file.get_var()
+	file.close()
+	if data is Dictionary and not data.is_empty():
+		return data
+
+	# Cadangan jika file save disimpan dalam format teks JSON
+	var txt: String = FileAccess.get_file_as_string(path)
+	if txt.strip_edges() != "":
+		var parsed: Variant = JSON.parse_string(txt)
+		if parsed is Dictionary and not parsed.is_empty():
+			return parsed
+	return {}
+
+func get_extra_save_files() -> Array[String]:
+	var known_paths: Array[String] = [
+		AUTOSAVE_PATH,
+		get_manual_slot_path(1),
+		get_manual_slot_path(2),
+		get_manual_slot_path(3)
+	]
+	var extras: Array[String] = []
+	for folder in [SAVE_DIR, "user://"]:
+		var dir := DirAccess.open(folder)
+		if not dir:
+			continue
+		dir.list_dir_begin()
+		var fname: String = dir.get_next()
+		while fname != "":
+			if not dir.current_is_dir():
+				var ext: String = fname.get_extension().to_lower()
+				if ext in ["dat", "save", "json"]:
+					var full_path: String = folder + fname
+					if not known_paths.has(full_path) and not extras.has(full_path):
+						if not read_save_metadata(full_path).is_empty():
+							extras.append(full_path)
+			fname = dir.get_next()
+		dir.list_dir_end()
+	return extras
+
+func load_from_path(path: String) -> bool:
+	var data: Dictionary = read_save_metadata(path)
+	if data.is_empty():
+		return false
+
+	world_name = data.get("world_name", "Nusantara Purba")
+	world_seed = int(data.get("world_seed", 20260513))
+	player_name = data.get("player_name", "Kepala Desa")
+	player_appearance = data.get("player_appearance", { "kulit": 1, "rambut": 0, "gaya": 2, "wajah": 0, "baju": 0 }).duplicate(true)
+	current_era = int(data.get("current_era", 0))
+	# Merge over defaults so older saves (without unique resources) gain the new keys at 0
+	resources = _default_resources()
+	var loaded_res: Dictionary = data.get("resources", {})
+	for k in loaded_res.keys():
+		resources[k] = int(loaded_res[k])
+	unique_seen = (data.get("unique_seen", {}) as Dictionary).duplicate(true)
+	path_choices = (data.get("path_choices", {}) as Dictionary).duplicate(true)
+	playtime_seconds = float(data.get("playtime", 0.0))
+	max_health = int(data.get("max_health", 100))
+	health = clampi(int(data.get("health", max_health)), 1, max_health)
+	is_dead = false
+	villagers_data.clear()
+	_npc_spawn_counter = int(data.get("npc_spawn_counter", 0))
+
+	var save_ver: int = int(data.get("world_gen_version", 1))
+	if save_ver < WORLD_GEN_VERSION:
+		# Save dari dunia lama: peta berbeda total. Era, resource, kustomisasi dipertahankan;
+		# bangunan/chunk/warga dibuang dan titik awal baru dipilih.
+		pending_chunks_data = {}
+		occupied_cells = {}
+		has_home_tent = false
+		home_tent_pos = Vector2.ZERO
+		saved_player_pos = Vector2.ZERO
+		spawn_pos = Vector2.ZERO
+		spawn_pending = true
+		_npc_spawn_counter = 0
+	else:
+		var raw_pos: Variant = data.get("player_pos", Vector2.ZERO)
+		saved_player_pos = raw_pos if raw_pos is Vector2 else Vector2.ZERO
+		var raw_spawn: Variant = data.get("spawn_pos", Vector2.ZERO)
+		spawn_pos = raw_spawn if raw_spawn is Vector2 else Vector2.ZERO
+		spawn_pending = false
+		occupied_cells = data.get("occupied_cells", {}).duplicate(true)
+		pending_chunks_data = data.get("chunks", {}).duplicate(true)
+		has_home_tent = bool(data.get("has_home_tent", false))
+		var raw_tent: Variant = data.get("home_tent_pos", Vector2.ZERO)
+		home_tent_pos = raw_tent if raw_tent is Vector2 else Vector2.ZERO
+		for v in data.get("villagers_data", []):
+			if v is Dictionary:
+				villagers_data.append(v)
+		_npc_spawn_counter = int(data.get("npc_spawn_counter", villagers_data.size()))
+
+	# Progress teknologi (save lama tanpa "tech_state" -> tech zaman sebelumnya dianggap dikuasai)
+	var tech: Node = _tech()
+	if tech != null:
+		var ts: Variant = data.get("tech_state", {})
+		tech.import_state(ts if ts is Dictionary else {})
+
+	has_pending_load = true
+	is_building_mode = false
+	_autosave_timer = 0.0
+	is_in_world = true
+	return true
+
+func delete_save_file(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+
+func quit_game_with_autosave() -> void:
+	if _can_save_now():
+		save_autosave()
+	get_tree().quit()
+
+# ---------- HEALTH, KLAIM TENDA & RESPAWN ----------
+func take_player_damage(amount: int) -> void:
+	if is_dead or not is_in_world:
+		return
+	var dmg: int = amount
+	var tech: Node = _tech()
+	if tech != null and tech.has_method("modify_incoming_damage"):
+		dmg = tech.modify_incoming_damage(amount)   # pelindung mengurangi damage
+	health = maxi(0, health - dmg)
+	if dmg > 0:
+		conversation_interrupted.emit(null)
+	health_changed.emit(health, max_health)
+	if health <= 0:
+		is_dead = true
+		player_died.emit()
+
+func heal_player(amount: int) -> void:
+	if is_dead:
+		return
+	health = mini(max_health, health + amount)
+	health_changed.emit(health, max_health)
+
+func eat_food_to_heal() -> bool:
+	if is_dead or health >= max_health:
+		return false
+	if int(resources.get("makanan", 0)) < 2:
+		return false
+	resources["makanan"] = int(resources["makanan"]) - 2
+	resources_changed.emit()
+	heal_player(25)
+	return true
+
+func claim_home_tent(tent_world_pos: Vector2) -> void:
+	has_home_tent = true
+	home_tent_pos = tent_world_pos
+	home_tent_changed.emit(true, home_tent_pos)
+
+func is_claimed_home_tent(tent_world_pos: Vector2) -> bool:
+	return has_home_tent and WorldGen.torus_dist_px(home_tent_pos, tent_world_pos) < 18.0
+
+func get_respawn_position() -> Vector2:
+	if has_home_tent:
+		return home_tent_pos + Vector2(0.0, 26.0)
+	return spawn_pos
+
+func respawn_player() -> void:
+	health = max_health
+	is_dead = false
+	health_changed.emit(health, max_health)
+	player_respawned.emit()
+
+# ---------- SISTEM POPULASI & NPC PERADABAN ----------
+const MALE_NAMES: Array[String] = ["Raka", "Bima", "Arga", "Damar", "Wira", "Bayu", "Saka", "Genta", "Jaya", "Pandu"]
+const FEMALE_NAMES: Array[String] = ["Sari", "Tara", "Kirana", "Sekar", "Ayu", "Laras", "Naya", "Ratih", "Candra", "Wulan"]
+const NPC_TRAITS: Array[String] = ["Pekerja Keras", "Pemburu Ulung", "Ramah & Ceria", "Bijaksana", "Pemberani"]
+
+func get_recruited_villager_count() -> int:
+	var count: int = 0
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc) and not npc.is_queued_for_deletion() and npc.get("is_recruited") == true:
+			count += 1
+	return count
+
+func generate_npc_profile(forced_gender: String = "", origin_type: String = "debug_house") -> Dictionary:
+	_npc_spawn_counter += 1
+	var gender: String = forced_gender
+	if gender == "":
+		gender = "perempuan" if (_npc_spawn_counter % 2 == 1) else "laki"
+
+	var name_pool: Array[String] = FEMALE_NAMES if gender == "perempuan" else MALE_NAMES
+	var chosen_name: String = name_pool[(_npc_spawn_counter + randi()) % name_pool.size()]
+	var trait_str: String = NPC_TRAITS[randi() % NPC_TRAITS.size()]
+
+	return {
+		"npc_id": "npc_%d_%d" % [_npc_spawn_counter, randi_range(100, 999)],
+		"npc_name": chosen_name,
+		"gender": gender,
+		"trait_name": trait_str,
+		"relationship": randi_range(10, 22),
+		"is_recruited": false,
+		"origin_type": origin_type,
+		"appearance": {
+			"gender": gender,
+			"kulit": randi() % 5,
+			"rambut": randi() % 5,
+			"gaya": randi() % 5,
+			"baju": randi() % 4
+		}
+	}
+
+func serialize_all_active_npcs() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc) and not npc.is_queued_for_deletion() and npc.has_method("to_save_dict"):
+			out.append(npc.to_save_dict())
+	return out if not out.is_empty() else villagers_data.duplicate(true)
+
+const TILE_PX: float = 16.0
+const MIN_VILLAGE_DIST_M: float = 200.0   # Minimal 200 meter (3.200 px) antar desa
+const MAX_VILLAGE_DIST_M: float = 400.0   # Maksimal 400 meter (6.400 px) dari desa tetangga
+
+# Daftar desa yang tersebar rapi. Dunia melingkar: jarak dihitung lewat tepi dunia (torus).
+func generate_spaced_villages(total_villages: int, seed_val: int, world_env: Node = null) -> Array[Dictionary]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val + 4040
+
+	var villages: Array[Dictionary] = [
+		{
+			"name": "Desa Muara Kertajaya",
+			"pos": spawn_pos,
+			"is_home": true
+		}
+	]
+
+	var nama_desa: Array[String] = [
+		"Desa Wana Lestari", "Desa Bukit Surya", "Desa Lembah Tirta",
+		"Desa Rimba Jati", "Desa Karang Agung", "Desa Teluk Permai",
+		"Desa Padang Mekar", "Desa Sumber Wening"
+	]
+
+	var attempts: int = 0
+	while villages.size() < total_villages and attempts < 400:
+		attempts += 1
+
+		# Pilih salah satu desa yang sudah ada sebagai titik acuan (anchor)
+		var anchor: Vector2 = villages[rng.randi() % villages.size()]["pos"]
+		var angle: float = rng.randf() * TAU
+		var dist_px: float = rng.randf_range(MIN_VILLAGE_DIST_M, MAX_VILLAGE_DIST_M) * TILE_PX
+		var candidate_pos: Vector2 = WorldGen.wrap_pos(anchor + Vector2(cos(angle), sin(angle)) * dist_px)
+
+		# 1. Pastikan jarak ke SEMUA desa lain minimal 200 meter
+		var too_close: bool = false
+		for v in villages:
+			if WorldGen.torus_dist_px(candidate_pos, v["pos"]) < MIN_VILLAGE_DIST_M * TILE_PX:
+				too_close = true
+				break
+		if too_close:
+			continue
+
+		# 2. Pastikan lokasi berada di daratan (bukan laut/sungai/tebing)
+		if world_env and world_env.has_method("_classify_tile"):
+			var tx: int = int(floor(candidate_pos.x / TILE_PX))
+			var ty: int = int(floor(candidate_pos.y / TILE_PX))
+			var code: int = world_env._classify_tile(tx, ty)
+			if not (code in [0, 1, 3]): # Hanya lahan terbuka, berhutan, atau dataran tinggi
+				continue
+
+		var v_name: String = nama_desa[(villages.size() - 1) % nama_desa.size()]
+		villages.append({
+			"name": v_name,
+			"pos": candidate_pos.snapped(Vector2(TILE_PX, TILE_PX)),
+			"is_home": false
+		})
+
+	return villages
