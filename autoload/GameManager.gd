@@ -15,13 +15,31 @@ signal npc_interaction_requested(npc_node: Node)
 signal conversation_interrupted(npc_node: Node)
 ## Emitted when a cultural path choice is recorded; [param path] is the resulting get_culture_path().
 signal culture_path_changed(path: String)
+## Emitted when an heir takes over as chief (story 003); [param cause] is "usia_tua" or "tempur".
+signal chief_succeeded(old_name: String, new_name: String, cause: String)
+## Story 011: a villager died; [param cause] is "binatang" (killed by a beast while wounded)
+## or "luka" (left wounded too long). Bonds, grief and the death talk listen to it.
+signal villager_died(npc_id: String, npc_name: String, cause: String)
 
 var villagers_data: Array[Dictionary] = []
+## Story 011: bonds between villagers (by npc_id) and recent deaths the others talk about,
+## each {"name", "cause", "day"} where day is TimeManager's absolute day count.
+var villager_bonds: VillagerBonds = VillagerBonds.new()
+var recent_deaths: Array[Dictionary] = []
 var _npc_spawn_counter: int = 0
 
 var max_health: int = 100
 var health: int = 100
 var is_dead: bool = false
+
+## The chief's line (story 003). Birth date as {"day","month","year"}, the age the chief dies of
+## old age (drawn from TimeManager.LIFESPAN_MIN..MAX), how many chiefs have led (1 = the first),
+## the heir waiting to take over ({} until one is needed) and how the last chief died.
+var chief_birth: Dictionary = {}
+var chief_death_age: int = 0
+var chief_generation: int = 1
+var heir: Dictionary = {}
+var last_death_cause: String = ""
 
 var has_home_tent: bool = false
 var home_tent_pos: Vector2 = Vector2.ZERO
@@ -119,6 +137,10 @@ var _autosave_timer: float = 0.0
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	get_tree().set_auto_accept_quit(false)
+	var tm: Node = get_node_or_null("/root/TimeManager")
+	if tm != null:
+		tm.month_passed.connect(_on_month_passed)
+		tm.day_passed.connect(_on_day_passed_villagers)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -168,6 +190,8 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	resources = _default_resources()
 	unique_seen = {}
 	path_choices = {}
+	villager_bonds = VillagerBonds.new()
+	recent_deaths = []
 	occupied_cells = {}
 	saved_player_pos = Vector2.ZERO
 	spawn_pos = Vector2.ZERO
@@ -182,6 +206,7 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	var tech: Node = _tech()
 	if tech != null:
 		tech.reset_state()
+	init_chief_line()
 
 # ---------- EKONOMI ----------
 func get_resource(res_type: String) -> int:
@@ -368,7 +393,16 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"chunks": chunks_snapshot,
 		"villagers_data": serialize_all_active_npcs(),
 		"npc_spawn_counter": _npc_spawn_counter,
-		"tech_state": tech_state
+		"tech_state": tech_state,
+		"time_state": _time_state(),
+		"villager_bonds": villager_bonds.bonds.duplicate(),
+		"recent_deaths": recent_deaths.duplicate(true),
+		"chief_line": {
+			"birth": chief_birth.duplicate(),
+			"death_age": chief_death_age,
+			"generation": chief_generation,
+			"heir": heir.duplicate(true),
+		},
 	}
 
 func save_autosave() -> bool:
@@ -504,6 +538,22 @@ func load_from_path(path: String) -> bool:
 		var ts: Variant = data.get("tech_state", {})
 		tech.import_state(ts if ts is Dictionary else {})
 
+	# Calendar and the chief's line; an older save has neither: default date, a chief of the
+	# starting age born that many years before it, and a freshly drawn age of death.
+	var tm_load: Node = get_node_or_null("/root/TimeManager")
+	if tm_load != null:
+		tm_load.import_state(data.get("time_state", {}))
+	_import_chief_line(data.get("chief_line", {}))
+	# Story 011: an older save has no grown bonds; every pair falls back to the starting rule
+	villager_bonds = VillagerBonds.new()
+	var raw_bonds: Variant = data.get("villager_bonds", {})
+	if raw_bonds is Dictionary:
+		villager_bonds.bonds = (raw_bonds as Dictionary).duplicate()
+	recent_deaths = []
+	for d in data.get("recent_deaths", []):
+		if d is Dictionary:
+			recent_deaths.append(d)
+
 	has_pending_load = true
 	is_building_mode = false
 	_autosave_timer = 0.0
@@ -532,8 +582,7 @@ func take_player_damage(amount: int) -> void:
 		conversation_interrupted.emit(null)
 	health_changed.emit(health, max_health)
 	if health <= 0:
-		is_dead = true
-		player_died.emit()
+		chief_dies("tempur")
 
 func heal_player(amount: int) -> void:
 	if is_dead:
@@ -564,11 +613,162 @@ func get_respawn_position() -> Vector2:
 		return home_tent_pos + Vector2(0.0, 26.0)
 	return spawn_pos
 
+# ---------- GARIS KETURUNAN KEPALA SUKU (story 003) ----------
+func _time() -> Node:
+	return get_node_or_null("/root/TimeManager")
+
+func _time_state() -> Dictionary:
+	var tm: Node = _time()
+	return tm.export_state() if tm != null else {}
+
+## A new world: the calendar restarts and the first chief is a young adult with an age of
+## death drawn from the lifespan range.
+func init_chief_line() -> void:
+	var tm: Node = _time()
+	if tm != null:
+		tm.reset()
+	chief_generation = 1
+	heir = {}
+	last_death_cause = ""
+	chief_birth = tm.birth_date_for_age(TimeManager.CHIEF_START_AGE) if tm != null else {}
+	chief_death_age = _draw_death_age()
+
+func _import_chief_line(raw: Variant) -> void:
+	var tm: Node = _time()
+	var line: Dictionary = raw if raw is Dictionary else {}
+	heir = (line.get("heir", {}) as Dictionary).duplicate(true) if line.get("heir", {}) is Dictionary else {}
+	chief_generation = maxi(int(line.get("generation", 1)), 1)
+	last_death_cause = ""
+	var birth: Variant = line.get("birth", {})
+	if birth is Dictionary and not (birth as Dictionary).is_empty():
+		chief_birth = (birth as Dictionary).duplicate()
+	else:
+		chief_birth = tm.birth_date_for_age(TimeManager.CHIEF_START_AGE) if tm != null else {}
+	chief_death_age = int(line.get("death_age", 0))
+	if chief_death_age <= 0:
+		chief_death_age = _draw_death_age()
+
+## Age of death for the chief now leading: a draw from the lifespan range, repeatable for the
+## same world and generation.
+func _draw_death_age() -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%d:%d" % [world_seed, chief_generation])
+	return rng.randi_range(TimeManager.LIFESPAN_MIN, TimeManager.LIFESPAN_MAX)
+
+## The chief's age in full years (0 before the line exists).
+func get_chief_age() -> int:
+	var tm: Node = _time()
+	if tm == null or chief_birth.is_empty():
+		return 0
+	return tm.age_of(chief_birth)
+
+func _on_month_passed(_month: int, _year: int) -> void:
+	if is_in_world and not is_dead and chief_death_age > 0 and get_chief_age() >= chief_death_age:
+		chief_dies("usia_tua")
+
+## The chief dies of [param cause] ("usia_tua" or "tempur"); an heir is made if none is waiting.
+## play continues after the HUD's succession screen calls continue_as_heir().
+func chief_dies(cause: String) -> void:
+	if is_dead:
+		return
+	health = 0
+	is_dead = true
+	last_death_cause = cause
+	ensure_heir()
+	health_changed.emit(health, max_health)
+	player_died.emit()
+
+## The heir waiting to lead, made at its simplest when there is none: the chief's look with a
+## new hair colour and a new name of the same gender, a young adult.
+func ensure_heir() -> Dictionary:
+	if not heir.is_empty():
+		return heir
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("heir:%d:%d" % [world_seed, chief_generation])
+	var look: Dictionary = player_appearance.duplicate(true)
+	look["rambut"] = rng.randi_range(0, 4)
+	var female: bool = str(look.get("gender", "laki")) == "perempuan"
+	var names: Array[String] = FEMALE_NAMES if female else MALE_NAMES
+	var new_name: String = names[rng.randi_range(0, names.size() - 1)]
+	if new_name == player_name:
+		new_name = names[(names.find(new_name) + 1) % names.size()]
+	heir = {"name": new_name, "appearance": look, "age": TimeManager.HEIR_AGE}
+	return heir
+
+## The heir takes over after the chief's death. Resources, techs, era and buildings stay as they
+## are (they belong to the village, not the person); the heir gets a name, a look, a birth date
+## and an age of death of their own, and appears at the home tent.
+func continue_as_heir() -> void:
+	var h: Dictionary = ensure_heir()
+	var old_name: String = player_name
+	player_name = str(h.get("name", player_name))
+	player_appearance = (h.get("appearance", player_appearance) as Dictionary).duplicate(true)
+	chief_generation += 1
+	var tm: Node = _time()
+	chief_birth = tm.birth_date_for_age(int(h.get("age", TimeManager.HEIR_AGE))) if tm != null else {}
+	chief_death_age = _draw_death_age()
+	heir = {}
+	respawn_player()
+	chief_succeeded.emit(old_name, player_name, last_death_cause)
+
 func respawn_player() -> void:
 	health = max_health
 	is_dead = false
 	health_changed.emit(health, max_health)
 	player_respawned.emit()
+
+# ---------- IKATAN, DUKA & MOGOK WARGA (story 011) ----------
+## Living villagers in play.
+func living_villagers() -> Array:
+	var out: Array = []
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc) and not npc.is_queued_for_deletion() and npc.get("npc_id") != null:
+			out.append(npc)
+	return out
+
+## Absolute game day (days since the calendar began).
+func game_day() -> int:
+	var tm: Node = _time()
+	if tm == null:
+		return 0
+	return (int(tm.year) * TimeManager.MONTHS_PER_YEAR + int(tm.month) - 1) * TimeManager.DAYS_PER_MONTH + int(tm.day) - 1
+
+func _on_day_passed_villagers(_d: int, _m: int, _y: int) -> void:
+	if not is_in_world:
+		return
+	var vs: Array = living_villagers()
+	villager_bonds.daily_growth(vs)
+	for v in vs:
+		if v.has_method("recover_morale_day"):
+			v.recover_morale_day()
+	var today: int = game_day()
+	for i in range(recent_deaths.size() - 1, -1, -1):
+		if today - int(recent_deaths[i].get("day", today)) > VillagerBonds.DEATH_TALK_DAYS:
+			recent_deaths.remove_at(i)
+
+## A villager died (called by VillagerNPC._die with its saved facts): everyone bonded strongly
+## enough grieves, the death is remembered for the village talk, and its bonds are dropped.
+func report_villager_death(dead: Dictionary, cause: String) -> void:
+	var dead_id: String = str(dead.get("npc_id", ""))
+	for v in living_villagers():
+		if str(v.get("npc_id")) == dead_id or not v.has_method("grieve"):
+			continue
+		var bond: int = villager_bonds.get_bond_to_dead(v, dead)
+		if bond >= VillagerBonds.GRIEF_BOND_THRESHOLD:
+			v.grieve(str(dead.get("npc_name", "")), bond)
+	recent_deaths.append({"name": str(dead.get("npc_name", "")), "cause": cause, "day": game_day()})
+	villager_bonds.forget(dead_id)
+	villager_died.emit(dead_id, str(dead.get("npc_name", "")), cause)
+
+## A line about the most recent death for the village talk, or "" when nobody died lately.
+func death_talk_line() -> String:
+	if recent_deaths.is_empty():
+		return ""
+	var d: Dictionary = recent_deaths[recent_deaths.size() - 1]
+	var who: String = str(d.get("name", "seseorang"))
+	if str(d.get("cause", "")) == "binatang":
+		return "%s tewas diterkam binatang buas. Akhir-akhir ini banyak binatang buas yang mengancam desa kita." % who
+	return "%s gugur karena lukanya tak sempat dirawat. Kita harus lebih cepat menolong yang terluka." % who
 
 # ---------- SISTEM POPULASI & NPC PERADABAN ----------
 const MALE_NAMES: Array[String] = ["Raka", "Bima", "Arga", "Damar", "Wira", "Bayu", "Saka", "Genta", "Jaya", "Pandu"]

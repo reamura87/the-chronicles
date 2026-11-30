@@ -37,6 +37,20 @@ const DAMAGE_TEXT_COLOR: Color = Color("#f87171")
 const WOUND_TEXT_COLOR: Color = Color("#fb923c")
 const DEATH_TEXT_COLOR: Color = Color("#fca5a5")
 const WOUNDED_NAME_COLOR: Color = Color("#f87171")
+## Story 011: healing. Food a heal costs (from the player's stock for the player and for
+## villagers of the player's village; neighbour villagers heal from their own stores), HP it
+## restores, how far a healthy villager looks for someone to heal, how close it must stand,
+## how long the care takes, and how close the player must stand.
+const HEAL_FOOD_COST: int = 3
+const HEAL_HP: int = 20
+const HEAL_SEEK_RADIUS: float = 220.0
+const HEAL_REACH: float = 24.0
+const HEAL_TIME: float = 3.0
+const HEAL_PLAYER_REACH: float = 66.0
+const HEAL_WALK_SPEED: float = 60.0
+const HEAL_TEXT_COLOR: Color = Color("#86efac")
+const GRIEF_NAME_COLOR: Color = Color("#a5b4fc")
+const STRIKE_NAME_COLOR: Color = Color("#94a3b8")
 
 var npc_id: String = ""
 var npc_name: String = "Raka"
@@ -74,6 +88,13 @@ var _fight_target: Node2D = null
 var _search_timer: float = 0.0
 var _attack_cd: float = 0.0
 var _hurt_timer: float = 0.0
+## Story 011: morale (see VillagerBonds), whom this villager grieves, and healing state.
+var morale: float = VillagerBonds.BASE_MORALE
+var grieving_for: String = ""
+var _heal_patient: Node2D = null
+var _heal_progress: float = 0.0
+var _healer_claim: Node = null
+var _cause_of_harm: String = ""
 
 static var _npc_tex_cache: Dictionary = {}
 
@@ -97,6 +118,9 @@ func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 	else:
 		hp = clampi(int(profile.get("hp", MAX_HP)), 1, MAX_HP)
 		wound_time_left = 0.0
+	# Story 011 keys; older profiles start untroubled
+	morale = clampf(float(profile.get("morale", VillagerBonds.BASE_MORALE)), 0.0, 100.0)
+	grieving_for = str(profile.get("grieving_for", ""))
 	_apply_wound_visuals()
 
 func to_save_dict() -> Dictionary:
@@ -113,7 +137,9 @@ func to_save_dict() -> Dictionary:
 		"appearance": appearance.duplicate(true),
 		"hp": hp,
 		"is_wounded": is_wounded,
-		"wound_time_left": wound_time_left
+		"wound_time_left": wound_time_left,
+		"morale": morale,
+		"grieving_for": grieving_for
 	}
 
 func _ready() -> void:
@@ -214,6 +240,12 @@ func _refresh_nameplate() -> void:
 	if is_wounded:
 		name_lbl.text = "%s %s (Terluka)" % [g_icon, npc_name]
 		name_lbl.add_theme_color_override("font_color", WOUNDED_NAME_COLOR)
+	elif is_on_strike():
+		name_lbl.text = "%s %s (Mogok)" % [g_icon, npc_name]
+		name_lbl.add_theme_color_override("font_color", STRIKE_NAME_COLOR)
+	elif is_grieving():
+		name_lbl.text = "%s %s (Berduka)" % [g_icon, npc_name]
+		name_lbl.add_theme_color_override("font_color", GRIEF_NAME_COLOR)
 	elif is_recruited:
 		name_lbl.text = "%s %s (Warga)" % [g_icon, npc_name]
 		name_lbl.add_theme_color_override("font_color", Color("#86efac"))
@@ -222,31 +254,39 @@ func _refresh_nameplate() -> void:
 		name_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
 
 func _on_npc_clicked(_vp: Node, event: InputEvent, _shape: int) -> void:
-	if GameManager.is_building_mode or GameManager.is_dead or is_wounded or _is_dead:
+	if GameManager.is_building_mode or GameManager.is_dead or _is_dead:
 		return
 	if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) or (event is InputEventScreenTouch and event.pressed):
 		var player := get_tree().get_first_node_in_group("player") as Node2D
+		if is_wounded:
+			if is_instance_valid(player) and global_position.distance_to(player.global_position) <= HEAL_PLAYER_REACH:
+				heal_by_player()
+			return
 		if is_instance_valid(player) and global_position.distance_to(player.global_position) <= 95.0:
 			_face_towards(player.global_position)
 			GameManager.npc_interaction_requested.emit(self)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _is_player_near or GameManager.is_building_mode or GameManager.is_dead or is_wounded or _is_dead:
+	if not _is_player_near or GameManager.is_building_mode or GameManager.is_dead or _is_dead:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
 		var player := get_tree().get_first_node_in_group("player") as Node2D
 		if is_instance_valid(player):
 			var nearest_npc: Node2D = self
 			var best_dist: float = global_position.distance_to(player.global_position)
+			# The nearest villager answers [E]: a wounded one is cared for, a healthy one talks
 			for other in get_tree().get_nodes_in_group("npc"):
-				if is_instance_valid(other) and other is Node2D and other.get("is_wounded") != true:
+				if is_instance_valid(other) and other is Node2D and other.get("_is_player_near") == true:
 					var d: float = other.global_position.distance_to(player.global_position)
 					if d < best_dist:
 						best_dist = d
 						nearest_npc = other
 			if nearest_npc == self:
-				_face_towards(player.global_position)
-				GameManager.npc_interaction_requested.emit(self)
+				if is_wounded:
+					heal_by_player()
+				else:
+					_face_towards(player.global_position)
+					GameManager.npc_interaction_requested.emit(self)
 				get_viewport().set_input_as_handled()
 
 func _physics_process(delta: float) -> void:
@@ -288,7 +328,10 @@ func _physics_process(delta: float) -> void:
 
 	_update_fight_target(delta)
 	if is_instance_valid(_fight_target):
+		_release_patient()
 		velocity = _process_fight() + separation_vel
+	elif _update_healing(delta):
+		velocity = _heal_velocity() + separation_vel
 	elif _is_player_near or sedang_aksi:
 		velocity = separation_vel
 	else:
@@ -320,7 +363,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_visual()
 
-	if is_recruited and GameManager.is_in_world:
+	if is_recruited and GameManager.is_in_world and not is_on_strike() and not is_healing():
 		_work_timer -= delta
 		if _work_timer <= 0.0:
 			_work_timer = randf_range(22.0, 32.0)
@@ -350,6 +393,7 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 	var hit_dir: Vector2 = (global_position - source_pos).normalized()
 	BloodFX.splatter(get_parent(), global_position + Vector2(0, -8), hit_dir, 1.0)
 	if is_wounded:
+		_cause_of_harm = "binatang"
 		_die()
 		return
 	hp = maxi(0, hp - amount)
@@ -375,9 +419,14 @@ func _become_wounded() -> void:
 
 func _process_wounded(delta: float) -> void:
 	velocity = Vector2.ZERO
-	_is_player_near = false
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	_is_player_near = is_instance_valid(player) and not GameManager.is_dead and global_position.distance_to(player.global_position) <= HEAL_PLAYER_REACH
+	if interact_lbl:
+		interact_lbl.visible = _is_player_near
+		interact_lbl.text = "[E] Rawat (%d Makanan)" % HEAL_FOOD_COST
 	wound_time_left -= delta
 	if wound_time_left <= 0.0:
+		_cause_of_harm = "luka"
 		_die()
 		return
 	_update_hp_bar()
@@ -389,7 +438,10 @@ func _die() -> void:
 		return
 	_is_dead = true
 	_fight_target = null
+	_release_patient()
 	remove_from_group("npc")
+	# Story 011: the others grieve, remember the death for the village talk, drop its bonds
+	GameManager.report_villager_death(to_save_dict(), _cause_of_harm if _cause_of_harm != "" else "luka")
 	if npc_id != "":
 		for i in range(GameManager.villagers_data.size() - 1, -1, -1):
 			if str(GameManager.villagers_data[i].get("npc_id", "")) == npc_id:
@@ -433,6 +485,8 @@ func _apply_wound_visuals() -> void:
 		_is_player_near = false
 		_fight_target = null
 	else:
+		if interact_lbl:
+			interact_lbl.text = "[E] Interaksi"
 		sprite.offset = HEALTHY_SPRITE_OFFSET
 		sprite.position = Vector2.ZERO
 		sprite.rotation_degrees = 0.0
@@ -507,6 +561,127 @@ func _process_fight() -> Vector2:
 		_attack_cd = ATTACK_COOLDOWN
 		_fight_target.call("take_damage", ATTACK_DAMAGE, global_position)
 	return Vector2.ZERO
+
+# ==============================================================================
+# STORY 011: HEALING, MORALE, GRIEF, STRIKE
+# ==============================================================================
+## True while the villager works on healing someone (walking over or tending).
+func is_healing() -> bool:
+	return is_instance_valid(_heal_patient)
+
+## Grieving: morale is below VillagerBonds.GRIEF_MORALE after a death.
+func is_grieving() -> bool:
+	return grieving_for != "" and morale < VillagerBonds.GRIEF_MORALE
+
+## On strike: morale is below VillagerBonds.STRIKE_MORALE; works on neither job path.
+func is_on_strike() -> bool:
+	return morale < VillagerBonds.STRIKE_MORALE
+
+## A villager this one was bonded to died: morale drops by the bond's strength.
+func grieve(dead_name: String, bond: int) -> void:
+	if _is_dead:
+		return
+	grieving_for = dead_name
+	morale = maxf(0.0, morale - float(bond) * VillagerBonds.MORALE_DROP_PER_BOND)
+	_spawn_floating_text("Berduka atas %s" % dead_name, GRIEF_NAME_COLOR)
+	_refresh_nameplate()
+
+## Once per game day: morale recovers toward its base; grief ends once morale is back up.
+func recover_morale_day() -> void:
+	var was_strike: bool = is_on_strike()
+	var was_grief: bool = is_grieving()
+	morale = minf(VillagerBonds.BASE_MORALE, morale + VillagerBonds.MORALE_RECOVERY_PER_DAY)
+	if grieving_for != "" and morale >= VillagerBonds.GRIEF_MORALE:
+		grieving_for = ""
+	if was_strike != is_on_strike() or was_grief != is_grieving():
+		_refresh_nameplate()
+
+## The player tends this wounded villager: costs food, ends the wound, restores HP.
+func heal_by_player() -> bool:
+	if not is_wounded or _is_dead:
+		return false
+	if not GameManager.spend_resource("makanan", HEAL_FOOD_COST):
+		_spawn_floating_text("Butuh %d Makanan" % HEAL_FOOD_COST, WOUND_TEXT_COLOR)
+		return false
+	_recover(HEAL_HP)
+	return true
+
+## Brought back from wounded with [param amount] HP.
+func _recover(amount: int) -> void:
+	is_wounded = false
+	wound_time_left = 0.0
+	hp = clampi(amount, 1, MAX_HP)
+	_healer_claim = null
+	_apply_wound_visuals()
+	_spawn_floating_text("Dirawat +%d HP" % amount, HEAL_TEXT_COLOR)
+
+## True when this villager belongs to the player's village (pays from the player's food)
+## and the player cannot afford a heal.
+func _cannot_afford_heal() -> bool:
+	return is_recruited and GameManager.get_resource("makanan") < HEAL_FOOD_COST
+
+## Healer AI, on the beast-search timer phase: pick the nearest wounded villager of the same
+## village nobody else is tending, walk over, tend for HEAL_TIME, then heal. Returns true
+## while busy healing.
+func _update_healing(delta: float) -> bool:
+	if not is_instance_valid(_heal_patient):
+		_heal_patient = null
+		if _search_timer > SEARCH_INTERVAL - delta and not _cannot_afford_heal():
+			_heal_patient = _find_patient()
+			if _heal_patient != null:
+				_heal_patient.set("_healer_claim", self)
+				_heal_progress = 0.0
+		if _heal_patient == null:
+			return false
+	if _heal_patient.get("is_wounded") != true or _heal_patient.get("_is_dead") == true:
+		_release_patient()
+		return false
+	if global_position.distance_to(_heal_patient.global_position) <= HEAL_REACH:
+		_heal_progress += delta
+		sedang_aksi = true
+		_face_towards(_heal_patient.global_position)
+		if _heal_progress >= HEAL_TIME:
+			if is_recruited and not GameManager.spend_resource("makanan", HEAL_FOOD_COST):
+				_release_patient()
+				return false
+			var patient: Node2D = _heal_patient
+			_release_patient()
+			patient.call("_recover", HEAL_HP)
+			_spawn_floating_text("Merawat %s" % str(patient.get("npc_name")), HEAL_TEXT_COLOR)
+			return false
+	return true
+
+func _heal_velocity() -> Vector2:
+	if not is_instance_valid(_heal_patient):
+		return Vector2.ZERO
+	var to_p: Vector2 = _heal_patient.global_position - global_position
+	if to_p.length() <= HEAL_REACH:
+		return Vector2.ZERO
+	return to_p.normalized() * HEAL_WALK_SPEED
+
+func _release_patient() -> void:
+	if is_instance_valid(_heal_patient) and _heal_patient.get("_healer_claim") == self:
+		_heal_patient.set("_healer_claim", null)
+	_heal_patient = null
+	_heal_progress = 0.0
+	sedang_aksi = false
+
+func _find_patient() -> Node2D:
+	var best: Node2D = null
+	var best_d: float = HEAL_SEEK_RADIUS
+	for other in get_tree().get_nodes_in_group("npc"):
+		if other == self or not is_instance_valid(other) or other.get("is_wounded") != true:
+			continue
+		var claim: Variant = other.get("_healer_claim")
+		if is_instance_valid(claim) and claim != self:
+			continue
+		if not VillagerBonds.same_village(self, other):
+			continue
+		var d: float = global_position.distance_to((other as Node2D).global_position)
+		if d < best_d:
+			best_d = d
+			best = other
+	return best
 
 func _perform_village_contribution() -> void:
 	sedang_aksi = true

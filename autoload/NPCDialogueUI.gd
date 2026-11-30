@@ -1569,6 +1569,10 @@ func _node_village() -> Dictionary:
 		_act("🏅 Beri Penghargaan (+5 ♥)", "praise", not _flags.get("praise", false), "Hanya sekali per percakapan"),
 		_back_choice()
 	]
+	# Story 011: a recent death in the village is the first thing they bring up
+	var death_line: String = GameManager.death_talk_line()
+	if death_line != "":
+		return _menu_node("“%s”" % death_line, "“%s”" % death_line, c, "🏡 Tentang Desa")
 	return _menu_node("“Urusan suku, ya? Katakan, Kepala Desa.”", "“Soal desa? Aku siap menerima perintahmu.”", c, "🏡 Tentang Desa")
 
 func _node_fv_village() -> Dictionary:

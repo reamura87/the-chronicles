@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: scenes/world/VillagerBonds.gd 476dbe563eaeca6ad29e5a66a7d0a8a910e30033
+Reviewed-Content-Hash: autoload/GameManager.gd 8d8c4a4e1681564c9af532624f10f5b90559faac
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 86479c8eb8d429aa48bfb16d33dfb0fc27047e94
+Reviewed-Content-Hash: scenes/world/VillagerWorker.gd e30e792eb64d89c542543f5016dbd3f588a22252
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd e97d0eb1e241277b9f18f294e5d4baf2da4b1c5e

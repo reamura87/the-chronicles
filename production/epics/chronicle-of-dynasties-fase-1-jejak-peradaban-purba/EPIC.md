@@ -27,7 +27,7 @@ Skeleton first (brief has a Your systems list): core → every system thin → d
 | 008 | Time, aging, death and dynasty (deepen) | Integration | Ready | N/A |
 | 009 | Religion, culture and politics (deepen) | Integration | Ready | N/A |
 | 010 | Villagers hunted by beasts: wounds, death and fighting back | Integration | Complete | N/A |
-| 011 | Villagers care for each other: healing, bonds, grief and work strikes | Integration | Ready | N/A |
+| 011 | Villagers care for each other: healing, bonds, grief and work strikes | Integration | Complete | N/A |
 | 012 | Front-facing, more detailed NPC portrait from the sprite's recipe | Visual/Feel | Complete | N/A |
 | 013 | Rumpun manusia (thin) | Integration | Ready | N/A |
 | 014 | Rumpun manusia (deepen) | Integration | Ready | N/A |

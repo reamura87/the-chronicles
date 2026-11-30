@@ -70,7 +70,7 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 - [x] Tech tree screen: tech icons connected by their prerequisites, hover tooltip that locks for nested terms (CK3 style)
 - [x] Unique resources in the inventory (besi, emas, tembaga *(guessed)*) used by research, building and upgrades, with a local-material path that leads to a different culture and building style, plus trade for the standard path
 - [x] Villagers can be hunted: hostile beasts attack villagers, a villager at 0 HP is wounded and dies if hit again or left wounded too long, villagers fight beasts on sight, beasts pick living villagers before wounded ones, and an attack ends any open conversation
-- [ ] Villagers care for each other: the player or another villager can heal a wounded villager, villagers form bonds with each other on their own, the others talk about a death, and a villager with a strong bond to the dead one grieves and may stop working for a while
+- [x] Villagers care for each other: the player or another villager can heal a wounded villager, villagers form bonds with each other on their own, the others talk about a death, and a villager with a strong bond to the dead one grieves and may stop working for a while
 - [x] Front-facing, more detailed NPC portrait drawn by code from the same recipe as the world sprite: same hair style, outfit cut, colours, face structure and hair texture
 
 ## Your systems
