@@ -57,6 +57,15 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 - Unlock the next era's techs, tools and house styles.
 - Meet neighbour villages: gifts, barter, recruiting.
 
+## Freedom & consequence
+*Added 2026-12-09, the owner's words: the game is free and open source, the player is bound by no rules, may sin, and the world answers each sin in kind.*
+- Free and open source under GPL-3.0 (`LICENSE`); the studio framework keeps its MIT licence in `.claude/LICENSE`.
+- No rule limits the player except physical placement: the grid, and no building on deep water or cliffs.
+- Every sin is answered by the world with a reaction that fits that sin, never with an unrelated penalty.
+- The world knows by witnesses and rumour: only those who see it know, word spreads to other villages, evidence (a body, a missing store) can surface later; an unseen sin can go unpunished.
+- Every asset is made by code: sprites, portraits, icons and sounds are drawn or synthesised at runtime; no image or audio files (the vector `icon.svg` app icon is the one exception Godot needs).
+- What Claude does not build is listed in `forbidden.md`.
+
 ## Goal & fail state
 - Goal: raise the tribe from Zaman Batu Tua to Zaman Besi. A session feels complete when an era is reached or a new building style stands.
 - Fail: the chief dies and respawns at the claimed tent (or the village). There is no permanent loss yet. `INTENT UNKNOWN`: whether death should end the chief's line, which the GDD's dynasty loop implies.
@@ -72,6 +81,12 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 - [x] Villagers can be hunted: hostile beasts attack villagers, a villager at 0 HP is wounded and dies if hit again or left wounded too long, villagers fight beasts on sight, beasts pick living villagers before wounded ones, and an attack ends any open conversation
 - [x] Villagers care for each other: the player or another villager can heal a wounded villager, villagers form bonds with each other on their own, the others talk about a death, and a villager with a strong bond to the dead one grieves and may stop working for a while
 - [x] Front-facing, more detailed NPC portrait drawn by code from the same recipe as the world sprite: same hair style, outfit cut, colours, face structure and hair texture
+- [ ] Code-only assets: the game loads no image or audio file; the optional `res://audio/*` loader in AudioManager is removed and every sound stays synthesised
+- [ ] Witnesses and rumour: villagers who see a sin remember it, word spreads to other villages over time, and evidence left behind can reveal an unseen sin; the shared base every sin below reports to
+- [ ] Violence: the player can attack, wound and kill adult villagers and chiefs; the victim fights back or flees, kin seek revenge, the village turns hostile and villagers fear the player
+- [ ] Theft and robbery: the player can take from granaries, homes and villagers; the owner demands it back, the player is known as a thief, barter prices rise, and a repeat thief is driven out
+- [ ] Destruction and desecration: the player can burn or pull down buildings, defile graves and smash idols; the village rages, its priests curse the player and villagers' morale drops
+- [ ] Deceit and broken promises: the player can lie in dialogue, break trades and alliances, and abandon their own villagers; trust collapses, allies turn, villagers strike or leave
 
 ## Your systems
 - survival gathering & tools · in the slice

@@ -1,0 +1,4 @@
+Reviewed-Content-Hash: autoload/TimeManager.gd 08c494b9fd4c9d8ae0629b691bc574f90b42ae06
+Reviewed-Content-Hash: autoload/GameManager.gd bd22a831a44bb0b1002cf83c628276674739fb86
+Reviewed-Content-Hash: scenes/ui/HUD.gd 4848c93bb983233086580bc58537cf9952a9ef63
+Reviewed-Content-Hash: project.godot 42dd2df6eb9a4f86baeaa8744c7f03e448aebb0f

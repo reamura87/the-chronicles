@@ -1,0 +1,6 @@
+Reviewed-Content-Hash: scenes/world/Fauna.gd 535681eab3089a18cdf3dd3895182bdcf803b1bd
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 6a1442c4dcd2d486fc2876bd0581f61338aa0daf
+Reviewed-Content-Hash: scenes/world/VillagerWorker.gd 6f43ef8370bd1234de88050f9c59fa29bcfe2ec6
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd c66a9a554ba22d2c2dda96d6bc1c0b663dc17f28
+Reviewed-Content-Hash: autoload/GameManager.gd 77e2f522942640556b552218b8da738d656bac7f
+Reviewed-Content-Hash: scenes/ui/HUD.gd 88da42aef548e41a38913176617c5ec574f1692a

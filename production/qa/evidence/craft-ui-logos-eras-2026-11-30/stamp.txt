@@ -1,0 +1,4 @@
+Reviewed-Content-Hash: scenes/ui/CraftingTechUI.gd 906d2cf24144e8876c0bb1ba95db0424e9e564e4
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 58809d6137df312299bb4c4a16ea9588f2a16731
+Reviewed-Content-Hash: autoload/TimeManager.gd 5055ab469c917d6d5bacd4370320ffa5211d5214
+Reviewed-Content-Hash: scenes/ui/HUD.gd 4848c93bb983233086580bc58537cf9952a9ef63
