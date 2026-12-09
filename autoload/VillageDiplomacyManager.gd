@@ -17,6 +17,8 @@ const MIN_DISTANCE_FROM_ORIGIN: float = 4800.0       # Minimal 300 meter dari De
 const MIN_DISTANCE_BETWEEN_VILLAGES: float = 5600.0  # Minimal 350 meter antar desa tetangga
 const VILLAGE_CLEARING_RADIUS: float = 280.0         # Area lapang 17,5 meter tanpa resource di sekitar desa
 const SECTOR_SIZE: float = 256.0
+## How warmly the player's own parents and siblings start towards the player (0..100).
+const PLAYER_FAMILY_RELATION: int = 70
 
 const VILLAGE_PREFIXES: Array[String] = [
 	"Lembah", "Tepian", "Bukit", "Muara", "Batu", "Surya", "Tirta", "Cakra", "Bumi", "Telaga"
@@ -402,6 +404,7 @@ func spawn_or_sync_village_entities(village_id: String, parent_node: Node) -> vo
 		var angle: float = (TAU / float(villager_count)) * float(i) + 0.45
 		var offset := Vector2(cos(angle) * 72.0, sin(angle) * 54.0 + 20.0)
 		_spawn_village_citizen(v, i, center + offset, target_era, parent_node)
+	_spawn_player_family(v, center, parent_node)
 
 	v["spawned_in_world"] = true
 	v["last_synced_era"] = target_era
@@ -504,6 +507,46 @@ func _attach_chief_crown_badge(chief_node: Node2D, v_name: String, role_title: S
 	chief_node.add_child(crown)
 
 	# The chief's title is in the NPC card, not over the head.
+
+## The player's living parents and grown brothers and sisters stand in the player's home
+## village (social-ladder.md §1), as the characters they are in the population.
+func _spawn_player_family(v: Dictionary, center: Vector2, parent_node: Node) -> void:
+	var pop: WorldPopulation = GameManager.population
+	if pop == null or str(v.get("vil", "")) != pop.home_village:
+		return
+	var npc_script := load("res://scenes/world/VillagerNPC.gd") as GDScript
+	var year: int = GameManager.years_since_start()
+	var family: Array[Dictionary] = []
+	for c in pop.player_family():
+		if c["died"] == null and year - int(c["born"]) >= WorldPopulation.PARENT_AGE_MIN:
+			family.append(c)
+	for i in family.size():
+		var c: Dictionary = family[i]
+		var angle: float = PI + (float(i) - float(family.size() - 1) * 0.5) * 0.42
+		var profile: Dictionary = {
+			"npc_id": str(c["id"]),
+			"character_id": str(c["id"]),
+			"npc_name": str(c["name"]),
+			"gender": str(c["gender"]),
+			"trait_name": "%smu • Desa %s" % [pop.kin_to_player(str(c["id"])).split(" ")[0], v["village_name"]],
+			"relationship": PLAYER_FAMILY_RELATION,
+			"is_recruited": false,
+			"origin_type": "foreign_village_citizen",
+			"village_id": str(v["village_id"]),
+			"village_name": str(v["village_name"]),
+			"culture": str(v.get("culture", "")),
+			"religion": str(v.get("religion", "")),
+			"is_village_chief": false,
+			"appearance": (c["look"] as Dictionary).duplicate(true),
+		}
+		var npc := CharacterBody2D.new()
+		npc.set_script(npc_script)
+		npc.add_to_group("village_entity_" + str(v["village_id"]))
+		npc.set_meta("village_id", str(v["village_id"]))
+		npc.set_meta("village_name", str(v["village_name"]))
+		parent_node.add_child(npc)
+		npc.setup_from_profile(profile, center + Vector2(cos(angle) * 150.0, sin(angle) * 70.0 + 40.0))
+
 
 func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: int, parent_node: Node) -> void:
 	var npc_script := load("res://scenes/world/VillagerNPC.gd") as GDScript

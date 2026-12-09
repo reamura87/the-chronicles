@@ -1,0 +1,17 @@
+Social ladder piece 1 (family part) and save-file cleanup, 2026-12-09
+
+Family (world "Uji Keluarga", seed 777, player Raka, 20):
+- Ayah Elang (died, 52), Ibu Sahara 43, Kakak Taji 21, Adik Wira 19, Adik Mentari 15;
+  house "Wangsa Elang"; player's skin 2 = mother's skin 2.
+- 1_home_village / 2_family_card: Sahara in the home village; card shows "Ibumu", culture,
+  religion and family without talking first (family is known from birth).
+- 3_almanac_bottom: home village almanac lists "Keluargamu" after the chief's family.
+- 60 generated worlds: deterministic, both parents present, player in the father's house,
+  skin from a parent, 78 siblings all within the mother's 16..54 and named apart: 0 problems.
+
+Save files (probe on user://saves/ccgs_probe_* and user://debug/ccgs_probe_*, removed after):
+- writing a slot's JSON removes its old .dat; saves are one compact line (1136 bytes vs
+  1475 indented for the same small doc); the debug copy stays indented.
+- debug world folders with no save behind them are removed; deleting a save removes its
+  world's debug folder; a session that never saved leaves no debug file when the player
+  leaves (menu, quit, window close).

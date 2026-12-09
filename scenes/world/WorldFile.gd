@@ -83,13 +83,14 @@ static func is_world_file(d: Variant) -> bool:
 	return d is Dictionary and (d as Dictionary).has("format") and (d as Dictionary).has("game")
 
 
-## Writes [param doc] to [param path] as indented JSON; false when the file cannot be written.
-static func write(path: String, doc: Dictionary) -> bool:
+## Writes [param doc] to [param path] as JSON: one compact line, or indented with tabs when
+## [param pretty] (the debug copy, for reading in an editor). False when it cannot be written.
+static func write(path: String, doc: Dictionary, pretty: bool = false) -> bool:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(doc, "\t", false, true))
+	f.store_string(JSON.stringify(doc, "\t" if pretty else "", false, true))
 	f.close()
 	return true
 

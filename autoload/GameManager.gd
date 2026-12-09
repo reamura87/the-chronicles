@@ -119,6 +119,10 @@ var playtime_seconds: float = 0.0
 var _autosave_timer: float = 0.0
 var debug_world: bool = "--debug-world" in OS.get_cmdline_user_args()
 var _debug_world_timer: float = 0.0
+## Whether this world has been saved since it was started or loaded; a debug world file of
+## a session that never saved is removed when the player leaves (prune_debug_worlds).
+var _saved_this_session: bool = false
+const DEBUG_DIR: String = "user://debug/"
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
@@ -132,6 +136,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if _can_save_now():
 			save_autosave()
+		prune_debug_worlds(true)
 		get_tree().quit()
 
 func _process(delta: float) -> void:
@@ -190,6 +195,7 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	spawn_pending = true        # titik awal acak dipilih WorldManager setelah peta dunia dibuat
 	population = null
 	known_npcs = {}
+	_saved_this_session = false
 	pending_chunks_data = {}
 	has_pending_load = false
 	is_building_mode = false
@@ -376,12 +382,19 @@ func _existing_save(json_path: String, old_path: String) -> String:
 	return json_path
 
 ## Writes the current state as a world file to [param path].
+## A slot's old .dat save is deleted once its world file is written over it.
 func _write_world_file(path: String, label: String, is_auto: bool) -> bool:
 	var doc: Dictionary = WorldFile.from_state(_collect_current_state(label, is_auto), population)
-	var ok: bool = WorldFile.write(path, doc)
-	if ok and debug_world:
+	var ok: bool = WorldFile.write(path, doc, false)
+	if not ok:
+		return false
+	_saved_this_session = true
+	var old: String = path.get_basename() + ".dat"
+	if path.begins_with(SAVE_DIR) and FileAccess.file_exists(old):
+		DirAccess.remove_absolute(old)
+	if debug_world:
 		_write_debug_copy(doc)
-	return ok
+	return true
 
 ## Writes the world as it is now to user://debug/<world>/world.json (debug-world mode);
 ## the path to open in an editor is printed the first time.
@@ -390,11 +403,62 @@ func write_debug_world() -> void:
 		_write_debug_copy(WorldFile.from_state(_collect_current_state("Debug", true), population))
 
 func _write_debug_copy(doc: Dictionary) -> void:
-	var folder: String = world_name.to_lower().validate_filename().replace(" ", "_")
-	var path: String = "user://debug/%s/world.json" % (folder if folder != "" else "world")
+	var path: String = DEBUG_DIR + _debug_folder(world_name) + "/world.json"
 	var first: bool = not FileAccess.file_exists(path)
-	if WorldFile.write(path, doc) and first:
+	if WorldFile.write(path, doc, true) and first:
 		print("[debug-world] %s" % ProjectSettings.globalize_path(path))
+
+
+## Folder name under user://debug/ for world [param w_name].
+static func _debug_folder(w_name: String) -> String:
+	var f: String = w_name.to_lower().validate_filename().replace(" ", "_")
+	return f if f != "" else "world"
+
+
+## Removes debug world files that no save stands behind: the folder of a world with no save
+## file left, and the current world's folder when this session never saved. Called at start,
+## when the player leaves a world, and after a save is deleted.
+func prune_debug_worlds(leaving_world: bool = false) -> void:
+	var dir := DirAccess.open(DEBUG_DIR)
+	if dir == null:
+		return
+	var kept: Dictionary = {}
+	for path in _all_save_paths():
+		kept[_debug_folder(_save_world_name(path))] = true
+	if leaving_world and not _saved_this_session:
+		kept.erase(_debug_folder(world_name))
+	for folder in dir.get_directories():
+		if kept.has(folder):
+			continue
+		var sub: String = DEBUG_DIR + folder
+		for f in DirAccess.get_files_at(sub):
+			DirAccess.remove_absolute(sub + "/" + f)
+		DirAccess.remove_absolute(sub)
+
+
+## Every save file there is: autosave, manual slots (world file or old .dat), extras.
+func _all_save_paths() -> Array[String]:
+	var out: Array[String] = []
+	for p in [autosave_path(), get_manual_slot_path(1), get_manual_slot_path(2), get_manual_slot_path(3)]:
+		if FileAccess.file_exists(p):
+			out.append(p)
+	out.append_array(get_extra_save_files())
+	return out
+
+
+## The world name stored in the save at [param path], read cheaply: a world file keeps it
+## near the top, so only the first few kilobytes are read.
+func _save_world_name(path: String) -> String:
+	if path.get_extension().to_lower() == "json":
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f == null:
+			return ""
+		var head: String = f.get_buffer(4096).get_string_from_utf8()
+		f.close()
+		var re := RegEx.create_from_string('"world_name"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"')
+		var m: RegExMatch = re.search(head)
+		return str(JSON.parse_string('"%s"' % m.get_string(1))) if m else ""
+	return str(read_save_metadata(path).get("world_name", ""))
 
 func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 	var p_pos: Vector2 = saved_player_pos
@@ -527,6 +591,7 @@ func load_from_path(path: String) -> bool:
 		return false
 	# The world file holds the population; an old save gets it built from the seed and start.
 	population = null
+	_saved_this_session = false
 
 	world_name = data.get("world_name", "Nusantara Purba")
 	world_seed = int(data.get("world_seed", 20260513))
@@ -623,10 +688,14 @@ func character_age(character_id: String) -> int:
 	var c: Dictionary = population.character(character_id)
 	if c.is_empty():
 		return -1
-	var tm: Node = get_node_or_null("/root/TimeManager")
-	var years_passed: int = int(tm.year) - TimeManager.START_YEAR if tm != null else 0
-	var end: int = int(c["died"]) if c["died"] != null else years_passed
+	var end: int = int(c["died"]) if c["died"] != null else years_since_start()
 	return end - int(c["born"])
+
+
+## Whole years since the world began (the population's year 0).
+func years_since_start() -> int:
+	var tm: Node = get_node_or_null("/root/TimeManager")
+	return int(tm.year) - TimeManager.START_YEAR if tm != null else 0
 
 
 func delete_save_file(path: String) -> void:
@@ -636,10 +705,12 @@ func delete_save_file(path: String) -> void:
 		var old: String = path.get_basename() + ".dat"
 		if FileAccess.file_exists(old):
 			DirAccess.remove_absolute(old)
+	prune_debug_worlds()
 
 func quit_game_with_autosave() -> void:
 	if _can_save_now():
 		save_autosave()
+	prune_debug_worlds(true)
 	get_tree().quit()
 
 # ---------- HEALTH, KLAIM TENDA & RESPAWN ----------

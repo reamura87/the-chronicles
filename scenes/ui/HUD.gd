@@ -1060,6 +1060,7 @@ func _build_in_game_save_menu() -> void:
 	to_menu_btn.custom_minimum_size = Vector2(0, 34)
 	to_menu_btn.pressed.connect(func() -> void:
 		GameManager.save_autosave()
+		GameManager.prune_debug_worlds(true)
 		GameManager.is_in_world = false
 		get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")
 	)

@@ -126,6 +126,12 @@ func _build(v: Dictionary) -> void:
 			if pid != null:
 				var p: Dictionary = pop.character(str(pid))
 				_member(p, "Ayah" if str(p["gender"]) == "laki" else "Ibu")
+	if pop != null and str(pv.get("id", "")) == pop.home_village:
+		var family: Array[Dictionary] = pop.player_family()
+		if not family.is_empty():
+			_section("Keluargamu")
+			for c in family:
+				_member(c, pop.kin_to_player(str(c["id"])))
 
 
 func _unhandled_input(event: InputEvent) -> void:

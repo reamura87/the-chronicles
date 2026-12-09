@@ -170,7 +170,7 @@ because the family, followers and villages are characters and villages in the wo
 
 | # | Piece | Needs |
 |---|---|---|
-| 1 | Start as a villager with parents and siblings; the chief's role becomes an NPC's | world-file 3 |
+| 1 | Start as a villager with parents and siblings; the chief's role becomes an NPC's. *Family done 2026-12-09; the player still leads the village until jobs (2) and followers (4) give a villager something to do, then the role passes to an NPC* | world-file 3 |
 | 2 | Jobs: take, quit, lose; income; job-shaped traits | 1 |
 | 3 | Affection for the player (from existing bonds) | 1 |
 | 4 | Followers from events: recruit, rescue, buy, birth; NPC marriage and children | 3, world-file 5 (history) |

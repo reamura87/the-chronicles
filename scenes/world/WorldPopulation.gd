@@ -34,6 +34,10 @@ const RESIDENTS: Vector2i = Vector2i(4, 12)
 const FOUNDED_MAX_YEARS_AGO: int = 200
 ## Chance a child takes the next skin shade instead of a parent's own.
 const SKIN_DRIFT_CHANCE: float = 0.2
+## The player's brothers and sisters: 0..SIBLINGS_MAX, born up to SIBLING_SPREAD years
+## before or after the player, while the mother was MOTHER_AGE_AT_BIRTH old.
+const SIBLINGS_MAX: int = 3
+const SIBLING_SPREAD: int = 10
 
 var world_seed: int = 0
 ## World entries: {"cul_0001": {"def", "name", "forgotten"}}; {"rel_0001": {"def", "name"}}.
@@ -183,9 +187,127 @@ func _add_home(home: Dictionary, player: Dictionary) -> void:
 		-int(player.get("age", 20)), v, look)
 	pc["race"] = str(Rulesets.race_of(look)["id"])
 	pc["role"] = "player"
-	pc["dynasty"] = _new_dynasty(pc, v)
 	player_character = pc["id"]
 	home_village = v["id"]
+	_add_player_family(pc, v)
+
+
+## The player's parents and brothers and sisters, in the home village (social-ladder.md §1).
+## The player's look was chosen on the new-character screen, so the parents are made to
+## fit it: one parent has the player's skin, the other a shade beside it, and one has the
+## player's hair colour. The siblings inherit from the parents like any child.
+func _add_player_family(pc: Dictionary, v: Dictionary) -> void:
+	var rng := _rng("player_family")
+	var culture: Dictionary = Rulesets.culture(str(v["culture_def"]))
+	var race: Dictionary = Rulesets.race(str(pc["race"]))
+	if race.is_empty():
+		race = Rulesets.race(str(v["race"]))
+	var born: int = int(pc["born"])
+	var used: Array[String] = [str(pc["name"])]
+	var father: Dictionary = _new_character(_fresh_name(culture, race, false, used, rng), "laki",
+		born - rng.randi_range(FATHER_AGE_AT_BIRTH.x, FATHER_AGE_AT_BIRTH.y), v, {})
+	var mother: Dictionary = _new_character(_fresh_name(culture, race, true, used, rng), "perempuan",
+		born - rng.randi_range(MOTHER_AGE_AT_BIRTH.x, MOTHER_AGE_AT_BIRTH.y), v, {})
+	for p in [father, mother]:
+		p["race"] = str(pc["race"])
+		p["look"] = _random_look(race, str(p["gender"]), -int(p["born"]), rng)
+	_parents_fit(pc["look"], father, mother, race, rng)
+	_maybe_died(father, born, rng)
+	_maybe_died(mother, born, rng)
+	_marry(father, mother)
+	_add_child(father, mother, pc)
+	var dyn: String = _new_dynasty(father, v)
+	father["dynasty"] = dyn
+	pc["dynasty"] = dyn
+
+	var mother_born: int = int(mother["born"])
+	for i in rng.randi_range(0, SIBLINGS_MAX):
+		var sb: int = clampi(born + rng.randi_range(-SIBLING_SPREAD, SIBLING_SPREAD),
+			mother_born + MOTHER_AGE_AT_BIRTH.x, mini(mother_born + MOTHER_AGE_AT_BIRTH.y + 10, 0))
+		if sb == born:
+			sb = mini(born + 1, 0) if born < 0 else born - 1
+		var g: String = "laki" if rng.randf() < 0.5 else "perempuan"
+		var age: int = -sb
+		var look: Dictionary = _inherit_look(_random_look(race, g, age, rng), father["look"], mother["look"], race, age, rng)
+		var sib: Dictionary = _new_character(_fresh_name(culture, race, g == "perempuan", used, rng), g, sb, v, look)
+		sib["race"] = str(pc["race"])
+		sib["dynasty"] = dyn
+		_add_child(father, mother, sib)
+	if father["died"] != null:
+		dynasties[dyn]["head"] = _eldest_living_son(father, pc)
+
+
+## Sets the skin and hair of [param father] and [param mother] so a child with
+## [param child_look] could be theirs.
+static func _parents_fit(child_look: Dictionary, father: Dictionary, mother: Dictionary, race: Dictionary, rng: RandomNumberGenerator) -> void:
+	var first: Dictionary = father if rng.randf() < 0.5 else mother
+	var other: Dictionary = mother if first == father else father
+	var skin: int = int(child_look.get("kulit", 0))
+	first["look"]["kulit"] = skin
+	var shades: Array[int] = _skins_by_shade(race)
+	var at: int = shades.find(skin)
+	if at >= 0:
+		other["look"]["kulit"] = shades[clampi(at + rng.randi_range(-1, 1), 0, shades.size() - 1)]
+	var hair: int = int(child_look.get("rambut", 0))
+	var keeper: Dictionary = father if rng.randf() < 0.5 else mother
+	if hair in _hairs_for_age(race, -int(keeper["born"])):
+		keeper["look"]["rambut"] = hair
+
+
+## The eldest living son of [param father] (the player counts), or the player.
+func _eldest_living_son(father: Dictionary, pc: Dictionary) -> String:
+	var best: Dictionary = {}
+	for id in father["children"]:
+		var c: Dictionary = character(str(id))
+		if c["died"] == null and str(c["gender"]) == "laki" and (best.is_empty() or int(c["born"]) < int(best["born"])):
+			best = c
+	return str(best["id"]) if not best.is_empty() else str(pc["id"])
+
+
+## A name not yet in [param used] (when the pool allows); adds it to [param used].
+static func _fresh_name(culture: Dictionary, race: Dictionary, female: bool, used: Array[String], rng: RandomNumberGenerator) -> String:
+	var nm: String = _pick_name(culture, race, female, rng)
+	for i in 8:
+		if not nm in used:
+			break
+		nm = _pick_name(culture, race, female, rng)
+	used.append(nm)
+	return nm
+
+
+## The player's parents and brothers and sisters, living or dead, oldest first.
+func player_family() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var pc: Dictionary = character(player_character)
+	if pc.is_empty():
+		return out
+	for id in [pc["father"], pc["mother"]]:
+		if id != null and not character(str(id)).is_empty():
+			out.append(character(str(id)))
+	var sibs: Array[Dictionary] = []
+	for p in out:
+		for id in p["children"]:
+			var c: Dictionary = character(str(id))
+			if str(id) != player_character and not c.is_empty() and not sibs.has(c):
+				sibs.append(c)
+	sibs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["born"]) < int(b["born"]))
+	out.append_array(sibs)
+	return out
+
+
+## What character [param id] is to the player: "Ayah", "Ibu", "Kakak laki-laki",
+## "Adik perempuan" and so on; "" for anyone else.
+func kin_to_player(id: String) -> String:
+	var pc: Dictionary = character(player_character)
+	var c: Dictionary = character(id)
+	if pc.is_empty() or c.is_empty() or id == player_character:
+		return ""
+	var female: bool = str(c["gender"]) == "perempuan"
+	if id == pc["father"] or id == pc["mother"]:
+		return "Ibu" if female else "Ayah"
+	if c["father"] != null and (c["father"] == pc["father"] or c["mother"] == pc["mother"]):
+		return "%s %s" % ["Kakak" if int(c["born"]) < int(pc["born"]) else "Adik", "perempuan" if female else "laki-laki"]
+	return ""
 
 
 func _add_village(site: Dictionary) -> Dictionary:

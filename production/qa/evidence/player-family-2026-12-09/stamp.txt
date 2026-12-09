@@ -1,0 +1,8 @@
+Reviewed-Content-Hash: scenes/world/WorldPopulation.gd 6eaba8fac795ae6d155ae901a24c3cc457b7f221
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd 76b0e75e38c92e9e8b5be819cc8c4758fc4a0550
+Reviewed-Content-Hash: autoload/GameManager.gd 99c405756bff5c41dddb49ebc26353026c5dffc4
+Reviewed-Content-Hash: scenes/ui/NpcInfoCard.gd 8ab9b05880cf50919ad3951eebeda74b893e8b14
+Reviewed-Content-Hash: scenes/ui/VillageAlmanac.gd f4a98a5134cf8a5def4636090155c53459c2deb2
+Reviewed-Content-Hash: scenes/ui/HUD.gd 8ef16ee88952226fec3dcbb68fefc3b859bd8365
+Reviewed-Content-Hash: scenes/ui/MainMenu.gd 4726d5e2a6c1e1216073d3a0b3865bf819ac6404
+Reviewed-Content-Hash: scenes/world/WorldFile.gd 9e43fc6c430d7b366b0e715c899180c350ae2c0b

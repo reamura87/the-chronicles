@@ -104,6 +104,8 @@ class PreviewStage extends Control:
 
 
 func _ready() -> void:
+	# Back from a world (or just started): drop debug world files no save stands behind.
+	GameManager.prune_debug_worlds()
 	GameManager.is_in_world = false
 	clip_contents = true
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

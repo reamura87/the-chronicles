@@ -78,7 +78,7 @@ func _process(delta: float) -> void:
 		_npc = null
 		visible = false
 		return
-	var known: bool = GameManager.known_npcs.has(str(npc.get("npc_id")))
+	var known: bool = GameManager.known_npcs.has(str(npc.get("npc_id"))) or _is_family(npc)
 	if npc != _npc or known != _known_shown:
 		_npc = npc
 		_known_shown = known
@@ -163,6 +163,13 @@ func _add_row(label: String, value: String) -> void:
 	v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(v)
 	_details.add_child(row)
+
+
+## Whether villager [param npc] is the player's parent, brother or sister: known from birth.
+static func _is_family(npc: Node) -> bool:
+	var info: Dictionary = npc.get("info") if npc.get("info") is Dictionary else {}
+	var pop: WorldPopulation = GameManager.population
+	return pop != null and pop.kin_to_player(str(info.get("character_id", ""))) != ""
 
 
 ## "Lintang" or "Belukar (alm.)" for world character [param id].

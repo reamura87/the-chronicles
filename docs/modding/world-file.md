@@ -101,8 +101,12 @@ When a world is created:
   the other; one child in five has skin one shade lighter or darker. A hair colour with
   `"age_min"` (grey) is only for people that old, and is not inherited.
 - **The player's home village** is a village like the others, with its own chief and
-  family; the player is one more character there, head of their own house. (Parents and
-  siblings for the player come with design/social-ladder.md, piece 1.)
+  family. The player is one more character there, with a father and mother and 0-3
+  brothers and sisters (up to 10 years older or younger). The parents are made to fit the
+  look the player chose: one has the player's skin, the other a shade beside it, one has
+  the player's hair colour; the siblings inherit from the parents. The house is the
+  father's ("Wangsa <father>"); the player belongs to it. Living parents and grown
+  siblings stand in the home village and are known to the player from the start.
 - **Year 0** is the year the world begins; people born before it have a negative `born`.
 - The save holds the population (step 4). An old `.dat` save has none: its population is
   built again from the seed and the player's start, the same people with the same ids,
@@ -148,8 +152,13 @@ terms and colonising become possible.
   every 30 seconds (`GameManager.DEBUG_WORLD_INTERVAL`); its absolute path is printed to
   the console the first time. On Windows that is
   `%APPDATA%\Godot\app_userdata\geminigame\debug\<world name>\world.json`.
+- The debug copy lives only as long as a save stands behind it. It is removed when the
+  player leaves a world that was never saved (main menu, quit, closing the window), when
+  that world's last save is deleted, and at the main menu for any world with no save left.
 - Every save is the same kind of file: `user://saves/autosave.json` and
-  `manual_<n>.json` open in any editor too.
+  `manual_<n>.json` open in any editor too. Saves are written as one compact line to keep
+  them small (the debug copy is indented, for reading). When a slot is first saved as JSON,
+  its old `.dat` file is removed.
 - Nothing about ids is shown in game.
 
 ## How values are written
