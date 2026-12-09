@@ -148,6 +148,15 @@ terms and colonising become possible.
 9. **Culture timeline** screen.
 10. **Expansion and colonising** (needs its own design).
 
+## Systems that build on this file
+
+Succession, traits, education, era intervention and the rule AI with an optional LLM
+layer are designed in [design/dynasty-traits-eras.md](../../design/dynasty-traits-eras.md);
+its section 6 says which step of this file each one waits for. Two of its rules shape
+this file now: a character's `traits` are never inherited (children get looks only), and
+the world's average era rises by at most one era per player character except through
+world events.
+
 ## Open questions
 
 - How fast the background tick may run without costing frame time (step 6 measures it).

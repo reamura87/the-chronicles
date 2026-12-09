@@ -87,6 +87,12 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 - [ ] Theft and robbery: the player can take from granaries, homes and villagers; the owner demands it back, the player is known as a thief, barter prices rise, and a repeat thief is driven out
 - [ ] Destruction and desecration: the player can burn or pull down buildings, defile graves and smash idols; the village rages, its priests curse the player and villagers' morale drops
 - [ ] Deceit and broken promises: the player can lie in dialogue, break trades and alliances, and abandon their own villagers; trust collapses, allies turn, villagers strike or leave
+- [ ] World file: every world is one readable JSON of characters, villages, dynasties, cultures, religions and history by id, written out with `--debug-world` (docs/modding/world-file.md)
+- [ ] Succession: one character lives one era; at death continue as a child, rise to the next era with a descendant (time skip, world simulated), or take another character (design/dynasty-traits-eras.md §1)
+- [ ] Trait design at the start (CK3-like, layered, point budget); children inherit looks but no traits, which form from the player's upbringing, culture and surroundings (§2)
+- [ ] Era progress needs educated people: places of learning up to universities and a kemahaguruan; a child player can go to school (§3)
+- [ ] Era intervention: modern objects or talk in a primitive culture can cause unnatural, unstable tech leaps that spread and enter history (§4)
+- [ ] Culture timeline: the player's era beside the world average, to see when expansion and colonising become possible (world-file.md)
 
 ## Your systems
 - survival gathering & tools · in the slice
@@ -101,6 +107,10 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 - unique resources & cultural paths · later
 - time, aging, death & dynasty (GDD) · later
 - religion, culture, politics (GDD) · later
+- world file & world simulation · later
+- succession & traits · later
+- education & era intervention · later
+- rule AI, optional LLM layer · later
 
 ## Keep
 -
@@ -110,7 +120,7 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 
 ## Out of scope
 - Aging, dynasty and inheritance: next after this brief's features (GDD core loop).
-- Religion, politics, war, Creation Canvas, local LLM dialogue (GDD phases 3–4).
+- Religion, politics, war, Creation Canvas (GDD phases 3–4). The optional LLM layer is designed (design/dynasty-traits-eras.md §5) but built late.
 - Mobile/touch: PC only since 2026-11-29; `MobileTouchControls` is legacy.
 - Rumpun manusia (human ancestry groups) beyond its thin stand-in: Build order step 7, after `/design-system rumpun manusia`.
 - Multiplayer.
