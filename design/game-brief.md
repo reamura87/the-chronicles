@@ -30,7 +30,9 @@ Answers (2026-11-30): portrait stays **drawn by code** (no painted assets) · "r
 
 Answers (2026-11-29): this survival game is **phase 1 of Chronicle of Dynasties** (aging, dynasty, religion come later on top of it) · without a unique resource: **both** a local path that shapes a different culture and buildings, and trade with villages that have it · tooltip: **hover, then it locks** so terms inside can be hovered again (CK3 nested tooltips) · build **the tech tree UI first**.
 
-**Pitch:** Lead a weak Stone Age tribe from scavenging sticks and pebbles to an Iron Age village, where what the land has (or lacks) shapes the culture you become.
+**Pitch:** Born an ordinary villager in the Stone Age, with a family and nothing else, climb (or fall) to any place in society: slave, follower, craftsman, priest, chief, king or emperor, while what the land has (or lacks) shapes the culture your people become.
+
+*Changed 2026-12-09 (owner): the player starts as an ordinary villager with parents and siblings, not as the chief. See design/social-ladder.md. The chief start below describes the game as built today.*
 
 **Genre:** 2D top-down survival + village builder, the first era of a dynasty sandbox RPG.
 
@@ -38,7 +40,7 @@ Answers (2026-11-29): this survival game is **phase 1 of Chronicle of Dynasties*
 
 **Question:** Does the tribe's climb (forage → first tools → techs → next era) pull you forward, and does lacking a resource feel like a different path rather than a wall?
 
-**Hooks:** The chief starts weak: no tools means no tree and no boulder. · Every era is earned through a tech tree. · Land decides culture: missing iron is a different road, not a dead end.
+**Hooks:** You start as nobody: any job, any rung, follow or lead. · The chief starts weak: no tools means no tree and no boulder. · Every era is earned through a tech tree. · Land decides culture: missing iron is a different road, not a dead end.
 
 ## Look and references
 - Look: procedurally drawn pixel art at 16 px tiles: every tree, hut, animal and person is generated in code (`PixelArtFactory`), warm earthy palette, Indonesian-flavoured architecture (rumah panggung, joglo).
@@ -65,6 +67,7 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 - The world knows by witnesses and rumour: only those who see it know, word spreads to other villages, evidence (a body, a missing store) can surface later; an unseen sin can go unpunished.
 - Every asset is made by code: sprites, portraits, icons and sounds are drawn or synthesised at runtime; no image or audio files (the vector `icon.svg` app icon is the one exception Godot needs).
 - What Claude does not build is listed in `forbidden.md`.
+- Any place in society is open: slave, follower, beggar, craftsman, merchant, teacher, priest, chief, king, emperor (design/social-ladder.md).
 
 ## Goal & fail state
 - Goal: raise the tribe from Zaman Batu Tua to Zaman Besi. A session feels complete when an era is reached or a new building style stands.
@@ -93,6 +96,14 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 - [ ] Era progress needs educated people: places of learning up to universities and a kemahaguruan; a child player can go to school (§3)
 - [ ] Era intervention: modern objects or talk in a primitive culture can cause unnatural, unstable tech leaps that spread and enter history (§4)
 - [ ] Culture timeline: the player's era beside the world average, to see when expansion and colonising become possible (world-file.md)
+- [ ] Start as an ordinary villager with parents and siblings who share the player's looks; the village chief is an NPC (design/social-ladder.md §1)
+- [ ] Jobs: take, quit or lose any job a place offers (gatherer to merchant, teacher, priest, beggar, slave); income, job-shaped traits and popularity (§2)
+- [ ] Building sites: crafting alone, but complex buildings need followers; haul materials, click to raise progress, faster with more followers (§3)
+- [ ] Followers from events only: recruiting, rescuing the lost or troubled, buying slaves, NPC marriages and their children (§4)
+- [ ] Status path: villager → nomad (leave with followers) → village chief (claim land) → king (villages, more per era) → emperor (kingdoms); or serve and take over from within (§5)
+- [ ] War: forces, raids, taking villages; children never targets (§6)
+- [ ] Politics: affection per NPC first, then popularity per group as governments rise with the era; revolutions where popularity beats rank (§7)
+- [ ] Slavery: by capture, debt, sale or birth; freedom by release, ransom, escape or revolution; slave children not worked, punished or sold apart (§8)
 
 ## Your systems
 - survival gathering & tools · in the slice
@@ -111,6 +122,9 @@ Wolves and tigers roam from the start; damage drops HP, 2 makanan heals 25. Deat
 - succession & traits · later
 - education & era intervention · later
 - rule AI, optional LLM layer · later
+- jobs & social status · later
+- followers, building sites & war · later
+- politics: affection, popularity, governments · later
 
 ## Keep
 -
