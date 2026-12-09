@@ -1,0 +1,7 @@
+Reviewed-Content-Hash: scenes/ui/HUD.gd c7bb9509d62859a56e66b61982f173fc3c730b38
+Reviewed-Content-Hash: scenes/ui/NpcInfoCard.gd 4689781e1a7d15ff816e9ccfd393fc4ebf3c2b5d
+Reviewed-Content-Hash: scenes/ui/VillageAlmanac.gd 37e8fd2c49e0f7d841c56f34520dd5ebe7b5489c
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 947fe0d9bf98ab2ad158c753c1f8f8434ea287a1
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd 9215ba149110552a33a30b81894c4abecb7d608b
+Reviewed-Content-Hash: autoload/GameManager.gd 816503f11ba395a97f9b948c71592328361177b5
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 4d4ec58787f16329163d6d140b7b792606c35981

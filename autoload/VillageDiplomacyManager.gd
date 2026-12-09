@@ -218,6 +218,16 @@ func beliefs_at(world_pos: Vector2, key: String, world_manager: Node = null) -> 
 	return {"culture": cul, "religion": m.religion_for(cul, key) if cul != "" else ""}
 
 
+## The village whose ground [param world_pos] stands on (within VILLAGE_CLEARING_RADIUS of
+## its centre); empty in the wilds ("Wilayah Bebas").
+func village_at(world_pos: Vector2) -> Dictionary:
+	for id in villages:
+		var v: Dictionary = villages[id]
+		if WorldGen.torus_dist_px(v["center_pos"], world_pos) <= VILLAGE_CLEARING_RADIUS:
+			return v
+	return {}
+
+
 ## "Kaum Ombak Biru · Penghormat Laut Dalam" for village [param v]; "" when it has neither.
 func beliefs_label(v: Dictionary) -> String:
 	var parts: Array[String] = []
@@ -410,33 +420,7 @@ func _spawn_village_plaza_marker(v: Dictionary, center: Vector2, parent_node: No
 	plaza.add_to_group("village_entity_" + str(v["village_id"]))
 	parent_node.add_child(plaza)
 
-	var sign_lbl := Label.new()
-	sign_lbl.text = "⛩️ DESA %s ⛩️" % str(v["village_name"]).to_upper()
-	sign_lbl.global_position = center + Vector2(-110.0, -96.0)
-	sign_lbl.custom_minimum_size = Vector2(220.0, 22.0)
-	sign_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sign_lbl.z_index = 5
-	sign_lbl.add_theme_font_size_override("font_size", 12)
-	sign_lbl.add_theme_color_override("font_color", Color("#fde047"))
-	sign_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
-	sign_lbl.add_theme_constant_override("outline_size", 3)
-	sign_lbl.add_to_group("village_entity_" + str(v["village_id"]))
-	parent_node.add_child(sign_lbl)
-
-	var beliefs: String = beliefs_label(v)
-	if beliefs != "":
-		var sub_lbl := Label.new()
-		sub_lbl.text = beliefs
-		sub_lbl.global_position = center + Vector2(-150.0, -76.0)
-		sub_lbl.custom_minimum_size = Vector2(300.0, 16.0)
-		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sub_lbl.z_index = 5
-		sub_lbl.add_theme_font_size_override("font_size", 9)
-		sub_lbl.add_theme_color_override("font_color", Color("#e7d7b0"))
-		sub_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
-		sub_lbl.add_theme_constant_override("outline_size", 3)
-		sub_lbl.add_to_group("village_entity_" + str(v["village_id"]))
-		parent_node.add_child(sub_lbl)
+	# No sign floats over the village: the HUD location pill names it ("Bioma · Desa X").
 
 func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, parent_node: Node) -> void:
 	var building_script := load("res://scenes/world/Building.gd") as GDScript
@@ -482,9 +466,9 @@ func _spawn_village_chief(v: Dictionary, spawn_pos: Vector2, era: int, parent_no
 	var profile: Dictionary = {
 		"npc_id": "%s_chief" % v_id,
 		"character_id": str(v.get("chief_id", "")),
-		"npc_name": "%s [%s Desa %s]" % [str(v["chief_name"]), role_title, v_name],
+		"npc_name": str(v["chief_name"]),
 		"gender": str(v["chief_gender"]),
-		"trait_name": "Pemimpin %s • %s" % [v_name, GameManager.era_names[era]],
+		"trait_name": "%s • Desa %s" % [role_title, v_name],
 		"relationship": int(v["relation"]),
 		"is_recruited": false,
 		"origin_type": "foreign_village_chief",
@@ -519,16 +503,7 @@ func _attach_chief_crown_badge(chief_node: Node2D, v_name: String, role_title: S
 	crown.color = Color("#facc15")
 	chief_node.add_child(crown)
 
-	var banner := Label.new()
-	banner.text = "👑 %s • Desa %s" % [role_title, v_name]
-	banner.position = Vector2(-84, -48)
-	banner.custom_minimum_size = Vector2(168, 16)
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.add_theme_font_size_override("font_size", 9)
-	banner.add_theme_color_override("font_color", Color("#fef08a"))
-	banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
-	banner.add_theme_constant_override("outline_size", 2)
-	chief_node.add_child(banner)
+	# The chief's title is in the NPC card, not over the head.
 
 func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: int, parent_node: Node) -> void:
 	var npc_script := load("res://scenes/world/VillagerNPC.gd") as GDScript
@@ -566,7 +541,7 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 
 	var profile: Dictionary = {
 		"npc_id": str(kin["id"]) if not kin.is_empty() else "%s_citizen_%d" % [v_id, idx],
-		"npc_name": "%s [Desa %s]" % [base_name, v_name],
+		"npc_name": base_name,
 		"gender": gender,
 		"trait_name": "%s • Desa %s" % [role_name, v_name],
 		"relationship": int(v["relation"]),
@@ -599,16 +574,6 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 	if citizen.has_method("setup_from_profile"):
 		citizen.setup_from_profile(profile, spawn_pos)
 
-	var tag := Label.new()
-	tag.text = "🏘️ Desa %s" % v_name
-	tag.position = Vector2(-60, -36)
-	tag.custom_minimum_size = Vector2(120, 14)
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.add_theme_font_size_override("font_size", 8)
-	tag.add_theme_color_override("font_color", Color("#bae6fd"))
-	tag.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	tag.add_theme_constant_override("outline_size", 2)
-	citizen.add_child(tag)
 
 func _on_player_era_upgraded() -> void:
 	var scene_root: Node = get_tree().current_scene

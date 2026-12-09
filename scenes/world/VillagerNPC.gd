@@ -61,6 +61,11 @@ var is_recruited: bool = false
 var origin_type: String = "debug_house"
 var home_anchor_pos: Vector2 = Vector2.ZERO
 var appearance: Dictionary = {}
+## Who this person is beyond the basics, shown in the NPC card (scenes/ui/NpcInfoCard.gd):
+## character_id (WorldPopulation), culture and religion (definition ids), village_id,
+## village_name, is_village_chief. Saved with the villager.
+var info: Dictionary = {}
+const INFO_KEYS: Array[String] = ["character_id", "culture", "religion", "village_id", "village_name", "is_village_chief"]
 
 var sprite: Sprite2D
 var name_lbl: Label
@@ -109,6 +114,10 @@ func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 	appearance = profile.get("appearance", { "gender": gender }).duplicate(true)
 	appearance["gender"] = gender
 	home_anchor_pos = profile.get("home_anchor_pos", spawn_pos)
+	info = {}
+	for k in INFO_KEYS:
+		if profile.has(k):
+			info[k] = profile[k]
 	global_position = spawn_pos
 	# Profiles saved before story-010 lack these keys -> healthy villager at full HP.
 	is_wounded = bool(profile.get("is_wounded", false))
@@ -140,7 +149,7 @@ func to_save_dict() -> Dictionary:
 		"wound_time_left": wound_time_left,
 		"morale": morale,
 		"grieving_for": grieving_for
-	}
+	}.merged(info)
 
 func _ready() -> void:
 	add_to_group("npc")
@@ -183,28 +192,8 @@ func _ready() -> void:
 	click_area.input_event.connect(_on_npc_clicked)
 	add_child(click_area)
 
-	# Label Nama & Gender
-	name_lbl = Label.new()
-	name_lbl.position = Vector2(-62, -68)
-	name_lbl.custom_minimum_size = Vector2(124, 16)
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_lbl.add_theme_font_size_override("font_size", 11)
-	name_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
-	name_lbl.add_theme_constant_override("outline_size", 3)
-	add_child(name_lbl)
-
-	# Prompt Interaksi [E]
-	interact_lbl = Label.new()
-	interact_lbl.text = "[E] Interaksi"
-	interact_lbl.position = Vector2(-48, -84)
-	interact_lbl.custom_minimum_size = Vector2(96, 16)
-	interact_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	interact_lbl.add_theme_font_size_override("font_size", 10)
-	interact_lbl.add_theme_color_override("font_color", Color("#fde047"))
-	interact_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
-	interact_lbl.add_theme_constant_override("outline_size", 3)
-	interact_lbl.visible = false
-	add_child(interact_lbl)
+	# No name or prompt floats over the villager: the NPC card on the right of the HUD
+	# shows them while the player is near (scenes/ui/NpcInfoCard.gd).
 
 	# Bar HP kecil (muncul bila warga terluka); saat luka dipakai sebagai sisa waktu luka.
 	hp_bg = ColorRect.new()
@@ -234,6 +223,30 @@ func _on_era_changed(_arg1 = null) -> void:
 	_last_tex_key = ""
 	_update_visual()
 	_spawn_floating_text("✨ Pakaian Zaman Baru!", Color("#fde047"))
+
+## Whether the player stands close enough to talk ([E]).
+func is_player_near() -> bool:
+	return _is_player_near and not _is_dead
+
+
+## What [E] does with this villager now, for the NPC card.
+func interact_hint() -> String:
+	return "[E] Rawat (%d Makanan)" % HEAL_FOOD_COST if is_wounded else "[E] Bicara"
+
+
+## The villager's state in a few words for the NPC card: "Terluka", "Mogok", "Berduka",
+## "Warga" (recruited); "" when none applies.
+func status_text() -> String:
+	if is_wounded:
+		return "Terluka"
+	if is_on_strike():
+		return "Mogok"
+	if is_grieving():
+		return "Berduka"
+	if is_recruited:
+		return "Warga desamu"
+	return ""
+
 
 func _refresh_nameplate() -> void:
 	if not name_lbl:
@@ -471,7 +484,7 @@ func _die() -> void:
 ## Applies the wounded look (lying sprite, dark tint, lowered labels) or restores the healthy
 ## look. Safe to call before _ready (no-op until the sprite exists).
 func _apply_wound_visuals() -> void:
-	if sprite == null or name_lbl == null:
+	if sprite == null:
 		return
 	if is_wounded:
 		sprite.offset = Vector2.ZERO
@@ -479,21 +492,16 @@ func _apply_wound_visuals() -> void:
 		sprite.rotation_degrees = WOUNDED_ROTATION_DEG
 		sprite.modulate = WOUNDED_TINT
 		sprite.flip_h = false
-		name_lbl.position.y = NAME_Y_WOUNDED
-		interact_lbl.visible = false
 		arah_hadap = "bawah"
 		fase_langkah = 0
 		sedang_aksi = false
 		_is_player_near = false
 		_fight_target = null
 	else:
-		if interact_lbl:
-			interact_lbl.text = "[E] Interaksi"
 		sprite.offset = HEALTHY_SPRITE_OFFSET * float(PixelArtFactory.SKALA_DUNIA)
 		sprite.position = Vector2.ZERO
 		sprite.rotation_degrees = 0.0
 		sprite.modulate = Color.WHITE
-		name_lbl.position.y = NAME_Y_HEALTHY
 	_last_tex_key = ""
 	_refresh_nameplate()
 	_update_hp_bar()

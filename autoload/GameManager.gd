@@ -54,6 +54,9 @@ var spawn_pending: bool = true   # true = WorldManager akan memilih titik awal a
 ## Everyone who exists in this world (villages, chiefs, families, dynasties); built by the
 ## world scene once the start is known (WorldEnvironment._build_population).
 var population: WorldPopulation = null
+## Villagers the player has talked with (npc_id -> true): their culture, religion and
+## family show in the NPC card only after that. Saved.
+var known_npcs: Dictionary = {}
 
 const SAVE_DIR: String = "user://saves/"
 ## Saves are world files (readable JSON, scenes/world/WorldFile.gd). Saves from before
@@ -186,6 +189,7 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	spawn_pos = Vector2.ZERO
 	spawn_pending = true        # titik awal acak dipilih WorldManager setelah peta dunia dibuat
 	population = null
+	known_npcs = {}
 	pending_chunks_data = {}
 	has_pending_load = false
 	is_building_mode = false
@@ -445,6 +449,7 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"time_state": _time_state(),
 		"villager_bonds": villager_bonds.bonds.duplicate(),
 		"recent_deaths": recent_deaths.duplicate(true),
+		"known_npcs": known_npcs.keys(),
 		"chief_line": {
 			"birth": chief_birth.duplicate(),
 			"death_age": chief_death_age,
@@ -588,6 +593,9 @@ func load_from_path(path: String) -> bool:
 	var raw_bonds: Variant = data.get("villager_bonds", {})
 	if raw_bonds is Dictionary:
 		villager_bonds.bonds = (raw_bonds as Dictionary).duplicate()
+	known_npcs = {}
+	for id in data.get("known_npcs", []):
+		known_npcs[str(id)] = true
 	recent_deaths = []
 	for d in data.get("recent_deaths", []):
 		if d is Dictionary:
@@ -601,6 +609,26 @@ func load_from_path(path: String) -> bool:
 
 ## Deletes the save at [param path]. Deleting a slot's world file also deletes that slot's
 ## old .dat save, which would otherwise show in the emptied slot again.
+## Remembers that the player has talked with villager [param npc_id].
+func mark_npc_known(npc_id: String) -> void:
+	if npc_id != "":
+		known_npcs[npc_id] = true
+
+
+## Age in years now of world character [param character_id] (WorldPopulation); -1 when
+## unknown.
+func character_age(character_id: String) -> int:
+	if population == null:
+		return -1
+	var c: Dictionary = population.character(character_id)
+	if c.is_empty():
+		return -1
+	var tm: Node = get_node_or_null("/root/TimeManager")
+	var years_passed: int = int(tm.year) - TimeManager.START_YEAR if tm != null else 0
+	var end: int = int(c["died"]) if c["died"] != null else years_passed
+	return end - int(c["born"])
+
+
 func delete_save_file(path: String) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)

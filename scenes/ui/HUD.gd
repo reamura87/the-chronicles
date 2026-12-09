@@ -41,6 +41,15 @@ var date_label: Label
 var sub_header_row: HBoxContainer
 var coord_panel: PanelContainer
 var coord_label: Label
+## Location pill: "<biome> · <village>" where the village name is a button opening its
+## almanac (VillageAlmanac), or "Wilayah Bebas" outside any village. F3 shows the
+## coordinates and the rest instead.
+var _loc_row: HBoxContainer
+var _loc_biome: Label
+var _loc_village: Button
+var _loc_wild: Label
+var _loc_village_id: String = ""
+var npc_card: NpcInfoCard
 var warga_label: Label
 var npc_dialog_overlay: ColorRect
 var active_npc: Node = null
@@ -391,8 +400,43 @@ func _setup_hud_nodes() -> void:
 	date_label = _make_label("", 11, Color("#f5eedc"))
 	date_panel.add_child(date_label)
 
+	var coord_box := HBoxContainer.new()
+	coord_panel.add_child(coord_box)
 	coord_label = _make_label("", 11, Color("#f5eedc"))
-	coord_panel.add_child(coord_label)
+	coord_box.add_child(coord_label)
+	_loc_row = HBoxContainer.new()
+	_loc_row.add_theme_constant_override("separation", 4)
+	coord_box.add_child(_loc_row)
+	_loc_biome = _make_label("", 11, Color("#f5eedc"))
+	_loc_row.add_child(_loc_biome)
+	_loc_row.add_child(_make_label("·", 11, Color("#b8a58c")))
+	_loc_village = Button.new()
+	_loc_village.flat = true
+	_loc_village.focus_mode = Control.FOCUS_NONE
+	_loc_village.add_theme_font_size_override("font_size", 11)
+	_loc_village.add_theme_color_override("font_color", Color("#fde047"))
+	_loc_village.add_theme_color_override("font_hover_color", Color("#fff7c2"))
+	_loc_village.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	_loc_village.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	_loc_village.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	_loc_village.tooltip_text = "Klik untuk membuka almanak desa"
+	_loc_village.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_loc_village.pressed.connect(_open_village_almanac)
+	_loc_row.add_child(_loc_village)
+	_loc_wild = _make_label("Wilayah Bebas", 11, Color("#b8a58c"))
+	_loc_row.add_child(_loc_wild)
+	coord_panel.tooltip_text = "Tekan [F3] untuk koordinat"
+	npc_card = NpcInfoCard.new()
+	add_child(npc_card)
+	# A village can appear while the player stands still (it spawns a moment after the
+	# chunk loads), so the pill looks again twice a second.
+	var loc_timer := Timer.new()
+	loc_timer.wait_time = 0.5
+	loc_timer.autostart = true
+	loc_timer.timeout.connect(func() -> void:
+		if _loc_row and not _coord_detail:
+			_refresh_location_village())
+	add_child(loc_timer)
 	set_coord_text("Pos: X: 0, Y: 0 | Chunk: [0, 0] | Bioma: Padang Rumput\nTokoh: %s | Status: Diam | Seed: %d" % [
 		GameManager.player_name, GameManager.world_seed
 	])
@@ -474,14 +518,37 @@ func set_coord_text(txt: String) -> void:
 	_coord_full = txt
 	if not coord_label:
 		return
+	coord_label.visible = _coord_detail
+	if _loc_row:
+		_loc_row.visible = not _coord_detail
 	if _coord_detail:
 		coord_label.text = txt
 		return
 	var m: RegExMatch = _coord_re.search(txt)
-	if m:
-		coord_label.text = "X %s · Y %s · %s" % [m.get_string(1), m.get_string(2), m.get_string(3).strip_edges()]
-	else:
-		coord_label.text = txt.split("\n")[0]
+	if _loc_biome:
+		_loc_biome.text = m.get_string(3).strip_edges() if m else ""
+		_refresh_location_village()
+
+
+## Names the village the player stands in, or "Wilayah Bebas".
+func _refresh_location_village() -> void:
+	var v: Dictionary = {}
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var vdm: Node = get_node_or_null("/root/VillageDiplomacyManager")
+	if player != null and vdm != null:
+		v = vdm.village_at(player.global_position)
+	_loc_village_id = str(v.get("village_id", ""))
+	_loc_village.visible = not v.is_empty()
+	_loc_wild.visible = v.is_empty()
+	if not v.is_empty():
+		_loc_village.text = "Desa %s" % v["village_name"]
+
+
+func _open_village_almanac() -> void:
+	var vdm: Node = get_node_or_null("/root/VillageDiplomacyManager")
+	if vdm == null or not vdm.villages.has(_loc_village_id):
+		return
+	VillageAlmanac.open(self, vdm.villages[_loc_village_id])
 
 
 func _toggle_coord_detail() -> void:

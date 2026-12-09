@@ -1,0 +1,12 @@
+UI: no text over the world; location pill, NPC card, village almanac (2026-12-09)
+
+Probe (world "Uji UI", seed 777, 1280x720), player kept at full health:
+1_village_pill.png    in village: pill "Hutan Beriklim Sedang · Desa Bantaran Wening"; no sign
+                      or name labels over the village or villagers (0 visible labels on NPCs).
+2_npc_card_unknown.png next to Ayu (chief's mother): card on the right with portrait, name,
+                      "Perempuan · 60 tahun", role, "Ajak bicara..." and "[E] Bicara".
+3_npc_card_known.png  after talking (mark_npc_known): culture, religion, home village,
+                      spouse "Pandu (alm.)", children, relation.
+4_almanac.png         clicking the village name: almanac with chief, people, founding,
+                      relation, trade, culture, religion, the chief's family.
+5_wilds.png           outside: "Hutan Beriklim Sedang · Wilayah Bebas".

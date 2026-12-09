@@ -1214,6 +1214,7 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 	_dim_bg.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	_current_npc = npc
+	GameManager.mark_npc_known(str(npc.get("npc_id")))
 	_flags.clear()
 	_lore_idx = -1
 	_nav_stack.clear()
