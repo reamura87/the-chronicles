@@ -381,7 +381,7 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"world_seed": world_seed,
 		"ruleset": {"id": str(Rulesets.info.get("id", "")), "version": str(Rulesets.info.get("version", ""))},
 		"player_name": player_name,
-		"player_appearance": player_appearance.duplicate(true),
+		"player_appearance": Rulesets.look_to_ids(player_appearance),
 		"player_pos": p_pos,
 		"current_era": current_era,
 		"resources": resources.duplicate(true),
@@ -389,7 +389,7 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"path_choices": path_choices.duplicate(true),
 		"occupied_cells": occupied_cells.duplicate(true),
 		"chunks": chunks_snapshot,
-		"villagers_data": serialize_all_active_npcs(),
+		"villagers_data": _looks_in_profiles(serialize_all_active_npcs(), true),
 		"npc_spawn_counter": _npc_spawn_counter,
 		"tech_state": tech_state,
 		"time_state": _time_state(),
@@ -399,7 +399,7 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 			"birth": chief_birth.duplicate(),
 			"death_age": chief_death_age,
 			"generation": chief_generation,
-			"heir": heir.duplicate(true),
+			"heir": _looks_in_profiles([heir], true)[0] if not heir.is_empty() else {},
 		},
 	}
 
@@ -486,7 +486,7 @@ func load_from_path(path: String) -> bool:
 	world_name = data.get("world_name", "Nusantara Purba")
 	world_seed = int(data.get("world_seed", 20260513))
 	player_name = data.get("player_name", "Kepala Desa")
-	player_appearance = data.get("player_appearance", { "kulit": 1, "rambut": 0, "gaya": 2, "wajah": 0, "baju": 0 }).duplicate(true)
+	player_appearance = Rulesets.look_from_ids(data.get("player_appearance", { "kulit": 1, "rambut": 0, "gaya": 2, "wajah": 0, "baju": 0 }))
 	current_era = int(data.get("current_era", 0))
 	# Merge over defaults so older saves (without unique resources) gain the new keys at 0
 	resources = _default_resources()
@@ -525,9 +525,8 @@ func load_from_path(path: String) -> bool:
 		has_home_tent = bool(data.get("has_home_tent", false))
 		var raw_tent: Variant = data.get("home_tent_pos", Vector2.ZERO)
 		home_tent_pos = raw_tent if raw_tent is Vector2 else Vector2.ZERO
-		for v in data.get("villagers_data", []):
-			if v is Dictionary:
-				villagers_data.append(v)
+		for v in _looks_in_profiles(Rulesets.dicts(data.get("villagers_data", [])), false):
+			villagers_data.append(v)
 		_npc_spawn_counter = int(data.get("npc_spawn_counter", villagers_data.size()))
 
 	# Progress teknologi (save lama tanpa "tech_state" -> tech zaman sebelumnya dianggap dikuasai)
@@ -635,6 +634,8 @@ func _import_chief_line(raw: Variant) -> void:
 	var tm: Node = _time()
 	var line: Dictionary = raw if raw is Dictionary else {}
 	heir = (line.get("heir", {}) as Dictionary).duplicate(true) if line.get("heir", {}) is Dictionary else {}
+	if not heir.is_empty():
+		heir = _looks_in_profiles([heir], false)[0]
 	chief_generation = maxi(int(line.get("generation", 1)), 1)
 	last_death_cause = ""
 	var birth: Variant = line.get("birth", {})
@@ -817,6 +818,19 @@ func generate_npc_profile(forced_gender: String = "", origin_type: String = "deb
 		"origin_type": origin_type,
 		"appearance": random_look(race, gender)
 	}
+
+## Copies of [param profiles] (dicts with an "appearance") with each appearance in the saved
+## id form ([param to_ids] true) or back in the in-memory form (false). See Rulesets.look_to_ids.
+static func _looks_in_profiles(profiles: Array, to_ids: bool) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p in profiles:
+		if not p is Dictionary:
+			continue
+		var d: Dictionary = (p as Dictionary).duplicate(true)
+		if d.get("appearance") is Dictionary:
+			d["appearance"] = Rulesets.look_to_ids(d["appearance"]) if to_ids else Rulesets.look_from_ids(d["appearance"])
+		out.append(d)
+	return out
 
 func serialize_all_active_npcs() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

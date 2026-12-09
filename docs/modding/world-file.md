@@ -1,0 +1,155 @@
+# World file: one world as readable JSON
+
+Status: design, 2026-12-09. Steps are marked as they land.
+Related: [rulesets.md](rulesets.md) (the definitions this file points at).
+
+## Why
+
+Every generated world is written as one JSON file that a person can open in an IDE or
+notepad. Every person, village, dynasty, culture and religion in it has an id, and
+they point at each other by id, the way Crusader Kings keeps its world. The game's code
+holds no colours, names or lists of looks: a character's skin is `"skin": "sawo_cerah"`,
+and the colour behind that id lives in the ruleset.
+
+Debugging happens in the file, not in game: start the game with `--debug-world` and the
+file is written out, pretty-printed, while you play.
+
+## Two layers
+
+| Layer | Where | What | Who changes it |
+|---|---|---|---|
+| Definitions | `rulesets/<id>/*.json` | what can exist: races, skin and hair colours, hair styles, faces, outfits, cultures, religions | modders |
+| World | the save (`world.json`) | what does exist in one world: these people, these villages, this history | the game, as it is played and simulated |
+
+A world refers to definitions by their id (`"race": "manusia"`, `"skin": "sawo_cerah"`).
+A world's own things have world ids with a prefix and a number:
+
+| Prefix | Thing | Example |
+|---|---|---|
+| `chr_` | character, living or dead | `chr_000031` |
+| `vil_` | village or town | `vil_0007` |
+| `dyn_` | dynasty (family line) | `dyn_0012` |
+| `cul_` | a culture as it lives in this world (points at a culture definition) | `cul_0003` |
+| `rel_` | a religion as it lives in this world | `rel_0001` |
+| `evt_` | a history event | `evt_000102` |
+
+World ids are never reused, even after the thing is gone: a razed village or a dead
+ancestor keeps its id, so history can still point at it.
+
+## Definitions (ruleset)
+
+- `races.json`: every skin colour, hair colour, hair style, face and outfit has an `id`.
+  **(Step 1, done.)**
+- `cultures.json` (new): id, name, races it is common among, names for people and
+  villages, common outfits and hair styles, how it grows (see Simulation).
+- `religions.json` (new): id, name, gods or ancestors honoured, cultures it is common
+  among.
+
+## The world file
+
+```json
+{
+  "format": 1,
+  "seed": 777,
+  "ruleset": {"id": "nusantara_purba", "version": "1.0.0"},
+  "date": {"year": 0, "day": 14},
+  "cultures": {
+    "cul_0003": {"def": "pesisir", "name": "Pesisir", "era": 0, "tech": [],
+                 "has_writing": false, "forgotten": false}
+  },
+  "religions": {"rel_0001": {"def": "leluhur", "name": "Pemuja Leluhur"}},
+  "dynasties": {"dyn_0012": {"name": "Wangsa Arga", "founder": "chr_000031", "culture": "cul_0003"}},
+  "villages": {
+    "vil_0007": {"name": "Watu Lor", "region": [12, 40], "pos": [4120, 9800],
+                 "culture": "cul_0003", "religion": "rel_0001", "chief": "chr_000031",
+                 "people": 9, "tier": "camp", "status": "alive", "founded": -120}
+  },
+  "characters": {
+    "chr_000031": {"name": "Arga", "gender": "laki", "born": -32, "died": null,
+                   "race": "manusia", "culture": "cul_0003", "religion": "rel_0001",
+                   "dynasty": "dyn_0012", "village": "vil_0007",
+                   "father": null, "mother": null, "spouse": null,
+                   "look": {"skin": "sawo_cerah", "hair": "hitam_arang", "style": "kepang_suku",
+                            "face": "tegas_berwibawa", "outfit": "kulit_macan_tutul"},
+                   "traits": ["Pemberani"]}
+  },
+  "events": [
+    {"id": "evt_000102", "year": -40, "type": "village_founded", "village": "vil_0007", "by": "chr_000019"}
+  ],
+  "player": {"character": "chr_000001", "village": "vil_0001", "culture": "cul_0001"},
+  "game": {"era": 0, "resources": {}, "chunks": {}}
+}
+```
+
+`"game"` holds what the save holds today (resources, tech state, chunk changes, time).
+
+## Who exists from the start
+
+When a world is created:
+
+- **Every village site** (the world has 80 × 80 regions, one possible village each) is
+  placed from the seed, with its culture, religion, size and tier.
+- **Every village's chief and the chief's family** (spouse, children, parents) are
+  characters with ids, each with a dynasty. That is roughly 20-25 thousand characters.
+- **Ordinary residents** are a number per village (`"people": 9`). A resident becomes a
+  character with an id when the player meets them, and stays one.
+
+## Simulation: the world lives without the player (later steps)
+
+The world moves on whether or not the player is near. A cheap yearly tick runs over the
+whole world in the background; nothing is drawn for places the player cannot see.
+
+- **Villages grow and change tier:** camp (tents and a fire) → hamlet → village → town →
+  city, with roads, a market, walls or a fort and a palace. A city's layout can be up to
+  about 100 times the footprint of a stone-age camp. What a village looks like when the
+  player arrives is decided by its tier, its era and its culture, not by when it was
+  first seen.
+- **Villages merge, are razed and are forgotten:** a strong village absorbs a weak
+  neighbour; a raid can raze one; a razed village stays in the file as `"status":
+  "razed"` and drops out of memory when no living culture remembers it.
+- **Cultures advance and can be forgotten:** each culture has an era and techs of its
+  own. A culture with no living people left is marked `"forgotten": true`.
+- **Characters are born, marry, have children and die.** Dead characters stay in the
+  file: they are the ancestors.
+- **Lore from history:** when a culture has writing (`"has_writing": true`), its people
+  can tell the player about ancestors and events from the `events` list, including
+  people from the stone age whom the player never met. Without writing, they remember
+  only a generation or two.
+
+## Culture timeline (later step)
+
+A screen with a time axis that shows the player's culture's era and techs beside the
+average of the world's cultures (and the nearest ones). It tells the player when their
+people are ahead of the villages around them, which is when expansion, trade on unequal
+terms and colonising become possible.
+
+## Debug mode
+
+- Start the game with `--debug-world` (user argument, after `--`).
+- The world file is written pretty-printed (tabs, sorted keys) to
+  `user://debug/<world name>/world.json` on every save and every 30 seconds, and its
+  absolute path is printed to the console once.
+- Nothing about ids is shown in game.
+
+## Steps
+
+1. **Look ids.** Every skin, hair, hair style, face and outfit in `races.json` gets an
+   id; saves store looks by id; old saves still load and look the same. *(done 2026-12-09)*
+2. **Cultures and religions** as definitions, and as world entries.
+3. **Population from the start:** all village sites, chiefs, families and dynasties made
+   at world creation.
+4. **Save as JSON** in the world-file layout, old `.dat` saves converted on load;
+   `--debug-world`.
+5. **History:** events list; births, marriages and deaths over time.
+6. **Simulation tick:** villages grow, merge, are razed; cultures advance or are
+   forgotten.
+7. **Settlement tiers on the map:** what a town and a city look like.
+8. **Lore from history** in dialogue.
+9. **Culture timeline** screen.
+10. **Expansion and colonising** (needs its own design).
+
+## Open questions
+
+- How fast the background tick may run without costing frame time (step 6 measures it).
+- How a city 100 times a camp's size fits the chunk system (step 7).
+- Whether cultures split (a colony becoming its own culture) — step 6 or later.

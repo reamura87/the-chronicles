@@ -68,11 +68,11 @@ One entry per race; the first is the default. Base values: `rulesets/nusantara_p
     "desc": "...",
     "ears": "pointed",
     "npc_weight": 1,
-    "skin":  [{"name": "Gading Bulan", "hex": "#f3e2cf"}],
-    "hair":  [{"name": "Perak Bulan", "hex": "#d9dde6"}],
-    "hair_styles": [{"name": "Terurai Panjang", "style": 0}],
-    "faces": [{"name": "Tenang", "face": 0}],
-    "outfits": [{"name": "Jubah Lumut", "chief": ["#4f7a3a", "#2c4a22", "#7aa65a"],
+    "skin":  [{"id": "gading_bulan", "name": "Gading Bulan", "hex": "#f3e2cf"}],
+    "hair":  [{"id": "perak_bulan", "name": "Perak Bulan", "hex": "#d9dde6"}],
+    "hair_styles": [{"id": "terurai_panjang", "name": "Terurai Panjang", "style": 0}],
+    "faces": [{"id": "tenang", "name": "Tenang", "face": 0}],
+    "outfits": [{"id": "jubah_lumut", "name": "Jubah Lumut", "chief": ["#4f7a3a", "#2c4a22", "#7aa65a"],
                  "npc": ["#5a7d45", "#34502a", "#86aa68"]}],
     "names": {"male": ["Ilvaren"], "female": ["Lyria"]},
     "traits": ["Pemanah Jitu"]
@@ -84,9 +84,13 @@ One entry per race; the first is the default. Base values: `rulesets/nusantara_p
 - `hair_styles[].style` (0-4) and `faces[].face` (0-3): the drawing recipes the race offers.
 - `outfits[].chief` / `npc`: `[mid, dark, light]` colours; later eras tint them.
 - `npc_weight`: how often villagers and villages get this race when a ruleset has several.
-- A character's appearance stores list positions for skin, hair and outfit, and recipe ids
-  for style and face. It names its race (`"ras"`) only when the ruleset has more than one;
-  without it the first race applies.
+- Every skin, hair, hair style, face and outfit entry has an `"id"` (lower-case letters,
+  digits, `_`), unique within its list. Saves store looks by these ids
+  (`{"race": "elf", "skin": "gading_bulan", ...}`), so a mod may reorder or add entries
+  without changing existing characters; an id a mod removes falls back to the race's
+  first entry. Because the lists have ids, a mod that overrides a race merges them by id
+  like any other list: it can add one colour without repeating the others.
+  See [world-file.md](world-file.md).
 - Not yet: body proportions (height, limb length). The character rig has a fixed canvas;
   this comes with a later renderer step.
 - Sample: `rulesets/hutan_elf/` replaces the human race with elves and inherits the rest.

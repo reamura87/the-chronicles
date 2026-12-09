@@ -1,0 +1,4 @@
+Reviewed-Content-Hash: autoload/Rulesets.gd e2d549a55630f393be2a0493b5a163195fd6244b
+Reviewed-Content-Hash: autoload/GameManager.gd d261457a4c9015d76c1b6af7a80dd05dbca57c8a
+Reviewed-Content-Hash: rulesets/nusantara_purba/races.json 05539f8139fa5c52fe8cdcf12e43e6807c254d6a
+Reviewed-Content-Hash: rulesets/hutan_elf/races.json 9ab6a9a5940974f17d8dd8892a0260809eb8da22

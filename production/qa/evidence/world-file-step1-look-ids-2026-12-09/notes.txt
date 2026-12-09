@@ -1,0 +1,10 @@
+World file step 1: looks saved by id (2026-12-09)
+- Round trip look_to_ids -> look_from_ids: 3000 random looks each, 0 mismatches,
+  in nusantara_purba, hutan_elf, and two races at once (in memory).
+- Real save/load through user://ccgs_probe_lookids.tmp (removed after): player and 3
+  villager looks identical after load; saved form uses ids (sample below).
+  {"gender":"perempuan","race":"manusia","skin":"cokelat_rimba","hair":"merah_tembaga",
+   "style":"kuncir_purba","face":"bijak_berewok","outfit":"kulit_macan_tutul"}
+- Old save look (positions) loads unchanged; unknown id falls back with a warning.
+- Validation rejects a missing id and a duplicate id.
+- 72 character sprite/portrait renders pixel-identical to before the change.

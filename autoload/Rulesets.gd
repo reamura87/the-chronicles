@@ -127,6 +127,87 @@ func tag_race(appearance: Dictionary, r: Dictionary) -> void:
 		appearance["ras"] = str(r["id"])
 
 
+# ------------------------------------------------------------------------------
+# Looks by id (docs/modding/world-file.md, step 1)
+#
+# In memory an appearance uses list positions and render recipes: "kulit", "rambut" and
+# "baju" are positions in the race's skin, hair and outfits lists, "gaya" and "wajah" are
+# the hair-style and face recipes, "ras" the race (only with more than one race). What is
+# saved uses ids instead, so a mod may reorder or add colours without changing anyone:
+# {"race", "skin", "hair", "style", "face", "outfit"}. Other keys pass through unchanged.
+# ------------------------------------------------------------------------------
+
+## Look lists of a race, in-memory key -> [races.json list, recipe key or "" for a position].
+const LOOK_KEYS: Dictionary = {
+	"kulit": ["skin", "skin", ""],
+	"rambut": ["hair", "hair", ""],
+	"gaya": ["style", "hair_styles", "style"],
+	"wajah": ["face", "faces", "face"],
+	"baju": ["outfit", "outfits", ""],
+}
+
+## [param appearance] (in-memory form) with ids in place of positions and recipes, and
+## its race always named. An appearance already in id form is returned as a copy.
+func look_to_ids(appearance: Dictionary) -> Dictionary:
+	if is_id_look(appearance):
+		return appearance.duplicate(true)
+	var r: Dictionary = race_of(appearance)
+	var out: Dictionary = appearance.duplicate(true)
+	out.erase("ras")
+	out["race"] = str(r["id"])
+	for mem_key in LOOK_KEYS:
+		if not appearance.has(mem_key):
+			continue
+		out.erase(mem_key)
+		var spec: Array = LOOK_KEYS[mem_key]
+		var list: Array = r[spec[1]]
+		var v: int = int(appearance[mem_key])
+		var hit: Dictionary = {}
+		if str(spec[2]) == "":
+			if v >= 0 and v < list.size():
+				hit = list[v]
+		else:
+			for e in list:
+				if int(e[spec[2]]) == v:
+					hit = e
+					break
+		out[spec[0]] = str(hit["id"]) if not hit.is_empty() else str(list[0]["id"])
+	return out
+
+## [param look] (id form, as saved) back in the in-memory form. Unknown ids (a colour a mod
+## removed) fall back to the race's first entry with a warning; an unknown race to the
+## first race. An old save's look (positions, no ids) is returned as a copy.
+func look_from_ids(look: Dictionary) -> Dictionary:
+	if not is_id_look(look):
+		return look.duplicate(true)
+	var r: Dictionary = race(str(look.get("race", "")))
+	if str(look.get("race", "")) != str(r["id"]):
+		push_warning("[Rulesets] look: unknown race \"%s\", using \"%s\"" % [look.get("race", ""), r["id"]])
+	var out: Dictionary = look.duplicate(true)
+	out.erase("race")
+	for mem_key in LOOK_KEYS:
+		var spec: Array = LOOK_KEYS[mem_key]
+		if not look.has(spec[0]):
+			continue
+		out.erase(spec[0])
+		var list: Array = r[spec[1]]
+		var idx: int = -1
+		for i in list.size():
+			if str(list[i]["id"]) == str(look[spec[0]]):
+				idx = i
+				break
+		if idx < 0:
+			push_warning("[Rulesets] look: race \"%s\" has no %s \"%s\", using \"%s\"" % [r["id"], spec[0], look[spec[0]], list[0]["id"]])
+			idx = 0
+		out[mem_key] = idx if str(spec[2]) == "" else int(list[idx][spec[2]])
+	tag_race(out, r)
+	return out
+
+## True when [param look] is in the saved id form (it names its skin by id).
+static func is_id_look(look: Dictionary) -> bool:
+	return look.get("skin") is String or look.get("race") is String
+
+
 ## [param arr] as a typed Array[Dictionary] (JSON arrays are untyped).
 static func dicts(arr: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -329,6 +410,8 @@ func _validate_races(d: Dictionary, errs: Array[String]) -> void:
 		seen[r["id"]] = true
 		if not str(r["ears"]) in EAR_SHAPES:
 			errs.append("%s.ears: must be one of %s" % [where, ", ".join(EAR_SHAPES)])
+		for key in ["skin", "hair", "hair_styles", "faces", "outfits"]:
+			_check_look_ids(r[key], "%s.%s" % [where, key], errs)
 		for key in ["skin", "hair"]:
 			for j in (r[key] as Array).size():
 				var e: Dictionary = r[key][j]
@@ -353,6 +436,20 @@ func _validate_races(d: Dictionary, errs: Array[String]) -> void:
 				errs.append("%s.names.%s: must be a non-empty list of text" % [where, g])
 		if (r["traits"] as Array).is_empty():
 			errs.append("%s.traits: must not be empty" % where)
+
+
+## Every entry of a look list needs a unique "id" of lower-case letters, digits and "_".
+func _check_look_ids(list: Array, where: String, errs: Array[String]) -> void:
+	var seen: Dictionary = {}
+	var re := RegEx.create_from_string("^[a-z0-9_]+$")
+	for j in list.size():
+		var id: Variant = (list[j] as Dictionary).get("id") if list[j] is Dictionary else null
+		if not id is String or re.search(str(id)) == null:
+			errs.append("%s[%d]: needs an \"id\" of lower-case letters, digits and _" % [where, j])
+		elif seen.has(id):
+			errs.append("%s: duplicate id \"%s\"" % [where, id])
+		else:
+			seen[id] = true
 
 
 func _check_recipe_list(list: Array, key: String, count: int, where: String, errs: Array[String]) -> void:
