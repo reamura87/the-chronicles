@@ -1014,7 +1014,7 @@ func _refresh_in_game_save_slots() -> void:
 	for c in save_slots_box.get_children():
 		c.queue_free()
 
-	_add_in_game_slot_row("⚡ Autosave (tiap 5 menit & saat keluar)", GameManager.AUTOSAVE_PATH, -1)
+	_add_in_game_slot_row("⚡ Autosave (tiap 5 menit & saat keluar)", GameManager.autosave_path(), -1)
 	for i in range(1, 4):
 		_add_in_game_slot_row("💾 Slot Manual %d" % i, GameManager.get_manual_slot_path(i), i)
 

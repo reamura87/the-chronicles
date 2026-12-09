@@ -719,7 +719,7 @@ func _refresh_load_slots() -> void:
 
 	_add_save_slot_card(
 		"⚡ AUTOSAVE OTOMATIS  ·  tiap 5 menit & saat keluar",
-		GameManager.AUTOSAVE_PATH,
+		GameManager.autosave_path(),
 		Color("#facc15")
 	)
 

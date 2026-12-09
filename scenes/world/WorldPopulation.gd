@@ -137,6 +137,40 @@ func to_dict() -> Dictionary:
 		"characters": chars, "player": {"character": player_character, "village": home_village}}
 
 
+## The population written by to_dict() (a world file's entries) for the world with
+## [param world_seed]; looks are read back by id.
+static func from_dict(world_seed: int, d: Dictionary) -> WorldPopulation:
+	var p := WorldPopulation.new()
+	p.world_seed = world_seed
+	p._culture_map = CultureMap.build(world_seed)
+	p.cultures = (d.get("cultures", {}) as Dictionary).duplicate(true)
+	p.religions = (d.get("religions", {}) as Dictionary).duplicate(true)
+	for id in d.get("dynasties", {}):
+		var dy: Dictionary = (d["dynasties"][id] as Dictionary).duplicate(true)
+		dy["id"] = id
+		p.dynasties[id] = dy
+	for id in d.get("villages", {}):
+		var v: Dictionary = (d["villages"][id] as Dictionary).duplicate(true)
+		v["id"] = id
+		v["region"] = Vector2i(int(v["region"][0]), int(v["region"][1]))
+		v["tile"] = Vector2i(int(v["tile"][0]), int(v["tile"][1]))
+		v["pos"] = Vector2(float(v["pos"][0]), float(v["pos"][1]))
+		p.villages[id] = v
+		p._by_tile[v["tile"]] = id
+	for id in d.get("characters", {}):
+		var c: Dictionary = (d["characters"][id] as Dictionary).duplicate(true)
+		c["id"] = id
+		c["look"] = Rulesets.look_from_ids(c.get("look", {}))
+		p.characters[id] = c
+	var player: Dictionary = d.get("player", {})
+	p.player_character = str(player.get("character", ""))
+	p.home_village = str(player.get("village", ""))
+	p._next_village = p.villages.size()
+	p._next_character = p.characters.size()
+	p._next_dynasty = p.dynasties.size()
+	return p
+
+
 # ------------------------------------------------------------------------------
 
 ## The player's home village: a village like any other, with its own chief and family;

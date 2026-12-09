@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: scenes/world/WorldFile.gd 6b0bb1a36018e49642753a11f4d6881b39794c15
+Reviewed-Content-Hash: scenes/world/WorldPopulation.gd b8b162b78d2f493e7b6d414c60c47901b4ddca6e
+Reviewed-Content-Hash: autoload/GameManager.gd c0d40c09a4e1a4faadf89e4a856f8238df3d8c0a
+Reviewed-Content-Hash: scenes/ui/HUD.gd b450571f11fb2a426ccd0e6e5427c88373741046
+Reviewed-Content-Hash: scenes/ui/MainMenu.gd 6dc0ffd20068790ef869392eaa263c5b341d8c6f

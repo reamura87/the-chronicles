@@ -104,8 +104,9 @@ When a world is created:
   family; the player is one more character there, head of their own house. (Parents and
   siblings for the player come with design/social-ladder.md, piece 1.)
 - **Year 0** is the year the world begins; people born before it have a negative `born`.
-- Until the save holds the world file (step 4), the population is built again from the
-  seed and the player's start each time a world loads: the same people, with the same ids.
+- The save holds the population (step 4). An old `.dat` save has none: its population is
+  built again from the seed and the player's start, the same people with the same ids,
+  and the next save writes it.
 - **Ordinary residents** are a number per village (`"people": 9`). A resident becomes a
   character with an id when the player meets them, and stays one.
 
@@ -140,11 +141,35 @@ terms and colonising become possible.
 
 ## Debug mode
 
-- Start the game with `--debug-world` (user argument, after `--`).
-- The world file is written pretty-printed (tabs, sorted keys) to
-  `user://debug/<world name>/world.json` on every save and every 30 seconds, and its
-  absolute path is printed to the console once.
+- Start the game with `--debug-world` (user argument, after `--`):
+  `godot --path . -- --debug-world`. In the editor: Project Settings → Editor → Run →
+  Main Run Args, `-- --debug-world`.
+- The world file is written to `user://debug/<world name>/world.json` on every save and
+  every 30 seconds (`GameManager.DEBUG_WORLD_INTERVAL`); its absolute path is printed to
+  the console the first time. On Windows that is
+  `%APPDATA%\Godot\app_userdata\geminigame\debug\<world name>\world.json`.
+- Every save is the same kind of file: `user://saves/autosave.json` and
+  `manual_<n>.json` open in any editor too.
 - Nothing about ids is shown in game.
+
+## How values are written
+
+- Ids, names, numbers and text are plain JSON.
+- Values JSON has no type for are text starting with `@`, in Godot's notation:
+  `"@Vector2(201347.5, -46147.93)"`, `"@Vector2i(783, -184)"`. A whole-number decimal is
+  `"@100.0"` so it stays a decimal. A key that is not text is written the same way
+  (`"@Vector2i(783, -184)": {...}`). Text that starts with `@` is written with `@@`.
+- Only vectors, rectangles, colours and packed arrays are read back from `@` values;
+  anything else (an object, a resource) is refused, so a shared save cannot make the
+  game build objects.
+- The layout has a `"format"` number (now 1); a game refuses a newer format.
+- The code: `scenes/world/WorldFile.gd`.
+
+## Old saves
+
+- `.dat` saves (before 2026-12-09) still load: the slot shows them until it is saved
+  again, which writes `<slot>.json`. The `.dat` file is left in place; deleting the slot
+  in game deletes both.
 
 ## Steps
 
@@ -158,7 +183,7 @@ terms and colonising become possible.
    at world creation. *(done 2026-12-09: villages on the map, their chiefs and the
    chief's grown family as NPCs, come from it; residents are still counts)*
 4. **Save as JSON** in the world-file layout, old `.dat` saves converted on load;
-   `--debug-world`.
+   `--debug-world`. *(done 2026-12-09)*
 5. **History:** events list; births, marriages and deaths over time.
 6. **Simulation tick:** villages grow, merge, are razed; cultures advance or are
    forgotten.

@@ -56,7 +56,13 @@ var spawn_pending: bool = true   # true = WorldManager akan memilih titik awal a
 var population: WorldPopulation = null
 
 const SAVE_DIR: String = "user://saves/"
-const AUTOSAVE_PATH: String = "user://saves/autosave.dat"
+## Saves are world files (readable JSON, scenes/world/WorldFile.gd). Saves from before
+## that are .dat files; they still load, and the next save of that slot writes JSON.
+const AUTOSAVE_PATH: String = "user://saves/autosave.json"
+const AUTOSAVE_PATH_OLD: String = "user://saves/autosave.dat"
+## Start with `godot --path . -- --debug-world` to have the world file written to
+## user://debug/<world>/world.json on every save and every DEBUG_WORLD_INTERVAL seconds.
+const DEBUG_WORLD_INTERVAL: float = 30.0
 const AUTOSAVE_INTERVAL: float = 300.0 # 5 menit (300 detik) waktu bermain aktif
 
 ## Era names, upgrade costs and buildings come from the active ruleset (rules.json).
@@ -108,6 +114,8 @@ var has_pending_load: bool = false
 
 var playtime_seconds: float = 0.0
 var _autosave_timer: float = 0.0
+var debug_world: bool = "--debug-world" in OS.get_cmdline_user_args()
+var _debug_world_timer: float = 0.0
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
@@ -134,6 +142,12 @@ func _process(delta: float) -> void:
 		_autosave_timer = 0.0
 		if save_autosave():
 			autosave_triggered.emit("Autosave tersimpan (5 menit bermain)")
+
+	if debug_world:
+		_debug_world_timer += delta
+		if _debug_world_timer >= DEBUG_WORLD_INTERVAL:
+			_debug_world_timer = 0.0
+			write_debug_world()
 
 func _can_save_now() -> bool:
 	if is_in_world:
@@ -343,8 +357,40 @@ func debug_set_era(idx: int) -> void:
 	era_upgraded.emit()
 
 # ---------- SISTEM SAVE & LOAD (MANUAL VS AUTOSAVE TERPISAH) ----------
+## The file of manual slot [param slot_idx]: its world file, or its old .dat save while
+## the slot has not been saved since.
 func get_manual_slot_path(slot_idx: int) -> String:
-	return "%smanual_%d.dat" % [SAVE_DIR, slot_idx]
+	return _existing_save("%smanual_%d.json" % [SAVE_DIR, slot_idx], "%smanual_%d.dat" % [SAVE_DIR, slot_idx])
+
+## The autosave file: the world file, or the old .dat autosave while there is no new one.
+func autosave_path() -> String:
+	return _existing_save(AUTOSAVE_PATH, AUTOSAVE_PATH_OLD)
+
+func _existing_save(json_path: String, old_path: String) -> String:
+	if not FileAccess.file_exists(json_path) and FileAccess.file_exists(old_path):
+		return old_path
+	return json_path
+
+## Writes the current state as a world file to [param path].
+func _write_world_file(path: String, label: String, is_auto: bool) -> bool:
+	var doc: Dictionary = WorldFile.from_state(_collect_current_state(label, is_auto), population)
+	var ok: bool = WorldFile.write(path, doc)
+	if ok and debug_world:
+		_write_debug_copy(doc)
+	return ok
+
+## Writes the world as it is now to user://debug/<world>/world.json (debug-world mode);
+## the path to open in an editor is printed the first time.
+func write_debug_world() -> void:
+	if _can_save_now():
+		_write_debug_copy(WorldFile.from_state(_collect_current_state("Debug", true), population))
+
+func _write_debug_copy(doc: Dictionary) -> void:
+	var folder: String = world_name.to_lower().validate_filename().replace(" ", "_")
+	var path: String = "user://debug/%s/world.json" % (folder if folder != "" else "world")
+	var first: bool = not FileAccess.file_exists(path)
+	if WorldFile.write(path, doc) and first:
+		print("[debug-world] %s" % ProjectSettings.globalize_path(path))
 
 func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 	var p_pos: Vector2 = saved_player_pos
@@ -411,35 +457,25 @@ func save_autosave() -> bool:
 	if not _can_save_now():
 		return false
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
-	var data: Dictionary = _collect_current_state("Autosave", true)
-	var file := FileAccess.open(AUTOSAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_var(data)
-		file.flush()
-		file.close()
-		return true
-	return false
+	return _write_world_file(AUTOSAVE_PATH, "Autosave", true)
 
 func save_manual(slot_idx: int) -> bool:
 	if not _can_save_now():
 		return false
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var normalized_slot: int = maxi(1, slot_idx)
-	var data: Dictionary = _collect_current_state("Slot Manual %d" % normalized_slot, false)
-	var file := FileAccess.open(get_manual_slot_path(normalized_slot), FileAccess.WRITE)
-	if file:
-		file.store_var(data)
-		file.flush()
-		file.close()
-		return true
-	return false
+	return _write_world_file("%smanual_%d.json" % [SAVE_DIR, normalized_slot], "Slot Manual %d" % normalized_slot, false)
 
 func save_game(slot_idx: int = 1) -> bool:
 	return save_manual(slot_idx)
 
+## The save at [param path] as one flat dictionary (the shape _collect_current_state
+## makes), from a world file or an old .dat save; a world file adds "population".
 func read_save_metadata(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
+	if path.get_extension().to_lower() == "json":
+		return WorldFile.to_state(WorldFile.read(path))
 	var file := FileAccess.open(path, FileAccess.READ)
 	if not file:
 		return {}
@@ -457,12 +493,10 @@ func read_save_metadata(path: String) -> Dictionary:
 	return {}
 
 func get_extra_save_files() -> Array[String]:
-	var known_paths: Array[String] = [
-		AUTOSAVE_PATH,
-		get_manual_slot_path(1),
-		get_manual_slot_path(2),
-		get_manual_slot_path(3)
-	]
+	var known_paths: Array[String] = [AUTOSAVE_PATH, AUTOSAVE_PATH_OLD]
+	for i in range(1, 4):
+		known_paths.append("%smanual_%d.json" % [SAVE_DIR, i])
+		known_paths.append("%smanual_%d.dat" % [SAVE_DIR, i])
 	var extras: Array[String] = []
 	for folder in [SAVE_DIR, "user://"]:
 		var dir := DirAccess.open(folder)
@@ -486,7 +520,8 @@ func load_from_path(path: String) -> bool:
 	var data: Dictionary = read_save_metadata(path)
 	if data.is_empty():
 		return false
-	population = null   # rebuilt by the world scene from the loaded seed and start
+	# The world file holds the population; an old save gets it built from the seed and start.
+	population = null
 
 	world_name = data.get("world_name", "Nusantara Purba")
 	world_seed = int(data.get("world_seed", 20260513))
@@ -533,6 +568,8 @@ func load_from_path(path: String) -> bool:
 		for v in _looks_in_profiles(Rulesets.dicts(data.get("villagers_data", [])), false):
 			villagers_data.append(v)
 		_npc_spawn_counter = int(data.get("npc_spawn_counter", villagers_data.size()))
+		if data.get("population") is Dictionary:
+			population = WorldPopulation.from_dict(world_seed, data["population"])
 
 	# Progress teknologi (save lama tanpa "tech_state" -> tech zaman sebelumnya dianggap dikuasai)
 	var tech: Node = _tech()
@@ -562,9 +599,15 @@ func load_from_path(path: String) -> bool:
 	is_in_world = true
 	return true
 
+## Deletes the save at [param path]. Deleting a slot's world file also deletes that slot's
+## old .dat save, which would otherwise show in the emptied slot again.
 func delete_save_file(path: String) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+	if path.begins_with(SAVE_DIR) and path.get_extension() == "json":
+		var old: String = path.get_basename() + ".dat"
+		if FileAccess.file_exists(old):
+			DirAccess.remove_absolute(old)
 
 func quit_game_with_autosave() -> void:
 	if _can_save_now():

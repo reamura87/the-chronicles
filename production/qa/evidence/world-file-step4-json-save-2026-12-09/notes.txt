@@ -1,0 +1,16 @@
+World-file step 4: saves as world-file JSON, --debug-world (2026-12-09)
+
+Probe on temp files only (user://ccgs_probe_world.json, user://ccgs_probe_old.tmp; both
+deleted after), world "Uji Simpan", seed 777, player moved and kayu 37 / batu 12 set:
+- Codec: encode -> JSON text -> decode -> encode gives identical text (lossless).
+- Write 132 ms, 1,057,172 bytes (~43k lines; most of it is the chunks and the population).
+- read_save_metadata of the JSON: 79 ms; the flat state equals the collected state.
+- "@Object(...)" refused (warning, null); "@@halo" reads as "@halo"; "@Vector2i(3, -4)" reads
+  as Vector2i.
+- After load_from_path(JSON) and a new world scene: player position identical, kayu 37,
+  batu 12, the population identical to before, no state key differs.
+- Old .dat save of the same state: loads, population null until the world scene, then
+  rebuilt identical from the seed and start; kayu 37.
+- --debug-world: wrote user://debug/uji_simpan/world.json and printed its absolute path.
+after-loading-json-save.png: the world after loading the JSON save (HUD shows kayu 37,
+batu 12).
