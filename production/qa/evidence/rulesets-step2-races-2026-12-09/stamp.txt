@@ -1,0 +1,10 @@
+Reviewed-Content-Hash: autoload/Rulesets.gd f5a258ae6e8ae4381061ea3a21b45a6c8cfeeccd
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 775161af340517c710f7b07d597070dd646eb0ef
+Reviewed-Content-Hash: autoload/GameManager.gd a0460a4690eab0cce108739c3a9218edf9c53e7a
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd d52e1be18fbbc7b7195c326f679a9787796c91fd
+Reviewed-Content-Hash: scenes/ui/MainMenu.gd 92d183382a509562756f5d98ddf5a56c85a29549
+Reviewed-Content-Hash: scenes/ui/portrait/character_composer.gd a8fbd09e3c4df9c9e38a20cd77a12dc4a612adf0
+Reviewed-Content-Hash: scenes/ui/portrait/face_renderer.gd 95b187929075ae4f586c2593aa101b948a586fd2
+Reviewed-Content-Hash: rulesets/nusantara_purba/races.json 1cf93e41809b23641be7403bca84957e231b20d2
+Reviewed-Content-Hash: rulesets/hutan_elf/ruleset.json 0094080c96e3a918f287b6440a711728300732bc
+Reviewed-Content-Hash: rulesets/hutan_elf/races.json b3fdc2652fc83aa1a888dea460573afc48de2c56

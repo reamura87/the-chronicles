@@ -684,9 +684,10 @@ func ensure_heir() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("heir:%d:%d" % [world_seed, chief_generation])
 	var look: Dictionary = player_appearance.duplicate(true)
-	look["rambut"] = rng.randi_range(0, 4)
+	var race: Dictionary = Rulesets.race_of(look)
+	look["rambut"] = rng.randi_range(0, (race["hair"] as Array).size() - 1)
 	var female: bool = str(look.get("gender", "laki")) == "perempuan"
-	var names: Array[String] = FEMALE_NAMES if female else MALE_NAMES
+	var names: Array[String] = race_names(race, female)
 	var new_name: String = names[rng.randi_range(0, names.size() - 1)]
 	if new_name == player_name:
 		new_name = names[(names.find(new_name) + 1) % names.size()]
@@ -769,9 +770,22 @@ func death_talk_line() -> String:
 	return "%s gugur karena lukanya tak sempat dirawat. Kita harus lebih cepat menolong yang terluka." % who
 
 # ---------- SISTEM POPULASI & NPC PERADABAN ----------
-const MALE_NAMES: Array[String] = ["Raka", "Bima", "Arga", "Damar", "Wira", "Bayu", "Saka", "Genta", "Jaya", "Pandu"]
-const FEMALE_NAMES: Array[String] = ["Sari", "Tara", "Kirana", "Sekar", "Ayu", "Laras", "Naya", "Ratih", "Candra", "Wulan"]
-const NPC_TRAITS: Array[String] = ["Pekerja Keras", "Pemburu Ulung", "Ramah & Ceria", "Bijaksana", "Pemberani"]
+## Given names of [param race] (a races.json entry) for one gender.
+static func race_names(race: Dictionary, female: bool) -> Array[String]:
+	return Rulesets.strings((race["names"] as Dictionary)["female" if female else "male"])
+
+## A random appearance of [param race] using the global random generator. The draws are,
+## in order: skin, hair colour, hair style, outfit (the order saves were made with).
+static func random_look(race: Dictionary, gender: String) -> Dictionary:
+	var look: Dictionary = {
+		"gender": gender,
+		"kulit": randi() % (race["skin"] as Array).size(),
+		"rambut": randi() % (race["hair"] as Array).size(),
+		"gaya": int(race["hair_styles"][randi() % (race["hair_styles"] as Array).size()]["style"]),
+		"baju": randi() % (race["outfits"] as Array).size()
+	}
+	Rulesets.tag_race(look, race)
+	return look
 
 func get_recruited_villager_count() -> int:
 	var count: int = 0
@@ -786,9 +800,12 @@ func generate_npc_profile(forced_gender: String = "", origin_type: String = "deb
 	if gender == "":
 		gender = "perempuan" if (_npc_spawn_counter % 2 == 1) else "laki"
 
-	var name_pool: Array[String] = FEMALE_NAMES if gender == "perempuan" else MALE_NAMES
+	# A random draw picks the race only when the ruleset has more than one.
+	var race: Dictionary = Rulesets.pick_race(randi() if Rulesets.needs_race_tag() else 0)
+	var name_pool: Array[String] = race_names(race, gender == "perempuan")
 	var chosen_name: String = name_pool[(_npc_spawn_counter + randi()) % name_pool.size()]
-	var trait_str: String = NPC_TRAITS[randi() % NPC_TRAITS.size()]
+	var traits: Array[String] = Rulesets.strings(race["traits"])
+	var trait_str: String = traits[randi() % traits.size()]
 
 	return {
 		"npc_id": "npc_%d_%d" % [_npc_spawn_counter, randi_range(100, 999)],
@@ -798,13 +815,7 @@ func generate_npc_profile(forced_gender: String = "", origin_type: String = "deb
 		"relationship": randi_range(10, 22),
 		"is_recruited": false,
 		"origin_type": origin_type,
-		"appearance": {
-			"gender": gender,
-			"kulit": randi() % 5,
-			"rambut": randi() % 5,
-			"gaya": randi() % 5,
-			"baju": randi() % 4
-		}
+		"appearance": random_look(race, gender)
 	}
 
 func serialize_all_active_npcs() -> Array[Dictionary]:

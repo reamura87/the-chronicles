@@ -922,6 +922,19 @@ func _gambar_pemain_base(arah: String = "serong_bawah", langkah: int = 0, serang
 #  - tampilan["fitur"] (0-5) = rumpun wajah, tampilan["tekstur"] (0-3, opsional) = tekstur rambut
 # ==============================================================================
 
+## Painterly light on the character rig: lighting contrast, cool shadow tint and warm light tint.
+const HM_CAT_KONTRAS: float = 0.72
+const HM_CAT_DINGIN: Color = Color("#3b3a6e")
+const HM_CAT_DINGIN_MIX: float = 0.22
+const HM_CAT_HANGAT: Color = Color("#ffe2b8")
+const HM_CAT_HANGAT_MIX: float = 0.22
+## Body proportions: ankles and knees closer to the centre line than the hips (a natural
+## stance instead of two parallel posts), and limb radii (thigh, knee, calf, ankle;
+## upper arm, forearm, hand), male / female.
+const HM_LUTUT_KE_DALAM: float = 0.86
+const HM_MATAKAKI_KE_DALAM: float = 0.68
+const HM_KAKI_R: Array = [[3.0, 2.1, 2.3, 1.4], [2.9, 2.0, 2.15, 1.3]]
+const HM_LENGAN_R: Array = [[2.05, 1.65, 1.35], [1.8, 1.4, 1.15]]
 const KW: int = 48
 const KH: int = 64
 const SS_DEFAULT: int = 2              # supersampling internal
@@ -1199,8 +1212,21 @@ func gambar_manusia_siklus(arah: String, phi: float, sedang_aksi: bool, era_idx:
 # Potret kepala-dan-bahu beresolusi tinggi (untuk menu karakter & dialog).
 # skala 6 -> 144x180 px. Detail wajah (iris, kelopak, hidung, bibir, tulang pipi) muncul mulai skala 3.
 ## ekspresi = a key of HM_EKSPRESI ("netral", "senang", "ragu", "bangga"); unknown keys draw "netral".
+##
+## The close-up is the painted portrait (CharacterComposer, the same recipe as the dialogue
+## portrait) at the old frame size: skala 6 -> 144x180. The pixel rig enlarged to this size
+## read as a malformed model, so it is no longer used for close-ups; [param arah] is kept for
+## callers and ignored (the painted portrait faces the viewer).
 func gambar_potret(tampilan: Dictionary, era_idx: int = 0, arah: String = "serong_bawah", skala: int = 6, chief: bool = true, ekspresi: String = "netral") -> ImageTexture:
-	return _hm_buat(arah, 0, -1.0, false, era_idx, tampilan, _hm_is_female(tampilan), chief, skala, Rect2i(12, 0, 24, 30), "", ekspresi)
+	var key: String = "potret2|%s|%d|%d|%s|%s" % [str(tampilan.hash()), era_idx, skala, str(chief), ekspresi]
+	if _cache.has(key):
+		return _cache[key]
+	var img: Image = CharacterComposer.new().render(tampilan, era_idx, ekspresi if HM_EKSPRESI.has(ekspresi) else "netral", chief, self, float(skala) * float(KW / 2) / CharacterComposer.CANVAS_W)
+	if img == null:
+		return _hm_buat(arah, 0, -1.0, false, era_idx, tampilan, _hm_is_female(tampilan), chief, skala, Rect2i(12, 0, 24, 30), "", ekspresi)
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
 
 func _hm_buat(arah: String, fase: int, phi: float, aksi: bool, era: int, tampilan: Dictionary, female: bool, chief: bool, skala: int, crop: Rect2i, held: String = "", ekspresi: String = "netral") -> ImageTexture:
 	var key: String = "hm4|%s|%d|%.3f|%s|%d|%s|%s|%s|%d|%s|%s|%s" % [arah, fase, phi, str(aksi), era, str(tampilan.hash()), str(female), str(chief), skala, str(crop), held, ekspresi]
@@ -1278,12 +1304,16 @@ func _hm_merge(a: Dictionary, b: Dictionary) -> Dictionary:
 # ==============================================================================
 func _hm_lum(nx: float, ny: float, nz: float) -> float:
 	var d: float = nx * CAHAYA.x + ny * CAHAYA.y + nz * CAHAYA.z
-	return clampf(0.55 + (d - CAHAYA.z) * 0.9, 0.0, 1.0)
+	# softer falloff than a hard sphere: wide mid-tone band, gentle core shadow
+	return clampf(0.58 + (d - CAHAYA.z) * HM_CAT_KONTRAS, 0.0, 1.0)
 
+## Painterly ramp: shadows lean cool, lights lean warm, the mid-tone keeps the material colour.
 func _hm_ramp(mat: Array[Color], l: float) -> Color:
 	if l < 0.55:
-		return mat[0].lerp(mat[1], smoothstep(0.0, 0.55, l))
-	return mat[1].lerp(mat[2], smoothstep(0.55, 1.0, l))
+		var dark: Color = mat[0].lerp(HM_CAT_DINGIN, HM_CAT_DINGIN_MIX)
+		return dark.lerp(mat[1], smoothstep(0.0, 0.55, l))
+	var light: Color = mat[2].lerp(HM_CAT_HANGAT, HM_CAT_HANGAT_MIX)
+	return mat[1].lerp(light, smoothstep(0.55, 1.0, l) * 0.85)
 
 func _hm_ellipse(img: Image, c: Vector2, rx: float, ry: float, mat: Array[Color], rot: float = 0.0, ao: float = 0.0, y_max: float = 9999.0, tex: float = 0.0) -> void:
 	var s: float = float(_ss * _sk)
@@ -1485,11 +1515,13 @@ func _hm_kaki(xl: float, sw: float, lift: float, bob: float, cx: float, pc: floa
 	var ank: Vector2 = Vector2(0.0, hip_y) + dir * dd
 	var heel_up: float = 1.6 * maxf(0.0, -sw)
 	var out: Dictionary = {}
+	var xk: float = xl * HM_LUTUT_KE_DALAM
+	var xa: float = xl * HM_MATAKAKI_KE_DALAM
 	out["hip"] = _hm_proj(xl, hip_y, 0.0, cx, pc, ps)
-	out["knee"] = _hm_proj(xl, knee.y, knee.x, cx, pc, ps)
-	out["ankle"] = _hm_proj(xl, ank.y, ank.x, cx, pc, ps)
-	out["heel"] = _hm_proj(xl, ank.y + 1.5 - heel_up, ank.x - 1.5, cx, pc, ps)
-	out["toe"] = _hm_proj(xl, ank.y + 1.5, ank.x + 3.9, cx, pc, ps)
+	out["knee"] = _hm_proj(xk, knee.y, knee.x, cx, pc, ps)
+	out["ankle"] = _hm_proj(xa, ank.y, ank.x, cx, pc, ps)
+	out["heel"] = _hm_proj(xa, ank.y + 1.5 - heel_up, ank.x - 1.5, cx, pc, ps)
+	out["toe"] = _hm_proj(xa * 1.12, ank.y + 1.5, ank.x + 3.6, cx, pc, ps)
 	return out
 
 func _hm_lengan(xs: float, swing: float, mode: int, l1: float, l2: float, y_sh: float, cxs: float, pc: float, ps: float) -> Dictionary:
@@ -1868,12 +1900,13 @@ func _hm_gambar_kaki(img: Image, lg: Dictionary, c: Dictionary) -> void:
 	var ankle: Vector2 = lg["ankle"]
 	var heel: Vector2 = lg["heel"]
 	var toe: Vector2 = lg["toe"]
-	var r_th: float = 3.2 if female else 3.4
-	var r_kn: float = 2.3 if female else 2.5
-	var r_ca: float = 2.45 if female else 2.7
-	var r_an: float = 1.5 if female else 1.7
+	var lr: Array = HM_KAKI_R[1 if female else 0]
+	var r_th: float = lr[0]
+	var r_kn: float = lr[1]
+	var r_ca: float = lr[2]
+	var r_an: float = lr[3]
 	var mid: Vector2 = knee.lerp(ankle, 0.30)
-	_hm_capsule(img, hip, knee, r_th, r_kn, skin, 0.30)
+	_hm_capsule(img, hip, knee, r_th, r_kn, skin, 0.12)
 	_hm_capsule(img, knee, mid, r_kn, r_ca, skin)
 	_hm_capsule(img, mid, ankle, r_ca, r_an, skin)
 	if era == 0:
@@ -1905,11 +1938,14 @@ func _hm_gambar_lengan(img: Image, am: Dictionary, c: Dictionary) -> void:
 	var sh: Vector2 = am["sh"]
 	if _detail:
 		sh += Vector2(0.0, HM_BAHU_TURUN)
-	var r1: float = 2.0 if female else 2.3
-	var r2: float = 1.6 if female else 1.9
-	var rh: float = 1.35 if female else 1.6
+	var ar: Array = HM_LENGAN_R[1 if female else 0]
+	var r1: float = ar[0]
+	var r2: float = ar[1]
+	var rh: float = ar[2]
 
-	_hm_ellipse(img, sh, r1 + (0.2 if _detail else 0.5), r1 + (0.1 if _detail else 0.4), skin)
+	# shoulder cap: only slightly wider than the upper arm, so the shoulder rounds into the
+	# arm instead of reading as a ball
+	_hm_ellipse(img, sh, r1 + 0.15, r1 + 0.05, skin)
 	_hm_capsule(img, sh, el, r1, r2 + 0.1, skin, 0.15)
 	_hm_capsule(img, el, ha, r2 + 0.1, r2 * 0.8, skin)
 	var fdir: Vector2 = (ha - el).normalized()
@@ -1965,34 +2001,26 @@ func get_appearance_colors(tampilan: Dictionary, era_idx: int, chief: bool = fal
 	var pal: Dictionary = _hm_palet(tampilan, clampi(era_idx, 0, 3), _hm_is_female(tampilan), chief)
 	return {
 		"skin": pal["skin"], "hair": pal["hair"],
-		"cloth": pal["cloth"], "cloth2": pal["cloth2"], "trim": pal["trim"]
+		"cloth": pal["cloth"], "cloth2": pal["cloth2"], "trim": pal["trim"],
+		"ears": pal["ears"]
 	}
 
 func _hm_palet(tampilan: Dictionary, era: int, female: bool, chief: bool) -> Dictionary:
-	var skin_hex: Array = ["#f2c29b", "#d99b6c", "#a86b43", "#6e4228", "#fae0c8"]
-	var hair_hex: Array = ["#1f1916", "#54331d", "#d4a437", "#9e331e", "#e2e8f0"]
-	var outfit_chief: Array = [
-		["#c27038", "#7c3f16", "#e39259"],
-		["#525d6e", "#252c38", "#7b889c"],
-		["#d97706", "#854108", "#f59e0b"],
-		["#4d7c0f", "#2f4f09", "#73ab1f"]
-	]
-	var outfit_npc: Array = [
-		["#b86b35", "#783e16", "#db8b51"],
-		["#57534e", "#292524", "#78716c"],
-		["#c2410c", "#7c2d12", "#ea580c"],
-		["#4d7c0f", "#365314", "#65a30d"]
-	]
-	var s_idx: int = clampi(int(tampilan.get("kulit", 1)), 0, 4)
-	var h_idx: int = clampi(int(tampilan.get("rambut", 0)), 0, 4)
-	var b_idx: int = clampi(int(tampilan.get("baju", 0)), 0, 3)
+	# Skin, hair and outfit colours come from the character's race (races.json).
+	var race: Dictionary = Rulesets.race_of(tampilan)
+	var skins: Array = race["skin"]
+	var hairs: Array = race["hair"]
+	var outfits: Array = race["outfits"]
+	var s_idx: int = clampi(int(tampilan.get("kulit", 1)), 0, skins.size() - 1)
+	var h_idx: int = clampi(int(tampilan.get("rambut", 0)), 0, hairs.size() - 1)
+	var b_idx: int = clampi(int(tampilan.get("baju", 0)), 0, outfits.size() - 1)
 
-	var sk_mid := Color(skin_hex[s_idx])
+	var sk_mid := Color(str(skins[s_idx]["hex"]))
 	var skin: Array[Color] = _hm_mat(_shade_color(sk_mid, -0.34), sk_mid, _shade_color(sk_mid, 0.20))
-	var hr_mid := Color(hair_hex[h_idx])
+	var hr_mid := Color(str(hairs[h_idx]["hex"]))
 	var hair: Array[Color] = _hm_mat(_shade_color(hr_mid, -0.40), hr_mid, hr_mid.lightened(0.22))
 
-	var ol: Array = (outfit_chief if chief else outfit_npc)[b_idx]
+	var ol: Array = outfits[b_idx]["chief" if chief else "npc"]
 	var cm := Color(ol[0])
 	var cd := Color(ol[1])
 	var ch := Color(ol[2])
@@ -2039,6 +2067,7 @@ func _hm_palet(tampilan: Dictionary, era: int, female: bool, chief: bool) -> Dic
 		pal["cape"] = _hm_mat(Color("#4a1f08"), Color("#78350f"), Color("#b45309"))
 	pal["eye"] = Color("#2b1c14")
 	pal["baju"] = b_idx
+	pal["ears"] = str(race["ears"])
 	return pal
 
 # ------------------------------------------------------------------------------
@@ -2272,6 +2301,10 @@ func _hm_wajah(img: Image, c: Dictionary) -> void:
 			var ear_w: float = 0.35 + 0.75 * maxf(0.0, cth)
 			var ear_x: float = cxh + (rx - 0.1) * sin(th)
 			_hm_ellipse(img, Vector2(ear_x, yh + 1.2), ear_w, 1.45, skin, 0.0, 0.1, 9999.0, tex_s)
+			if str(c.get("ears", "round")) == "pointed":
+				# a long leaf-shaped ear sweeping up and out from the round one
+				var out: float = sin(th)
+				_hm_capsule(img, Vector2(ear_x, yh + 1.0), Vector2(ear_x + out * 2.4, yh - 2.2), maxf(0.45, ear_w * 0.85), 0.18, skin)
 			if _detail and cth > 0.4:
 				_hm_ellipse(img, Vector2(ear_x + 0.05, yh + 1.3), ear_w * 0.55, 0.9, _hm_flat(skin[0].lerp(skin[1], 0.4)))
 
@@ -2649,10 +2682,13 @@ func _hm_rambut_depan(img: Image, c: Dictionary) -> void:
 	if pc < -0.15:
 		_hm_ellipse(img, Vector2(cxh, yh + 1.3), rx + 0.4, 4.6, hair, 0.0, 0.18)
 	elif ps > 0.35:
+		# hair at the back of the head, seen from the side: a lock that hangs from the crown
+		# behind the ear (a short one for the crew cut), drawn flat so it does not read as a disc
+		var lock_mat: Array[Color] = _hm_mat(hair[0], hair[0].lerp(hair[1], 0.55), hair[1])
 		if gaya == 3:
-			_hm_ellipse(img, Vector2(cxh - ps * 3.0, yh + 1.4), 2.4, 3.0, hair, 0.0, 0.15)
+			_hm_capsule(img, Vector2(cxh - ps * 2.6, yh - 0.6), Vector2(cxh - ps * 3.0, yh + 2.2), 2.3, 1.6, lock_mat)
 		else:
-			_hm_ellipse(img, Vector2(cxh - ps * 3.0, yh + 1.8), 2.7, 3.6, hair, 0.0, 0.15)
+			_hm_capsule(img, Vector2(cxh - ps * 2.4, yh - 1.0), Vector2(cxh - ps * 3.2, yh + 4.0), 2.6, 1.5, lock_mat)
 	_hm_ikal(img, c, cap_cx, cap_cy, cap_rx, cap_ry, clip_y)
 	if _detail:
 		_hm_helai_rambut(img, c, cap_cx, cap_cy, cap_rx, cap_ry, clip_y)

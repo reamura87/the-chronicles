@@ -335,10 +335,19 @@ func draw_ears(ctx: Dictionary) -> void:
 	for side: float in [-1.0, 1.0]:
 		var x0: float = CX + side * hw * (1.0 - side * yaw * 0.12)
 		var hgt: float = y1 - y0
+		# "pointed" (races.json ears): the upper rim runs out to a long tip; same point count,
+		# so the jitter draws the same random numbers as a round ear.
+		var pointed: bool = str(ctx.get("ears", "round")) == "pointed"
+		var rim: Vector2 = Vector2(x0 + side * 30.0, y0 - 13.0) if pointed else Vector2(x0 + side * 5.5, y0 - 1.0)
 		var ear: PackedVector2Array = r.jitter(PackedVector2Array([
-			Vector2(x0, y0 + 2.0), Vector2(x0 + side * 5.5, y0 - 1.0), Vector2(x0 + side * 8.5, y0 + hgt * 0.25),
+			Vector2(x0, y0 + 2.0), rim, Vector2(x0 + side * 8.5, y0 + hgt * 0.25),
 			Vector2(x0 + side * 7.0, y0 + hgt * 0.62), Vector2(x0 + side * 3.6, y1), Vector2(x0 - side * 1.0, y1 - 3.0)]), 0.5)
-		r.fill_masked(OrganicPathRenderer.smooth_closed(ear), OrganicPathRenderer.hex(sk["mid"] if side < 0.0 else sk["sh"]), "face")
+		var ear_col: String = OrganicPathRenderer.hex(sk["mid"] if side < 0.0 else sk["sh"])
+		if pointed:
+			# the tip reaches past the face mask, so it is drawn unmasked
+			r.fill(OrganicPathRenderer.smooth_closed(ear), ear_col)
+		else:
+			r.fill_masked(OrganicPathRenderer.smooth_closed(ear), ear_col, "face")
 		r.ribbon(PackedVector2Array([Vector2(x0 + side * 5.0, y0 + 3.0), Vector2(x0 + side * 6.0, y0 + hgt * 0.4), Vector2(x0 + side * 3.6, y0 + hgt * 0.72)]), 0.3, 2.0, 0.3, OrganicPathRenderer.hex(sk["deep"]), 0.5)
 		r.ribbon(PackedVector2Array([Vector2(x0 + side * 7.0, y0 + 2.0), Vector2(x0 + side * 8.0, y0 + hgt * 0.3), Vector2(x0 + side * 6.5, y0 + hgt * 0.55)]), 0.2, 1.2, 0.2, OrganicPathRenderer.hex(sk["hi"]), 0.4 if side < 0.0 else 0.2)
 	g["ear_y"] = (y0 + y1) * 0.5

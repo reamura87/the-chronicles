@@ -58,29 +58,39 @@ user://rulesets/<id>/             rulesets installed by players, same layout
 
 ## races.json
 
-One entry per race. Values shown are the base ruleset's current constants.
+One entry per race; the first is the default. Base values: `rulesets/nusantara_purba/races.json`.
 
 ```json
 {
   "races": [{
-    "id": "manusia",
-    "name_key": "race.manusia",
-    "body": { "height": 1.0, "thigh": 10.7, "shin": 10.5, "hip_y": 35.6, "head": 1.0 },
-    "ears": "round",
-    "skin_palette": ["#f2c29b", "#d99b6c", "#a86b43", "#6e4228", "#fae0c8"],
-    "hair_palette": ["#1f1916", "#54331d", "#d4a437", "#9e331e", "#e2e8f0"],
-    "hair_styles": ["jabrik_rimba", "..."],
-    "faces": ["ramah_tenang", "..."],
-    "outfits": { "0": [["#c27038", "#7c3f16", "#e39259"]] },
-    "names": { "male": ["Raka", "Bima"], "female": ["Sari", "Tara"] },
-    "traits": ["Pekerja Keras", "Pemburu Ulung"]
+    "id": "elf",
+    "name": "Elf",
+    "desc": "...",
+    "ears": "pointed",
+    "npc_weight": 1,
+    "skin":  [{"name": "Gading Bulan", "hex": "#f3e2cf"}],
+    "hair":  [{"name": "Perak Bulan", "hex": "#d9dde6"}],
+    "hair_styles": [{"name": "Terurai Panjang", "style": 0}],
+    "faces": [{"name": "Tenang", "face": 0}],
+    "outfits": [{"name": "Jubah Lumut", "chief": ["#4f7a3a", "#2c4a22", "#7aa65a"],
+                 "npc": ["#5a7d45", "#34502a", "#86aa68"]}],
+    "names": {"male": ["Ilvaren"], "female": ["Lyria"]},
+    "traits": ["Pemanah Jitu"]
   }]
 }
 ```
 
-- `ears`: one of the shapes the renderer draws (`round`, `pointed`, `long`).
-- `hair_styles`, `faces`: ids of recipes in the character renderer.
-- `outfits`: per era index, a list of `[mid, dark, light]` colour triples.
+- `ears`: `round` or `pointed`.
+- `hair_styles[].style` (0-4) and `faces[].face` (0-3): the drawing recipes the race offers.
+- `outfits[].chief` / `npc`: `[mid, dark, light]` colours; later eras tint them.
+- `npc_weight`: how often villagers and villages get this race when a ruleset has several.
+- A character's appearance stores list positions for skin, hair and outfit, and recipe ids
+  for style and face. It names its race (`"ras"`) only when the ruleset has more than one;
+  without it the first race applies.
+- Not yet: body proportions (height, limb length). The character rig has a fixed canvas;
+  this comes with a later renderer step.
+- Sample: `rulesets/hutan_elf/` replaces the human race with elves and inherits the rest.
+  Start it with `godot --path . -- --ruleset=hutan_elf` until the menu has a ruleset picker.
 
 ## world.json
 
@@ -144,9 +154,9 @@ A missing key falls back to the base ruleset, then shows the key itself.
 ## Work order
 
 1. **Loader + rules:** `Rulesets` autoload, `ruleset.json`, `rules.json`
-   (eras, tech, crafting, buildings).
+   (eras, tech, crafting, buildings). *(done)*
 2. **Races:** character renderer reads `races.json`; sample `hutan_elf`
-   ruleset (pointed ears, taller body, own palettes and names) proves it.
+   ruleset (pointed ears, own palettes, styles and names) proves it. *(done)*
 3. **World:** biomes, ground, flora, fauna from `world.json`.
 4. **Text:** player-facing strings and dialogue into `text/id.json`.
 

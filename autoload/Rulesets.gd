@@ -13,10 +13,15 @@ const BASE_ID: String = "nusantara_purba"
 const DIRS: Array[String] = ["res://rulesets/", "user://rulesets/"]
 ## The JSON files a ruleset may hold, besides ruleset.json. Loaded as each step of
 ## docs/modding/rulesets.md moves its data out of code.
-const FILES: Array[String] = ["rules"]
+const FILES: Array[String] = ["rules", "races"]
 ## JSON has one number type. Numbers under these keys stay floats; every other whole
 ## number becomes an int, matching what the game code expects.
 const FLOAT_KEYS: Array[String] = ["hardness", "reduction"]
+## Ear shapes the character renderers draw (races.json "ears").
+const EAR_SHAPES: Array[String] = ["round", "pointed"]
+## Hair style and face recipes the character renderers draw (races.json "style", "face").
+const HAIR_STYLE_COUNT: int = 5
+const FACE_COUNT: int = 4
 
 ## Manifest (ruleset.json) of the active ruleset.
 var info: Dictionary = {}
@@ -29,6 +34,12 @@ var errors: Array[String] = []
 func _init() -> void:
 	if not activate(BASE_ID):
 		push_error("Base ruleset failed to load:\n" + "\n".join(errors))
+	# Mod authors can start the game straight into a ruleset: godot --path . -- --ruleset=<id>
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--ruleset="):
+			var id: String = arg.trim_prefix("--ruleset=")
+			if not activate(id):
+				push_error("Ruleset \"%s\" not loaded:\n%s" % [id, "\n".join(errors)])
 
 
 ## Loads ruleset [param id] (and its base chain) and makes it active. Returns false and
@@ -65,6 +76,55 @@ func list_rulesets() -> Dictionary:
 ## The active ruleset's game rules (rules.json).
 func rules() -> Dictionary:
 	return data.get("rules", {})
+
+
+## The active ruleset's races (races.json), in file order; the first is the default.
+func races() -> Array[Dictionary]:
+	return dicts((data.get("races", {}) as Dictionary).get("races", []))
+
+
+## Race [param id]; the first race when [param id] is empty or unknown.
+func race(id: String = "") -> Dictionary:
+	var all: Array[Dictionary] = races()
+	for r in all:
+		if str(r["id"]) == id:
+			return r
+	return all[0]
+
+
+## The race of a character appearance dict (key "ras"; missing means the first race).
+func race_of(appearance: Dictionary) -> Dictionary:
+	return race(str(appearance.get("ras", "")))
+
+
+## A race chosen by "npc_weight" from the whole number [param roll]. With one race no
+## roll is needed: callers pass any value and draw no random number.
+func pick_race(roll: int) -> Dictionary:
+	var all: Array[Dictionary] = races()
+	var total: int = 0
+	for r in all:
+		total += maxi(0, int(r.get("npc_weight", 1)))
+	if all.size() == 1 or total <= 0:
+		return all[0]
+	var x: int = posmod(roll, total)
+	for r in all:
+		x -= maxi(0, int(r.get("npc_weight", 1)))
+		if x < 0:
+			return r
+	return all[0]
+
+
+## True when appearances must name their race (more than one race to tell apart).
+## With one race the "ras" key is left out, so appearances (and the portrait seeds
+## hashed from them) stay as they were before races existed.
+func needs_race_tag() -> bool:
+	return races().size() > 1
+
+
+## Puts race [param r] into [param appearance] when [method needs_race_tag].
+func tag_race(appearance: Dictionary, r: Dictionary) -> void:
+	if needs_race_tag():
+		appearance["ras"] = str(r["id"])
 
 
 ## [param arr] as a typed Array[Dictionary] (JSON arrays are untyped).
@@ -197,7 +257,8 @@ func _has_ids(arr: Array) -> bool:
 # ------------------------------------------------------------------------------
 # Validation
 # ------------------------------------------------------------------------------
-## Field types: "s" string, "i" int, "n" number, "b" bool, "S" list of strings,
+## Field types: "s" string, "i" int, "n" number, "b" bool, "o" object, "o[]" non-empty
+## list of objects, "S" list of strings,
 ## "c" cost (object of resource -> int). A trailing "?" marks an optional field.
 const SCHEMA: Dictionary = {
 	"eras": {"id": "s", "name": "s", "desc": "s", "req_techs": "S",
@@ -211,6 +272,9 @@ const SCHEMA: Dictionary = {
 		"min_power": "i?", "hardness": "n?", "need_msg": "s?"},
 	"buildings": {"nama": "s", "era": "i", "kategori": "s", "req_tech": "s", "cost": "c",
 		"path": "s?"},
+	"races": {"id": "s", "name": "s", "desc": "s?", "ears": "s", "npc_weight": "i?",
+		"skin": "o[]", "hair": "o[]", "hair_styles": "o[]", "faces": "o[]", "outfits": "o[]",
+		"names": "o", "traits": "S"},
 }
 const RECIPE_CATEGORIES: Array[String] = ["axe", "pickaxe", "weapon", "armor"]
 
@@ -241,7 +305,61 @@ func validate(d: Dictionary) -> Array[String]:
 			_check_fields(obj[k], SCHEMA[section], "rules.json: %s.%s" % [section, k], errs)
 	if errs.is_empty():
 		_check_refs(rd, errs)
+	_validate_races(d, errs)
 	return errs
+
+
+func _validate_races(d: Dictionary, errs: Array[String]) -> void:
+	var rc: Variant = d.get("races", null)
+	var list: Variant = rc.get("races", null) if rc is Dictionary else null
+	if not list is Array or (list as Array).is_empty():
+		errs.append("races.json: races: must be a non-empty list")
+		return
+	var seen: Dictionary = {}
+	for i in (list as Array).size():
+		var where: String = "races.json: races[%d]" % i
+		var n0: int = errs.size()
+		_check_fields(list[i], SCHEMA["races"], where, errs)
+		if errs.size() > n0:
+			continue
+		var r: Dictionary = list[i]
+		where = "races.json: races.%s" % r["id"]
+		if seen.has(r["id"]):
+			errs.append("%s: duplicate id" % where)
+		seen[r["id"]] = true
+		if not str(r["ears"]) in EAR_SHAPES:
+			errs.append("%s.ears: must be one of %s" % [where, ", ".join(EAR_SHAPES)])
+		for key in ["skin", "hair"]:
+			for j in (r[key] as Array).size():
+				var e: Dictionary = r[key][j]
+				if not (e.get("name") is String and e.get("hex") is String and Color.html_is_valid(str(e["hex"]))):
+					errs.append("%s.%s[%d]: needs \"name\" and a colour \"hex\"" % [where, key, j])
+		_check_recipe_list(r["hair_styles"], "style", HAIR_STYLE_COUNT, "%s.hair_styles" % where, errs)
+		_check_recipe_list(r["faces"], "face", FACE_COUNT, "%s.faces" % where, errs)
+		for j in (r["outfits"] as Array).size():
+			var o: Dictionary = r["outfits"][j]
+			var ok: bool = o.get("name") is String
+			for who in ["chief", "npc"]:
+				var tri: Variant = o.get(who)
+				ok = ok and tri is Array and (tri as Array).size() == 3
+				if ok:
+					for h in tri:
+						ok = ok and h is String and Color.html_is_valid(str(h))
+			if not ok:
+				errs.append("%s.outfits[%d]: needs \"name\" and \"chief\"/\"npc\" lists of 3 colours (mid, dark, light)" % [where, j])
+		for g in ["male", "female"]:
+			var names: Variant = (r["names"] as Dictionary).get(g)
+			if not names is Array or (names as Array).is_empty():
+				errs.append("%s.names.%s: must be a non-empty list of text" % [where, g])
+		if (r["traits"] as Array).is_empty():
+			errs.append("%s.traits: must not be empty" % where)
+
+
+func _check_recipe_list(list: Array, key: String, count: int, where: String, errs: Array[String]) -> void:
+	for j in list.size():
+		var e: Dictionary = list[j]
+		if not (e.get("name") is String and e.get(key) is int and int(e[key]) >= 0 and int(e[key]) < count):
+			errs.append("%s[%d]: needs \"name\" and \"%s\" 0-%d" % [where, j, key, count - 1])
 
 
 func _check_fields(entry: Variant, schema: Dictionary, where: String, errs: Array[String]) -> void:
@@ -264,6 +382,11 @@ func _check_fields(entry: Variant, schema: Dictionary, where: String, errs: Arra
 			"n": ok = v is int or v is float
 			"b": ok = v is bool
 			"o": ok = v is Dictionary
+			"o[]":
+				ok = v is Array and not (v as Array).is_empty()
+				if ok:
+					for o in v:
+						ok = ok and o is Dictionary
 			"S":
 				ok = v is Array
 				if ok:
@@ -285,6 +408,7 @@ func _type_name(t: String) -> String:
 		"n": return "number"
 		"b": return "true/false"
 		"o": return "object"
+		"o[]": return "non-empty list of objects"
 		"S": return "list of text"
 		"c": return "cost object of whole numbers"
 	return t

@@ -161,6 +161,7 @@ func _palette(ctx: Dictionary, appearance: Dictionary, era: int, chief: bool, so
 	ctx["rope"] = PainterlyShadingRenderer.ramp(ROPE)
 	ctx["bone"] = PainterlyShadingRenderer.ramp(BONE)
 	ctx["cape"] = PainterlyShadingRenderer.ramp(CAPE_LATE if era >= 3 else CAPE_EARLY)
+	ctx["ears"] = str(cols.get("ears", "round"))
 
 
 ## Middle tone of a [dark, mid, hi] colour triple from get_appearance_colors.

@@ -199,18 +199,22 @@ func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumber
 	]
 
 	var chief_gender: String = "laki" if rng.randi() % 2 == 0 else "perempuan"
-	var name_pool: Array[String] = GameManager.MALE_NAMES if chief_gender == "laki" else GameManager.FEMALE_NAMES
+	# The village's race; a random draw picks it only when the ruleset has more than one.
+	var race: Dictionary = Rulesets.pick_race(rng.randi() if Rulesets.needs_race_tag() else 0)
+	var name_pool: Array[String] = GameManager.race_names(race, chief_gender == "perempuan")
 	var chief_name: String = name_pool[rng.randi() % name_pool.size()]
 
+	var faces: Array = race["faces"]
 	var chief_app: Dictionary = {
 		"gender": chief_gender,
-		"kulit": rng.randi() % 5,
-		"rambut": rng.randi() % 5,
+		"kulit": rng.randi() % (race["skin"] as Array).size(),
+		"rambut": rng.randi() % (race["hair"] as Array).size(),
 		"gaya": 4,
-		"wajah": rng.randi() % 4,
+		"wajah": int(faces[rng.randi() % faces.size()]["face"]),
 		"baju": 2,
 		"is_village_chief": true
 	}
+	Rulesets.tag_race(chief_app, race)
 
 	var specialties: Array[String] = ["kayu", "makanan", "batu"]
 	var v_era: int = clampi(GameManager.current_era, 0, 3)
@@ -412,7 +416,9 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 	var v_id: String = str(v["village_id"])
 	var v_name: String = str(v["village_name"])
 	var gender: String = "perempuan" if (idx % 2 == 0) else "laki"
-	var pool: Array[String] = GameManager.FEMALE_NAMES if gender == "perempuan" else GameManager.MALE_NAMES
+	# Citizens share their chief's race.
+	var race: Dictionary = Rulesets.race_of(v.get("chief_appearance", {}) as Dictionary)
+	var pool: Array[String] = GameManager.race_names(race, gender == "perempuan")
 	var base_name: String = pool[(abs(v_id.hash()) + idx * 3) % pool.size()]
 
 	var roles_by_era: Array[Array] = [
@@ -437,12 +443,13 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 		"is_village_chief": false,
 		"appearance": {
 			"gender": gender,
-			"kulit": (idx + era) % 5,
-			"rambut": (idx * 2 + 1) % 5,
+			"kulit": (idx + era) % (race["skin"] as Array).size(),
+			"rambut": (idx * 2 + 1) % (race["hair"] as Array).size(),
 			"gaya": idx % 4,
 			"baju": clampi(era, 0, 3)
 		}
 	}
+	Rulesets.tag_race(profile["appearance"], race)
 
 	var citizen := CharacterBody2D.new()
 	citizen.set_script(npc_script)

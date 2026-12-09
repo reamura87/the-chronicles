@@ -1,0 +1,46 @@
+{
+	"races": [
+		{"id": "manusia", "remove": true},
+		{
+			"id": "elf",
+			"name": "Elf",
+			"desc": "Bangsa hutan bertelinga runcing yang hidup di antara pohon-pohon tua.",
+			"ears": "pointed",
+			"npc_weight": 1,
+			"skin": [
+				{"name": "Gading Bulan", "hex": "#f3e2cf"},
+				{"name": "Pucat Perak", "hex": "#e6ddd6"},
+				{"name": "Madu Senja", "hex": "#d4a37c"},
+				{"name": "Kayu Manis", "hex": "#9a6845"},
+				{"name": "Kulit Pohon", "hex": "#6b4630"}
+			],
+			"hair": [
+				{"name": "Perak Bulan", "hex": "#d9dde6"},
+				{"name": "Emas Madu", "hex": "#e0b552"},
+				{"name": "Hitam Malam", "hex": "#1c1a24"},
+				{"name": "Hijau Lumut", "hex": "#4f6b3a"},
+				{"name": "Merah Maple", "hex": "#a8432a"}
+			],
+			"hair_styles": [
+				{"name": "Terurai Panjang", "style": 0},
+				{"name": "Ikat Tinggi", "style": 1},
+				{"name": "Kepang Daun", "style": 4}
+			],
+			"faces": [
+				{"name": "Tenang", "face": 0},
+				{"name": "Tegas", "face": 1}
+			],
+			"outfits": [
+				{"name": "Jubah Lumut", "chief": ["#4f7a3a", "#2c4a22", "#7aa65a"], "npc": ["#5a7d45", "#34502a", "#86aa68"]},
+				{"name": "Anyaman Kulit Kayu", "chief": ["#8a6a48", "#4e3a26", "#b38f68"], "npc": ["#7d6347", "#463627", "#a58565"]},
+				{"name": "Sutra Embun", "chief": ["#3f8a85", "#21504d", "#6fbab4"], "npc": ["#4a7f7b", "#274a47", "#78aaa5"]},
+				{"name": "Daun Musim Gugur", "chief": ["#c0642c", "#6e3514", "#e3915a"], "npc": ["#b0632f", "#653417", "#d48a58"]}
+			],
+			"names": {
+				"male": ["Ilvaren", "Thandor", "Caelis", "Sylvan", "Aeron", "Lethir", "Merivan", "Orelion", "Talvar", "Ruvain"],
+				"female": ["Lyria", "Sennar", "Elowen", "Ithriel", "Naeva", "Sylra", "Aerin", "Miravel", "Thessa", "Yllana"]
+			},
+			"traits": ["Pemanah Jitu", "Penjaga Hutan", "Pendengar Angin", "Perajin Kayu", "Penyanyi Senja"]
+		}
+	]
+}

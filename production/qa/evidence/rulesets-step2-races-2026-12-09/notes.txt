@@ -1,0 +1,1 @@
+Base ruleset: 72 character images (60 sprites, 6 sprite portraits, 6 painted portraits) pixel-identical before/after (probe_race.gd).

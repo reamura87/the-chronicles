@@ -2,42 +2,11 @@ extends Control
 
 const WORLD_SCENE_PATH: String = "res://scenes/ui/LoadingScreen.tscn"
 
-const SKIN_OPTIONS: Array[Dictionary] = [
-	{ "nama": "Sawo Cerah", "hex": "#f2c29b" },
-	{ "nama": "Sawo Hangat", "hex": "#d99b6c" },
-	{ "nama": "Cokelat Rimba", "hex": "#a86b43" },
-	{ "nama": "Gelap Eksotis", "hex": "#6e4228" },
-	{ "nama": "Pucat Gunung", "hex": "#fae0c8" }
-]
-
-const HAIR_COLOR_OPTIONS: Array[Dictionary] = [
-	{ "nama": "Hitam Arang", "hex": "#1f1916" },
-	{ "nama": "Cokelat Kayu", "hex": "#54331d" },
-	{ "nama": "Pirang Gandum", "hex": "#d4a437" },
-	{ "nama": "Merah Tembaga", "hex": "#9e331e" },
-	{ "nama": "Putih Tetua", "hex": "#e2e8f0" }
-]
-
-const HAIR_STYLE_NAMES: Array[String] = [
-	"Gondrong Liar",
-	"Kuncir Purba",
-	"Jabrik Rimba",
-	"Cepak Tangguh",
-	"Kepang Suku"
-]
-
-const FACE_TYPE_NAMES: Array[String] = [
-	"Ramah & Tenang",
-	"Tegas Berwibawa",
-	"Tangguh Bekas Luka",
-	"Bijak Berewok"
-]
-
-const OUTFIT_NAMES: Array[String] = [
-	"Kulit Rusa Klasik",
-	"Kulit Serigala Gelap",
-	"Kulit Macan Tutul"
-]
+## Appearance options (skin, hair, styles, faces, outfits) come from the races of the
+## active ruleset (races.json). "gaya" and "wajah" in an appearance are recipe ids; the menu
+## walks the race's list of them, so _pick holds the position in that list.
+const OPTION_LISTS: Dictionary = {"kulit": "skin", "rambut": "hair", "gaya": "hair_styles", "wajah": "faces", "baju": "outfits"}
+const RECIPE_KEYS: Dictionary = {"gaya": "style", "wajah": "face"}
 
 const PREVIEW_DIRS: Array[String] = ["bawah", "serong_bawah", "samping", "serong_atas", "atas"]
 const DIR_LABELS: Array[String] = ["Depan", "Serong Depan", "Samping", "Serong Belakang", "Belakang"]
@@ -49,6 +18,11 @@ var selected_appearance: Dictionary = {
 	"wajah": 0,
 	"baju": 0
 }
+var race_idx: int = 0
+var _pick: Dictionary = {"gaya": 2, "wajah": 0}
+var race_value_lbl: Label
+var skin_row: HBoxContainer
+var hair_row: HBoxContainer
 var preview_dir_idx: int = 1
 var preview_step: int = 0
 var preview_timer: float = 0.0
@@ -351,14 +325,15 @@ func _build_new_world_tab() -> Control:
 	)
 	name_row.add_child(player_name_edit)
 
-	skin_buttons.clear()
-	_build_swatches(_form_row(form, "Warna Kulit"), SKIN_OPTIONS, "kulit", skin_buttons)
-	hair_buttons.clear()
-	_build_swatches(_form_row(form, "Warna Rambut"), HAIR_COLOR_OPTIONS, "rambut", hair_buttons)
+	if Rulesets.races().size() > 1:
+		race_value_lbl = _add_cycle_selector(form, "Ras", "ras")
+	skin_row = _form_row(form, "Warna Kulit")
+	hair_row = _form_row(form, "Warna Rambut")
+	_apply_race()
 
-	style_value_lbl = _add_cycle_selector(form, "Gaya Rambut", "gaya", HAIR_STYLE_NAMES.size())
-	face_value_lbl = _add_cycle_selector(form, "Tipe Wajah", "wajah", FACE_TYPE_NAMES.size())
-	outfit_value_lbl = _add_cycle_selector(form, "Pakaian", "baju", OUTFIT_NAMES.size())
+	style_value_lbl = _add_cycle_selector(form, "Gaya Rambut", "gaya")
+	face_value_lbl = _add_cycle_selector(form, "Tipe Wajah", "wajah")
+	outfit_value_lbl = _add_cycle_selector(form, "Pakaian", "baju")
 
 	var btn_rand := Button.new()
 	btn_rand.text = "🎲 Acak Penampilan"
@@ -487,12 +462,72 @@ func _form_row(parent: Control, label_txt: String) -> HBoxContainer:
 	return row
 
 
-func _build_swatches(row: HBoxContainer, options: Array[Dictionary], key: String, store: Array[Button]) -> void:
+## The race picked in the menu (a races.json entry).
+func _race() -> Dictionary:
+	return Rulesets.races()[race_idx]
+
+
+## The race's option list behind appearance key [param key] ("kulit", "gaya", ...).
+func _options(key: String) -> Array:
+	return _race()[OPTION_LISTS[key]]
+
+
+## Position in the race's list of the option [param key] now selected.
+func _option_idx(key: String) -> int:
+	return int(_pick[key]) if RECIPE_KEYS.has(key) else int(selected_appearance[key])
+
+
+## Selects option [param idx] of [param key]: an index for colours and outfits, the recipe
+## id of the listed entry for hair styles and faces.
+func _set_option(key: String, idx: int) -> void:
+	var opts: Array = _options(key)
+	idx = posmod(idx, opts.size())
+	if RECIPE_KEYS.has(key):
+		_pick[key] = idx
+		selected_appearance[key] = int(opts[idx][RECIPE_KEYS[key]])
+	else:
+		selected_appearance[key] = idx
+
+
+## Fits the selection to the picked race: keeps each choice the race also offers, rebuilds
+## the colour swatches, and names the race in the appearance when there are several.
+func _apply_race() -> void:
+	var r: Dictionary = _race()
+	for key in OPTION_LISTS:
+		if RECIPE_KEYS.has(key):
+			var want: int = int(selected_appearance[key])
+			var found: int = 0
+			var opts: Array = _options(key)
+			for i in opts.size():
+				if int(opts[i][RECIPE_KEYS[key]]) == want:
+					found = i
+			_set_option(key, found)
+		else:
+			_set_option(key, mini(int(selected_appearance[key]), _options(key).size() - 1))
+	selected_appearance.erase("ras")
+	Rulesets.tag_race(selected_appearance, r)
+	if race_value_lbl:
+		race_value_lbl.text = str(r["name"])
+	for row in [skin_row, hair_row]:
+		if row == null:
+			continue
+		for child in row.get_children():
+			if child is Button:
+				child.queue_free()
+	skin_buttons.clear()
+	hair_buttons.clear()
+	if skin_row:
+		_build_swatches(skin_row, _options("kulit"), "kulit", skin_buttons)
+		_build_swatches(hair_row, _options("rambut"), "rambut", hair_buttons)
+		_refresh_swatch_borders()
+
+
+func _build_swatches(row: HBoxContainer, options: Array, key: String, store: Array[Button]) -> void:
 	row.add_theme_constant_override("separation", 8)
 	for i in range(options.size()):
 		var sw := Button.new()
 		sw.custom_minimum_size = Vector2(28, 28)
-		sw.tooltip_text = options[i]["nama"]
+		sw.tooltip_text = str(options[i]["name"])
 		sw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		sw.pressed.connect(func() -> void:
 			selected_appearance[key] = i
@@ -503,14 +538,14 @@ func _build_swatches(row: HBoxContainer, options: Array[Dictionary], key: String
 		store.append(sw)
 
 
-func _add_cycle_selector(parent: Control, label_txt: String, key: String, count: int) -> Label:
+func _add_cycle_selector(parent: Control, label_txt: String, key: String) -> Label:
 	var row := _form_row(parent, label_txt)
 
 	var b_prev := Button.new()
 	b_prev.text = "◀"
 	b_prev.custom_minimum_size = Vector2(30, 30)
 	UIStyle.style_button(b_prev, "secondary", 12, true)
-	b_prev.pressed.connect(_cycle_option.bind(key, count, -1))
+	b_prev.pressed.connect(_cycle_option.bind(key, -1))
 	row.add_child(b_prev)
 
 	var pill := PanelContainer.new()
@@ -529,14 +564,18 @@ func _add_cycle_selector(parent: Control, label_txt: String, key: String, count:
 	b_next.text = "▶"
 	b_next.custom_minimum_size = Vector2(30, 30)
 	UIStyle.style_button(b_next, "secondary", 12, true)
-	b_next.pressed.connect(_cycle_option.bind(key, count, 1))
+	b_next.pressed.connect(_cycle_option.bind(key, 1))
 	row.add_child(b_next)
 
 	return val_lbl
 
 
-func _cycle_option(key: String, count: int, step: int) -> void:
-	selected_appearance[key] = (int(selected_appearance[key]) + count + step) % count
+func _cycle_option(key: String, step: int) -> void:
+	if key == "ras":
+		race_idx = posmod(race_idx + step, Rulesets.races().size())
+		_apply_race()
+	else:
+		_set_option(key, _option_idx(key) + step)
 	_update_character_preview()
 
 
@@ -546,24 +585,21 @@ func _rotate_preview(step: int) -> void:
 
 
 func _randomize_appearance() -> void:
-	selected_appearance["kulit"] = randi() % SKIN_OPTIONS.size()
-	selected_appearance["rambut"] = randi() % HAIR_COLOR_OPTIONS.size()
-	selected_appearance["gaya"] = randi() % HAIR_STYLE_NAMES.size()
-	selected_appearance["wajah"] = randi() % FACE_TYPE_NAMES.size()
-	selected_appearance["baju"] = randi() % OUTFIT_NAMES.size()
+	for key in ["kulit", "rambut", "gaya", "wajah", "baju"]:
+		_set_option(key, randi() % _options(key).size())
 	_refresh_swatch_borders()
 	_update_character_preview()
 
 
 func _refresh_swatch_borders() -> void:
-	_style_swatch_set(skin_buttons, SKIN_OPTIONS, int(selected_appearance["kulit"]))
-	_style_swatch_set(hair_buttons, HAIR_COLOR_OPTIONS, int(selected_appearance["rambut"]))
+	_style_swatch_set(skin_buttons, _options("kulit"), int(selected_appearance["kulit"]))
+	_style_swatch_set(hair_buttons, _options("rambut"), int(selected_appearance["rambut"]))
 
 
-func _style_swatch_set(btns: Array[Button], options: Array[Dictionary], active_idx: int) -> void:
+func _style_swatch_set(btns: Array[Button], options: Array, active_idx: int) -> void:
 	for i in range(btns.size()):
 		var active: bool = (active_idx == i)
-		var sb := UIStyle.box(Color(options[i]["hex"]),
+		var sb := UIStyle.box(Color(str(options[i]["hex"])),
 			UIStyle.GOLD if active else Color("#4a3a2a"), 3 if active else 1, 14, -1.0, -1.0,
 			8 if active else 0, Color(0.98, 0.75, 0.15, 0.45))
 		btns[i].add_theme_stylebox_override("normal", sb)
@@ -603,11 +639,11 @@ func _update_character_preview() -> void:
 	if dir_lbl:
 		dir_lbl.text = DIR_LABELS[preview_dir_idx]
 	if style_value_lbl:
-		style_value_lbl.text = HAIR_STYLE_NAMES[int(selected_appearance["gaya"])]
+		style_value_lbl.text = str(_options("gaya")[_option_idx("gaya")]["name"])
 	if face_value_lbl:
-		face_value_lbl.text = FACE_TYPE_NAMES[int(selected_appearance["wajah"])]
+		face_value_lbl.text = str(_options("wajah")[_option_idx("wajah")]["name"])
 	if outfit_value_lbl:
-		outfit_value_lbl.text = OUTFIT_NAMES[int(selected_appearance["baju"])]
+		outfit_value_lbl.text = str(_options("baju")[_option_idx("baju")]["name"])
 
 
 func _parse_seed_input() -> int:
