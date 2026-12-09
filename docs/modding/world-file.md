@@ -90,9 +90,22 @@ ancestor keeps its id, so history can still point at it.
 When a world is created:
 
 - **Every village site** (the world has 80 × 80 regions, one possible village each) is
-  placed from the seed, with its culture, religion, size and tier.
+  placed from the seed, with its culture, religion, size and tier. Only regions with
+  good inland ground get a village: a world has about 250 villages.
 - **Every village's chief and the chief's family** (spouse, children, parents) are
-  characters with ids, each with a dynasty. That is roughly 20-25 thousand characters.
+  characters with ids. The chief's father founds a dynasty ("Wangsa <name>"); the chief
+  heads it, and the chief's children belong to it. A spouse who married in has none yet.
+  That is about 1,300 characters, built in well under a second
+  (`scenes/world/WorldPopulation.gd`).
+- **Looks are inherited:** a child takes skin, hair colour and face from one parent or
+  the other; one child in five has skin one shade lighter or darker. A hair colour with
+  `"age_min"` (grey) is only for people that old, and is not inherited.
+- **The player's home village** is a village like the others, with its own chief and
+  family; the player is one more character there, head of their own house. (Parents and
+  siblings for the player come with design/social-ladder.md, piece 1.)
+- **Year 0** is the year the world begins; people born before it have a negative `born`.
+- Until the save holds the world file (step 4), the population is built again from the
+  seed and the player's start each time a world loads: the same people, with the same ids.
 - **Ordinary residents** are a number per village (`"people": 9`). A resident becomes a
   character with an id when the player meets them, and stays one.
 
@@ -142,7 +155,8 @@ terms and colonising become possible.
    culture and religion, its name and its people's names; the world entries
    `cul_`/`rel_` are written with step 4)*
 3. **Population from the start:** all village sites, chiefs, families and dynasties made
-   at world creation.
+   at world creation. *(done 2026-12-09: villages on the map, their chiefs and the
+   chief's grown family as NPCs, come from it; residents are still counts)*
 4. **Save as JSON** in the world-file layout, old `.dat` saves converted on load;
    `--debug-world`.
 5. **History:** events list; births, marriages and deaths over time.

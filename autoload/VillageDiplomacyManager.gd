@@ -231,6 +231,11 @@ func beliefs_label(v: Dictionary) -> String:
 
 
 func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumberGenerator) -> Dictionary:
+	var pop: WorldPopulation = GameManager.population
+	if pop != null:
+		var pv: Dictionary = pop.village_at_tile(Vector2i(int(floor(center_pos.x / TILE_PX)), int(floor(center_pos.y / TILE_PX))))
+		if not pv.is_empty():
+			return _village_record_from_population(v_id, center_pos, pv, rng)
 	var beliefs: Dictionary = beliefs_at(center_pos, v_id)
 	var culture: Dictionary = Rulesets.culture(str(beliefs["culture"]))
 	# Village name from the culture's name parts (two draws, as before cultures existed).
@@ -285,6 +290,47 @@ func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumber
 		"spawned_in_world": false,
 		"last_synced_era": -1
 	}
+
+## The village record of population village [param pv] (WorldPopulation): its name, culture,
+## religion and chief come from the population; relation and trade from [param rng].
+func _village_record_from_population(v_id: String, center_pos: Vector2, pv: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var chief: Dictionary = GameManager.population.character(str(pv["chief"]))
+	var look: Dictionary = (chief["look"] as Dictionary).duplicate(true)
+	look["is_village_chief"] = true
+	var specialties: Array[String] = ["kayu", "makanan", "batu"]
+	return {
+		"village_id": v_id,
+		"vil": str(pv["id"]),
+		"village_name": str(pv["name"]),
+		"culture": str(pv["culture_def"]),
+		"religion": str(pv["religion_def"]),
+		"center_pos": center_pos,
+		"era": clampi(GameManager.current_era, 0, 3),
+		"relation": rng.randi_range(0, 20),
+		"status": "netral",
+		"chief_id": str(chief["id"]),
+		"chief_name": str(chief["name"]),
+		"chief_gender": str(chief["gender"]),
+		"chief_appearance": look,
+		"specialty": specialties[rng.randi() % specialties.size()],
+		"unique_good": UniqueResources.good_of_village(v_id),
+		"spawned_in_world": false,
+		"last_synced_era": -1
+	}
+
+
+## How [param c] is related to the chief of their village, for name tags: "Istri Kepala
+## Desa", "Anak Kepala Desa", "Ayah Kepala Desa"; "" when they are not.
+static func kin_label(c: Dictionary, chief: Dictionary) -> String:
+	var female: bool = str(c["gender"]) == "perempuan"
+	if c["id"] == chief.get("spouse"):
+		return "Istri Kepala Desa" if female else "Suami Kepala Desa"
+	if c["id"] in (chief.get("children", []) as Array):
+		return "Anak Kepala Desa"
+	if c["id"] == chief.get("father") or c["id"] == chief.get("mother"):
+		return "Ibu Kepala Desa" if female else "Ayah Kepala Desa"
+	return ""
+
 
 ## Personal names for a [param race] person of [param culture]: the culture's names, or the
 ## race's when the village has no culture.
@@ -435,9 +481,10 @@ func _spawn_village_chief(v: Dictionary, spawn_pos: Vector2, era: int, parent_no
 
 	var profile: Dictionary = {
 		"npc_id": "%s_chief" % v_id,
+		"character_id": str(v.get("chief_id", "")),
 		"npc_name": "%s [%s Desa %s]" % [str(v["chief_name"]), role_title, v_name],
 		"gender": str(v["chief_gender"]),
-		"trait_name": "Pemimpin %s • Zaman %s" % [v_name, GameManager.era_names[era]],
+		"trait_name": "Pemimpin %s • %s" % [v_name, GameManager.era_names[era]],
 		"relationship": int(v["relation"]),
 		"is_recruited": false,
 		"origin_type": "foreign_village_chief",
@@ -495,6 +542,9 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 	var race: Dictionary = Rulesets.race_of(v.get("chief_appearance", {}) as Dictionary)
 	var pool: Array[String] = _culture_names(Rulesets.culture(str(v.get("culture", ""))), race, gender == "perempuan")
 	var base_name: String = pool[(abs(v_id.hash()) + idx * 3) % pool.size()]
+	# An ordinary resident does not share the chief's name.
+	if base_name == str(v.get("chief_name", "")) and pool.size() > 1:
+		base_name = pool[(abs(v_id.hash()) + idx * 3 + 1) % pool.size()]
 
 	var roles_by_era: Array[Array] = [
 		["Peramu", "Pemburu"],
@@ -504,9 +554,18 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 	]
 	var era_roles: Array = roles_by_era[clampi(era, 0, 3)]
 	var role_name: String = str(era_roles[idx % era_roles.size()])
+	# The chief's grown family come first, as the characters they are in the population.
+	var kin: Dictionary = {}
+	if GameManager.population != null and v.has("vil"):
+		var house: Array[Dictionary] = GameManager.population.household(str(v["vil"]))
+		if idx + 1 < house.size():
+			kin = house[idx + 1]
+			gender = str(kin["gender"])
+			base_name = str(kin["name"])
+			role_name = kin_label(kin, house[0])
 
 	var profile: Dictionary = {
-		"npc_id": "%s_citizen_%d" % [v_id, idx],
+		"npc_id": str(kin["id"]) if not kin.is_empty() else "%s_citizen_%d" % [v_id, idx],
 		"npc_name": "%s [Desa %s]" % [base_name, v_name],
 		"gender": gender,
 		"trait_name": "%s • Desa %s" % [role_name, v_name],
@@ -527,6 +586,9 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 		}
 	}
 	Rulesets.tag_race(profile["appearance"], race)
+	if not kin.is_empty():
+		profile["appearance"] = (kin["look"] as Dictionary).duplicate(true)
+		profile["character_id"] = str(kin["id"])
 
 	var citizen := CharacterBody2D.new()
 	citizen.set_script(npc_script)

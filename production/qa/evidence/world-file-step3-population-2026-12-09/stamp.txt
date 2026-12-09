@@ -1,0 +1,6 @@
+Reviewed-Content-Hash: scenes/world/WorldPopulation.gd 74bec13bccbcb73497c9c4042b0da9a36fd9e5ff
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd ed270f3491f4aabce217fd79013c13752dcd4eb5
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd 1f991317336fa3f65dffac54b8c3920f1070e2cc
+Reviewed-Content-Hash: autoload/GameManager.gd c962292d956c140496f1b483dce4a1f560e0b77e
+Reviewed-Content-Hash: autoload/Rulesets.gd d2ce3b143a5ce1d35e1d14479736f7be93e4cc5d
+Reviewed-Content-Hash: rulesets/nusantara_purba/races.json b13d6288a5a8eab10fed41e64fb5605d3ebdbb3d

@@ -83,6 +83,8 @@ One entry per race; the first is the default. Base values: `rulesets/nusantara_p
 ```
 
 - `ears`: `round` or `pointed`.
+- `hair[].age_min` (optional): a hair colour only people this old or older get, such as
+  grey; children never inherit it.
 - `hair_styles[].style` (0-4) and `faces[].face` (0-3): the drawing recipes the race offers.
 - `outfits[].chief` / `npc`: `[mid, dark, light]` colours; later eras tint them.
 - `npc_weight`: how often villagers and villages get this race when a ruleset has several.

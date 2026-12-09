@@ -102,6 +102,7 @@ func _ready() -> void:
 
 	_setup_noises()
 	_ensure_spawn()
+	_build_population()
 	_setup_tileset()
 	_setup_coordinate_hud()
 
@@ -285,6 +286,41 @@ func _ensure_spawn() -> void:
 	GameManager.spawn_pos = Vector2(float(chosen.x * TILE_PX) + 8.0, float(chosen.y * TILE_PX) + 8.0)
 	GameManager.saved_player_pos = GameManager.spawn_pos
 	GameManager.spawn_pending = false
+
+
+## Everyone who exists from the start (WorldPopulation), from every village site of the
+## map. Built once per world; a loaded world builds the same people from its seed.
+func _build_population() -> void:
+	var pop: WorldPopulation = GameManager.population
+	if pop != null and pop.world_seed == world_seed:
+		return
+	var sites: Array[Dictionary] = []
+	var regions: int = int(ceil(float(WORLD_TILES / CHUNK_SIZE) / float(VILLAGE_REGION_CHUNKS)))
+	var home_region: Vector2i = _region_of_chunk(_home_chunk())
+	for ry in regions:
+		for rx in regions:
+			var rkey := Vector2i(rx, ry)
+			if rkey == home_region:
+				continue
+			if not _village_cache.has(rkey):
+				_village_cache[rkey] = _compute_village_center(rkey)
+			var info: Dictionary = _village_cache[rkey]
+			if info.is_empty():
+				continue
+			var t: Vector2i = info["tile"]
+			sites.append({"region": rkey, "tile": t, "pos": Vector2(float(t.x * TILE_PX), float(t.y * TILE_PX)),
+				"biome": _get_biome_name_at(t.x, t.y)})
+	var home_t := Vector2i(int(floor(GameManager.spawn_pos.x / float(TILE_PX))), int(floor(GameManager.spawn_pos.y / float(TILE_PX))))
+	var t0: int = Time.get_ticks_msec()
+	GameManager.population = WorldPopulation.build(world_seed, sites,
+		{"tile": home_t, "pos": GameManager.spawn_pos, "biome": _get_biome_name_at(home_t.x, home_t.y)},
+		{"name": GameManager.player_name, "look": GameManager.player_appearance, "age": GameManager.get_chief_age()})
+	print("[WorldPopulation] %s in %d ms" % [str(GameManager.population.stats()), Time.get_ticks_msec() - t0])
+
+
+func _region_of_chunk(cc: Vector2i) -> Vector2i:
+	return Vector2i(int(floor(float(cc.x + 1000) / float(VILLAGE_REGION_CHUNKS))),
+		int(floor(float(cc.y + 1000) / float(VILLAGE_REGION_CHUNKS))))
 
 
 func _spawn_tile_ok(t: Vector2i) -> bool:

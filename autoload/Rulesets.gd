@@ -542,6 +542,8 @@ func _validate_races(d: Dictionary, errs: Array[String]) -> void:
 				var e: Dictionary = r[key][j]
 				if not (e.get("name") is String and e.get("hex") is String and Color.html_is_valid(str(e["hex"]))):
 					errs.append("%s.%s[%d]: needs \"name\" and a colour \"hex\"" % [where, key, j])
+				if e.has("age_min") and not (e["age_min"] is int and int(e["age_min"]) >= 0):
+					errs.append("%s.%s[%d].age_min: must be a whole number of years" % [where, key, j])
 		_check_recipe_list(r["hair_styles"], "style", HAIR_STYLE_COUNT, "%s.hair_styles" % where, errs)
 		_check_recipe_list(r["faces"], "face", FACE_COUNT, "%s.faces" % where, errs)
 		for j in (r["outfits"] as Array).size():

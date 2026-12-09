@@ -1,0 +1,201 @@
+{
+  "note": "One village of seed 777 from WorldPopulation.to_dict() (the full dump has 247 villages, ~1,330 characters).",
+  "villages": {
+    "vil_0006": {
+      "biome": "Taiga",
+      "chief": "chr_000023",
+      "culture": "cul_0002",
+      "culture_def": "akar_rimba",
+      "founded": -115,
+      "name": "Hulu Meranti",
+      "people": 8,
+      "pos": [
+        -15232,
+        -200320
+      ],
+      "race": "manusia",
+      "region": [
+        37,
+        8
+      ],
+      "religion": "rel_0002",
+      "religion_def": "jalan_roh_rimba",
+      "status": "alive",
+      "tier": "camp",
+      "tile": [
+        -952,
+        -12520
+      ]
+    }
+  },
+  "dynasties": {
+    "dyn_0007": {
+      "culture": "cul_0002",
+      "founder": "chr_000021",
+      "head": "chr_000023",
+      "name": "Wangsa Belukar"
+    }
+  },
+  "characters": {
+    "chr_000023": {
+      "born": -53,
+      "children": [
+        "chr_000025",
+        "chr_000026"
+      ],
+      "culture": "cul_0002",
+      "died": null,
+      "dynasty": "dyn_0007",
+      "father": "chr_000021",
+      "gender": "laki",
+      "look": {
+        "face": "ramah_tenang",
+        "gender": "laki",
+        "hair": "putih_tetua",
+        "outfit": "kulit_serigala_gelap",
+        "race": "manusia",
+        "skin": "gelap_eksotis",
+        "style": "kuncir_purba"
+      },
+      "mother": "chr_000022",
+      "name": "Rotan",
+      "race": "manusia",
+      "religion": "rel_0002",
+      "role": "chief",
+      "spouse": "chr_000024",
+      "village": "vil_0006"
+    },
+    "chr_000024": {
+      "born": -58,
+      "children": [
+        "chr_000025",
+        "chr_000026"
+      ],
+      "culture": "cul_0002",
+      "died": null,
+      "dynasty": null,
+      "father": null,
+      "gender": "perempuan",
+      "look": {
+        "face": "bijak_berewok",
+        "gender": "perempuan",
+        "hair": "hitam_arang",
+        "outfit": "serat_rimba_hijau",
+        "race": "manusia",
+        "skin": "gelap_eksotis",
+        "style": "jabrik_rimba"
+      },
+      "mother": null,
+      "name": "Melati",
+      "race": "manusia",
+      "religion": "rel_0002",
+      "role": "family",
+      "spouse": "chr_000023",
+      "village": "vil_0006"
+    },
+    "chr_000021": {
+      "born": -88,
+      "children": [
+        "chr_000023"
+      ],
+      "culture": "cul_0002",
+      "died": -21,
+      "dynasty": "dyn_0007",
+      "father": null,
+      "gender": "laki",
+      "look": {
+        "face": "tangguh_bekas_luka",
+        "gender": "laki",
+        "hair": "hitam_arang",
+        "outfit": "kulit_serigala_gelap",
+        "race": "manusia",
+        "skin": "gelap_eksotis",
+        "style": "jabrik_rimba"
+      },
+      "mother": null,
+      "name": "Belukar",
+      "race": "manusia",
+      "religion": "rel_0002",
+      "role": "family",
+      "spouse": "chr_000022",
+      "village": "vil_0006"
+    },
+    "chr_000022": {
+      "born": -78,
+      "children": [
+        "chr_000023"
+      ],
+      "culture": "cul_0002",
+      "died": -35,
+      "dynasty": null,
+      "father": null,
+      "gender": "perempuan",
+      "look": {
+        "face": "ramah_tenang",
+        "gender": "perempuan",
+        "hair": "putih_tetua",
+        "outfit": "kulit_serigala_gelap",
+        "race": "manusia",
+        "skin": "gelap_eksotis",
+        "style": "gondrong_liar"
+      },
+      "mother": null,
+      "name": "Lumut",
+      "race": "manusia",
+      "religion": "rel_0002",
+      "role": "family",
+      "spouse": "chr_000021",
+      "village": "vil_0006"
+    },
+    "chr_000025": {
+      "born": -16,
+      "children": [],
+      "culture": "cul_0002",
+      "died": null,
+      "dynasty": "dyn_0007",
+      "father": "chr_000023",
+      "gender": "laki",
+      "look": {
+        "face": "bijak_berewok",
+        "gender": "laki",
+        "hair": "hitam_arang",
+        "outfit": "kulit_macan_tutul",
+        "race": "manusia",
+        "skin": "cokelat_rimba",
+        "style": "cepak_tangguh"
+      },
+      "mother": "chr_000024",
+      "name": "Akar",
+      "race": "manusia",
+      "religion": "rel_0002",
+      "role": "family",
+      "spouse": null,
+      "village": "vil_0006"
+    },
+    "chr_000026": {
+      "born": -9,
+      "children": [],
+      "culture": "cul_0002",
+      "died": null,
+      "dynasty": "dyn_0007",
+      "father": "chr_000023",
+      "gender": "perempuan",
+      "look": {
+        "face": "bijak_berewok",
+        "gender": "perempuan",
+        "hair": "hitam_arang",
+        "outfit": "serat_rimba_hijau",
+        "race": "manusia",
+        "skin": "gelap_eksotis",
+        "style": "jabrik_rimba"
+      },
+      "mother": "chr_000024",
+      "name": "Pakis",
+      "race": "manusia",
+      "religion": "rel_0002",
+      "role": "family",
+      "spouse": null,
+      "village": "vil_0006"
+    }
+  }
+}

@@ -51,6 +51,9 @@ const WORLD_GEN_VERSION: int = 2
 # Titik awal pemain (acak tiap dunia baru) = lokasi Desa Utama & titik respawn bila belum klaim tenda.
 var spawn_pos: Vector2 = Vector2.ZERO
 var spawn_pending: bool = true   # true = WorldManager akan memilih titik awal acak
+## Everyone who exists in this world (villages, chiefs, families, dynasties); built by the
+## world scene once the start is known (WorldEnvironment._build_population).
+var population: WorldPopulation = null
 
 const SAVE_DIR: String = "user://saves/"
 const AUTOSAVE_PATH: String = "user://saves/autosave.dat"
@@ -168,6 +171,7 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	saved_player_pos = Vector2.ZERO
 	spawn_pos = Vector2.ZERO
 	spawn_pending = true        # titik awal acak dipilih WorldManager setelah peta dunia dibuat
+	population = null
 	pending_chunks_data = {}
 	has_pending_load = false
 	is_building_mode = false
@@ -482,6 +486,7 @@ func load_from_path(path: String) -> bool:
 	var data: Dictionary = read_save_metadata(path)
 	if data.is_empty():
 		return false
+	population = null   # rebuilt by the world scene from the loaded seed and start
 
 	world_name = data.get("world_name", "Nusantara Purba")
 	world_seed = int(data.get("world_seed", 20260513))

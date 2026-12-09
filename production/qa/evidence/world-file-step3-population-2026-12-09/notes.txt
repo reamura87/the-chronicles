@@ -1,0 +1,18 @@
+World-file step 3: population from the start (2026-12-09)
+
+Seed 777, new world (probe):
+- 247-248 villages (the player's start picks the home region, so the count moves by one),
+  ~1,340 characters (~1,035 living), one dynasty per chief family plus the player's.
+- Built in 58-60 ms. Building again from the same inputs gives identical JSON.
+- Checks over every character: spouses point at each other; every parent was 16+ at the
+  birth and had not died before it; every child is in both parents' children lists;
+  nobody born after year 0; nobody died before birth; every village has a chief. 0 problems.
+- Looks: grey hair (age_min 45) on nobody under 45; child skin equals a parent's (563) or
+  is one shade off (78), shades ordered by luminance.
+- Validation: nusantara_purba and hutan_elf, 0 errors.
+
+In world: neighbour village "Sabana Elang" (vil_0158, padang_angin): chief Ilalang
+(chr_000881) and his wife Lintang (chr_000882, tag "Istri Kepala Desa") are the population's
+characters; Taji is an ordinary resident. The home village has its own NPC chief family (one run: chief Kali, wife Wulan),
+not a copy of the player.
+sample-family.json: one family as the world file will store it.

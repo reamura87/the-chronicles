@@ -18,7 +18,7 @@
 				{"id": "cokelat_kayu", "name": "Cokelat Kayu", "hex": "#54331d"},
 				{"id": "pirang_gandum", "name": "Pirang Gandum", "hex": "#d4a437"},
 				{"id": "merah_tembaga", "name": "Merah Tembaga", "hex": "#9e331e"},
-				{"id": "putih_tetua", "name": "Putih Tetua", "hex": "#e2e8f0"}
+				{"id": "putih_tetua", "name": "Putih Tetua", "hex": "#e2e8f0", "age_min": 45}
 			],
 			"hair_styles": [
 				{"id": "gondrong_liar", "name": "Gondrong Liar", "style": 0},
