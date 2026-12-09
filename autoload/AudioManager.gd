@@ -18,8 +18,19 @@ const FAUNA_SPECIES_GAP_MS: int = 600
 ## Animal cries: any two cries, whatever the species, at least this far apart.
 const FAUNA_ANY_GAP_MS: int = 250
 ## Seconds between ambient cries. One nearby animal is picked each time, not one per animal.
-const FAUNA_AMBIENT_INTERVAL_MIN: float = 6.0
-const FAUNA_AMBIENT_INTERVAL_MAX: float = 12.0
+const FAUNA_AMBIENT_INTERVAL_MIN: float = 9.0
+const FAUNA_AMBIENT_INTERVAL_MAX: float = 18.0
+## Sounds placed in the world (animals, villagers at work) are heard at full volume up to
+## HEAR_NEAR world pixels from the player, then fade smoothly (quadratic in amplitude) to
+## silence at HEAR_FAR. The camera zoom is 2, so HEAR_FAR is a little past the screen edge.
+const HEAR_NEAR: float = 70.0
+const HEAR_FAR: float = 600.0
+## Placed sounds quieter than this are not played at all.
+const HEAR_MIN_DB: float = -36.0
+## Animal cries sit this far under the other sounds in the mix.
+const FAUNA_DB: float = -5.0
+## Animal voices are low-passed at this frequency, so cries are soft rather than shrill.
+const FAUNA_LOWPASS_HZ: float = 2600.0
 
 const PREBUILD_KEYS: Array[String] = [
 	"chop_hit", "chop", "mine_hit", "mine", "forage", "build",
@@ -43,8 +54,8 @@ const SFX_PEAKS: Dictionary = {
 	"forage": 0.40, "chop_hit": 0.55, "chop": 0.58, "mine_hit": 0.52,
 	"mine": 0.52, "build": 0.52, "hurt": 0.50, "death": 0.55,
 	"dialogue": 0.36, "respawn": 0.45, "claim_home": 0.45, "era_up": 0.58,
-	"fauna_ayam": 0.42, "fauna_kelinci": 0.34, "fauna_rusa": 0.45,
-	"fauna_babi": 0.48, "fauna_serigala": 0.46, "fauna_harimau": 0.55
+	"fauna_ayam": 0.30, "fauna_kelinci": 0.26, "fauna_rusa": 0.34,
+	"fauna_babi": 0.36, "fauna_serigala": 0.38, "fauna_harimau": 0.44
 }
 
 var bgm_volume_linear: float = 0.28
@@ -277,15 +288,16 @@ func _monitor_nearby_resources(player: Node2D) -> void:
 		if cur_hp >= 0:
 			if _tracked_res_hp.has(oid) and cur_hp < int(_tracked_res_hp[oid]):
 				var r_type: String = str(r_node.get("resource_type")) if "resource_type" in r_node else "kayu"
+				var r_pos: Vector2 = r_node.global_position
 				if r_type == "batu":
-					play_sfx("mine_hit", randf_range(0.93, 1.07), 4.0)
+					play_sfx_at("mine_hit", r_pos, randf_range(0.93, 1.07), 4.0)
 				elif r_type == "makanan":
-					play_sfx("forage", randf_range(0.95, 1.10), 3.5)
+					play_sfx_at("forage", r_pos, randf_range(0.95, 1.10), 3.5)
 				else:
 					if cur_hp <= 0:
-						play_sfx("chop", randf_range(0.94, 1.06), 4.5)
+						play_sfx_at("chop", r_pos, randf_range(0.94, 1.06), 4.5)
 					else:
-						play_sfx("chop_hit", randf_range(0.92, 1.08), 4.5)
+						play_sfx_at("chop_hit", r_pos, randf_range(0.92, 1.08), 4.5)
 			_tracked_res_hp[oid] = cur_hp
 
 	for old_id in _tracked_res_hp.keys():
@@ -305,15 +317,11 @@ func _on_resources_changed() -> void:
 		_ignore_next_res_signal = false
 		return
 
-	if not _was_in_world:
+	# No sound here: the harvested node plays its own sound where it stands (play_sfx_at).
+	# Playing one per stockpile gain made villagers' work far away sound like it was next
+	# to the player.
+	if d_kayu > 0 or d_batu > 0 or d_makanan > 0:
 		return
-
-	if d_kayu > 0:
-		play_sfx("chop_hit", randf_range(0.92, 1.08), 4.5)
-	elif d_batu > 0:
-		play_sfx("mine_hit", randf_range(0.93, 1.07), 4.0)
-	elif d_makanan > 0:
-		play_sfx("forage", randf_range(0.95, 1.10), 3.5)
 
 func _trigger_nearby_fauna_voice(player: Node2D) -> void:
 	var p_pos: Vector2 = player.global_position
@@ -324,16 +332,14 @@ func _trigger_nearby_fauna_voice(player: Node2D) -> void:
 			continue
 		var f_node := f as Node2D
 		var d: float = f_node.global_position.distance_to(p_pos)
-		if d <= 520.0 and "species_id" in f_node:
-			nearby.append({ "species": str(f_node.get("species_id")).to_lower(), "dist": d })
+		if d < HEAR_FAR and "species_id" in f_node:
+			nearby.append({ "species": str(f_node.get("species_id")).to_lower(), "pos": f_node.global_position })
 
 	if nearby.is_empty():
 		return
 
 	var chosen: Dictionary = nearby[randi() % nearby.size()]
-	var dist: float = float(chosen["dist"])
-	var atten_db: float = lerpf(4.0, -5.0, clampf(dist / 520.0, 0.0, 1.0))
-	play_sfx("fauna_" + str(chosen["species"]), randf_range(0.92, 1.10), atten_db)
+	play_sfx_at("fauna_" + str(chosen["species"]), chosen["pos"], randf_range(0.92, 1.10), FAUNA_DB)
 
 func _update_water_ambience_target(player: Node2D, wm: Node) -> void:
 	if is_muted or sfx_volume_linear <= 0.001 or not is_instance_valid(wm):
@@ -482,6 +488,26 @@ func play_sfx(sfx_name: String, pitch_scale: float = 1.0, db_offset: float = 0.0
 	player.pitch_scale = pitch_scale
 	player.volume_db = linear_to_db(sfx_volume_linear) + db_offset
 	player.play()
+
+## Gain in dB for a sound [param dist] world pixels from the listener: 0 dB up to [param near],
+## then the amplitude falls as (1 - t)^2 to silence at [param far] (-80 dB at and past it).
+static func distance_db(dist: float, near: float = HEAR_NEAR, far: float = HEAR_FAR) -> float:
+	if dist >= far:
+		return -80.0
+	var t: float = clampf((dist - near) / maxf(1.0, far - near), 0.0, 1.0)
+	var g: float = (1.0 - t) * (1.0 - t)
+	return maxf(-80.0, linear_to_db(g))
+
+## Plays [param sfx_name] as if it came from [param world_pos]: quieter the further it is from
+## the player, not at all past HEAR_FAR. Sounds made by the player use [method play_sfx].
+func play_sfx_at(sfx_name: String, world_pos: Vector2, pitch_scale: float = 1.0, db_offset: float = 0.0) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if not is_instance_valid(player):
+		return
+	var falloff: float = distance_db(world_pos.distance_to(player.global_position))
+	if falloff <= HEAR_MIN_DB:
+		return
+	play_sfx(sfx_name, pitch_scale, falloff + db_offset)
 
 func _on_era_upgraded(_arg1 = null) -> void:
 	var new_era: int = clampi(int(GameManager.current_era), 0, 3)
@@ -839,6 +865,8 @@ func _synthesize_era_sfx(sfx_name: String, era_in: int) -> AudioStreamWAV:
 		"fauna_serigala": _sfx_fauna_serigala(buf, rng)
 		"fauna_harimau": _sfx_fauna_harimau(buf, rng)
 
+	if sfx_name.begins_with("fauna_"):
+		buf = _filter(buf, "lp", FAUNA_LOWPASS_HZ, 0.7)
 	return _pack_sfx(buf, float(SFX_PEAKS.get(sfx_name, 0.5)))
 
 # Normalisasi ke puncak tertentu, declick awal, fade-out akhir, + padding hening.

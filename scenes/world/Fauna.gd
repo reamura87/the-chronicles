@@ -24,6 +24,11 @@ var _anim_timer: float = 0.0
 var _anim_frame: int = 0
 var _ai_timer: float = 0.0
 var _was_aggro: bool = false
+## Time of this animal's last alert cry (ms); see ALERT_CRY_GAP_MS.
+var _last_alert_ms: int = -1000000
+## One animal raises the alarm at most once per this many milliseconds, however often the
+## player walks in and out of its range.
+const ALERT_CRY_GAP_MS: int = 10000
 var _wander_dir: Vector2 = Vector2.ZERO
 var _attack_cooldown: float = 0.0
 var _hurt_timer: float = 0.0
@@ -264,7 +269,7 @@ func _physics_process(delta: float) -> void:
 			show_alert = true
 			if not _was_aggro:
 				_was_aggro = true
-				_play_fauna_sfx(0.95, 1.05, 3.5)
+				_play_alert_cry(0.95, 1.05, 2.0)
 			if to_target.length() > attack_range:
 				desired_vel = to_target.normalized() * chase_speed
 			elif _attack_cooldown <= 0.0:
@@ -280,7 +285,7 @@ func _physics_process(delta: float) -> void:
 		if dist <= aggro_range:
 			if not _was_aggro:
 				_was_aggro = true
-				_play_fauna_sfx(1.06, 1.20, 1.5)
+				_play_alert_cry(1.06, 1.20, 0.0)
 			desired_vel = (-to_player.normalized()) * chase_speed
 		else:
 			if dist > aggro_range * 1.4:
@@ -386,18 +391,19 @@ func _should_reset_aggro() -> bool:
 		return false
 	return true
 
+## The cry an animal gives when it notices someone, at most once per ALERT_CRY_GAP_MS.
+func _play_alert_cry(pitch_min: float, pitch_max: float, extra_db: float) -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - _last_alert_ms < ALERT_CRY_GAP_MS:
+		return
+	_last_alert_ms = now
+	_play_fauna_sfx(pitch_min, pitch_max, extra_db)
+
+## Plays this animal's cry where it stands; AudioManager fades it with distance to the player.
 func _play_fauna_sfx(pitch_min: float = 0.92, pitch_max: float = 1.10, extra_db: float = 0.0) -> void:
-	if not is_instance_valid(_cached_player):
-		_cached_player = get_tree().get_first_node_in_group("player") as Node2D
-	if not is_instance_valid(_cached_player):
-		return
-	var dist: float = global_position.distance_to(_cached_player.global_position)
-	if dist > 480.0:
-		return
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
-		var atten_db: float = lerpf(3.0, -10.0, clampf(dist / 480.0, 0.0, 1.0)) + extra_db
-		am.play_sfx("fauna_" + species_id, randf_range(pitch_min, pitch_max), atten_db)
+		am.play_sfx_at("fauna_" + species_id, global_position, randf_range(pitch_min, pitch_max), AudioManager.FAUNA_DB + extra_db)
 
 func _process_wander(delta: float) -> Vector2:
 	_ai_timer -= delta
@@ -412,7 +418,7 @@ func _process_wander(delta: float) -> Vector2:
 	return _wander_dir * move_speed
 
 func _perform_bite_attack(target: Node2D) -> void:
-	_play_fauna_sfx(1.02, 1.15, 4.0)
+	_play_fauna_sfx(1.02, 1.15, 2.0)
 	var lunge_dir: Vector2 = (target.global_position - global_position).normalized()
 	var orig_offset: Vector2 = sprite.offset
 	var tw := create_tween()
@@ -428,7 +434,7 @@ func take_damage(amount: int, attacker_pos: Vector2) -> void:
 	hp = maxi(0, hp - amount)
 	_hurt_timer = 0.18
 	_knockback_vel = (global_position - attacker_pos).normalized() * 145.0
-	_play_fauna_sfx(1.12, 1.28, 3.5)
+	_play_fauna_sfx(1.12, 1.28, 1.5)
 	
 	var hit_dir: Vector2 = (global_position - attacker_pos).normalized()
 	BloodFX.splatter(get_parent(), global_position + Vector2(0, -8), hit_dir, 1.0)

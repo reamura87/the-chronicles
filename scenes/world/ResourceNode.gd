@@ -395,7 +395,7 @@ func _process(delta: float) -> void:
 func _reject_hit(msg: String, col: Color) -> void:
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
-		am.play_sfx("mine_hit", 0.55, 2.0)
+		am.play_sfx_at("mine_hit", global_position, 0.55, 2.0)
 	_hit_tween = create_tween()
 	_hit_tween.tween_property(sprite, "position:x", 2.0, 0.04)
 	_hit_tween.tween_property(sprite, "position:x", -2.0, 0.04)
@@ -891,14 +891,14 @@ func _apply_harvest(damage: int, target_res: String, yield_mult: float = 1.0) ->
 	if am:
 		if resource_type == "kayu" or resource_type == "dahan":
 			if current_hp <= 0 and resource_type == "kayu":
-				am.play_sfx("chop", PITCH_SUARA_TUMBANG * randf_range(0.97, 1.03), 3.5)
+				am.play_sfx_at("chop", global_position, PITCH_SUARA_TUMBANG * randf_range(0.97, 1.03), 3.5)
 			else:
-				am.play_sfx("chop_hit", randf_range(0.92, 1.08), 3.5)
+				am.play_sfx_at("chop_hit", global_position, randf_range(0.92, 1.08), 3.5)
 		elif _look_kind() == "batu" or resource_type == "kerikil":
 			var p: float = 0.85 if current_hp <= 0 else randf_range(0.93, 1.07)
-			am.play_sfx("mine_hit", p, 3.0)
+			am.play_sfx_at("mine_hit", global_position, p, 3.0)
 		else:
-			am.play_sfx("forage", randf_range(0.95, 1.10), 2.5)
+			am.play_sfx_at("forage", global_position, randf_range(0.95, 1.10), 2.5)
 
 	if current_hp <= 0:
 		_fell_and_remove()
