@@ -28,6 +28,8 @@ origin of this game. Every other ruleset builds on or beside it.
 res://rulesets/nusantara_purba/   base ruleset, shipped with the game
   ruleset.json   identity
   races.json     races and characters
+  cultures.json  cultures: where they live, their faiths, their names
+  religions.json tenets and religions
   world.json     world generation
   rules.json     eras, tech, crafting, buildings
   text/id.json   player-facing text and dialogue (more languages: text/<lang>.json)
@@ -95,6 +97,68 @@ One entry per race; the first is the default. Base values: `rulesets/nusantara_p
   this comes with a later renderer step.
 - Sample: `rulesets/hutan_elf/` replaces the human race with elves and inherits the rest.
   Start it with `godot --path . -- --ruleset=hutan_elf` until the menu has a ruleset picker.
+
+## cultures.json
+
+Where peoples live and what they are called. Every village of the world belongs to one
+culture and follows one religion; both follow from the world seed and the village's
+place, so they are never saved.
+
+```json
+{"cultures": [
+  {
+    "id": "ombak_biru",
+    "name": "Kaum Ombak Biru",
+    "desc": "Pelaut dan penangkap ikan di pesisir.",
+    "type": "naval",
+    "biomes": ["Pesisir Pantai", "Kepulauan"],
+    "hearths": 4,
+    "expansionism": 2,
+    "races": ["manusia"],
+    "religions": [{"id": "penghormat_laut", "weight": 4}, {"id": "pemuja_leluhur", "weight": 1}],
+    "names": {"male": ["Bahar", "Arung"], "female": ["Mutiara", "Nila"]},
+    "village_names": {"prefixes": ["Tanjung", "Muara"], "suffixes": ["Biru", "Camar"]}
+  }
+]}
+```
+
+- `type`: `generic`, `naval`, `lake`, `river`, `highland`, `hunting` or `nomadic`
+  (after Azgaar's Fantasy Map Generator; see CREDITS.md).
+- `hearths`: how many places in the world the culture began. They are scattered by the
+  world seed; a village belongs to the culture whose hearth pulls it most.
+- `biomes`: biome names (or parts of them, such as `Sungai`) where the culture pulls 3×
+  harder. `expansionism`: each point adds a quarter to its pull (0 stays close to home).
+- `races`: the races its villages are drawn from; empty or missing means any race.
+- `religions`: the faiths its villages follow, by weight.
+- `village_names`: a village is `prefix suffix` ("Tanjung Biru"); a suffix written in
+  lowercase joins the prefix as one word ("Lir" + "andor" = "Lirandor").
+
+## religions.json
+
+```json
+{
+  "tenets": [
+    {"id": "perang", "name": "Perang", "desc": "...", "opposes": "damai"}
+  ],
+  "religions": [
+    {
+      "id": "pemuja_leluhur", "name": "Pemuja Leluhur", "desc": "...",
+      "type": "folk", "form": "ancestor_worship",
+      "spirit": "Para Leluhur", "deities": ["Nini Wangi", "Aki Tuah"],
+      "tenets": ["kekerabatan", "damai"], "expansionism": 0
+    }
+  ]
+}
+```
+
+- `type`: `folk`, `organized`, `cult` or `heresy`. `form`: `animism`,
+  `ancestor_worship`, `nature_worship`, `totemism`, `shamanism`, `polytheism`,
+  `monotheism`, `dualism`, `pantheism` or `philosophy`.
+- A religion cannot hold two tenets that oppose each other.
+- Tenets and `expansionism` are read by later steps (spread, conversion, opinions).
+
+Both lists merge by `id` like races: a mod adds a culture by id, changes one, or removes
+it with `{"id": "...", "remove": true}` (see `rulesets/hutan_elf/`).
 
 ## world.json
 

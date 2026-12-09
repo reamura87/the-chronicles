@@ -1,0 +1,7 @@
+Reviewed-Content-Hash: autoload/Rulesets.gd 37b364d3dd470cfe83a872bc74af74d2be9fc6c7
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd 0970d07cf64df25f43161664e6ce84fd5854fb8c
+Reviewed-Content-Hash: scenes/world/CultureMap.gd 0459bd4a5aed6dc01cd1ea038cdab6cd7e46062c
+Reviewed-Content-Hash: rulesets/nusantara_purba/cultures.json f7a4df5e574bd1e05fc93885e8a2538280b58951
+Reviewed-Content-Hash: rulesets/nusantara_purba/religions.json 8478bd181edbd6bd0d748d045d1944ff16097cf9
+Reviewed-Content-Hash: rulesets/hutan_elf/cultures.json 83591a2f0fc6074748d50ea36fd3769a5d20768b
+Reviewed-Content-Hash: rulesets/hutan_elf/religions.json 25e7608c809b56119ac220522e7aa984c3d1519c

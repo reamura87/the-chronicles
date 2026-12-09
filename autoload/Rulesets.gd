@@ -13,13 +13,20 @@ const BASE_ID: String = "nusantara_purba"
 const DIRS: Array[String] = ["res://rulesets/", "user://rulesets/"]
 ## The JSON files a ruleset may hold, besides ruleset.json. Loaded as each step of
 ## docs/modding/rulesets.md moves its data out of code.
-const FILES: Array[String] = ["rules", "races"]
+const FILES: Array[String] = ["rules", "races", "cultures", "religions"]
 ## JSON has one number type. Numbers under these keys stay floats; every other whole
 ## number becomes an int, matching what the game code expects.
 const FLOAT_KEYS: Array[String] = ["hardness", "reduction"]
 ## Ear shapes the character renderers draw (races.json "ears").
 const EAR_SHAPES: Array[String] = ["round", "pointed"]
 ## Hair style and face recipes the character renderers draw (races.json "style", "face").
+## Culture types (after Azgaar's Fantasy Map Generator): where a culture lives shapes how it
+## grows. See docs/research/similar-games.md.
+const CULTURE_TYPES: Array[String] = ["generic", "naval", "lake", "river", "highland", "hunting", "nomadic"]
+## Religion types and forms (after Azgaar's Fantasy Map Generator).
+const RELIGION_TYPES: Array[String] = ["folk", "organized", "cult", "heresy"]
+const RELIGION_FORMS: Array[String] = ["animism", "ancestor_worship", "nature_worship", "totemism", "shamanism",
+	"polytheism", "monotheism", "dualism", "pantheism", "philosophy"]
 const HAIR_STYLE_COUNT: int = 5
 const FACE_COUNT: int = 4
 
@@ -208,6 +215,49 @@ static func is_id_look(look: Dictionary) -> bool:
 	return look.get("skin") is String or look.get("race") is String
 
 
+# ------------------------------------------------------------------------------
+# Cultures and religions (docs/modding/world-file.md, step 2)
+# ------------------------------------------------------------------------------
+
+## Culture definitions of the active ruleset.
+func cultures() -> Array[Dictionary]:
+	return dicts((data.get("cultures", {}) as Dictionary).get("cultures", []))
+
+## Culture definition [param id]; empty when unknown.
+func culture(id: String) -> Dictionary:
+	for c in cultures():
+		if str(c["id"]) == id:
+			return c
+	return {}
+
+## Religion definitions of the active ruleset.
+func religions() -> Array[Dictionary]:
+	return dicts((data.get("religions", {}) as Dictionary).get("religions", []))
+
+## Religion definition [param id]; empty when unknown.
+func religion(id: String) -> Dictionary:
+	for r in religions():
+		if str(r["id"]) == id:
+			return r
+	return {}
+
+## Tenet [param id] of the religions file; empty when unknown.
+func tenet(id: String) -> Dictionary:
+	for t in dicts((data.get("religions", {}) as Dictionary).get("tenets", [])):
+		if str(t["id"]) == id:
+			return t
+	return {}
+
+## The races of culture [param c] that exist in this ruleset (a mod may have removed some).
+func culture_races(c: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for rid in strings(c.get("races", [])):
+		for r in races():
+			if str(r["id"]) == rid:
+				out.append(r)
+	return out
+
+
 ## [param arr] as a typed Array[Dictionary] (JSON arrays are untyped).
 static func dicts(arr: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -356,6 +406,11 @@ const SCHEMA: Dictionary = {
 	"races": {"id": "s", "name": "s", "desc": "s?", "ears": "s", "npc_weight": "i?",
 		"skin": "o[]", "hair": "o[]", "hair_styles": "o[]", "faces": "o[]", "outfits": "o[]",
 		"names": "o", "traits": "S"},
+	"cultures": {"id": "s", "name": "s", "desc": "s?", "type": "s", "biomes": "S", "hearths": "i",
+		"expansionism": "n", "races": "S?", "religions": "o[]", "names": "o", "village_names": "o"},
+	"religions": {"id": "s", "name": "s", "desc": "s?", "type": "s", "form": "s", "spirit": "s",
+		"deities": "S", "tenets": "S", "expansionism": "n"},
+	"tenets": {"id": "s", "name": "s", "desc": "s?", "opposes": "s?"},
 }
 const RECIPE_CATEGORIES: Array[String] = ["axe", "pickaxe", "weapon", "armor"]
 
@@ -387,7 +442,77 @@ func validate(d: Dictionary) -> Array[String]:
 	if errs.is_empty():
 		_check_refs(rd, errs)
 	_validate_races(d, errs)
+	_validate_beliefs(d, errs)
 	return errs
+
+
+## cultures.json and religions.json: fields, types, and every reference by id.
+func _validate_beliefs(d: Dictionary, errs: Array[String]) -> void:
+	var rel_file: Dictionary = d.get("religions", {}) if d.get("religions") is Dictionary else {}
+	var tenets: Dictionary = {}
+	for t in _list_of(rel_file, "tenets", "religions.json", errs):
+		var where: String = "religions.json: tenets[%s]" % str((t as Dictionary).get("id", "?"))
+		_check_fields(t, SCHEMA["tenets"], where, errs)
+		tenets[str((t as Dictionary).get("id", ""))] = t
+	for t in tenets.values():
+		var opp: String = str(t.get("opposes", ""))
+		if opp != "" and not tenets.has(opp):
+			errs.append("religions.json: tenets.%s.opposes: unknown tenet \"%s\"" % [t["id"], opp])
+	var religion_ids: Dictionary = {}
+	for r in _list_of(rel_file, "religions", "religions.json", errs):
+		var where: String = "religions.json: religions.%s" % str((r as Dictionary).get("id", "?"))
+		var n0: int = errs.size()
+		_check_fields(r, SCHEMA["religions"], where, errs)
+		if errs.size() > n0:
+			continue
+		if religion_ids.has(r["id"]):
+			errs.append("%s: duplicate id" % where)
+		religion_ids[r["id"]] = true
+		if not str(r["type"]) in RELIGION_TYPES:
+			errs.append("%s.type: must be one of %s" % [where, ", ".join(RELIGION_TYPES)])
+		if not str(r["form"]) in RELIGION_FORMS:
+			errs.append("%s.form: must be one of %s" % [where, ", ".join(RELIGION_FORMS)])
+		var held: Array[String] = strings(r["tenets"])
+		for tid in held:
+			if not tenets.has(tid):
+				errs.append("%s.tenets: unknown tenet \"%s\"" % [where, tid])
+			elif str(tenets[tid].get("opposes", "")) in held and tid < str(tenets[tid]["opposes"]):
+				errs.append("%s.tenets: \"%s\" and \"%s\" oppose each other" % [where, tid, tenets[tid]["opposes"]])
+	var cul_file: Dictionary = d.get("cultures", {}) if d.get("cultures") is Dictionary else {}
+	var culture_ids: Dictionary = {}
+	for c in _list_of(cul_file, "cultures", "cultures.json", errs):
+		var where: String = "cultures.json: cultures.%s" % str((c as Dictionary).get("id", "?"))
+		var n0: int = errs.size()
+		_check_fields(c, SCHEMA["cultures"], where, errs)
+		if errs.size() > n0:
+			continue
+		if culture_ids.has(c["id"]):
+			errs.append("%s: duplicate id" % where)
+		culture_ids[c["id"]] = true
+		if not str(c["type"]) in CULTURE_TYPES:
+			errs.append("%s.type: must be one of %s" % [where, ", ".join(CULTURE_TYPES)])
+		if int(c["hearths"]) < 1:
+			errs.append("%s.hearths: must be 1 or more" % where)
+		if (c["religions"] as Array).is_empty():
+			errs.append("%s.religions: must name at least one religion" % where)
+		for e in c["religions"]:
+			if not religion_ids.has(str((e as Dictionary).get("id", ""))) or not (e as Dictionary).get("weight") is int:
+				errs.append("%s.religions: each needs a known religion \"id\" and a whole-number \"weight\" (got %s)" % [where, JSON.stringify(e)])
+		for key in ["names", "village_names"]:
+			var parts: Array = ["male", "female"] if key == "names" else ["prefixes", "suffixes"]
+			for part in parts:
+				var lst: Variant = (c[key] as Dictionary).get(part)
+				if not lst is Array or (lst as Array).is_empty():
+					errs.append("%s.%s.%s: must be a non-empty list of text" % [where, key, part])
+
+
+## The non-empty list [param key] of a beliefs file, or an error and an empty list.
+func _list_of(file: Dictionary, key: String, fname: String, errs: Array[String]) -> Array:
+	var v: Variant = file.get(key)
+	if not v is Array or (v as Array).is_empty():
+		errs.append("%s: %s: must be a non-empty list" % [fname, key])
+		return []
+	return v
 
 
 func _validate_races(d: Dictionary, errs: Array[String]) -> void:

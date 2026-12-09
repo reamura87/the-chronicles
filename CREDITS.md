@@ -32,8 +32,9 @@ because their ideas shape it, before any line of their code is ported.
   - Fast-forwarding the world.
 - **[Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator)**:
   © 2017-2024 Max Haniyeu (Azgaar). MIT License.
-  - Culture types from geography.
-  - Religion types and forms.
+  - Culture types from geography: used in `cultures.json` and `scenes/world/CultureMap.gd`
+    (our own code, no lines ported).
+  - Religion types and forms: used in `religions.json` (names of the types and forms only).
   - Names from Markov chains.
 - **[TownGeneratorOS / Medieval Fantasy City Generator](https://github.com/watabou/TownGeneratorOS)**:
   © watabou. GNU GPL v3.0.

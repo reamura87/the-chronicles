@@ -40,10 +40,12 @@ ancestor keeps its id, so history can still point at it.
 
 - `races.json`: every skin colour, hair colour, hair style, face and outfit has an `id`.
   **(Step 1, done.)**
-- `cultures.json` (new): id, name, races it is common among, names for people and
-  villages, common outfits and hair styles, how it grows (see Simulation).
-- `religions.json` (new): id, name, gods or ancestors honoured, cultures it is common
-  among.
+- `cultures.json`: id, name, type, home biomes, hearths, expansionism, races, the
+  religions it follows (weighted), names for people and villages. **(Step 2, done;**
+  format in [rulesets.md](rulesets.md#culturesjson).**)** Common outfits and hair styles,
+  and how it grows, come with later steps.
+- `religions.json`: tenets, and religions with type, form, spirit, deities, tenets,
+  expansionism. **(Step 2, done.)**
 
 ## The world file
 
@@ -135,7 +137,10 @@ terms and colonising become possible.
 
 1. **Look ids.** Every skin, hair, hair style, face and outfit in `races.json` gets an
    id; saves store looks by id; old saves still load and look the same. *(done 2026-12-09)*
-2. **Cultures and religions** as definitions, and as world entries.
+2. **Cultures and religions** as definitions, and as world entries. *(done 2026-12-09:
+   definitions, validation, a culture map from the world seed, and every village's
+   culture and religion, its name and its people's names; the world entries
+   `cul_`/`rel_` are written with step 4)*
 3. **Population from the start:** all village sites, chiefs, families and dynasties made
    at world creation.
 4. **Save as JSON** in the world-file layout, old `.dat` saves converted on load;

@@ -30,6 +30,9 @@ var _scanned_sectors: Dictionary = {}
 var _scan_timer: float = 0.0
 var _initial_village_created: bool = false
 var _trade_overlay: CanvasLayer = null
+# Where each culture lives in this world; rebuilt when the world seed changes.
+var _culture_map: CultureMap = null
+var _culture_map_seed: int = 0
 
 # UI Kompas Desa Terdekat
 var _compass_layer: CanvasLayer
@@ -43,6 +46,7 @@ func _ready() -> void:
 
 func reset_villages() -> void:
 	villages.clear()
+	_culture_map = null
 	_scanned_sectors.clear()
 	_initial_village_created = false
 
@@ -192,16 +196,61 @@ func _is_terrain_walkable_for_village(world_pos: Vector2, world_manager: Node) -
 
 	return true
 
+## The culture map of the current world (cultures.json hearths spread by the world seed).
+func culture_map() -> CultureMap:
+	if _culture_map == null or _culture_map_seed != GameManager.world_seed:
+		_culture_map = CultureMap.build(GameManager.world_seed)
+		_culture_map_seed = GameManager.world_seed
+	return _culture_map
+
+
+## Culture and religion definition ids of the place at [param world_pos]:
+## {"culture": id, "religion": id}; ids are "" when the ruleset defines none. [param key]
+## makes the religion draw stable for one place (a village id).
+func beliefs_at(world_pos: Vector2, key: String, world_manager: Node = null) -> Dictionary:
+	if not is_instance_valid(world_manager):
+		world_manager = get_tree().get_first_node_in_group("world_manager")
+	var biome: String = ""
+	if is_instance_valid(world_manager) and world_manager.has_method("get_biome_at"):
+		biome = str(world_manager.get_biome_at(world_pos))
+	var m: CultureMap = culture_map()
+	var cul: String = m.culture_at(world_pos, biome)
+	return {"culture": cul, "religion": m.religion_for(cul, key) if cul != "" else ""}
+
+
+## "Kaum Ombak Biru · Penghormat Laut Dalam" for village [param v]; "" when it has neither.
+func beliefs_label(v: Dictionary) -> String:
+	var parts: Array[String] = []
+	var c: Dictionary = Rulesets.culture(str(v.get("culture", "")))
+	if not c.is_empty():
+		parts.append(str(c["name"]))
+	var r: Dictionary = Rulesets.religion(str(v.get("religion", "")))
+	if not r.is_empty():
+		parts.append(str(r["name"]))
+	return " · ".join(parts)
+
+
 func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumberGenerator) -> Dictionary:
-	var v_name: String = "%s %s" % [
-		VILLAGE_PREFIXES[rng.randi() % VILLAGE_PREFIXES.size()],
-		VILLAGE_SUFFIXES[rng.randi() % VILLAGE_SUFFIXES.size()]
-	]
+	var beliefs: Dictionary = beliefs_at(center_pos, v_id)
+	var culture: Dictionary = Rulesets.culture(str(beliefs["culture"]))
+	# Village name from the culture's name parts (two draws, as before cultures existed).
+	var prefixes: Array[String] = VILLAGE_PREFIXES
+	var suffixes: Array[String] = VILLAGE_SUFFIXES
+	if not culture.is_empty():
+		prefixes = Rulesets.strings(culture["village_names"]["prefixes"])
+		suffixes = Rulesets.strings(culture["village_names"]["suffixes"])
+	var pre: String = prefixes[rng.randi() % prefixes.size()]
+	var suf: String = suffixes[rng.randi() % suffixes.size()]
+	# Lowercase suffixes join the prefix as one word ("Lir" + "andor" = "Lirandor").
+	var v_name: String = pre + suf if suf == suf.to_lower() else "%s %s" % [pre, suf]
 
 	var chief_gender: String = "laki" if rng.randi() % 2 == 0 else "perempuan"
-	# The village's race; a random draw picks it only when the ruleset has more than one.
-	var race: Dictionary = Rulesets.pick_race(rng.randi() if Rulesets.needs_race_tag() else 0)
-	var name_pool: Array[String] = GameManager.race_names(race, chief_gender == "perempuan")
+	# The village's race: one of its culture's races (any race when the culture names
+	# none); a random draw picks it only when the ruleset has more than one race.
+	var race_roll: int = rng.randi() if Rulesets.needs_race_tag() else 0
+	var culture_races: Array[Dictionary] = Rulesets.culture_races(culture)
+	var race: Dictionary = culture_races[posmod(race_roll, culture_races.size())] if not culture_races.is_empty() else Rulesets.pick_race(race_roll)
+	var name_pool: Array[String] = _culture_names(culture, race, chief_gender == "perempuan")
 	var chief_name: String = name_pool[rng.randi() % name_pool.size()]
 
 	var faces: Array = race["faces"]
@@ -222,6 +271,8 @@ func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumber
 	return {
 		"village_id": v_id,
 		"village_name": v_name,
+		"culture": str(beliefs["culture"]),
+		"religion": str(beliefs["religion"]),
 		"center_pos": center_pos,
 		"era": v_era,
 		"relation": rng.randi_range(0, 20),
@@ -234,6 +285,13 @@ func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumber
 		"spawned_in_world": false,
 		"last_synced_era": -1
 	}
+
+## Personal names for a [param race] person of [param culture]: the culture's names, or the
+## race's when the village has no culture.
+static func _culture_names(culture: Dictionary, race: Dictionary, female: bool) -> Array[String]:
+	if not culture.is_empty():
+		return Rulesets.strings((culture["names"] as Dictionary)["female" if female else "male"])
+	return GameManager.race_names(race, female)
 
 # ==============================================================================
 # 2. SPAWN & UPGRADE OTOMATIS BANGUNAN + WARGA + KEPALA DESA
@@ -319,6 +377,21 @@ func _spawn_village_plaza_marker(v: Dictionary, center: Vector2, parent_node: No
 	sign_lbl.add_to_group("village_entity_" + str(v["village_id"]))
 	parent_node.add_child(sign_lbl)
 
+	var beliefs: String = beliefs_label(v)
+	if beliefs != "":
+		var sub_lbl := Label.new()
+		sub_lbl.text = beliefs
+		sub_lbl.global_position = center + Vector2(-150.0, -76.0)
+		sub_lbl.custom_minimum_size = Vector2(300.0, 16.0)
+		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub_lbl.z_index = 5
+		sub_lbl.add_theme_font_size_override("font_size", 9)
+		sub_lbl.add_theme_color_override("font_color", Color("#e7d7b0"))
+		sub_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+		sub_lbl.add_theme_constant_override("outline_size", 3)
+		sub_lbl.add_to_group("village_entity_" + str(v["village_id"]))
+		parent_node.add_child(sub_lbl)
+
 func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, parent_node: Node) -> void:
 	var building_script := load("res://scenes/world/Building.gd") as GDScript
 	if not building_script:
@@ -370,6 +443,8 @@ func _spawn_village_chief(v: Dictionary, spawn_pos: Vector2, era: int, parent_no
 		"origin_type": "foreign_village_chief",
 		"village_id": v_id,
 		"village_name": v_name,
+		"culture": str(v.get("culture", "")),
+		"religion": str(v.get("religion", "")),
 		"is_village_chief": true,
 		"appearance": (v["chief_appearance"] as Dictionary).duplicate(true)
 	}
@@ -418,7 +493,7 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 	var gender: String = "perempuan" if (idx % 2 == 0) else "laki"
 	# Citizens share their chief's race.
 	var race: Dictionary = Rulesets.race_of(v.get("chief_appearance", {}) as Dictionary)
-	var pool: Array[String] = GameManager.race_names(race, gender == "perempuan")
+	var pool: Array[String] = _culture_names(Rulesets.culture(str(v.get("culture", ""))), race, gender == "perempuan")
 	var base_name: String = pool[(abs(v_id.hash()) + idx * 3) % pool.size()]
 
 	var roles_by_era: Array[Array] = [
@@ -440,6 +515,8 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 		"origin_type": "foreign_village_citizen",
 		"village_id": v_id,
 		"village_name": v_name,
+		"culture": str(v.get("culture", "")),
+		"religion": str(v.get("religion", "")),
 		"is_village_chief": false,
 		"appearance": {
 			"gender": gender,
@@ -711,7 +788,7 @@ func open_trade_window(village_id: String) -> void:
 	panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "⚖️ Pasar Barter — Desa %s (Zaman %s)" % [v["village_name"], GameManager.era_names[int(v["era"])]]
+	title.text = "⚖️ Pasar Barter — Desa %s (%s)" % [v["village_name"], GameManager.era_names[int(v["era"])]]
 	title.add_theme_font_size_override("font_size", 15)
 	title.add_theme_color_override("font_color", Color("#fde047"))
 	vbox.add_child(title)
@@ -722,6 +799,14 @@ func open_trade_window(village_id: String) -> void:
 	]
 	rel_lbl.add_theme_font_size_override("font_size", 12)
 	vbox.add_child(rel_lbl)
+
+	var beliefs_txt: String = beliefs_label(v)
+	if beliefs_txt != "":
+		var bel_lbl := Label.new()
+		bel_lbl.text = "Budaya & Kepercayaan: " + beliefs_txt
+		bel_lbl.add_theme_font_size_override("font_size", 12)
+		bel_lbl.add_theme_color_override("font_color", Color("#e7d7b0"))
+		vbox.add_child(bel_lbl)
 
 	var status_lbl := Label.new()
 	status_lbl.text = "Pilih penawaran barter di bawah ini:"

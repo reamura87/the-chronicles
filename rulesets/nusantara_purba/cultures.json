@@ -1,0 +1,118 @@
+{
+	"cultures": [
+		{
+			"id": "ombak_biru",
+			"name": "Kaum Ombak Biru",
+			"desc": "Pelaut dan penangkap ikan di pesisir dan pulau-pulau. Laut adalah jalan, bukan batas.",
+			"type": "naval",
+			"biomes": ["Pesisir Pantai", "Kepulauan", "Perairan Dangkal"],
+			"hearths": 4,
+			"expansionism": 2,
+			"races": ["manusia"],
+			"religions": [{"id": "penghormat_laut", "weight": 4}, {"id": "pemuja_leluhur", "weight": 1}],
+			"names": {
+				"male": ["Bahar", "Arung", "Samudra", "Layar", "Tirta", "Gelombang", "Karang", "Bandar", "Lunas", "Pasang"],
+				"female": ["Mutiara", "Lautan", "Kerang", "Nila", "Buih", "Tasik", "Camar", "Pandan", "Selat", "Teluk"]
+			},
+			"village_names": {
+				"prefixes": ["Tanjung", "Muara", "Teluk", "Karang", "Pulau", "Labuh"],
+				"suffixes": ["Biru", "Buih", "Camar", "Layar", "Pasang", "Mutiara", "Angin"]
+			}
+		},
+		{
+			"id": "akar_rimba",
+			"name": "Kaum Akar Rimba",
+			"desc": "Pemburu dan peramu hutan lebat. Mereka mengenal setiap jejak dan setiap roh pohon.",
+			"type": "hunting",
+			"biomes": ["Hutan Hujan Tropis", "Hutan Tropis"],
+			"hearths": 4,
+			"expansionism": 1,
+			"races": ["manusia"],
+			"religions": [{"id": "jalan_roh_rimba", "weight": 4}, {"id": "pemuja_leluhur", "weight": 1}],
+			"names": {
+				"male": ["Rimba", "Damar", "Rotan", "Meranti", "Gaharu", "Belukar", "Jati", "Tunas", "Akar", "Kijang"],
+				"female": ["Anggrek", "Melati", "Rinai", "Embun", "Kenanga", "Lumut", "Pakis", "Cempaka", "Rumbia", "Liana"]
+			},
+			"village_names": {
+				"prefixes": ["Rimba", "Talun", "Ladang", "Hulu", "Sela", "Rumpun"],
+				"suffixes": ["Damar", "Meranti", "Rotan", "Gaharu", "Pakis", "Lebat", "Hijau"]
+			}
+		},
+		{
+			"id": "puncak_api",
+			"name": "Kaum Puncak Api",
+			"desc": "Penghuni lereng gunung berapi dan dataran tinggi. Keras, sabar, dan setia pada gunungnya.",
+			"type": "highland",
+			"biomes": ["Pegunungan", "Tebing", "Badlands"],
+			"hearths": 3,
+			"expansionism": 1,
+			"races": ["manusia"],
+			"religions": [{"id": "ajaran_gunung_suci", "weight": 4}, {"id": "pemuja_leluhur", "weight": 2}],
+			"names": {
+				"male": ["Arga", "Giri", "Wukir", "Cadas", "Bara", "Merapi", "Prabu", "Galih", "Lahar", "Tebing"],
+				"female": ["Kabut", "Kawah", "Edelweis", "Halimun", "Puspa", "Arunika", "Senja", "Candra", "Lereng", "Sari"]
+			},
+			"village_names": {
+				"prefixes": ["Giri", "Watu", "Puncak", "Lereng", "Kawah", "Ngarai"],
+				"suffixes": ["Api", "Kabut", "Cadas", "Arga", "Wukir", "Tinggi", "Sunyi"]
+			}
+		},
+		{
+			"id": "arus_sungai",
+			"name": "Kaum Arus Sungai",
+			"desc": "Petani awal dan penambat perahu di tepi sungai besar. Banjir adalah berkah sekaligus ujian.",
+			"type": "river",
+			"biomes": ["Sungai", "Hutan Beriklim Sedang", "Air Terjun"],
+			"hearths": 3,
+			"expansionism": 2,
+			"races": ["manusia"],
+			"religions": [{"id": "penghormat_laut", "weight": 2}, {"id": "pemuja_leluhur", "weight": 3}],
+			"names": {
+				"male": ["Bengawan", "Arus", "Tirtayasa", "Sagara", "Kali", "Bayu", "Saka", "Genta", "Jaya", "Pandu"],
+				"female": ["Sendang", "Tirtasari", "Ayu", "Laras", "Kirana", "Sekar", "Wulan", "Ratih", "Gangga", "Naya"]
+			},
+			"village_names": {
+				"prefixes": ["Kali", "Tepian", "Lembah", "Bantaran", "Sendang", "Tirta"],
+				"suffixes": ["Arus", "Jernih", "Bening", "Wening", "Mulya", "Makmur", "Sari"]
+			}
+		},
+		{
+			"id": "padang_angin",
+			"name": "Kaum Padang Angin",
+			"desc": "Pengembara padang rumput dan tanah kering. Mereka berpindah mengikuti hujan dan kawanan.",
+			"type": "nomadic",
+			"biomes": ["Padang Rumput", "Gurun", "Badlands"],
+			"hearths": 3,
+			"expansionism": 3,
+			"races": ["manusia"],
+			"religions": [{"id": "langit_matahari", "weight": 4}, {"id": "jalan_roh_rimba", "weight": 1}],
+			"names": {
+				"male": ["Bayu", "Surya", "Gurun", "Raka", "Bima", "Wira", "Ilalang", "Taji", "Elang", "Debu"],
+				"female": ["Mentari", "Sabana", "Tara", "Naya", "Angin", "Fajar", "Rerumput", "Lintang", "Bintang", "Sahara"]
+			},
+			"village_names": {
+				"prefixes": ["Padang", "Tegal", "Alas", "Tanah", "Ara", "Sabana"],
+				"suffixes": ["Angin", "Surya", "Ilalang", "Kering", "Luas", "Elang", "Fajar"]
+			}
+		},
+		{
+			"id": "kabut_utara",
+			"name": "Kaum Kabut Utara",
+			"desc": "Penghuni hutan dingin dan tanah beku di utara dan selatan jauh. Bertahan adalah kebajikan tertinggi.",
+			"type": "generic",
+			"biomes": ["Taiga", "Tundra", "Kutub Es", "Hutan Beriklim Sedang"],
+			"hearths": 3,
+			"expansionism": 1,
+			"races": ["manusia"],
+			"religions": [{"id": "pemuja_leluhur", "weight": 3}, {"id": "langit_matahari", "weight": 2}],
+			"names": {
+				"male": ["Salju", "Beku", "Cemara", "Tangguh", "Gelap", "Dingin", "Batu", "Kukuh", "Gagah", "Teguh"],
+				"female": ["Kabut", "Bulan", "Embun", "Sunyi", "Putih", "Pinus", "Senyap", "Sejuk", "Teduh", "Hening"]
+			},
+			"village_names": {
+				"prefixes": ["Lembah", "Rawa", "Hutan", "Dataran", "Tanah", "Bukit"],
+				"suffixes": ["Kabut", "Beku", "Cemara", "Putih", "Sejuk", "Hening", "Utara"]
+			}
+		}
+	]
+}

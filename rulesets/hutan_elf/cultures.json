@@ -1,0 +1,48 @@
+{
+	"cultures": [
+		{"id": "ombak_biru", "remove": true},
+		{"id": "akar_rimba", "remove": true},
+		{"id": "puncak_api", "remove": true},
+		{"id": "arus_sungai", "remove": true},
+		{"id": "padang_angin", "remove": true},
+		{"id": "kabut_utara", "remove": true},
+		{
+			"id": "cahaya_bulan",
+			"name": "Kaum Cahaya Bulan",
+			"desc": "Elf penjaga danau dan pesisir yang bernyanyi saat bulan purnama.",
+			"type": "lake",
+			"biomes": ["Pesisir Pantai", "Kepulauan", "Sungai", "Hutan Beriklim Sedang"],
+			"hearths": 4,
+			"expansionism": 1,
+			"races": ["elf"],
+			"religions": [{"id": "nyanyian_pohon", "weight": 2}, {"id": "penghormat_laut", "weight": 1}],
+			"names": {
+				"male": ["Ilvaren", "Aeron", "Sennar", "Thalor", "Elidir"],
+				"female": ["Lyria", "Naeva", "Sylwen", "Aerin", "Miriel"]
+			},
+			"village_names": {
+				"prefixes": ["Lir", "Ael", "Sil", "Myr"],
+				"suffixes": ["andor", "athil", "wen", "iel", "orin"]
+			}
+		},
+		{
+			"id": "akar_tua",
+			"name": "Kaum Akar Tua",
+			"desc": "Elf hutan purba yang hidup di antara akar pohon raksasa dan jarang keluar dari rimbanya.",
+			"type": "hunting",
+			"biomes": ["Hutan Hujan Tropis", "Hutan Tropis", "Taiga", "Pegunungan"],
+			"hearths": 4,
+			"expansionism": 1,
+			"races": ["elf"],
+			"religions": [{"id": "nyanyian_pohon", "weight": 3}, {"id": "jalan_roh_rimba", "weight": 2}],
+			"names": {
+				"male": ["Thandor", "Galen", "Orthil", "Faelan", "Kaelir"],
+				"female": ["Elowen", "Ysolde", "Nimue", "Fenra", "Thaliel"]
+			},
+			"village_names": {
+				"prefixes": ["Tal", "Dor", "Fen", "Ormir"],
+				"suffixes": ["oth", "anar", "ethil", "duin", "oleth"]
+			}
+		}
+	]
+}

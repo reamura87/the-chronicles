@@ -1,0 +1,69 @@
+{
+	"tenets": [
+		{"id": "perang", "name": "Perang", "desc": "Keberanian di medan tempur adalah kemuliaan.", "opposes": "damai"},
+		{"id": "damai", "name": "Damai", "desc": "Darah yang tertumpah mengotori tanah leluhur.", "opposes": "perang"},
+		{"id": "perburuan", "name": "Perburuan", "desc": "Hewan buruan adalah anugerah roh; berburulah dengan hormat."},
+		{"id": "panen", "name": "Panen", "desc": "Tanah yang dirawat akan memberi kembali."},
+		{"id": "air", "name": "Air", "desc": "Air adalah awal dan akhir segala yang hidup."},
+		{"id": "kekerabatan", "name": "Kekerabatan", "desc": "Darah lebih kental dari air; kerabat didahulukan."},
+		{"id": "kesalehan", "name": "Kesalehan", "desc": "Hanya satu jalan yang benar; yang lain sesat.", "opposes": "keterbukaan"},
+		{"id": "keterbukaan", "name": "Keterbukaan", "desc": "Orang asing membawa pengetahuan; sambutlah mereka.", "opposes": "kesalehan"}
+	],
+	"religions": [
+		{
+			"id": "pemuja_leluhur",
+			"name": "Pemuja Leluhur",
+			"desc": "Arwah nenek moyang menjaga keturunannya dari balik batu tegak dan api unggun.",
+			"type": "folk",
+			"form": "ancestor_worship",
+			"spirit": "Para Leluhur",
+			"deities": ["Nini Wangi", "Aki Tuah"],
+			"tenets": ["kekerabatan", "damai"],
+			"expansionism": 0
+		},
+		{
+			"id": "jalan_roh_rimba",
+			"name": "Jalan Roh Rimba",
+			"desc": "Setiap pohon, sungai kecil, dan hewan buruan punya roh. Pemburu meminta izin sebelum mengambil.",
+			"type": "folk",
+			"form": "animism",
+			"spirit": "Roh Rimba Tua",
+			"deities": ["Sang Penunggu Hutan", "Ibu Kijang"],
+			"tenets": ["perburuan", "keterbukaan"],
+			"expansionism": 0
+		},
+		{
+			"id": "penghormat_laut",
+			"name": "Penghormat Laut Dalam",
+			"desc": "Laut memberi ikan dan mengambil nyawa. Sesaji dilarung agar badai tidak datang.",
+			"type": "folk",
+			"form": "nature_worship",
+			"spirit": "Penguasa Laut Dalam",
+			"deities": ["Ratu Ombak", "Datu Karang"],
+			"tenets": ["air", "keterbukaan"],
+			"expansionism": 0
+		},
+		{
+			"id": "ajaran_gunung_suci",
+			"name": "Ajaran Gunung Suci",
+			"desc": "Gunung adalah tangga ke langit. Api di puncaknya adalah amarah dan restu sekaligus.",
+			"type": "folk",
+			"form": "nature_worship",
+			"spirit": "Gunung yang Bernapas",
+			"deities": ["Hyang Giri", "Dewi Kawah"],
+			"tenets": ["kesalehan", "panen"],
+			"expansionism": 0
+		},
+		{
+			"id": "langit_matahari",
+			"name": "Kepercayaan Langit Matahari",
+			"desc": "Matahari melihat segalanya dan angin membawa kehendaknya ke seluruh padang.",
+			"type": "folk",
+			"form": "polytheism",
+			"spirit": "Matahari dan Angin",
+			"deities": ["Sang Surya", "Bayu Pengembara", "Dewi Hujan"],
+			"tenets": ["perang", "kekerabatan"],
+			"expansionism": 0
+		}
+	]
+}

@@ -1,0 +1,14 @@
+World-file step 2: cultures and religions (2026-12-09)
+
+Validation (probe, both rulesets): errors = [] for nusantara_purba (6 cultures, 5 religions)
+and hutan_elf (2 cultures, 6 religions). A broken in-memory copy reports: opposing tenets,
+duplicate religion id, unknown culture type, unknown religion reference.
+
+Culture map, 4000 random places, seed 12345, 7 biomes in turn (nusantara_purba):
+ombak_biru 633, akar_rimba 528, puncak_api 449, padang_angin 1233, kabut_utara 638,
+arus_sungai 519. Same seed gives the same map; another seed differs.
+
+In world, seed 777 (base): village "Sabana Angin" on grassland -> padang_angin,
+langit_matahari, chief Lintang; the sign and barter panel show the culture and religion.
+In world, seed 4242, --ruleset=hutan_elf: village "Fenanar" in tropical forest ->
+akar_tua, nyanyian_pohon, chief Fenra, citizens Thaliel and Orthil.
