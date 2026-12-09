@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://du4p2bxc4u7d2"]
+
+[ext_resource type="Script" uid="uid://5glmth65ynlp" path="res://scenes/world/fauna.gd" id="1_dwb8a"]
+
+[node name="Fauna" type="CharacterBody2D"]
+script = ExtResource("1_dwb8a")

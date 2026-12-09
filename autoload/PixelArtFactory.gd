@@ -7,16 +7,50 @@ const PALET_BAJU: Array[String] = ["#d97a2b", "#b83228", "#2b5da3", "#388a48", "
 var _cache: Dictionary = {}
 
 # ---------- HELPER GAMBAR PIXEL ART ORGANIK ----------
+## Art density. Recipes are written in world pixels; while [member _s] is above 1 every
+## drawing primitive below works at _s texels per world pixel, so curves, limbs, foliage,
+## outlines and grain come out finer while the recipe code stays the same. Textures drawn
+## this way carry meta "art_scale" = _s; consumers show them at 1/art_scale (see art_scale_of).
+const ART_SCALE: int = 2
+var _s: int = 1
+
+## Texels per world pixel of a texture made here (1 for textures drawn at world density).
+func art_scale_of(tex: Texture2D) -> float:
+	if tex == null:
+		return 1.0
+	return float(tex.get_meta("art_scale", 1))
+
+## Runs [param draw] (returns an ImageTexture) with the primitives at ART_SCALE and tags the result.
+func _draw_hd(draw: Callable) -> ImageTexture:
+	var prev: int = _s
+	_s = ART_SCALE
+	var tex: ImageTexture = draw.call()
+	_s = prev
+	if tex != null:
+		tex.set_meta("art_scale", ART_SCALE)
+	return tex
+
 func _buat_kanvas(lebar: int, tinggi: int) -> Dictionary:
-	var img: Image = Image.create_empty(lebar, tinggi, false, Image.FORMAT_RGBA8)
+	var sc: int = _s
+	var img: Image = Image.create_empty(lebar * sc, tinggi * sc, false, Image.FORMAT_RGBA8)
 	var px := func(warna: Variant, x: int, y: int, l: int = 1, t: int = 1) -> void:
 		var col: Color = warna if warna is Color else Color(str(warna))
-		var rect := Rect2i(x, y, l, t).intersection(Rect2i(0, 0, lebar, tinggi))
+		var rect := Rect2i(x * sc, y * sc, l * sc, t * sc).intersection(Rect2i(0, 0, lebar * sc, tinggi * sc))
 		if rect.has_area():
 			img.fill_rect(rect, col)
 	return { "img": img, "px": px }
 
+## One world pixel (an _s x _s block of texels).
 func _set_px(img: Image, x: int, y: int, col: Color) -> void:
+	if _s == 1:
+		_put(img, x, y, col)
+		return
+	var r := Rect2i(x * _s, y * _s, _s, _s).intersection(Rect2i(0, 0, img.get_width(), img.get_height()))
+	if r.has_area():
+		img.fill_rect(r, col)
+
+## One texel, bounds-checked.
+func _put(img: Image, x: int, y: int, col: Color) -> void:
 	if x >= 0 and x < img.get_width() and y >= 0 and y < img.get_height():
 		img.set_pixel(x, y, col)
 
@@ -26,18 +60,34 @@ func _hash2d(x: int, y: int, seed_val: int = 0) -> float:
 	return float((n ^ (n >> 16)) & 0xffff) / 65535.0
 
 func _oval(img: Image, cx: float, cy: float, rx: float, ry: float, col: Color) -> void:
+	cx *= _s
+	cy *= _s
+	rx *= _s
+	ry *= _s
 	var w: int = img.get_width()
 	var h: int = img.get_height()
-	for y in range(max(0, int(cy - ry - 1)), min(h, int(cy + ry + 2))):
-		for x in range(max(0, int(cx - rx - 1)), min(w, int(cx + rx + 2))):
-			var dx: float = (float(x) + 0.5 - cx) / rx
-			var dy: float = (float(y) + 0.5 - cy) / ry
-			if dx * dx + dy * dy <= 1.0:
-				img.set_pixel(x, y, col)
-
-func _poly(img: Image, pts: Array[Vector2], col: Color) -> void:
-	if pts.size() < 3:
+	if rx <= 0.0 or ry <= 0.0:
 		return
+	# One span per row: (x+0.5-cx)^2/rx^2 + dy^2 <= 1
+	for y in range(max(0, int(cy - ry - 1)), min(h, int(cy + ry + 2))):
+		var dy: float = (float(y) + 0.5 - cy) / ry
+		var q: float = 1.0 - dy * dy
+		if q < 0.0:
+			continue
+		var half: float = rx * sqrt(q)
+		var x0: int = maxi(0, int(ceil(cx - half - 0.5)))
+		var x1: int = mini(w - 1, int(floor(cx + half - 0.5)))
+		if x1 >= x0:
+			img.fill_rect(Rect2i(x0, y, x1 - x0 + 1, 1), col)
+
+func _poly(img: Image, pts_world: Array[Vector2], col: Color) -> void:
+	if pts_world.size() < 3:
+		return
+	var pts: Array[Vector2] = pts_world
+	if _s != 1:
+		pts = []
+		for p in pts_world:
+			pts.append(p * float(_s))
 	var min_y: int = img.get_height()
 	var max_y: int = 0
 	for p in pts:
@@ -66,8 +116,14 @@ func _poly(img: Image, pts: Array[Vector2], col: Color) -> void:
 			idx += 2
 
 func _tapered_limb(img: Image, p1: Vector2, p2: Vector2, r1: float, r2: float, c_base: Color, c_shade: Color, c_hi: Color) -> void:
+	p1 *= float(_s)
+	p2 *= float(_s)
+	r1 *= _s
+	r2 *= _s
 	var dist: float = p1.distance_to(p2)
-	var steps: int = max(1, int(ceil(dist * 2.5)))
+	# Stamp spacing follows the thinner end: wide limbs overlap fully at a larger step
+	var spacing: float = clampf(minf(r1, r2) * 0.35, 0.4, 2.5)
+	var steps: int = max(1, int(ceil(dist / spacing)))
 	var dir: Vector2 = (p2 - p1).normalized()
 	var perp := Vector2(-dir.y, dir.x)
 
@@ -88,7 +144,7 @@ func _tapered_limb(img: Image, p1: Vector2, p2: Vector2, r1: float, r2: float, c
 						col = c_shade
 					elif side < -rad * 0.35 and dy < 0:
 						col = c_hi
-					_set_px(img, px_x, px_y, col)
+					_put(img, px_x, px_y, col)
 
 func _hair_lock(img: Image, base: Vector2, ctrl: Vector2, tip: Vector2, w_base: float, c_dark: Color, c_base: Color, c_hi: Color) -> void:
 	var steps: int = 24
@@ -292,6 +348,10 @@ func _outline_pass(img: Image, w: int, h: int) -> void:
 # (versi lama memakai _oval() SETELAH selout sehingga bagian bawah sprite tertimpa).
 # Tepi bayangan di-dither, warna sedikit dingin.
 func _bayangan_tanah(img: Image, cx: float, cy: float, rx: float, ry: float) -> void:
+	cx *= _s
+	cy *= _s
+	rx *= _s
+	ry *= _s
 	var w: int = img.get_width()
 	var h: int = img.get_height()
 	for y in range(maxi(0, int(cy - ry - 1.0)), mini(h, int(cy + ry + 2.0))):
@@ -865,7 +925,9 @@ func _gambar_pemain_base(arah: String = "serong_bawah", langkah: int = 0, serang
 const KW: int = 48
 const KH: int = 64
 const SS_DEFAULT: int = 2              # supersampling internal
-const SKALA_DUNIA: int = 1             # 1 = 48x64 ; 2 = 96x128 (lebih detail, atur skala Sprite2D di game)
+## World characters are drawn at this many texels per world pixel (2 = 96x128 for a 48x64
+## figure) and shown at 1/SKALA_DUNIA scale, so they keep their world size with twice the detail.
+const SKALA_DUNIA: int = 2
 const PANJANG_PAHA: float = 10.7
 const PANJANG_BETIS: float = 10.5
 const Y_PINGGUL: float = 35.6
@@ -2800,7 +2862,7 @@ func _gambar_senjata_64(img: Image, hand_pos: Vector2, serang: bool, arah: Strin
 		_oval(img, tip.x + 1, tip.y - 1, 2.0, 1.8, kepala_hi)
 
 # ---------- SPRITE ALAM & BANGUNAN DETAIL TINGGI ----------
-func get_sprite(sprite_name: String) -> ImageTexture:
+func _get_sprite_lama(sprite_name: String) -> ImageTexture:
 	if _cache.has(sprite_name):
 		return _cache[sprite_name]
 
@@ -3127,6 +3189,12 @@ func get_tech_icon(tech_id: String) -> ImageTexture:
 	var key: String = "tech_icon:" + (tech_id if tech_id in TECH_ICON_IDS else "_fallback")
 	if _cache.has(key):
 		return _cache[key]
+	var tex: ImageTexture = _draw_hd(func() -> ImageTexture: return _build_tech_icon(tech_id))
+	_cache[key] = tex
+	return tex
+
+## Draws one tech icon at the current art scale (see get_tech_icon; shown at TECH_ICON_SIZE).
+func _build_tech_icon(tech_id: String) -> ImageTexture:
 	var k := _buat_kanvas(TECH_ICON_SIZE, TECH_ICON_SIZE)
 	var img: Image = k["img"]
 	match tech_id:
@@ -3150,12 +3218,10 @@ func get_tech_icon(tech_id: String) -> ImageTexture:
 		"arsitektur_benteng": _ikon_arsitektur_benteng(img)
 		_: _ikon_tech_netral(img)
 	_apply_selout(img)
-	var tex: ImageTexture = ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
+	return ImageTexture.create_from_image(img)
 
 func _ik_rect(img: Image, x: int, y: int, w: int, h: int, col: Color) -> void:
-	var r: Rect2i = Rect2i(x, y, w, h).intersection(Rect2i(0, 0, img.get_width(), img.get_height()))
+	var r: Rect2i = Rect2i(x * _s, y * _s, w * _s, h * _s).intersection(Rect2i(0, 0, img.get_width(), img.get_height()))
 	if r.has_area():
 		img.fill_rect(r, col)
 
@@ -3443,15 +3509,30 @@ func _ikon_tech_netral(img: Image) -> void:
 				_ik_rect(img, 11 + c * 2, 8 + r * 2, 2, 2, Color("#e5e9f0"))
 
 # ---------- HELPER DEDAUAN ORGANIK BERHELAI (BUKAN LINGKARAN POLOS) ----------
-func _gambar_helai_daun(img: Image, cx: int, cy: int, rad: int, col: Color) -> void:
-	for dy in range(-rad, rad + 1):
-		for dx in range(-rad, rad + 1):
-			# Bentuk belah ketupat / ujung daun runcing (Manhattan + Euclidean blend)
-			if absf(float(dx)) * 0.85 + absf(float(dy)) * 1.15 <= float(rad) + 0.35:
-				_set_px(img, cx + dx, cy + dy, col)
+func _gambar_helai_daun(img: Image, cx: float, cy: float, rad: float, col: Color) -> void:
+	# Evaluated per texel, so at ART_SCALE the blade keeps its size with a finer edge
+	var r: float = (rad + 0.35) * _s
+	var c := Vector2((cx + 0.5) * _s, (cy + 0.5) * _s)
+	var bounds := Rect2i(0, 0, img.get_width(), img.get_height())
+	# Bentuk belah ketupat / ujung daun runcing: |ox|*0.85 + |oy|*1.15 <= r, one span per row
+	for ty in range(int(floor(c.y - r)), int(ceil(c.y + r)) + 1):
+		var oy: float = absf(float(ty) + 0.5 - c.y)
+		var half: float = (r - oy * 1.15) / 0.85
+		if half < 0.0:
+			continue
+		var x0: int = int(ceil(c.x - half - 0.5))
+		var x1: int = int(floor(c.x + half - 0.5))
+		if x1 < x0:
+			continue
+		var span := Rect2i(x0, ty, x1 - x0 + 1, 1).intersection(bounds)
+		if span.has_area():
+			img.fill_rect(span, col)
 
 func _rumpun_daun_organik(img: Image, cx: float, cy: float, rx: float, ry: float, pal: Array[Color], seed_val: int) -> void:
-	var count: int = int(max(14.0, (rx * ry) * 0.095))
+	# At ART_SCALE the clump keeps its outline but is built from _s^2 times as many leaves
+	# of 1/_s the size, placed off the world-pixel grid: that is where the extra detail is.
+	var fine: float = float(_s)
+	var count: int = int(max(14.0, (rx * ry) * 0.095) * fine * fine)
 	var tufts: Array[Dictionary] = []
 
 	for i in range(count):
@@ -3462,30 +3543,40 @@ func _rumpun_daun_organik(img: Image, cx: float, cy: float, rx: float, ry: float
 		var dist: float = sqrt(h2) * 0.94
 		var tx: float = cx + cos(ang) * rx * dist
 		var ty: float = cy + sin(ang) * ry * dist
-		var sz: int = clampi(int(round(2.0 + h3 * 2.4)), 2, 4)
+		var sz: float = clampf(round(2.0 + h3 * 2.4), 2.0, 4.0)
+		if _s == 1:
+			tx = float(int(tx))
+			ty = float(int(ty))
+		else:
+			sz = maxf(1.0, sz / fine + (h3 - 0.5) * 0.5)
 		tufts.append({ "x": tx, "y": ty, "sz": sz, "h": h3 })
 
+	var step: float = 1.0 / fine   # layer offsets shrink with the leaves
 	# 1. Bayangan dasar berlekuk
 	for t in tufts:
-		_gambar_helai_daun(img, int(t["x"]), int(t["y"]) + 2, int(t["sz"]), pal[0])
+		_gambar_helai_daun(img, t["x"], t["y"] + 2.0 * step, t["sz"], pal[0])
 
 	# 2. Lapisan daun tengah-gelap
 	for t in tufts:
-		_gambar_helai_daun(img, int(t["x"]), int(t["y"]) + 1, int(t["sz"]), pal[1])
+		_gambar_helai_daun(img, t["x"], t["y"] + step, t["sz"], pal[1])
 
 	# 3. Lapisan daun utama bergerigi
 	for t in tufts:
-		_gambar_helai_daun(img, int(t["x"]), int(t["y"]), int(t["sz"]), pal[2])
+		_gambar_helai_daun(img, t["x"], t["y"], t["sz"], pal[2])
 
 	# 4. Helai daun terkena cahaya (bagian atas-kiri rumpun)
 	for t in tufts:
 		var rel_y: float = (t["y"] - cy) / max(1.0, ry)
 		var rel_x: float = (t["x"] - cx) / max(1.0, rx)
 		if rel_y + rel_x * 0.45 < 0.28:
-			_gambar_helai_daun(img, int(t["x"]), int(t["y"]) - 1, max(1, int(t["sz"]) - 1), pal[3])
+			_gambar_helai_daun(img, t["x"], t["y"] - step, maxf(step, t["sz"] - step), pal[3])
 			if rel_y < -0.18 and t["h"] > 0.35:
-				_set_px(img, int(t["x"]), int(t["y"]) - 2, pal[4])
-				_set_px(img, int(t["x"]) - 1, int(t["y"]) - 1, pal[4])
+				if _s == 1:
+					_set_px(img, int(t["x"]), int(t["y"]) - 2, pal[4])
+					_set_px(img, int(t["x"]) - 1, int(t["y"]) - 1, pal[4])
+				else:
+					_put(img, int((t["x"] + 0.5) * _s), int((t["y"] - 2.0 * step + 0.5) * _s), pal[4])
+					_put(img, int((t["x"] - step + 0.5) * _s), int((t["y"] - step + 0.5) * _s), pal[4])
 
 func _dahan_pinus(img: Image, base: Vector2, tip: Vector2, width: float, pal: Array[Color], seed_val: int) -> void:
 	var steps: int = int(max(8.0, base.distance_to(tip) * 0.7))
@@ -3544,14 +3635,14 @@ func _sulur_daun(img: Image, top: Vector2, length: float, pal: Array[Color], see
 
 func _gambar_tekstur_batang(img: Image, bot: Vector2, top: Vector2, radius: float, c_dark: Color, c_mid: Color, c_hi: Color, seed_val: int) -> void:
 	var h: float = absf(bot.y - top.y)
-	var fissures: int = int(radius * 0.65)
+	var fissures: int = int(radius * 0.65 * _s)
 	for i in range(fissures):
 		var frac: float = (float(i) / float(max(1, fissures - 1))) * 2.0 - 1.0
 		var offset_x: float = frac * (radius * 0.72)
 		var y_start: float = bot.y - _hash2d(i, 1, seed_val) * (h * 0.25)
 		var y_end: float = top.y + _hash2d(i, 2, seed_val) * (h * 0.25)
 		var col: Color = c_dark if frac > 0.1 else (c_hi if frac < -0.35 else c_mid)
-		_tapered_limb(img, Vector2(bot.x + offset_x, y_start), Vector2(top.x + offset_x * 0.75, y_end), 1.3, 0.8, col, c_dark, c_hi)
+		_tapered_limb(img, Vector2(bot.x + offset_x, y_start), Vector2(top.x + offset_x * 0.75, y_end), 1.3 / _s, 0.8 / _s, col, c_dark, c_hi)
 
 # ---------- 6 SPESIES POHON RAKSASA DENGAN TINGGI & SILUET BERVARIASI ----------
 
@@ -3902,30 +3993,36 @@ var _cached_env_atlas: ImageTexture = null
 func create_environment_atlas() -> ImageTexture:
 	if _cached_env_atlas != null:
 		return _cached_env_atlas
+	# Tiles are 16 world pixels drawn at S texels each (T texels a side). Patterns are
+	# evaluated per texel: noise grain gets finer, waves and edges get smoother.
+	var S: int = _s
+	var T: int = 16 * S
+	var fS: float = float(S)
 	var kanvas := _buat_kanvas(512, 256)
 	var img: Image = kanvas["img"]
 
+	# One world pixel (S x S texels) inside tile (col,row); x,y in 0..15
 	var t_px := func(col: int, row: int, x: int, y: int, hex_col: String) -> void:
 		if x >= 0 and x < 16 and y >= 0 and y < 16:
-			img.set_pixel(col * 16 + x, row * 16 + y, Color(hex_col))
+			img.fill_rect(Rect2i(col * T + x * S, row * T + y * S, S, S), Color(hex_col))
+
+	# One texel inside tile (col,row); x,y in 0..T-1
+	var t_tex := func(col: int, row: int, x: int, y: int, c: Color) -> void:
+		img.set_pixel(col * T + x, row * T + y, c)
 
 	var t_rect := func(col: int, row: int, x: int, y: int, w: int, h: int, hex_col: String) -> void:
-		var c := Color(hex_col)
-		for dy in range(h):
-			for dx in range(w):
-				var px_x: int = x + dx
-				var px_y: int = y + dy
-				if px_x >= 0 and px_x < 16 and px_y >= 0 and px_y < 16:
-					img.set_pixel(col * 16 + px_x, row * 16 + px_y, c)
+		var r := Rect2i(x, y, w, h).intersection(Rect2i(0, 0, 16, 16))
+		if r.has_area():
+			img.fill_rect(Rect2i(col * T + r.position.x * S, row * T + r.position.y * S, r.size.x * S, r.size.y * S), Color(hex_col))
 
 	# ==================== ROW 0: LAUT DALAM BIRU TUA SEAMLESS (32 Kolom / 4 Variasi Frame) ====================
 	for col in range(32):
 		var frame: int = col % 4
 		var phase: float = float(frame) * (TAU / 4.0)
-		for y in range(16):
-			var v_ang: float = float(y) * (TAU / 16.0)
-			for x in range(16):
-				var u_ang: float = float(x) * (TAU / 16.0)
+		for y in range(T):
+			var v_ang: float = float(y) / fS * (TAU / 16.0)
+			for x in range(T):
+				var u_ang: float = float(x) / fS * (TAU / 16.0)
 				var w1: float = sin(u_ang * 2.0 + v_ang - phase) + cos(u_ang - v_ang * 2.0 + phase) * 0.45
 				var w2: float = sin(u_ang * 3.0 + v_ang * 2.0 - phase)
 				var col_sea := Color("#164675") # Biru laut dalam utama
@@ -3935,13 +4032,13 @@ func create_environment_atlas() -> ImageTexture:
 					col_sea = Color("#286fb3") # Kilau puncak ombak
 				elif w1 > 0.55:
 					col_sea = Color("#1d5891") # Riak biru laut
-				img.set_pixel(col * 16 + x, y, col_sea)
+				img.set_pixel(col * T + x, y, col_sea)
 
 	# ==================== ROW 1..4: LAUT DANGKAL ROUNDED (16 Bentuk x 4 Frame) ====================
 	for f in range(4):
 		for mask in range(1, 16):
 			var fill_shallow := func(x: int, y: int) -> Color:
-				var wv: float = sin(float(x + f * 4) * 0.45 + float(y) * 0.35)
+				var wv: float = sin((float(x) / fS + float(f * 4)) * 0.45 + float(y) / fS * 0.35)
 				if wv > 0.52: return Color("#3b9bc2")
 				if wv < -0.52: return Color("#226a8a")
 				return Color("#2b7fa3")
@@ -3972,13 +4069,13 @@ func create_environment_atlas() -> ImageTexture:
 		)
 	# Variasi ubin penuh pasir (col 16..19)
 	for v in range(4):
-		for y in range(16):
-			for x in range(16):
+		for y in range(T):
+			for x in range(T):
 				var n: float = _hash2d(x, y, 50 + v)
 				var col := "#dec38a"
 				if n < 0.22: col = "#cbb076"
 				elif n > 0.84: col = "#ebd39e"
-				t_px.call(16 + v, 5, x, y, col)
+				t_tex.call(16 + v, 5, x, y, Color(col))
 	t_rect.call(17, 5, 5, 6, 2, 2, "#f7f3eb")
 	t_px.call(17, 5, 11, 11, "#9e8556")
 	t_px.call(18, 5, 4, 10, "#f2a7b8")
@@ -4002,14 +4099,14 @@ func create_environment_atlas() -> ImageTexture:
 		)
 	# Variasi ubin penuh padang rumput (col 16..19)
 	for v in range(4):
-		for y in range(16):
-			for x in range(16):
+		for y in range(T):
+			for x in range(T):
 				var n: float = _hash2d(x, y, 10 + v)
 				var col := "#68b347"
 				if n < 0.16: col = "#56993b"
 				elif n > 0.82: col = "#7cc754"
 				elif n > 0.93: col = "#91d966"
-				t_px.call(16 + v, 6, x, y, col)
+				t_tex.call(16 + v, 6, x, y, Color(col))
 		t_px.call(16 + v, 6, 3 + v * 2, 5, "#498531")
 		t_px.call(16 + v, 6, 3 + v * 2, 4, "#8fd663")
 	t_rect.call(17, 6, 5, 6, 2, 2, "#498531")
@@ -4036,14 +4133,14 @@ func create_environment_atlas() -> ImageTexture:
 		)
 	# Variasi ubin penuh hutan (col 16..19)
 	for v in range(4):
-		for y in range(16):
-			for x in range(16):
+		for y in range(T):
+			for x in range(T):
 				var n: float = _hash2d(x, y, 30 + v)
 				var col := "#3b7532"
 				if n < 0.22: col = "#2b5925"
 				elif n > 0.78: col = "#4c8f3d"
 				elif n > 0.92: col = "#5ea649"
-				t_px.call(16 + v, 7, x, y, col)
+				t_tex.call(16 + v, 7, x, y, Color(col))
 	t_rect.call(17, 7, 3, 4, 4, 3, "#549e3e")
 	t_px.call(17, 7, 4, 3, "#7cc758")
 	t_rect.call(18, 7, 4, 5, 2, 1, "#8c5227")
@@ -4054,8 +4151,8 @@ func create_environment_atlas() -> ImageTexture:
 		var flow_phase: float = float(f) * (TAU / 4.0)
 		for mask in range(1, 16):
 			var fill_river := func(x: int, y: int) -> Color:
-				var u_ang: float = float(x) * (TAU / 16.0)
-				var v_ang: float = float(y) * (TAU / 16.0)
+				var u_ang: float = float(x) / fS * (TAU / 16.0)
+				var v_ang: float = float(y) / fS * (TAU / 16.0)
 
 				# Batu kerikil dasar sungai (penanda visual bagian dangkal yang bisa dilewati)
 				var pebble_a: float = sin(u_ang * 2.0 + 0.7) * cos(v_ang * 2.0 + 1.3)
@@ -4101,85 +4198,96 @@ func create_environment_atlas() -> ImageTexture:
 			Color(0.08, 0.10, 0.12, 0.42)
 		)
 	for v in range(4):
-		for y in range(16):
-			for x in range(16):
+		for y in range(T):
+			for x in range(T):
 				var n: float = _hash2d(x, y, 53 + v)
 				var col := "#5b9c40"
 				if n < 0.24: col = "#4a8535"
 				elif n > 0.80: col = "#6eb34b"
-				t_px.call(16 + v, 12, x, y, col)
+				t_tex.call(16 + v, 12, x, y, Color(col))
 	t_rect.call(17, 12, 4, 5, 2, 2, "#757f8a")
 	t_rect.call(18, 12, 10, 9, 3, 2, "#636b73")
 
 	# ==================== ROW 13: DINDING TEBING ROUNDED, TANGGA & AIR TERJUN ====================
 	for style in range(3):
-		for y in range(16):
-			for x in range(16):
-				if style == 1 and x < int(pow(float(15 - y) / 15.0, 1.4) * 7.0):
+		for y in range(T):
+			var yl: float = float(y) / fS
+			var edge_l: float = pow((15.0 - yl) / 15.0, 1.4) * 7.0
+			var edge_r: float = 15.0 - edge_l
+			for x in range(T):
+				var xl: float = float(x) / fS
+				if style == 1 and xl < edge_l:
 					continue
-				if style == 2 and x > 15 - int(pow(float(15 - y) / 15.0, 1.4) * 7.0):
+				if style == 2 and xl > edge_r + 1.0:
 					continue
-				var layer: int = (y + int(sin(float(x) * 0.5) * 1.2)) % 5
+				var layer: int = posmod(int(floor(yl)) + int(sin(xl * 0.5) * 1.2), 5)   # horizontal strata
 				var col := "#68717a"
 				if layer == 0: col = "#434a52"
 				elif layer == 2: col = "#87929e"
 				elif layer == 3: col = "#757f8a"
-				if x % 5 == 0 and y % 4 != 0:
+				if fmod(xl, 5.0) < 1.0 and fmod(yl, 4.0) >= 1.0:
 					col = "#363c42"
-				if (style == 1 and x == int(pow(float(15 - y) / 15.0, 1.4) * 7.0)) or (style == 2 and x == 15 - int(pow(float(15 - y) / 15.0, 1.4) * 7.0)):
+				if (style == 1 and xl < edge_l + 1.0) or (style == 2 and xl >= edge_r):
 					col = "#2b3036"
-				t_px.call(style, 13, x, y, col)
+				t_tex.call(style, 13, x, y, Color(col))
 		if style == 0:
 			t_rect.call(0, 13, 2, 2, 3, 2, "#3b7532")
 			t_rect.call(0, 13, 10, 7, 3, 2, "#3b7532")
 
 	for style in range(3):
-		for y in range(16):
-			for x in range(16):
-				if style == 1 and x < int(pow(float(y) / 15.0, 1.4) * 7.0):
+		for y in range(T):
+			var yl: float = float(y) / fS
+			var edge_l: float = pow(yl / 15.0, 1.4) * 7.0
+			var edge_r: float = 15.0 - edge_l
+			for x in range(T):
+				var xl: float = float(x) / fS
+				if style == 1 and xl < edge_l:
 					continue
-				if style == 2 and x > 15 - int(pow(float(y) / 15.0, 1.4) * 7.0):
+				if style == 2 and xl > edge_r + 1.0:
 					continue
 				var col := "#4b5259"
-				if x % 4 == 0: col = "#2e3338"
-				elif x % 4 == 2: col = "#636c75"
-				if y >= 12: col = "#353b40"
-				if (style == 1 and x == int(pow(float(y) / 15.0, 1.4) * 7.0)) or (style == 2 and x == 15 - int(pow(float(y) / 15.0, 1.4) * 7.0)):
+				var m4: float = fmod(xl, 4.0)
+				if m4 < 1.0: col = "#2e3338"
+				elif m4 >= 2.0 and m4 < 3.0: col = "#636c75"
+				if yl >= 12.0: col = "#353b40"
+				if (style == 1 and xl < edge_l + 1.0) or (style == 2 and xl >= edge_r):
 					col = "#23272b"
-				t_px.call(3 + style, 13, x, y, col)
+				t_tex.call(3 + style, 13, x, y, Color(col))
 		if style == 0:
 			t_rect.call(3, 13, 2, 11, 4, 3, "#5a636b")
 			t_rect.call(3, 13, 10, 12, 4, 3, "#5a636b")
 
 	# Col 6: Tangga Batu Alami (Walkable Ramp)
-	for y in range(16):
-		for x in range(16):
-			var step: int = y / 4
-			var col := "#8a949e" if y % 4 == 0 else ("#6c757d" if y % 4 < 3 else "#3e444a")
-			if (x + step * 3) % 7 == 0:
+	for y in range(T):
+		var yl: int = y / S
+		for x in range(T):
+			var xl: int = x / S
+			var step: int = yl / 4
+			var col := "#8a949e" if yl % 4 == 0 else ("#6c757d" if yl % 4 < 3 else "#3e444a")
+			if (xl + step * 3) % 7 == 0:
 				col = "#4a5159"
-			t_px.call(6, 13, x, y, col)
+			t_tex.call(6, 13, x, y, Color(col))
 	t_rect.call(6, 13, 0, 0, 2, 16, "#4c8f3d")
 	t_rect.call(6, 13, 14, 0, 2, 16, "#4c8f3d")
 
-	# Col 8..11: Air Terjun (4 Frame Animasi)
+	# Col 8..11: Air Terjun (4 Frame Animasi), streaks evaluated per texel
 	for f in range(4):
-		for y in range(16):
-			for x in range(16):
-				var streak: int = (x * 3 + (y - f * 4)) % 7
+		for y in range(T):
+			for x in range(T):
+				var streak: int = int(floor(fposmod(float(x) / fS * 3.0 + float(y) / fS - float(f * 4), 7.0)))
 				var col := "#3898bd"
 				if streak == 0 or streak == 1: col = "#e6f9ff"
 				elif streak == 2 or streak == 5: col = "#7dd3f0"
 				elif streak == 4: col = "#257394"
-				t_px.call(8 + f, 13, x, y, col)
+				t_tex.call(8 + f, 13, x, y, Color(col))
 		t_rect.call(8 + f, 13, 0, 0, 1, 16, "#363c42")
 		t_rect.call(8 + f, 13, 15, 0, 1, 16, "#363c42")
 
 	# Col 12..15: Buih & Kabut Dasar Air Terjun (4 Frame Animasi)
 	for f in range(4):
-		for y in range(16):
-			for x in range(16):
-				t_px.call(12 + f, 13, x, y, "#3484a3" if (x + y) % 2 == 0 else "#49a1c2")
+		for y in range(T):
+			for x in range(T):
+				t_tex.call(12 + f, 13, x, y, Color("#3484a3") if (x + y) % 2 == 0 else Color("#49a1c2"))
 		for b in range(6):
 			var bx: int = int(2 + ((b * 3 + f * 2) % 12))
 			var by: int = int(2 + ((b * 2 + f) % 8))
@@ -4199,18 +4307,20 @@ func _draw_dual_rounded_tile(
 	var c01: float = 1.0 if (mask & 4) != 0 else 0.0 # Bottom-Left
 	var c11: float = 1.0 if (mask & 8) != 0 else 0.0 # Bottom-Right
 
-	for y in range(16):
-		var v: float = (float(y) + 0.5) / 16.0
-		for x in range(16):
-			var u: float = (float(x) + 0.5) / 16.0
+	# Evaluated per texel (T = 16 * _s a side); fill_fn gets texel coordinates
+	var T: int = 16 * _s
+	for y in range(T):
+		var v: float = (float(y) + 0.5) / float(T)
+		for x in range(T):
+			var u: float = (float(x) + 0.5) / float(T)
 			# Interpolasi sudut yang menghasilkan kurva rounded konsisten di semua tepi
 			var base_f: float = (1.0 - u) * (1.0 - v) * c00 + u * (1.0 - v) * c10 + (1.0 - u) * v * c01 + u * v * c11
 			# Gelombang organik yang bernilai 0 di keempat tepi ubin agar sambungan antar-ubin 100% mulus
 			var organic: float = sin(u * PI) * sin(v * PI) * 0.05
 			var val: float = base_f + organic
 
-			var px_x: int = col * 16 + x
-			var px_y: int = row * 16 + y
+			var px_x: int = col * T + x
+			var px_y: int = row * T + y
 
 			if mask == 15 or val >= 0.50:
 				if mask < 15 and val < 0.57:
@@ -4807,15 +4917,7 @@ func _buat_ikon_makanan() -> ImageTexture:
 func _buat_ikon_hati() -> ImageTexture:
 	var k := _buat_kanvas(16, 16)
 	var img: Image = k["img"]
-	_oval(img, 5.2, 5.8, 3.3, 3.0, Color("#991b1b"))
-	_oval(img, 10.8, 5.8, 3.3, 3.0, Color("#991b1b"))
-	_oval(img, 8.0, 8.5, 4.8, 4.0, Color("#dc2626"))
-	_oval(img, 5.2, 5.4, 2.5, 2.2, Color("#ef4444"))
-	_oval(img, 10.8, 5.4, 2.5, 2.2, Color("#ef4444"))
-	for i in range(4):
-		_oval(img, 8.0, 9.5 + float(i) * 0.9, 3.6 - float(i) * 0.85, 1.2, Color("#dc2626"))
-	_set_px(img, 4, 4, Color("#fca5a5"))
-	_set_px(img, 5, 4, Color("#ffffff"))
+	_ikon_bentuk_hati(img, Color("#991b1b"), Color("#dc2626"), Color("#ef4444"), Color("#ffffff"))
 	_apply_selout(img)
 	return ImageTexture.create_from_image(img)
 
@@ -4901,7 +5003,9 @@ func _buat_fauna_ayam(frame: int) -> ImageTexture:
 	# Leher, Kepala, Jambul Merah & Paruh
 	_oval(img, 18.2, 11.2 + bob, 3.2, 3.4, Color("#ea580c"))
 	_oval(img, 18.4, 10.2 + bob, 2.6, 2.4, Color("#f97316"))
-	_oval(img, 18.0, 7.2 + bob, 2.2, 1.4, Color("#dc2626")) # Jambul
+	_oval(img, 18.0, 7.6 + bob, 2.0, 1.0, Color("#dc2626")) # Jambul: pangkal + 3 gerigi
+	for j in range(3):
+		_oval(img, 16.8 + float(j) * 1.2, 6.4 + bob - (0.4 if j == 1 else 0.0), 0.75, 1.0, Color("#dc2626"))
 	_set_px(img, 20, int(12 + bob), Color("#dc2626"))        # Gelambir
 	_set_px(img, 21, int(10 + bob), Color("#facc15"))        # Paruh
 	_set_px(img, 22, int(10 + bob), Color("#eab308"))
@@ -5016,8 +5120,9 @@ func _buat_fauna_serigala(frame: int) -> ImageTexture:
 	# Kepala serigala, telinga runcing & rahang bertaring
 	_oval(img, 35.5, 14.5, 4.8, 3.8, w_mid)
 	_oval(img, 40.2, 15.5, 3.0, 2.0, w_hi)   # Moncong
-	_oval(img, 33.5, 10.0, 1.4, 2.5, w_dark) # Telinga
-	_oval(img, 35.5, 9.8, 1.4, 2.5, w_mid)
+	# Telinga runcing (segitiga, tetap tajam di ART_SCALE)
+	_poly(img, [Vector2(31.8, 12.6), Vector2(33.2, 6.8), Vector2(35.0, 12.0)] as Array[Vector2], w_dark)
+	_poly(img, [Vector2(34.0, 12.2), Vector2(35.8, 6.6), Vector2(37.2, 12.0)] as Array[Vector2], w_mid)
 	_set_px(img, 36, 13, Color("#facc15"))   # Mata kuning menyala
 	_set_px(img, 42, 15, Color("#111827"))   # Hidung
 	_set_px(img, 40, 17, Color("#ffffff"))   # Taring tajam
@@ -5085,14 +5190,20 @@ func _buat_ikon_warga() -> ImageTexture:
 func _buat_ikon_relasi() -> ImageTexture:
 	var k := _buat_kanvas(16, 16)
 	var img: Image = k["img"]
-	_oval(img, 5.2, 5.8, 3.2, 2.9, Color("#be185d"))
-	_oval(img, 10.8, 5.8, 3.2, 2.9, Color("#be185d"))
-	_oval(img, 8.0, 8.5, 4.6, 3.8, Color("#ec4899"))
-	for i in range(4):
-		_oval(img, 8.0, 9.5 + float(i) * 0.9, 3.4 - float(i) * 0.8, 1.1, Color("#ec4899"))
-	_set_px(img, 4, 4, Color("#fbcfe8"))
+	_ikon_bentuk_hati(img, Color("#9d174d"), Color("#ec4899"), Color("#f472b6"), Color("#fbcfe8"))
 	_apply_selout(img)
 	return ImageTexture.create_from_image(img)
+
+## Heart in a 16x16 icon: two round lobes over a pointed base, lit from the top left.
+func _ikon_bentuk_hati(img: Image, dark: Color, mid: Color, light: Color, shine: Color) -> void:
+	_oval(img, 5.0, 5.8, 3.5, 3.3, dark)
+	_oval(img, 11.0, 5.8, 3.5, 3.3, dark)
+	_poly(img, [Vector2(1.6, 6.8), Vector2(14.4, 6.8), Vector2(8.0, 14.6)] as Array[Vector2], dark)
+	_oval(img, 5.0, 5.9, 2.8, 2.6, mid)
+	_oval(img, 11.0, 5.9, 2.8, 2.6, mid)
+	_poly(img, [Vector2(2.4, 6.9), Vector2(13.6, 6.9), Vector2(8.0, 13.5)] as Array[Vector2], mid)
+	_oval(img, 4.8, 5.2, 1.8, 1.4, light)
+	_oval(img, 4.3, 4.6, 0.7, 0.6, shine)
 
 # ---------- GENERATOR SPRITE NPC LAKI-LAKI & PEREMPUAN (48x64 px - Setara Chief) ----------
 # ==============================================================================
@@ -5242,196 +5353,978 @@ func _bld_thatch(img: Image, apex_x: float, apex_y: float, half_w: float, base_y
 			_set_px(img, x, y, col)
 
 func _bld_tile_bands(img: Image, y0: int, y1: int, x0: int, x1: int, base: Color, band: Color) -> void:
-	for y in range(y0, y1, 4):
-		for x in range(x0, x1):
+	# Band rows every 4 world pixels; each band is one texel tall (finer at ART_SCALE)
+	for wy in range(y0, y1, 4):
+		var y: int = wy * _s
+		for x in range(x0 * _s, x1 * _s):
 			if x >= 0 and x < img.get_width() and y >= 0 and y < img.get_height() and img.get_pixel(x, y) == base:
 				img.set_pixel(x, y, band)
 
 # ---------- Rumah Purba (56x48): kubah ranting & kulit hewan ----------
+# ==============================================================================
+# SPRITE BANGUNAN v2 - proyeksi miring, badan memanjang ke belakang, ATAP dua lereng
+# (menggantikan SELURUH BuildingSprites_patch.gd yang sebelumnya)
+#
+# PASANG:
+#  1. Di PixelArtFactory HAPUS semua kode dari BuildingSprites_patch.gd sebelumnya:
+#       const BUILDING_PLAN, get_building_plan, dan fungsi berawalan _bld_gelap, _bld_tiang,
+#       _bld_jendela, _bld_pagar, _bld_atap, _bld_tangga, _bld_pegangan_tangga,
+#       serta semua _buat_rumah_purba/_gubuk_kayu/_rumah_batu/_rumah_panggung/_lumbung_desa/
+#       _rumah_joglo/_rumah_bangsawan/_benteng_desa/_bengkel_perunggu/_bengkel_batu_hitam.
+#     (helper lama _bld_planks / _bld_bricks / _bld_thatch / _bld_tile_bands BIARKAN)
+#  2. Ubah nama fungsi lama   func get_sprite(   menjadi   func _get_sprite_lama(
+#     (hanya namanya; isinya jangan diubah/dihapus)
+#  3. Tempel SELURUH isi file ini. Pembungkus get_sprite() di bawah menangani semua id bangunan
+#     (termasuk lapisan "<id>_atap"), sisanya diteruskan ke _get_sprite_lama().
+#
+# Proyeksi: titik di tanah (kedalaman d ke belakang) tergambar d piksel lebih tinggi di layar;
+# tinggi h juga h piksel lebih tinggi. Karena itu lereng belakang atap tampak di atas bubungan.
+# ==============================================================================
+
+const BUILDING_PLAN: Dictionary = {
+	"rumah_panggung": {
+		"foot": [Rect2(-90, -210, 180, 150)],
+		"stair": {"x": 0.0, "half_w": 22.0, "run": 56.0, "rise": 44.0},
+		"deck": Rect2(-90, -104, 180, 48)
+	},
+	"rumah_joglo": {
+		"foot": [Rect2(-120, -210, 240, 166)],
+		"stair": {"x": 0.0, "half_w": 30.0, "run": 40.0, "rise": 18.0},
+		"deck": Rect2(-110, -100, 220, 60)
+	},
+	"rumah_bangsawan": {
+		"foot": [Rect2(-100, -200, 200, 160)],
+		"stair": {"x": 0.0, "half_w": 26.0, "run": 36.0, "rise": 22.0},
+		"deck": Rect2(-84, -84, 168, 48)
+	},
+	"benteng_desa": {
+		"foot": [Rect2(-110, -110, 220, 58), Rect2(-152, -124, 44, 76), Rect2(108, -124, 44, 76), Rect2(-100, -176, 200, 64)],
+		"stair": {"x": -70.0, "half_w": 20.0, "run": 48.0, "rise": 56.0},
+		"deck": Rect2(-110, -88, 220, 40)
+	},
+	"lumbung_desa": {
+		"foot": [Rect2(-80, -160, 160, 124)],
+		"stair": {"x": 0.0, "half_w": 20.0, "run": 32.0, "rise": 28.0},
+		"deck": Rect2(-64, -72, 128, 40)
+	}
+}
+
+func get_building_plan(id: String) -> Dictionary:
+	return BUILDING_PLAN.get(id, {})
+
+# ---------------------------------------------------------------- PEMBUNGKUS get_sprite
+func get_sprite(sprite_name: String) -> ImageTexture:
+	if _cache.has(sprite_name):
+		return _cache[sprite_name]
+	if sprite_name == "kayu" or sprite_name == "makanan":
+		_cache[sprite_name] = get_sprite(sprite_name + "_0")   # same drawing, build once
+		return _cache[sprite_name]
+	var tex: ImageTexture = null
+	if sprite_name in HD_SPRITES or sprite_name in HD_BUILDINGS:
+		tex = _draw_hd(func() -> ImageTexture: return _build_sprite(sprite_name))
+	else:
+		tex = _build_sprite(sprite_name)
+	_cache[sprite_name] = tex
+	return tex
+
+func _build_sprite(sprite_name: String) -> ImageTexture:
+	var tex: ImageTexture = null
+	match sprite_name:
+		"drop_daging": tex = _buat_ikon_daging()   # world drop; "icon_daging" stays the UI size
+		"rumah_purba": tex = _buat_rumah_purba()
+		"gubuk_kayu": tex = _buat_gubuk_kayu()
+		"rumah_batu": tex = _buat_rumah_batu()
+		"bengkel_perunggu": tex = _buat_bengkel_perunggu()
+		"bengkel_batu_hitam": tex = _buat_bengkel_batu_hitam()
+		"rumah_panggung": tex = _buat_rumah_panggung(0)
+		"rumah_panggung_atap": tex = _buat_rumah_panggung(1)
+		"lumbung_desa": tex = _buat_lumbung_desa(0)
+		"lumbung_desa_atap": tex = _buat_lumbung_desa(1)
+		"rumah_joglo": tex = _buat_rumah_joglo(0)
+		"rumah_joglo_atap": tex = _buat_rumah_joglo(1)
+		"rumah_bangsawan": tex = _buat_rumah_bangsawan(0)
+		"rumah_bangsawan_atap": tex = _buat_rumah_bangsawan(1)
+		"benteng_desa": tex = _buat_benteng_desa(0)
+		"benteng_desa_atap": tex = _buat_benteng_desa(1)
+	if tex == null:
+		tex = _get_sprite_lama(sprite_name)
+	return tex
+
+## Sprites drawn at ART_SCALE (the rest stay at world density until their turn).
+const HD_SPRITES: Array[String] = [
+	"kayu", "kayu_0", "kayu_1", "kayu_2", "kayu_3", "kayu_4", "kayu_5",
+	"makanan", "makanan_0", "makanan_1", "batu", "tunggul", "kayu_tumbang",
+	"pakis_hutan", "bunga_liar", "bijih_tembaga", "bijih_besi", "bijih_emas"
+]
+## Buildings drawn at ART_SCALE (bodies, roof layers and campfire frames).
+const HD_BUILDINGS: Array[String] = [
+	"tenda_purba", "api_unggun", "api_unggun_0", "api_unggun_1", "api_unggun_2", "api_unggun_3",
+	"api_unggun_4", "api_unggun_5", "ladang_berry", "jembatan",
+	"rumah_purba", "gubuk_kayu", "rumah_batu", "bengkel_perunggu", "bengkel_batu_hitam",
+	"rumah_panggung", "rumah_panggung_atap", "lumbung_desa", "lumbung_desa_atap",
+	"rumah_joglo", "rumah_joglo_atap", "rumah_bangsawan", "rumah_bangsawan_atap",
+	"benteng_desa", "benteng_desa_atap",
+	"fauna_kelinci_1", "fauna_kelinci_2", "fauna_ayam_1", "fauna_ayam_2", "fauna_rusa_1", "fauna_rusa_2",
+	"fauna_babi_1", "fauna_babi_2", "fauna_serigala_1", "fauna_serigala_2", "fauna_harimau_1", "fauna_harimau_2",
+	"drop_daging",
+	"icon_warga", "icon_relasi", "icon_kayu", "icon_batu", "icon_makanan", "icon_tembaga",
+	"icon_besi", "icon_emas", "icon_hati", "icon_daging"
+]
+
+# ---------------------------------------------------------------- HELPER GAMBAR
+func _bld_gelap(img: Image, x: int, y: int, w: int, h: int, amt: float) -> void:
+	x *= _s
+	y *= _s
+	w *= _s
+	h *= _s
+	for yy in range(maxi(0, y), mini(img.get_height(), y + h)):
+		for xx in range(maxi(0, x), mini(img.get_width(), x + w)):
+			var c: Color = img.get_pixel(xx, yy)
+			if c.a > 0.5:
+				img.set_pixel(xx, yy, c.darkened(amt))
+
+func _bld_tiang(img: Image, x: int, y0: int, y1: int, w: int, mid: Color, dark: Color, hi: Color) -> void:
+	var q: int = maxi(1, w / 4)
+	_ik_rect(img, x, y0, w, y1 - y0, mid)
+	_ik_rect(img, x, y0, q, y1 - y0, hi)
+	_ik_rect(img, x + w - q, y0, q, y1 - y0, dark)
+
+func _bld_jendela(img: Image, x: int, y: int, w: int, h: int, glow: Color, frame: Color) -> void:
+	_ik_rect(img, x - 2, y - 2, w + 4, h + 4, frame)
+	_ik_rect(img, x, y, w, h, glow)
+	_ik_rect(img, x, y, w, 2, glow.darkened(0.35))
+	_ik_rect(img, x + w / 2, y, 1, h, frame)
+	_ik_rect(img, x, y + h / 2, w, 1, frame)
+	_ik_rect(img, x - 3, y + h + 2, w + 6, 2, frame.lightened(0.15))
+
+func _bld_pagar(img: Image, x0: int, x1: int, y_base: int, h: int, mid: Color, hi: Color) -> void:
+	for bx in range(x0 + 2, x1 - 1, 7):
+		_ik_rect(img, bx, y_base - h + 3, 3, h - 3, mid)
+		_ik_rect(img, bx, y_base - h + 3, 1, h - 3, hi)
+	_ik_rect(img, x0, y_base - h, x1 - x0, 3, mid)
+	_ik_rect(img, x0, y_base - h, x1 - x0, 1, hi)
+
+# Atap trapesium. mode 0 = ijuk/jerami, mode 1 = genteng. kasar = pinggir bawah bergerigi & digelapkan.
+func _bld_atap(img: Image, y_top: int, y_bot: int, xtl: float, xtr: float, xbl: float, xbr: float, base: Color, dark: Color, light: Color, mode: int, seed_val: int, kasar: bool = true) -> void:
+	var rows: int = y_bot - y_top
+	for y in range(y_top, y_bot + 1):
+		var t: float = float(y - y_top) / float(maxi(1, rows))
+		var xl: float = lerpf(xtl, xbl, t)
+		var xr: float = lerpf(xtr, xbr, t)
+		var wd: float = maxf(1.0, xr - xl)
+		for x in range(int(xl), int(xr) + 1):
+			if kasar and mode == 0 and (y_bot - y) < int(3.0 * absf(sin(float(x) * 0.55 + float(seed_val)))):
+				continue
+			var u: float = (float(x) - xl) / wd
+			var col: Color = base
+			var ry: int = y - y_top
+			if mode == 0:
+				var s: float = _hash2d(x >> 1, (y + x) / 5, seed_val)
+				if s > 0.72:
+					col = light
+				elif s < 0.22:
+					col = dark
+				if ry % 10 == 0:
+					col = dark
+				elif ry % 10 == 1:
+					col = col.darkened(0.12)
+			else:
+				var row: int = ry / 6
+				var off: int = 4 if row % 2 == 1 else 0
+				if (x + off) % 8 == 0 or ry % 6 == 5:
+					col = dark
+				elif ry % 6 == 0:
+					col = light
+				elif _hash2d(x, y, seed_val) > 0.9:
+					col = light
+			col = col.lightened(0.10 * (1.0 - u)).darkened(0.10 * u)
+			if kasar and y > y_bot - 3:
+				col = col.darkened(0.35)
+			_set_px(img, x, y, col)
+
+# Atap dua lereng (proyeksi miring): lereng belakang tampak di atas bubungan, lereng depan di bawahnya.
+# e = tepi depan (y, x kiri, x kanan), r = bubungan, b = tepi belakang.
+func _bld_atap_dua(img: Image, y_e: int, xl_e: float, xr_e: float, y_r: int, xl_r: float, xr_r: float, y_b: int, xl_b: float, xr_b: float, base: Color, dark: Color, light: Color, mode: int, seed_val: int) -> void:
+	_bld_atap(img, y_b, y_r, xl_b, xr_b, xl_r, xr_r, base.darkened(0.22), dark.darkened(0.15), light.darkened(0.2), mode, seed_val + 7, false)
+	_bld_atap(img, y_r, y_e, xl_r, xr_r, xl_e, xr_e, base, dark, light, mode, seed_val, true)
+	_ik_rect(img, int(xl_r), y_r - 2, int(xr_r - xl_r), 4, dark.darkened(0.25))
+	_ik_rect(img, int(xl_r), y_r - 2, int(xr_r - xl_r), 1, light)
+
+# Jendela atap kecil (dormer) di lereng depan
+func _bld_dormer(img: Image, cx: int, y: int, w: int, h: int, wall: Color, roof: Color, roof_d: Color, glow: Color, frame: Color) -> void:
+	_ik_rect(img, cx - w / 2, y, w, h, wall)
+	_ik_rect(img, cx - w / 2, y, w, 2, wall.darkened(0.3))
+	_bld_jendela(img, cx - w / 4, y + 4, w / 2, h - 9, glow, frame)
+	_poly(img, [Vector2(cx - w / 2 - 4, y + 1), Vector2(cx, y - h / 2 - 2), Vector2(cx + w / 2 + 4, y + 1)], roof_d)
+	_poly(img, [Vector2(cx - w / 2 - 2, y), Vector2(cx, y - h / 2 + 1), Vector2(cx + w / 2 + 2, y)], roof)
+
+# Tangga lurus ke arah utara (layar atas). Dasar di y_bot; puncak di y_bot - (run + rise).
+func _bld_tangga(img: Image, cx: int, y_bot: int, half_w: int, run: float, rise: float, steps: int, tread: Color, riser: Color, edge: Color, stringer: Color) -> void:
+	var per: float = (run + rise) / float(steps)
+	var tread_h: int = maxi(2, int(round(run / float(steps))))
+	var x0: int = cx - half_w
+	var w: int = half_w * 2
+	var top_y: int = int(round(float(y_bot) - float(steps) * per))
+	_ik_rect(img, x0 - 3, top_y, 3, y_bot - top_y, stringer)
+	_ik_rect(img, x0 + w, top_y, 3, y_bot - top_y, stringer)
+	for k in range(steps - 1, -1, -1):
+		var y_t: int = int(round(float(y_bot) - float(k + 1) * per))
+		var y_b: int = int(round(float(y_bot) - float(k) * per))
+		_ik_rect(img, x0, y_t, w, y_b - y_t, riser)
+		_ik_rect(img, x0, y_t, w, tread_h, tread)
+		_ik_rect(img, x0, y_t, w, 1, edge)
+		_ik_rect(img, x0, y_t + tread_h, w, 1, riser.darkened(0.25))
+		for sx in range(x0 + 2, x0 + w - 1, 6):
+			if _hash2d(sx, k, 5) > 0.55:
+				_ik_rect(img, sx, y_t + 2, 1, maxi(1, tread_h - 3), tread.darkened(0.12))
+
+func _bld_pegangan_tangga(img: Image, cx: int, half_w: int, y_top: int, y_bot: int, mid: Color, dark: Color) -> void:
+	for side in [-1, 1]:
+		var rx: int = cx + side * (half_w + 6)
+		_ik_rect(img, rx - 1, y_top - 12, 3, y_bot - y_top + 12, mid)
+		_ik_rect(img, rx - 1, y_top - 12, 1, y_bot - y_top + 12, mid.lightened(0.2))
+		var yy: int = y_bot - 6
+		while yy > y_top:
+			_ik_rect(img, rx - 2, yy - 12, 5, 14, dark)
+			yy -= 26
+
+# ==============================================================================
+# RUMAH PURBA (144x136) - rumah kubah memanjang ke belakang
+# ==============================================================================
 func _buat_rumah_purba() -> ImageTexture:
-	var k := _buat_kanvas(56, 48)
+	var k := _buat_kanvas(144, 136)
 	var img: Image = k["img"]
-	var px: Callable = k["px"]
 	var hide: Array[Color] = [Color("#2e1b18"), Color("#573530"), Color("#6e453f"), Color("#9c6b63"), Color("#c99991")]
-	_oval(img, 28.0, 36.0, 24.0, 15.0, hide[0])
-	_oval(img, 28.0, 34.5, 22.5, 14.0, hide[1])
-	_oval(img, 26.0, 32.0, 19.0, 11.5, hide[2])
-	_oval(img, 22.0, 28.0, 11.0, 6.0, hide[3])
-	_oval(img, 20.0, 26.0, 5.0, 2.5, hide[4])
-	for lx in [14, 24, 34, 43]:
-		_tapered_limb(img, Vector2(lx, 42), Vector2(lx + (lx - 28) * 0.15, 22), 0.9, 0.6, hide[0], hide[0], hide[1])
-	for st in [Vector2(20, 36), Vector2(33, 31), Vector2(38, 38), Vector2(15, 31)]:
-		_oval(img, st.x, st.y, 1.6, 1.1, hide[0])
-	_tapered_limb(img, Vector2(27, 20), Vector2(24, 8), 1.0, 0.5, Color("#4a2912"), Color("#2a160a"), Color("#8c552b"))
-	_tapered_limb(img, Vector2(29, 20), Vector2(33, 9), 1.0, 0.5, Color("#4a2912"), Color("#2a160a"), Color("#8c552b"))
-	_poly(img, [Vector2(23, 44), Vector2(23, 36), Vector2(28, 31), Vector2(33, 36), Vector2(33, 44)], Color("#150a07"))
+	var bone: Array[Color] = [Color("#26211c"), Color("#4a423a"), Color("#70665b"), Color("#968b7e"), Color("#bab0a2"), Color("#dbd3c8"), Color("#f7f3ed")]
+	var wd_m := Color("#7a4a26")
+	var wd_d := Color("#3f2310")
+	var wd_h := Color("#a8693a")
+	# kubah belakang (lebih tinggi di layar = lebih jauh ke belakang) + punggung penghubung
+	_oval(img, 72.0, 50.0, 54.0, 32.0, hide[0])
+	_oval(img, 70.0, 48.0, 51.0, 30.0, hide[1])
+	_oval(img, 66.0, 42.0, 40.0, 20.0, hide[2])
+	_oval(img, 72.0, 72.0, 61.0, 34.0, hide[0])
+	_oval(img, 70.0, 70.0, 58.0, 32.0, hide[1])
+	# ranting kerangka mencuat di bubungan + lubang asap
+	for a in [-0.6, -0.3, 0.0, 0.3, 0.6]:
+		_tapered_limb(img, Vector2(72.0, 24.0), Vector2(72.0 + sin(a) * 24.0, 24.0 - cos(a) * 20.0), 1.5, 0.6, wd_m, wd_d, wd_h)
+	_oval(img, 72.0, 30.0, 7.0, 3.4, Color("#120807"))
+	# kubah depan berlapis
+	_oval(img, 72.0, 88.0, 64.0, 40.0, hide[0])
+	_oval(img, 70.0, 86.0, 61.0, 38.0, hide[1])
+	_oval(img, 66.0, 80.0, 52.0, 30.0, hide[2])
+	_oval(img, 58.0, 70.0, 34.0, 18.0, hide[3])
+	_oval(img, 52.0, 64.0, 16.0, 7.0, hide[4])
+	# jahitan antar lembar kulit
+	for i in range(7):
+		var bx: float = 72.0 + float(i - 3) * 9.0
+		_tapered_limb(img, Vector2(72.0, 52.0), Vector2(bx, 122.0), 0.9, 0.9, hide[0], hide[0], hide[1])
+		for sy in range(62, 120, 8):
+			var t: float = float(sy - 52) / 70.0
+			_oval(img, lerpf(72.0, bx, t), float(sy), 1.1, 0.8, hide[4])
+	# pintu + lembaran kulit penutup
+	_poly(img, [Vector2(58, 128), Vector2(58, 108), Vector2(64, 98), Vector2(80, 98), Vector2(86, 108), Vector2(86, 128)], Color("#120807"))
+	_oval(img, 74.0, 122.0, 8.0, 5.0, Color("#6b3412"))
+	_poly(img, [Vector2(58, 128), Vector2(58, 108), Vector2(63, 101), Vector2(71, 104), Vector2(67, 128)], hide[3])
+	_gambar_gading_melengkung(img, Vector2(50.0, 126.0), Vector2(52.0, 88.0), Vector2(72.0, 84.0), 3.2, 1.0, bone)
+	_gambar_gading_melengkung(img, Vector2(94.0, 126.0), Vector2(92.0, 88.0), Vector2(72.0, 84.0), 3.2, 1.0, bone)
+	_gambar_tengkorak_purba(img, Vector2(72.0, 76.0), 0.62, 0.0, bone)
+	# batu keliling dasar
+	for i in range(11):
+		var sx: float = 14.0 + float(i) * 11.6
+		_oval(img, sx, 127.0, 6.5, 3.8, Color("#454e59"))
+		_oval(img, sx - 0.5, 126.0, 5.2, 2.8, Color("#6c7682"))
+		_oval(img, sx - 1.2, 125.0, 2.6, 1.2, Color("#9aa8ba"))
+	# rak penjemur daging di kanan
+	_tapered_limb(img, Vector2(121.0, 127.0), Vector2(121.0, 94.0), 1.5, 1.3, wd_m, wd_d, wd_h)
+	_tapered_limb(img, Vector2(139.0, 127.0), Vector2(139.0, 94.0), 1.5, 1.3, wd_m, wd_d, wd_h)
+	_tapered_limb(img, Vector2(118.0, 96.0), Vector2(142.0, 96.0), 1.2, 1.2, wd_m, wd_d, wd_h)
+	for i in range(5):
+		var mx: int = 123 + i * 3 + (i % 2)
+		_ik_rect(img, mx, 98, 2, 12 + (i % 3) * 3, Color("#8a3b2a") if i % 2 == 0 else Color("#5c2418"))
 	_apply_selout(img)
-	_bayangan_tanah(img, 28.0, 43.0, 25.0, 4.0)
+	_bayangan_tanah(img, 72.0, 128.0, 70.0, 5.0)
+	_oval(img, 72.0, 22.0, 5.0, 3.0, Color(0.7, 0.7, 0.72, 0.45))
+	_oval(img, 76.0, 14.0, 4.0, 2.6, Color(0.7, 0.7, 0.72, 0.3))
 	return ImageTexture.create_from_image(img)
 
-# ---------- Rumah Panggung (72x76) ----------
-func _buat_rumah_panggung() -> ImageTexture:
-	var k := _buat_kanvas(72, 76)
+# ==============================================================================
+# GUBUK KAYU (120x136) - rumah balok, atap dua lereng memanjang ke belakang
+# ==============================================================================
+func _buat_gubuk_kayu() -> ImageTexture:
+	var k := _buat_kanvas(120, 136)
 	var img: Image = k["img"]
-	var px: Callable = k["px"]
-	for sx in [14, 26, 45, 57]:
-		_tapered_limb(img, Vector2(sx, 50), Vector2(sx, 71), 2.2, 2.6, Color("#7a4a26"), Color("#3b2210"), Color("#a86a3e"))
-	_bld_planks(img, 8, 46, 56, 5, false, 11)
-	_bld_planks(img, 14, 26, 44, 20, true, 12)
-	_poly(img, [Vector2(31, 46), Vector2(31, 33), Vector2(36, 30), Vector2(41, 33), Vector2(41, 46)], Color("#1c100a"))
-	px.call(Color("#ffd24c"), 46, 31, 7, 6)
-	px.call(Color("#4a2912"), 45, 30, 9, 1)
-	px.call(Color("#4a2912"), 45, 37, 9, 1)
-	px.call(Color("#4a2912"), 49, 30, 1, 8)
-	_tapered_limb(img, Vector2(28, 51), Vector2(21, 71), 1.0, 1.0, Color("#6b4423"), Color("#3b2210"), Color("#9a6a3c"))
-	_tapered_limb(img, Vector2(35, 51), Vector2(28, 71), 1.0, 1.0, Color("#6b4423"), Color("#3b2210"), Color("#9a6a3c"))
-	for ry in range(54, 70, 4):
-		var t: float = float(ry - 51) / 20.0
-		_tapered_limb(img, Vector2(lerpf(28, 21, t), ry), Vector2(lerpf(35, 28, t), ry), 0.6, 0.6, Color("#9a6a3c"), Color("#3b2210"), Color("#c18a53"))
-	_bld_thatch(img, 36.0, 4.0, 33.0, 30.0, Color("#e3b22b"), Color("#b8881a"), 13)
+	var log_m := Color("#7a4a26")
+	var log_d := Color("#3f2310")
+	var log_h := Color("#a8693a")
+	var ring := Color("#d9aa73")
+	var ring_d := Color("#9e6b3b")
+	for i in range(9):
+		_oval(img, 18.0 + float(i) * 10.5, 126.0, 6.5, 3.6, Color("#4b525b"))
+		_oval(img, 17.5 + float(i) * 10.5, 125.0, 5.2, 2.7, Color("#7b8591"))
+	# dinding balok bertumpuk (6 baris) dengan sambungan menonjol
+	for r in range(6):
+		var y: int = 86 + r * 7
+		var ext: int = 5 if r % 2 == 0 else 0
+		var xl: int = 20 - ext
+		var wl: int = 80 + ext * 2
+		_ik_rect(img, xl, y, wl, 7, log_m)
+		_ik_rect(img, xl, y, wl, 2, log_h)
+		_ik_rect(img, xl, y + 5, wl, 2, log_d)
+		for gx in range(24, 98, 9):
+			if _hash2d(gx, r, 31) > 0.5:
+				_ik_rect(img, gx, y + 3, 4, 1, log_d)
+		_oval(img, float(xl), float(y) + 3.5, 3.4, 3.6, ring_d)
+		_oval(img, float(xl), float(y) + 3.5, 2.0, 2.2, ring)
+		_oval(img, float(xl + wl), float(y) + 3.5, 3.4, 3.6, ring_d)
+		_oval(img, float(xl + wl), float(y) + 3.5, 2.0, 2.2, ring)
+	_ik_rect(img, 49, 96, 24, 32, log_d)
+	_bld_planks(img, 51, 98, 20, 30, true, 33)
+	_ik_rect(img, 66, 112, 2, 4, Color("#d4b07a"))
+	_bld_jendela(img, 28, 98, 12, 10, Color("#e8b04a"), log_d)
+	_bld_jendela(img, 84, 98, 12, 10, Color("#e8b04a"), log_d)
+	_ik_rect(img, 26, 112, 16, 4, Color("#2f5a28"))
+	for i in range(4):
+		_oval(img, 29.0 + float(i) * 4.0, 111.0, 1.6, 1.6, Color("#ef4444") if i % 2 == 0 else Color("#fef08a"))
+	# atap ijuk: lereng depan + lereng belakang (memanjang ke belakang)
+	_bld_atap_dua(img, 90, 2.0, 118.0, 42, 14.0, 106.0, 24, 10.0, 110.0, Color("#c9a24a"), Color("#8a6a22"), Color("#ecc96a"), 0, 35)
+	_bld_dormer(img, 60, 62, 20, 16, log_m, Color("#c9a24a"), Color("#8a6a22"), Color("#e8b04a"), log_d)
+	# cerobong batu di lereng belakang
+	_bld_bricks(img, 92, 12, 14, 38, 36, Color("#6c7682"))
+	_ik_rect(img, 90, 9, 18, 3, Color("#454e59"))
+	# kayu bakar, tunggul & kapak
+	for row in range(3):
+		for i in range(3 - row):
+			var fx: float = 106.0 + float(i) * 5.4 + float(row) * 2.7
+			_oval(img, fx, 122.0 - float(row) * 5.0, 3.0, 3.0, ring_d)
+			_oval(img, fx, 122.0 - float(row) * 5.0, 1.8, 1.8, ring)
+	_oval(img, 10.0, 125.0, 7.0, 3.5, log_d)
+	_oval(img, 10.0, 123.0, 6.0, 3.0, ring_d)
+	_oval(img, 10.0, 123.0, 3.6, 1.6, ring)
+	_tapered_limb(img, Vector2(12.0, 123.0), Vector2(15.0, 113.0), 1.0, 1.0, log_m, log_d, log_h)
+	_ik_rect(img, 13, 110, 6, 4, Color("#8b96a3"))
 	_apply_selout(img)
-	_bayangan_tanah(img, 36.0, 72.0, 28.0, 3.5)
+	_bayangan_tanah(img, 60.0, 128.0, 58.0, 4.5)
+	_oval(img, 98.0, 5.0, 5.0, 3.0, Color(0.8, 0.8, 0.82, 0.45))
 	return ImageTexture.create_from_image(img)
 
-# ---------- Rumah Batu (72x64) ----------
+# ==============================================================================
+# RUMAH BATU (208x200) - dinding batu, atap jerami dua lereng, cerobong
+# ==============================================================================
 func _buat_rumah_batu() -> ImageTexture:
-	var k := _buat_kanvas(72, 64)
+	var k := _buat_kanvas(208, 200)
 	var img: Image = k["img"]
-	var px: Callable = k["px"]
-	_bld_bricks(img, 10, 28, 52, 30, 21)
-	_poly(img, [Vector2(30, 58), Vector2(30, 44), Vector2(36, 38), Vector2(42, 44), Vector2(42, 58)], Color("#1c100a"))
-	_poly(img, [Vector2(29, 58), Vector2(29, 43), Vector2(36, 36), Vector2(43, 43), Vector2(43, 58)], Color("#5c361a"))
-	_poly(img, [Vector2(31, 58), Vector2(31, 44), Vector2(36, 39), Vector2(41, 44), Vector2(41, 58)], Color("#241309"))
-	px.call(Color("#ffd24c"), 14, 36, 8, 7)
-	px.call(Color("#3b2210"), 13, 35, 10, 1)
-	px.call(Color("#3b2210"), 13, 43, 10, 1)
-	px.call(Color("#3b2210"), 18, 35, 1, 9)
-	_bld_bricks(img, 50, 10, 8, 18, 22, Color("#6c7682"))
-	px.call(Color("#9aa3ad"), 49, 9, 10, 2)
-	_bld_thatch(img, 36.0, 10.0, 34.0, 30.0, Color("#b07a3a"), Color("#7d5226"), 23)
+	var oy: int = 42
+	var wd_d := Color("#3b2210")
+	var wd_m := Color("#7a4a26")
+	var wd_h := Color("#a8693a")
+	_bld_bricks(img, 24, oy + 66, 160, 84, 21, Color("#7b8591"))
+	for cy in range(oy + 66, oy + 150, 12):
+		_ik_rect(img, 24, cy, 8, 10, Color("#a3adb9"))
+		_ik_rect(img, 176, cy, 8, 10, Color("#a3adb9"))
+	_ik_rect(img, 24, oy + 146, 160, 4, Color("#4b525b"))
+	_poly(img, [Vector2(86, oy + 150), Vector2(86, oy + 110), Vector2(92, oy + 100), Vector2(116, oy + 100), Vector2(122, oy + 110), Vector2(122, oy + 150)], wd_d)
+	_poly(img, [Vector2(89, oy + 150), Vector2(89, oy + 111), Vector2(94, oy + 103), Vector2(114, oy + 103), Vector2(119, oy + 111), Vector2(119, oy + 150)], wd_m)
+	_ik_rect(img, 103, oy + 103, 2, 47, wd_d)
+	for hy in [112, 130]:
+		_ik_rect(img, 89, oy + hy, 30, 2, Color("#3f4650"))
+	_oval(img, 100.0, float(oy + 130), 1.6, 1.6, Color("#d4b07a"))
+	_ik_rect(img, 82, oy + 150, 40, 4, Color("#6c7682"))
+	_ik_rect(img, 78, oy + 154, 48, 3, Color("#59616b"))
+	for wx in [44, 144]:
+		_ik_rect(img, wx - 8, oy + 86, 8, 22, wd_m)
+		_ik_rect(img, wx + 24, oy + 86, 8, 22, wd_m)
+		_bld_jendela(img, wx, oy + 86, 24, 22, Color("#e8b04a"), wd_d)
+		_ik_rect(img, wx - 2, oy + 112, 28, 6, wd_m)
+		_ik_rect(img, wx - 2, oy + 112, 28, 1, wd_h)
+		for i in range(6):
+			_oval(img, float(wx) + float(i) * 4.4, float(oy + 111), 2.2, 2.2, Color("#2f5a28"))
+			_set_px(img, wx + i * 4 + (i % 2), oy + 108, Color("#f472b6") if i % 2 == 0 else Color("#fde047"))
+	# atap jerami dua lereng (lereng belakang terlihat di atas bubungan)
+	_bld_atap_dua(img, 114, 2.0, 206.0, 46, 22.0, 186.0, 16, 12.0, 196.0, Color("#b07a3a"), Color("#7d5226"), Color("#d49a56"), 0, 23)
+	_bld_dormer(img, 104, 74, 26, 20, Color("#8a8f98"), Color("#b07a3a"), Color("#7d5226"), Color("#e8b04a"), wd_d)
+	_ik_rect(img, 20, 100, 168, 2, wd_d)
+	# cerobong menembus lereng belakang
+	_bld_bricks(img, 148, 12, 16, 46, 24, Color("#6c7682"))
+	_ik_rect(img, 146, 9, 20, 4, Color("#454e59"))
+	for row in range(4):
+		for i in range(5 - row):
+			var fx: float = 170.0 + float(i) * 5.2 + float(row) * 2.6
+			_oval(img, fx, float(oy + 146) - float(row) * 5.2, 3.0, 3.0, Color("#9e6b3b"))
+			_oval(img, fx, float(oy + 146) - float(row) * 5.2, 1.8, 1.8, Color("#d9aa73"))
+	_ik_rect(img, 130, oy + 98, 1, 6, wd_d)
+	_oval(img, 130.5, float(oy + 107), 3.2, 4.2, Color("#ffcf5a"))
 	_apply_selout(img)
-	_bayangan_tanah(img, 36.0, 59.0, 31.0, 3.5)
+	_bayangan_tanah(img, 104.0, float(oy + 152), 100.0, 5.5)
+	_oval(img, 156.0, 5.0, 6.0, 3.4, Color(0.8, 0.8, 0.82, 0.45))
 	return ImageTexture.create_from_image(img)
 
-# ---------- Lumbung Desa (80x72) ----------
-func _buat_lumbung_desa() -> ImageTexture:
-	var k := _buat_kanvas(80, 72)
+# ==============================================================================
+# RUMAH PANGGUNG (232x328) - badan panjang ke belakang, atap dua lereng, tangga bisa dinaiki
+# layer 0 = dasar   layer 1 = atap
+# ==============================================================================
+func _buat_rumah_panggung(layer: int = 0) -> ImageTexture:
+	var k := _buat_kanvas(232, 328)
 	var img: Image = k["img"]
-	var px: Callable = k["px"]
-	_bld_bricks(img, 10, 60, 60, 6, 31, Color("#66707a"))
-	_bld_planks(img, 12, 30, 56, 30, false, 32)
-	px.call(Color("#3b2210"), 12, 30, 56, 1)
-	_poly(img, [Vector2(30, 60), Vector2(30, 44), Vector2(50, 44), Vector2(50, 60)], Color("#2a160a"))
-	px.call(Color("#6b4423"), 31, 45, 9, 15)
-	px.call(Color("#6b4423"), 41, 45, 8, 15)
-	px.call(Color("#1c100a"), 40, 45, 1, 15)
-	px.call(Color("#c9a24a"), 32, 51, 7, 1)
-	px.call(Color("#c9a24a"), 42, 51, 6, 1)
-	_oval(img, 40.0, 36.0, 3.2, 3.2, Color("#1c100a"))
-	_oval(img, 40.0, 35.5, 2.2, 2.2, Color("#ffd24c"))
-	_bld_thatch(img, 40.0, 6.0, 42.0, 34.0, Color("#e3b22b"), Color("#b8881a"), 33)
-	for sk in [Vector2(60, 60), Vector2(66, 62), Vector2(62, 54)]:
-		_oval(img, sk.x, sk.y, 4.5, 3.8, Color("#9a7b4f"))
-		_oval(img, sk.x - 1.0, sk.y - 1.0, 3.2, 2.6, Color("#d6b97b"))
-		px.call(Color("#6b5232"), int(sk.x - 1), int(sk.y - 4), 3, 1)
-	_apply_selout(img)
-	_bayangan_tanah(img, 40.0, 67.0, 36.0, 3.8)
+	var st: Dictionary = BUILDING_PLAN["rumah_panggung"]["stair"]
+	var oy: int = 88
+	var wd_m := Color("#8c552b")
+	var wd_d := Color("#4a2912")
+	var wd_h := Color("#b57643")
+	if layer == 0:
+		# kolong gelap, anyaman & balok pengikat
+		_ik_rect(img, 28, oy + 140, 176, 38, Color("#1d1109"))
+		_ik_rect(img, 28, oy + 140, 176, 6, Color("#120a05"))
+		for bx in range(32, 202, 14):
+			_ik_rect(img, bx, oy + 146, 2, 30, Color("#2a190c"))
+		_ik_rect(img, 28, oy + 162, 176, 3, Color("#35200f"))
+		for ptx in [30, 72, 152, 194]:
+			_bld_tiang(img, ptx, oy + 136, oy + 178, 9, wd_m, wd_d, wd_h)
+			_oval(img, float(ptx) + 4.5, float(oy + 178), 7.5, 3.2, Color("#59616b"))
+			_oval(img, float(ptx) + 4.0, float(oy + 177), 6.0, 2.3, Color("#8a949e"))
+		_bld_planks(img, 26, oy + 132, 180, 10, false, 71)
+		_ik_rect(img, 26, oy + 141, 180, 2, wd_d)
+		# lantai beranda
+		_bld_planks(img, 26, oy + 84, 180, 48, false, 72)
+		_bld_gelap(img, 26, oy + 84, 180, 8, 0.22)
+		_ik_rect(img, 26, oy + 84, 180, 1, wd_d)
+		# dinding rumah (tinggi)
+		_bld_planks(img, 34, oy + 18, 164, 66, true, 73)
+		_bld_gelap(img, 34, oy + 18, 164, 6, 0.25)
+		_ik_rect(img, 34, oy + 80, 164, 4, wd_d)
+		_bld_tiang(img, 30, oy + 14, oy + 88, 8, wd_m, wd_d, wd_h)
+		_bld_tiang(img, 194, oy + 14, oy + 88, 8, wd_m, wd_d, wd_h)
+		# pintu terbuka
+		_ik_rect(img, 99, oy + 42, 34, 44, wd_d)
+		_ik_rect(img, 102, oy + 46, 28, 38, Color("#0e0805"))
+		_ik_rect(img, 106, oy + 52, 22, 32, Color("#2b1a0c"))
+		_oval(img, 120.0, float(oy + 70), 4.0, 8.0, Color("#6b3d12"))
+		_bld_planks(img, 102, oy + 46, 8, 38, true, 74)
+		_bld_jendela(img, 50, oy + 48, 26, 18, Color("#e8b04a"), wd_d)
+		_bld_jendela(img, 156, oy + 48, 26, 18, Color("#e8b04a"), wd_d)
+		for i in range(3):
+			_ik_rect(img, 84 + i * 5, oy + 46, 1, 6 + i * 2, wd_d)
+			_oval(img, 84.5 + float(i) * 5.0, float(oy + 54 + i * 2), 2.0, 3.4, Color("#e0b030"))
+		for i in range(4):
+			_oval(img, 140.0 + float(i) * 3.6, float(oy + 52), 1.4, 3.0, Color("#dc2626"))
+		# pagar beranda rendah + celah tangga
+		_bld_tiang(img, 24, oy + 92, oy + 134, 7, wd_m, wd_d, wd_h)
+		_bld_tiang(img, 201, oy + 92, oy + 134, 7, wd_m, wd_d, wd_h)
+		_bld_pagar(img, 26, 92, oy + 132, 10, wd_m, wd_h)
+		_bld_pagar(img, 140, 206, oy + 132, 10, wd_m, wd_h)
+		_ik_rect(img, 26, oy + 100, 3, 32, wd_m)
+		_ik_rect(img, 203, oy + 100, 3, 32, wd_m)
+		# tangga
+		_bld_tangga(img, 116, 320, int(st["half_w"]), float(st["run"]), float(st["rise"]), 8, Color("#c0894f"), Color("#7a4a26"), Color("#e0b078"), Color("#5a3219"))
+		_bld_pegangan_tangga(img, 116, int(st["half_w"]), oy + 132, 318, wd_m, wd_d)
+		_ik_rect(img, 84, 318, 64, 4, Color("#6c7682"))
+		_apply_selout(img)
+		_bayangan_tanah(img, 116.0, 276.0, 112.0, 15.0)
+		_bayangan_tanah(img, 116.0, 321.0, 36.0, 4.0)
+	else:
+		var straw := Color("#c8a04a")
+		var straw_d := Color("#8a6a22")
+		var straw_h := Color("#ecc96a")
+		_bld_atap_dua(img, 126, 2.0, 230.0, 32, 14.0, 218.0, 6, 8.0, 224.0, straw, straw_d, straw_h, 0, 74)
+		# jendela atap + tali pengikat + ventilasi asap
+		_bld_dormer(img, 116, 78, 34, 22, wd_m, straw, straw_d, Color("#e8b04a"), wd_d)
+		for sy in [54, 98, 114]:
+			var t: float = float(sy - 32) / 94.0
+			_ik_rect(img, int(lerpf(14.0, 2.0, t)) + 3, sy, int(lerpf(204.0, 228.0, t)) - 6, 2, wd_d)
+		_bld_tiang(img, 178, 8, 30, 8, wd_m, wd_d, wd_h)
+		_oval(img, 182.0, 8.0, 7.0, 3.0, Color("#150c08"))
+		# tanduk bubungan menyilang di kedua ujung
+		for sx in [14, 218]:
+			_tapered_limb(img, Vector2(float(sx), 36.0), Vector2(float(sx) - 10.0, 20.0), 1.8, 0.8, wd_m, wd_d, wd_h)
+			_tapered_limb(img, Vector2(float(sx), 36.0), Vector2(float(sx) + 10.0, 20.0), 1.8, 0.8, wd_m, wd_d, wd_h)
+		# papan tepi atap kiri-kanan
+		_ik_rect(img, 2, 118, 4, 8, wd_d)
+		_ik_rect(img, 226, 118, 4, 8, wd_d)
+		_apply_selout(img)
 	return ImageTexture.create_from_image(img)
 
-# ---------- Rumah Joglo (104x84) ----------
-func _buat_rumah_joglo() -> ImageTexture:
-	var k := _buat_kanvas(104, 84)
+# ==============================================================================
+# LUMBUNG DESA (224x272)
+# ==============================================================================
+func _buat_lumbung_desa(layer: int = 0) -> ImageTexture:
+	var k := _buat_kanvas(224, 272)
 	var img: Image = k["img"]
-	var px: Callable = k["px"]
-	var terra := Color("#b4532a")
-	var terra_band := Color("#8a3a1c")
-	# lantai & tangga batu
-	_bld_bricks(img, 8, 72, 88, 8, 41, Color("#8a8f96"))
-	px.call(Color("#a9aeb5"), 8, 72, 88, 1)
-	# ruang terbuka (pendopo)
-	px.call(Color("#1a0d08"), 14, 50, 76, 22)
-	px.call(Color("#2a160e"), 14, 50, 76, 3)
-	_poly(img, [Vector2(40, 72), Vector2(40, 60), Vector2(52, 54), Vector2(64, 60), Vector2(64, 72)], Color("#0f0705"))
-	_oval(img, 52.0, 58.0, 2.4, 2.8, Color("#ffcf5a"))
-	# soko guru (tiang kayu)
-	for sx in [14, 30, 50, 73, 88]:
-		_tapered_limb(img, Vector2(sx, 50), Vector2(sx, 72), 2.4, 2.6, Color("#7c2d12"), Color("#3a0f05"), Color("#b4532a"))
-		px.call(Color("#e0a63a"), sx - 1, 52, 3, 1)
-	# atap bawah (penanggap)
-	_poly(img, [Vector2(4, 52), Vector2(100, 52), Vector2(84, 30), Vector2(20, 30)], terra)
-	_bld_tile_bands(img, 31, 52, 4, 100, terra, terra_band)
-	_poly(img, [Vector2(6, 52), Vector2(98, 52), Vector2(97, 49), Vector2(7, 49)], terra_band)
-	# atap atas (brunjung)
-	_poly(img, [Vector2(28, 31), Vector2(76, 31), Vector2(64, 10), Vector2(40, 10)], Color("#c4623a"))
-	_bld_tile_bands(img, 11, 31, 28, 76, Color("#c4623a"), Color("#8f3d1d"))
-	px.call(Color("#3a0f05"), 38, 8, 28, 3)
-	px.call(Color("#e0a63a"), 40, 7, 24, 1)
-	_apply_selout(img)
-	_bayangan_tanah(img, 52.0, 80.0, 46.0, 3.5)
+	var st: Dictionary = BUILDING_PLAN["lumbung_desa"]["stair"]
+	var oy: int = 80
+	var wd_m := Color("#8c552b")
+	var wd_d := Color("#4a2912")
+	var wd_h := Color("#b57643")
+	if layer == 0:
+		_ik_rect(img, 30, oy + 134, 164, 20, Color("#1d1109"))
+		_ik_rect(img, 30, oy + 134, 164, 4, Color("#120a05"))
+		for ptx in [32, 78, 134, 180]:
+			_bld_tiang(img, ptx, oy + 130, oy + 152, 9, wd_m, wd_d, wd_h)
+			_oval(img, float(ptx) + 4.5, float(oy + 152), 8.0, 3.2, Color("#59616b"))
+			_oval(img, float(ptx) + 4.5, float(oy + 130), 8.0, 2.4, Color("#aab0b8"))
+		_bld_planks(img, 26, oy + 124, 172, 8, false, 111)
+		_ik_rect(img, 26, oy + 131, 172, 2, wd_d)
+		_bld_planks(img, 26, oy + 84, 172, 40, false, 112)
+		_bld_gelap(img, 26, oy + 84, 172, 6, 0.22)
+		_bld_planks(img, 34, oy + 22, 156, 62, false, 113)
+		_ik_rect(img, 34, oy + 80, 156, 4, wd_d)
+		_bld_tiang(img, 30, oy + 18, oy + 88, 8, wd_m, wd_d, wd_h)
+		_bld_tiang(img, 186, oy + 18, oy + 88, 8, wd_m, wd_d, wd_h)
+		for vx in range(56, 70, 3):
+			_ik_rect(img, vx, oy + 34, 2, 12, Color("#150c08"))
+		for vx in range(150, 164, 3):
+			_ik_rect(img, vx, oy + 34, 2, 12, Color("#150c08"))
+		_ik_rect(img, 94, oy + 40, 36, 44, wd_d)
+		_bld_planks(img, 97, oy + 44, 14, 40, true, 114)
+		_bld_planks(img, 113, oy + 44, 14, 40, true, 115)
+		_ik_rect(img, 97, oy + 58, 30, 3, Color("#3f4650"))
+		_ik_rect(img, 97, oy + 72, 30, 3, Color("#3f4650"))
+		_ik_rect(img, 110, oy + 44, 4, 40, wd_d)
+		for sk in [Vector2(46, 100), Vector2(56, 106), Vector2(168, 100)]:
+			_oval(img, sk.x, sk.y + float(oy), 7.0, 6.0, Color("#9a7b4f"))
+			_oval(img, sk.x - 1.5, sk.y + float(oy) - 1.5, 5.0, 4.0, Color("#d6b97b"))
+			_ik_rect(img, int(sk.x) - 2, oy + int(sk.y) - 8, 4, 2, Color("#6b5232"))
+		_oval(img, 180.0, float(oy + 106), 8.0, 8.0, Color("#6e3a1e"))
+		_oval(img, 179.0, float(oy + 105), 6.5, 6.5, Color("#a05a2c"))
+		_ik_rect(img, 175, oy + 94, 9, 4, Color("#a05a2c"))
+		_bld_pagar(img, 26, 92, oy + 124, 10, wd_m, wd_h)
+		_bld_pagar(img, 132, 198, oy + 124, 10, wd_m, wd_h)
+		_ik_rect(img, 26, oy + 92, 3, 32, wd_m)
+		_ik_rect(img, 195, oy + 92, 3, 32, wd_m)
+		_bld_tangga(img, 112, 264, int(st["half_w"]), float(st["run"]), float(st["rise"]), 5, Color("#c0894f"), Color("#7a4a26"), Color("#e0b078"), Color("#5a3219"))
+		_bld_pegangan_tangga(img, 112, int(st["half_w"]), oy + 124, 262, wd_m, wd_d)
+		_apply_selout(img)
+		_bayangan_tanah(img, 112.0, float(oy + 164), 100.0, 12.0)
+		_bayangan_tanah(img, 112.0, 265.0, 32.0, 4.0)
+	else:
+		var straw := Color("#d6b24a")
+		var straw_d := Color("#9a7a22")
+		var straw_h := Color("#f2d56e")
+		_bld_atap_dua(img, 126, 2.0, 222.0, 32, 14.0, 210.0, 6, 8.0, 216.0, straw, straw_d, straw_h, 0, 116)
+		_bld_dormer(img, 112, 76, 30, 20, wd_m, straw, straw_d, Color("#e8b04a"), wd_d)
+		for sy in [52, 96, 112]:
+			var t: float = float(sy - 32) / 94.0
+			_ik_rect(img, int(lerpf(14.0, 2.0, t)) + 3, sy, int(lerpf(196.0, 220.0, t)) - 6, 2, wd_d)
+		for sx in [14, 210]:
+			_tapered_limb(img, Vector2(float(sx), 36.0), Vector2(float(sx) - 9.0, 20.0), 1.7, 0.8, wd_m, wd_d, wd_h)
+			_tapered_limb(img, Vector2(float(sx), 36.0), Vector2(float(sx) + 9.0, 20.0), 1.7, 0.8, wd_m, wd_d, wd_h)
+		_apply_selout(img)
 	return ImageTexture.create_from_image(img)
 
-# ---------- Rumah Kepala Suku / Bangsawan (96x92) ----------
-func _buat_rumah_bangsawan() -> ImageTexture:
-	var k := _buat_kanvas(96, 92)
+# ==============================================================================
+# RUMAH JOGLO (272x318) - pendopo + omah dalem panjang ke belakang, atap bertingkat
+# ==============================================================================
+func _buat_rumah_joglo(layer: int = 0) -> ImageTexture:
+	var k := _buat_kanvas(272, 318)
 	var img: Image = k["img"]
-	var px: Callable = k["px"]
-	_bld_bricks(img, 8, 56, 80, 30, 51, Color("#7b8591"))
-	_bld_planks(img, 14, 36, 68, 20, true, 52)
-	px.call(Color("#2a160a"), 14, 36, 68, 1)
-	px.call(Color("#2a160a"), 14, 55, 68, 1)
-	# pintu besar berpaku besi
-	_poly(img, [Vector2(38, 86), Vector2(38, 66), Vector2(48, 58), Vector2(58, 66), Vector2(58, 86)], Color("#1c100a"))
-	_poly(img, [Vector2(40, 86), Vector2(40, 67), Vector2(48, 60), Vector2(56, 67), Vector2(56, 86)], Color("#4a2912"))
-	for iy in [68, 74, 80]:
-		px.call(Color("#8b96a3"), 40, iy, 16, 1)
-	px.call(Color("#1c100a"), 47, 60, 2, 26)
-	# jendela
-	for wx in [18, 70]:
-		px.call(Color("#ffd24c"), wx, 64, 8, 8)
-		px.call(Color("#2a160a"), wx - 1, 63, 10, 1)
-		px.call(Color("#2a160a"), wx - 1, 72, 10, 1)
-		px.call(Color("#2a160a"), wx + 3, 63, 1, 10)
-	# spanduk merah
-	_poly(img, [Vector2(60, 58), Vector2(68, 58), Vector2(68, 82), Vector2(64, 78), Vector2(60, 82)], Color("#991b1b"))
-	px.call(Color("#facc15"), 62, 62, 4, 1)
-	# atap curam bergenteng gelap
-	_poly(img, [Vector2(48, 4), Vector2(2, 38), Vector2(94, 38)], Color("#3d2a22"))
-	_bld_tile_bands(img, 6, 38, 2, 94, Color("#3d2a22"), Color("#251912"))
-	_poly(img, [Vector2(48, 6), Vector2(14, 34), Vector2(40, 34)], Color("#5a4036"))
-	# tanduk kerbau di puncak
-	_tapered_limb(img, Vector2(48, 6), Vector2(40, -1), 1.4, 0.5, Color("#e8dcc0"), Color("#9a8c70"), Color("#fbf5e4"))
-	_tapered_limb(img, Vector2(48, 6), Vector2(56, -1), 1.4, 0.5, Color("#e8dcc0"), Color("#9a8c70"), Color("#fbf5e4"))
-	_apply_selout(img)
-	_bayangan_tanah(img, 48.0, 87.0, 42.0, 3.8)
+	var st: Dictionary = BUILDING_PLAN["rumah_joglo"]["stair"]
+	var oy: int = 126
+	var gold := Color("#e0a63a")
+	var red := Color("#7c2d12")
+	var red_d := Color("#3a0f05")
+	var red_h := Color("#b4532a")
+	if layer == 0:
+		# lantai pendopo
+		_ik_rect(img, 22, oy + 66, 228, 60, Color("#b3a894"))
+		for gx in range(22, 250, 14):
+			_ik_rect(img, gx, oy + 66, 1, 60, Color("#968c79"))
+		for gy in range(oy + 66, oy + 126, 12):
+			_ik_rect(img, 22, gy, 228, 1, Color("#968c79"))
+		for i in range(70):
+			var nx: int = 22 + int(_hash2d(i, 1, 85) * 226.0)
+			var ny: int = oy + 66 + int(_hash2d(i, 2, 85) * 58.0)
+			_set_px(img, nx, ny, Color("#c9bfa9") if i % 2 == 0 else Color("#8c826f"))
+		_bld_gelap(img, 22, oy + 66, 228, 7, 0.22)
+		# dinding omah dalem berukir (terlihat saat atap memudar)
+		_bld_planks(img, 56, oy + 8, 160, 58, true, 81)
+		_ik_rect(img, 56, oy + 8, 160, 3, gold)
+		_ik_rect(img, 56, oy + 63, 160, 3, gold)
+		_ik_rect(img, 120, oy + 14, 32, 52, red_d)
+		_ik_rect(img, 123, oy + 17, 26, 49, Color("#120806"))
+		_ik_rect(img, 123, oy + 17, 13, 49, Color("#5c2e12"))
+		_ik_rect(img, 136, oy + 17, 13, 49, Color("#6e381a"))
+		_bld_jendela(img, 68, oy + 24, 18, 14, Color("#e8b04a"), red_d)
+		_bld_jendela(img, 186, oy + 24, 18, 14, Color("#e8b04a"), red_d)
+		for cxx in [72, 200]:
+			_bld_tiang(img, cxx, oy + 14, oy + 80, 8, red, red_d, red_h)
+			_ik_rect(img, cxx - 1, oy + 36, 10, 2, gold)
+			_ik_rect(img, cxx - 1, oy + 76, 10, 2, gold)
+		_ik_rect(img, 94, oy + 58, 2, 20, red_d)
+		_ik_rect(img, 116, oy + 58, 2, 20, red_d)
+		_ik_rect(img, 94, oy + 58, 24, 2, red_d)
+		_oval(img, 106.0, float(oy + 70), 7.0, 7.0, Color("#7a5520"))
+		_oval(img, 106.0, float(oy + 70), 5.6, 5.6, Color("#c08a3e"))
+		_oval(img, 105.0, float(oy + 69), 2.2, 2.2, Color("#ffd98a"))
+		_ik_rect(img, 135, oy + 40, 1, 18, red_d)
+		_oval(img, 135.5, float(oy + 62), 3.2, 4.4, Color("#ffcf5a"))
+		# jagang batu
+		_bld_bricks(img, 22, oy + 126, 228, 18, 82, Color("#8f9399"))
+		_ik_rect(img, 22, oy + 126, 228, 2, Color("#c3c7cc"))
+		_ik_rect(img, 22, oy + 142, 228, 2, Color("#4a4f55"))
+		# tiang sudut depan menopang tepi atap (di luar jalur Chief)
+		for cxx in [20, 243]:
+			_bld_tiang(img, cxx, 176, oy + 130, 9, red, red_d, red_h)
+			_ik_rect(img, cxx - 1, 176, 11, 2, gold)
+			_ik_rect(img, cxx - 1, 228, 11, 2, gold)
+			_oval(img, float(cxx) + 4.5, float(oy + 130), 8.0, 3.0, Color("#59616b"))
+		_bld_tangga(img, 136, 310, int(st["half_w"]), float(st["run"]), float(st["rise"]), 4, Color("#aab0b8"), Color("#6b727b"), Color("#d3d8de"), Color("#4a4f55"))
+		for lx in [96, 176]:
+			_oval(img, float(lx), 284.0, 5.0, 8.0, Color("#6b727b"))
+			_oval(img, float(lx) - 1.0, 282.0, 3.5, 5.0, Color("#aab0b8"))
+		_apply_selout(img)
+		_bayangan_tanah(img, 136.0, 276.0, 128.0, 12.0)
+		_bayangan_tanah(img, 136.0, 311.0, 44.0, 4.0)
+	else:
+		var tile := Color("#b4532a")
+		var dark := Color("#7a2f16")
+		var light := Color("#d9774a")
+		# penanggap (atap bawah): lereng depan + lereng belakang yang sangat panjang
+		_bld_atap_dua(img, 176, 4.0, 268.0, 66, 40.0, 232.0, 4, 30.0, 242.0, tile, dark, light, 1, 83)
+		# brunjung (atap atas)
+		_bld_atap_dua(img, 82, 66.0, 206.0, 30, 92.0, 180.0, 20, 84.0, 188.0, tile.lightened(0.06), dark, light, 1, 84)
+		_ik_rect(img, 92, 27, 88, 4, gold)
+		_oval(img, 136.0, 24.0, 4.5, 4.5, gold)
+		_ik_rect(img, 4, 174, 264, 2, gold)
+		_ik_rect(img, 66, 80, 140, 2, gold)
+		_ik_rect(img, 40, 64, 192, 2, gold)
+		_apply_selout(img)
 	return ImageTexture.create_from_image(img)
 
-# ---------- Benteng Desa (112x92) ----------
-func _buat_benteng_desa() -> ImageTexture:
-	var k := _buat_kanvas(112, 92)
+# ==============================================================================
+# RUMAH BANGSAWAN (248x308)
+# ==============================================================================
+func _buat_rumah_bangsawan(layer: int = 0) -> ImageTexture:
+	var k := _buat_kanvas(248, 308)
 	var img: Image = k["img"]
-	var px: Callable = k["px"]
-	# tembok utama
-	_bld_bricks(img, 6, 44, 100, 42, 61, Color("#6f7882"))
-	for cx in range(8, 104, 12):
-		_bld_bricks(img, cx, 38, 8, 7, 62, Color("#7b8591"))   # gigi benteng
-	# dua menara
-	for tx in [4, 80]:
-		_bld_bricks(img, tx, 20, 28, 66, 63 + tx, Color("#79838e"))
-		for cx2 in range(tx + 1, tx + 27, 8):
-			_bld_bricks(img, cx2, 14, 5, 7, 64, Color("#86909b"))
-		px.call(Color("#150c08"), tx + 11, 34, 6, 10)       # celah panah
-		px.call(Color("#150c08"), tx + 11, 56, 6, 10)
-		_poly(img, [Vector2(tx + 14, 2), Vector2(tx + 2, 20), Vector2(tx + 26, 20)], Color("#7f1d1d"))
-		_bld_tile_bands(img, 4, 20, tx, tx + 28, Color("#7f1d1d"), Color("#5b1010"))
-	# gerbang
-	_poly(img, [Vector2(44, 86), Vector2(44, 62), Vector2(56, 52), Vector2(68, 62), Vector2(68, 86)], Color("#150c08"))
-	_poly(img, [Vector2(46, 86), Vector2(46, 63), Vector2(56, 55), Vector2(66, 63), Vector2(66, 86)], Color("#2e1b0f"))
-	for gx in range(48, 66, 4):
-		px.call(Color("#8b96a3"), gx, 62, 1, 24)
-	for gy in [66, 72, 78]:
-		px.call(Color("#8b96a3"), 46, gy, 20, 1)
-	# panji
-	_poly(img, [Vector2(54, 40), Vector2(60, 40), Vector2(60, 52), Vector2(57, 49), Vector2(54, 52)], Color("#b91c1c"))
-	_apply_selout(img)
-	_bayangan_tanah(img, 56.0, 87.0, 50.0, 3.8)
+	var st: Dictionary = BUILDING_PLAN["rumah_bangsawan"]["stair"]
+	var oy: int = 92
+	var wd_m := Color("#6e3f20")
+	var wd_d := Color("#2a160a")
+	var wd_h := Color("#9a6a3c")
+	var gold := Color("#e0a63a")
+	if layer == 0:
+		_ik_rect(img, 24, oy + 102, 200, 48, Color("#a39b8f"))
+		for gx in range(24, 224, 16):
+			_ik_rect(img, gx, oy + 102, 1, 48, Color("#857d71"))
+		for gy in range(oy + 102, oy + 150, 12):
+			_ik_rect(img, 24, gy, 200, 1, Color("#857d71"))
+		_bld_gelap(img, 24, oy + 102, 200, 7, 0.22)
+		_bld_bricks(img, 24, oy + 150, 200, 22, 92, Color("#7b8591"))
+		_ik_rect(img, 24, oy + 150, 200, 2, Color("#b3bcc6"))
+		_ik_rect(img, 24, oy + 170, 200, 2, Color("#454e59"))
+		_bld_bricks(img, 34, oy + 72, 180, 30, 93, Color("#7b8591"))
+		_bld_planks(img, 34, oy + 42, 180, 30, true, 94)
+		_ik_rect(img, 34, oy + 72, 180, 3, wd_d)
+		_ik_rect(img, 34, oy + 42, 180, 3, gold)
+		for px_x in [34, 98, 148, 206]:
+			_bld_tiang(img, px_x, oy + 40, oy + 102, 8, wd_m, wd_d, wd_h)
+		_poly(img, [Vector2(98, oy + 102), Vector2(98, oy + 74), Vector2(104, oy + 62), Vector2(144, oy + 62), Vector2(150, oy + 74), Vector2(150, oy + 102)], wd_d)
+		_bld_planks(img, 101, oy + 66, 22, 36, true, 95)
+		_bld_planks(img, 125, oy + 66, 22, 36, true, 96)
+		_ik_rect(img, 123, oy + 66, 2, 36, wd_d)
+		for sy in [72, 82, 92]:
+			_ik_rect(img, 101, oy + sy, 46, 2, Color("#3f4650"))
+		for i in range(6):
+			_ik_pts(img, [Vector2(104 + i * 8, oy + 77), Vector2(104 + i * 8, oy + 87)], Color("#aab0b8"))
+		_oval(img, 119.0, float(oy + 90), 2.0, 2.0, gold)
+		_oval(img, 129.0, float(oy + 90), 2.0, 2.0, gold)
+		_bld_jendela(img, 56, oy + 58, 22, 18, Color("#e8b04a"), wd_d)
+		_bld_jendela(img, 170, oy + 58, 22, 18, Color("#e8b04a"), wd_d)
+		_poly(img, [Vector2(40, oy + 46), Vector2(52, oy + 46), Vector2(52, oy + 82), Vector2(46, oy + 76), Vector2(40, oy + 82)], Color("#991b1b"))
+		_poly(img, [Vector2(196, oy + 46), Vector2(208, oy + 46), Vector2(208, oy + 82), Vector2(202, oy + 76), Vector2(196, oy + 82)], Color("#991b1b"))
+		_ik_rect(img, 42, oy + 50, 8, 2, gold)
+		_ik_rect(img, 198, oy + 50, 8, 2, gold)
+		for tx in [86, 160]:
+			_ik_rect(img, tx, oy + 76, 3, 24, wd_m)
+			_oval(img, float(tx) + 1.5, float(oy + 72), 3.2, 4.6, Color("#ea580c"))
+			_oval(img, float(tx) + 1.5, float(oy + 73), 1.8, 2.6, Color("#fde047"))
+		for cxx in [24, 215]:
+			_bld_tiang(img, cxx, 158, oy + 150, 9, wd_m, wd_d, wd_h)
+			_ik_rect(img, cxx - 1, 158, 11, 2, gold)
+			_oval(img, float(cxx) + 4.5, float(oy + 150), 8.0, 3.0, Color("#59616b"))
+		_bld_tangga(img, 124, 300, int(st["half_w"]), float(st["run"]), float(st["rise"]), 5, Color("#a9b2bd"), Color("#6b727b"), Color("#d3d8de"), Color("#454e59"))
+		for bx in [90, 158]:
+			_oval(img, float(bx), 282.0, 7.0, 10.0, Color("#6b727b"))
+			_oval(img, float(bx) - 1.0, 279.0, 5.0, 6.0, Color("#aab0b8"))
+		_apply_selout(img)
+		_bayangan_tanah(img, 124.0, float(oy + 176), 116.0, 12.0)
+		_bayangan_tanah(img, 124.0, 301.0, 40.0, 4.0)
+	else:
+		_bld_atap_dua(img, 158, 6.0, 242.0, 49, 52.0, 196.0, 16, 40.0, 208.0, Color("#4a3a34"), Color("#2a1f1a"), Color("#6e5a50"), 1, 94)
+		_bld_dormer(img, 124, 104, 34, 24, wd_m, Color("#4a3a34"), Color("#2a1f1a"), Color("#e8b04a"), wd_d)
+		_ik_rect(img, 6, 156, 236, 2, gold)
+		_ik_rect(img, 52, 47, 144, 2, gold)
+		_tapered_limb(img, Vector2(124.0, 52.0), Vector2(112.0, 38.0), 1.6, 0.5, Color("#e8dcc0"), Color("#9a8c70"), Color("#fbf5e4"))
+		_tapered_limb(img, Vector2(124.0, 52.0), Vector2(136.0, 38.0), 1.6, 0.5, Color("#e8dcc0"), Color("#9a8c70"), Color("#fbf5e4"))
+		_bld_bricks(img, 164, 6, 14, 28, 97, Color("#6c7682"))
+		_ik_rect(img, 162, 4, 18, 3, Color("#454e59"))
+		_apply_selout(img)
 	return ImageTexture.create_from_image(img)
+
+# ==============================================================================
+# BENTENG DESA (304x256) - tembok + barak di belakangnya, tangga ke jalan benteng
+# ==============================================================================
+func _buat_benteng_desa(layer: int = 0) -> ImageTexture:
+	var k := _buat_kanvas(304, 256)
+	var img: Image = k["img"]
+	var st: Dictionary = BUILDING_PLAN["benteng_desa"]["stair"]
+	var oy: int = 40
+	var stone := Color("#6f7882")
+	if layer == 0:
+		# barak beratap jerami di belakang tembok (memberi kedalaman)
+		for bx in [50, 156]:
+			var x0: float = float(bx)
+			_bld_atap_dua(img, 96, x0, x0 + 98.0, 62, x0 + 10.0, x0 + 88.0, 44, x0 + 6.0, x0 + 92.0, Color("#b07a3a"), Color("#7d5226"), Color("#d49a56"), 0, 121 + bx)
+		_bld_bricks(img, 78, 16, 14, 34, 122, Color("#6c7682"))
+		_ik_rect(img, 76, 13, 18, 3, Color("#454e59"))
+		# jalan benteng
+		_ik_rect(img, 42, oy + 64, 220, 40, Color("#8a929c"))
+		for gx in range(42, 262, 14):
+			_ik_rect(img, gx, oy + 64, 1, 40, Color("#6c747e"))
+		for gy in range(oy + 64, oy + 104, 10):
+			_ik_rect(img, 42, gy, 220, 1, Color("#6c747e"))
+		_bld_gelap(img, 42, oy + 64, 220, 6, 0.22)
+		for mx in range(42, 262, 20):
+			_bld_bricks(img, mx, oy + 48, 12, 16, 102 + mx, Color("#86909b"))
+		_bld_bricks(img, 42, oy + 62, 220, 4, 103, Color("#6f7882"))
+		# muka tembok & parapet depan rendah
+		_bld_bricks(img, 42, oy + 104, 220, 56, 101, stone)
+		_ik_rect(img, 42, oy + 94, 220, 10, Color("#7b8591"))
+		_ik_rect(img, 42, oy + 94, 220, 2, Color("#b3bcc6"))
+		_ik_rect(img, 42, oy + 152, 220, 8, Color("#454e59"))
+		# gerbang
+		_poly(img, [Vector2(132, oy + 160), Vector2(132, oy + 128), Vector2(142, oy + 118), Vector2(162, oy + 118), Vector2(172, oy + 128), Vector2(172, oy + 160)], Color("#0b0705"))
+		_bld_planks(img, 134, oy + 128, 16, 32, true, 105)
+		_bld_planks(img, 154, oy + 128, 16, 32, true, 106)
+		for gy in [134, 148]:
+			_ik_rect(img, 134, oy + gy, 36, 2, Color("#3f4650"))
+		_ik_rect(img, 150, oy + 124, 4, 36, Color("#2a1f12"))
+		for tx in [124, 176]:
+			_ik_rect(img, tx, oy + 122, 3, 24, Color("#6b4423"))
+			_oval(img, float(tx) + 1.5, float(oy + 119), 3.2, 4.6, Color("#ea580c"))
+			_oval(img, float(tx) + 1.5, float(oy + 120), 1.8, 2.6, Color("#fde047"))
+		_poly(img, [Vector2(200, oy + 108), Vector2(214, oy + 108), Vector2(214, oy + 148), Vector2(207, oy + 141), Vector2(200, oy + 148)], Color("#991b1b"))
+		_ik_rect(img, 203, oy + 114, 8, 2, Color("#e0a63a"))
+		# menara
+		for tx in [2, 260]:
+			_bld_bricks(img, tx, oy + 40, 42, 120, 110 + tx, Color("#79838e"))
+			for mx in range(tx, tx + 42, 12):
+				_bld_bricks(img, mx, oy + 30, 8, 11, 111 + mx, Color("#86909b"))
+			for sy in [60, 96, 130]:
+				_ik_rect(img, tx + 18, oy + sy, 6, 14, Color("#150c08"))
+			_ik_rect(img, tx, oy + 150, 42, 10, Color("#454e59"))
+		var sx: int = 152 + int(float(st["x"]))
+		_bld_tangga(img, sx, 248, int(st["half_w"]), float(st["run"]), float(st["rise"]), 10, Color("#9aa3ad"), Color("#5f6872"), Color("#c3ccd6"), Color("#454e59"))
+		_apply_selout(img)
+		_bayangan_tanah(img, 152.0, float(oy + 166), 150.0, 12.0)
+		_bayangan_tanah(img, float(sx), 249.0, 28.0, 4.0)
+	else:
+		# atap limas menara: lereng depan + lereng belakang
+		for tx2 in [23, 281]:
+			var c: float = float(tx2)
+			_bld_atap_dua(img, 76, c - 25.0, c + 25.0, 40, c - 4.0, c + 4.0, 28, c - 9.0, c + 9.0, Color("#9b2c2c"), Color("#5b1010"), Color("#c24d4d"), 1, 120 + tx2)
+			_ik_rect(img, tx2 - 1, 8, 2, 22, Color("#d5dde8"))
+		_poly(img, [Vector2(24, 8), Vector2(38, 12), Vector2(24, 17)], Color("#c23a2b"))
+		_poly(img, [Vector2(282, 8), Vector2(296, 12), Vector2(282, 17)], Color("#c23a2b"))
+		_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+# ==============================================================================
+# BENGKEL PERUNGGU (136x144) - bengkel terbuka beratap dua lereng
+# ==============================================================================
+func _buat_bengkel_perunggu() -> ImageTexture:
+	var k := _buat_kanvas(136, 144)
+	var img: Image = k["img"]
+	var oy: int = 32
+	var wd_m := Color("#7a4a26")
+	var wd_d := Color("#3f2310")
+	var wd_h := Color("#a8693a")
+	var clay := Color("#a0613a")
+	_bld_planks(img, 18, oy + 44, 100, 54, true, 41)
+	_bld_gelap(img, 18, oy + 44, 100, 54, 0.4)
+	_ik_rect(img, 10, oy + 96, 116, 8, Color("#5a4a3a"))
+	_ik_rect(img, 10, oy + 96, 116, 1, Color("#7a6850"))
+	_bld_tiang(img, 10, oy + 40, oy + 104, 8, wd_m, wd_d, wd_h)
+	_bld_tiang(img, 118, oy + 40, oy + 104, 8, wd_m, wd_d, wd_h)
+	for i in range(4):
+		_ik_rect(img, 26 + i * 10, oy + 50, 1, 8, wd_d)
+	_ik_rect(img, 24, oy + 56, 4, 14, Color("#8b96a3"))
+	_ik_rect(img, 34, oy + 56, 3, 16, Color("#8b96a3"))
+	_oval(img, 46.0, float(oy + 62), 3.0, 5.0, Color("#c47a2c"))
+	# tungku tanah liat
+	_ik_rect(img, 76, oy + 68, 36, 30, clay)
+	_ik_rect(img, 76, oy + 68, 6, 30, clay.lightened(0.15))
+	_ik_rect(img, 106, oy + 68, 6, 30, clay.darkened(0.25))
+	_oval(img, 94.0, float(oy + 68), 19.0, 13.0, clay.lightened(0.05))
+	_oval(img, 90.0, float(oy + 64), 9.0, 5.0, clay.lightened(0.22))
+	_poly(img, [Vector2(84, oy + 98), Vector2(84, oy + 86), Vector2(94, oy + 78), Vector2(104, oy + 86), Vector2(104, oy + 98)], Color("#1a0a05"))
+	_oval(img, 94.0, float(oy + 92), 6.5, 5.5, Color("#dc2626"))
+	_oval(img, 94.0, float(oy + 93), 4.5, 3.8, Color("#f97316"))
+	_oval(img, 94.0, float(oy + 94), 2.4, 2.0, Color("#fde047"))
+	# landasan + palu
+	_poly(img, [Vector2(30, oy + 88), Vector2(56, oy + 88), Vector2(52, oy + 94), Vector2(48, oy + 94), Vector2(48, oy + 100), Vector2(38, oy + 100), Vector2(38, oy + 94), Vector2(34, oy + 94)], Color("#59616b"))
+	_ik_rect(img, 30, oy + 88, 26, 2, Color("#aab0b8"))
+	_tapered_limb(img, Vector2(44.0, float(oy + 84)), Vector2(54.0, float(oy + 76)), 1.0, 1.0, wd_m, wd_d, wd_h)
+	_ik_rect(img, 50, oy + 72, 8, 5, Color("#8b96a3"))
+	_oval(img, 40.0, float(oy + 86), 2.6, 1.4, Color("#c47a2c"))
+	# ububan, meja cetakan, tong air
+	_oval(img, 66.0, float(oy + 90), 6.0, 8.0, Color("#6b4423"))
+	_oval(img, 65.0, float(oy + 88), 3.6, 4.6, Color("#8c5a36"))
+	_ik_rect(img, 70, oy + 92, 8, 2, Color("#4b525b"))
+	_ik_rect(img, 14, oy + 78, 20, 3, wd_h)
+	_ik_rect(img, 15, oy + 81, 3, 15, wd_d)
+	_ik_rect(img, 30, oy + 81, 3, 15, wd_d)
+	for i in range(2):
+		_poly(img, [Vector2(16 + i * 8, oy + 76), Vector2(22 + i * 8, oy + 76), Vector2(23 + i * 8, oy + 78), Vector2(15 + i * 8, oy + 78)], Color("#d47e35"))
+	_ik_rect(img, 106, oy + 80, 12, 18, Color("#59391b"))
+	_oval(img, 112.0, float(oy + 80), 6.0, 2.4, Color("#2a7fa3"))
+	for by in [84, 92]:
+		_ik_rect(img, 106, oy + by, 12, 2, Color("#3a3f46"))
+	# atap kulit dua lereng + cerobong menembus lereng belakang
+	_bld_atap_dua(img, 78, 2.0, 134.0, 46, 22.0, 114.0, 28, 16.0, 120.0, Color("#6b4a3a"), Color("#3f2a20"), Color("#8c6652"), 0, 43)
+	_bld_bricks(img, 98, 12, 10, 48, 44, clay.darkened(0.1))
+	_ik_rect(img, 96, 9, 14, 3, clay.darkened(0.3))
+	_apply_selout(img)
+	_bayangan_tanah(img, 68.0, float(oy + 104), 62.0, 4.5)
+	_oval(img, 94.0, float(oy + 98), 28.0, 7.0, Color(0.95, 0.42, 0.08, 0.14))
+	_oval(img, 103.0, 4.0, 5.0, 3.0, Color(0.7, 0.7, 0.72, 0.45))
+	return ImageTexture.create_from_image(img)
+
+# ==============================================================================
+# BENGKEL BATU HITAM (128x140) - gubuk obsidian beratap kulit dua lereng
+# ==============================================================================
+func _buat_bengkel_batu_hitam() -> ImageTexture:
+	var k := _buat_kanvas(128, 140)
+	var img: Image = k["img"]
+	var oy: int = 32
+	var bone := Color("#e8dcc0")
+	var bone_d := Color("#9a8c70")
+	_bld_bricks(img, 14, oy + 48, 100, 50, 51, Color("#2a2540"))
+	_bld_gelap(img, 14, oy + 48, 100, 50, 0.1)
+	for i in range(30):
+		var bx: int = 16 + int(_hash2d(i, 1, 52) * 96.0)
+		var by: int = oy + 50 + int(_hash2d(i, 2, 52) * 46.0)
+		_set_px(img, bx, by, Color("#8a8ae6"))
+	_ik_rect(img, 14, oy + 96, 100, 6, Color("#15121e"))
+	for tx in [8, 116]:
+		_ik_rect(img, tx, oy + 34, 5, 66, bone)
+		_ik_rect(img, tx + 3, oy + 34, 2, 66, bone_d)
+		_oval(img, float(tx) + 2.5, float(oy + 34), 4.0, 3.0, bone)
+	_poly(img, [Vector2(48, oy + 98), Vector2(48, oy + 74), Vector2(56, oy + 64), Vector2(72, oy + 64), Vector2(80, oy + 74), Vector2(80, oy + 98)], Color("#05040a"))
+	_oval(img, 64.0, float(oy + 90), 9.0, 7.0, Color("#4b3fb0"))
+	_oval(img, 64.0, float(oy + 91), 6.0, 5.0, Color("#6d5bd0"))
+	_oval(img, 64.0, float(oy + 92), 3.0, 3.0, Color("#c4b5fd"))
+	for i in range(4):
+		_tapered_limb(img, Vector2(58.0 + float(i) * 4.0, float(oy + 90)), Vector2(56.0 + float(i) * 5.0, float(oy + 70 - (i % 2) * 4)), 1.4, 0.4, Color("#6d5bd0"), Color("#4b3fb0"), Color("#c4b5fd"))
+	_ik_rect(img, 86, oy + 80, 26, 4, Color("#7a4a26"))
+	_ik_rect(img, 88, oy + 84, 3, 14, Color("#3f2310"))
+	_ik_rect(img, 108, oy + 84, 3, 14, Color("#3f2310"))
+	for i in range(6):
+		var sx: float = 90.0 + float(i) * 3.6
+		_poly(img, [Vector2(sx, oy + 79), Vector2(sx + 2.6, float(oy + 74 - (i % 3) * 2)), Vector2(sx + 3.6, oy + 79)], Color("#14121c"))
+		_set_px(img, int(sx) + 1, oy + 77, Color("#8f8fe8"))
+	for i in range(5):
+		var ox: float = 18.0 + float(i) * 7.0
+		_poly(img, [Vector2(ox, oy + 98), Vector2(ox + 3.0, float(oy + 88 - (i % 2) * 3)), Vector2(ox + 7.0, oy + 98)], Color("#1c1a28"))
+		_set_px(img, int(ox) + 3, oy + 91, Color("#8f8fe8"))
+	for i in range(3):
+		_tapered_limb(img, Vector2(30.0 + float(i) * 4.0, float(oy + 98)), Vector2(26.0 + float(i) * 6.0, float(oy + 52)), 0.8, 0.6, Color("#7a4a26"), Color("#3f2310"), Color("#a8693a"))
+		_poly(img, [Vector2(25.0 + float(i) * 6.0, oy + 54), Vector2(26.0 + float(i) * 6.0, oy + 46), Vector2(28.0 + float(i) * 6.0, oy + 54)], Color("#1c1a28"))
+	# atap kulit hewan dua lereng
+	_bld_atap_dua(img, 84, 2.0, 126.0, 50, 20.0, 108.0, 32, 14.0, 114.0, Color("#6b4a3a"), Color("#3f2a20"), Color("#8c6652"), 0, 53)
+	_oval(img, 64.0, 22.0, 3.0, 4.0, Color("#0e0c16"))
+	_ik_rect(img, 63, 20, 1, 4, Color("#8a8ae6"))
+	_apply_selout(img)
+	_bayangan_tanah(img, 64.0, float(oy + 100), 60.0, 4.5)
+	_oval(img, 64.0, float(oy + 98), 24.0, 6.0, Color(0.42, 0.36, 0.82, 0.16))
+	return ImageTexture.create_from_image(img)
+# ---------- IKON RESEP (32x32, prosedural, cache per id) ----------
+## Logo for one crafting recipe: its tool or armour shape drawn in its material's colours.
+## Shape comes from the recipe id (kapak, beliung, tombak, pedang, baju...), colours from
+## the material in the id (batu, obsidian, perunggu, besi, kulit, kayu).
+const ITEM_ICON_SIZE: int = 32
+
+func get_item_icon(recipe_id: String) -> ImageTexture:
+	var key: String = "item_icon:" + recipe_id
+	if _cache.has(key):
+		return _cache[key]
+	var tex: ImageTexture = _draw_hd(func() -> ImageTexture:
+		var k := _buat_kanvas(ITEM_ICON_SIZE, ITEM_ICON_SIZE)
+		var img: Image = k["img"]
+		_draw_item_icon(img, recipe_id)
+		_apply_selout(img)
+		return ImageTexture.create_from_image(img))
+	_cache[key] = tex
+	return tex
+
+## Material palette: [main, shade, highlight].
+func _item_palette(recipe_id: String) -> Array[Color]:
+	if recipe_id.contains("obsidian"):
+		return [Color("#2d2834"), Color("#17131c"), Color("#8f7fb8")]
+	if recipe_id.contains("perunggu"):
+		return [Color("#c08a3e"), Color("#7a5520"), Color("#ffd98a")]
+	if recipe_id.contains("besi"):
+		return [Color("#aeb6c0"), Color("#5f6772"), Color("#f1f5fa")]
+	if recipe_id.contains("kulit"):
+		return [Color("#a8743f"), Color("#6b4524"), Color("#d6a46a")]
+	if recipe_id.contains("batu"):
+		return [Color("#7d8590"), Color("#4b525b"), Color("#c3cad2")]
+	return [Color("#8a5229"), Color("#55301a"), Color("#b97c46")]   # kayu
+
+func _draw_item_icon(img: Image, recipe_id: String) -> void:
+	var pal: Array[Color] = _item_palette(recipe_id)
+	var main: Color = pal[0]
+	var shade: Color = pal[1]
+	var hi: Color = pal[2]
+	var wood := Color("#8a5229")
+	var wood_dark := Color("#55301a")
+	var wood_hi := Color("#b97c46")
+	var head: Array[Vector2]
+	if recipe_id.begins_with("kapak"):
+		_tapered_limb(img, Vector2(8, 28), Vector2(18, 12), 1.6, 1.6, wood, wood_dark, wood_hi)
+		head = [Vector2(15, 4), Vector2(27, 3), Vector2(30, 11), Vector2(22, 15), Vector2(16, 11)]
+		_poly(img, head, shade)
+		var inner: Array[Vector2] = [Vector2(17, 5), Vector2(25, 4.5), Vector2(28, 10), Vector2(21.5, 13), Vector2(17.5, 10)]
+		_poly(img, inner, main)
+		_ik_pts(img, [Vector2(19, 6), Vector2(22, 5.5), Vector2(25, 6)], hi)
+	elif recipe_id.begins_with("beliung"):
+		_tapered_limb(img, Vector2(8, 28), Vector2(18, 12), 1.6, 1.6, wood, wood_dark, wood_hi)
+		head = [Vector2(4, 6), Vector2(14, 4), Vector2(18, 11), Vector2(12, 14), Vector2(4, 11)]
+		_poly(img, head, shade)
+		var inner2: Array[Vector2] = [Vector2(6, 7), Vector2(13, 6), Vector2(16, 11), Vector2(11, 12), Vector2(6, 10)]
+		_poly(img, inner2, main)
+		_ik_pts(img, [Vector2(7, 8), Vector2(10, 7)], hi)
+		_ik_rect(img, 24, 3, 6, 2, shade)   # pahat di sisi lain
+	elif recipe_id.begins_with("tongkat"):
+		_tapered_limb(img, Vector2(6, 27), Vector2(25, 6), 1.5, 1.5, wood, wood_dark, wood_hi)
+	elif recipe_id.begins_with("gada"):
+		_tapered_limb(img, Vector2(7, 27), Vector2(18, 15), 1.7, 1.7, wood, wood_dark, wood_hi)
+		_oval(img, 21, 11, 6.0, 5.0, shade)
+		_oval(img, 20, 10, 4.5, 3.8, main)
+		_ik_pts(img, [Vector2(18, 8), Vector2(22, 9)], hi)
+	elif recipe_id.begins_with("tombak"):
+		_tapered_limb(img, Vector2(4, 28), Vector2(24, 8), 1.2, 1.0, wood, wood_dark, wood_hi)
+		head = [Vector2(24, 2), Vector2(31, 8), Vector2(25, 11), Vector2(22, 7)]
+		_poly(img, head, shade)
+		_poly(img, [Vector2(25, 4), Vector2(29, 8), Vector2(25, 9), Vector2(24, 7)], main)
+	elif recipe_id.begins_with("busur"):
+		var arc: Array[Vector2] = []
+		for i in range(13):
+			var ang: float = lerpf(-1.1, 1.1, float(i) / 12.0)
+			arc.append(Vector2(10.0 - cos(ang) * 6.0, 16.0 + sin(ang) * 12.0))
+		for i in range(arc.size() - 1):
+			_tapered_limb(img, arc[i], arc[i + 1], 1.2, 1.2, wood, wood_dark, wood_hi)
+		_ik_rect(img, 7, 5, 1, 23, Color("#e0c78e"))   # tali busur
+	elif recipe_id.begins_with("pedang"):
+		head = [Vector2(15, 2), Vector2(20, 2), Vector2(22, 18), Vector2(19, 21), Vector2(16, 18)]
+		_poly(img, head, shade)
+		_poly(img, [Vector2(16, 3), Vector2(19, 3), Vector2(20, 17), Vector2(17.5, 18)], main)
+		_ik_pts(img, [Vector2(17, 4), Vector2(17, 8), Vector2(18, 12)], hi)
+		_ik_rect(img, 11, 20, 14, 2, Color("#6b5a3a"))   # gagang silang
+		_tapered_limb(img, Vector2(17.5, 23), Vector2(17.5, 29), 1.3, 1.3, wood, wood_dark, wood_hi)
+	elif recipe_id.begins_with("pakaian") or recipe_id.begins_with("baju"):
+		head = [Vector2(9, 6), Vector2(14, 4), Vector2(18, 4), Vector2(23, 6), Vector2(27, 12), Vector2(24, 15),
+			Vector2(23, 28), Vector2(9, 28), Vector2(8, 15), Vector2(5, 12)]
+		_poly(img, head, shade)
+		_poly(img, [Vector2(10, 8), Vector2(14, 6), Vector2(18, 6), Vector2(22, 8), Vector2(23, 26), Vector2(9, 26)], main)
+		_ik_rect(img, 15, 6, 2, 22, hi)   # garis tengah
+		_ik_pts(img, [Vector2(11, 12), Vector2(21, 12), Vector2(11, 20), Vector2(21, 20)], hi)

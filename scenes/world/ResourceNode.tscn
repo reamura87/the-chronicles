@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3 uid="uid://b8dxb4khmnjqn"]
+
+[ext_resource type="Script" uid="uid://c2gtwjjes0iwu" path="res://scenes/world/ResourceNode.gd" id="1_adauv"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_adauv"]
+radius = 6.0
+
+[node name="ResourceNode" type="StaticBody2D"]
+script = ExtResource("1_adauv")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_adauv")

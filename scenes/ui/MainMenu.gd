@@ -1,0 +1,792 @@
+extends Control
+
+const WORLD_SCENE_PATH: String = "res://scenes/ui/LoadingScreen.tscn"
+
+const SKIN_OPTIONS: Array[Dictionary] = [
+	{ "nama": "Sawo Cerah", "hex": "#f2c29b" },
+	{ "nama": "Sawo Hangat", "hex": "#d99b6c" },
+	{ "nama": "Cokelat Rimba", "hex": "#a86b43" },
+	{ "nama": "Gelap Eksotis", "hex": "#6e4228" },
+	{ "nama": "Pucat Gunung", "hex": "#fae0c8" }
+]
+
+const HAIR_COLOR_OPTIONS: Array[Dictionary] = [
+	{ "nama": "Hitam Arang", "hex": "#1f1916" },
+	{ "nama": "Cokelat Kayu", "hex": "#54331d" },
+	{ "nama": "Pirang Gandum", "hex": "#d4a437" },
+	{ "nama": "Merah Tembaga", "hex": "#9e331e" },
+	{ "nama": "Putih Tetua", "hex": "#e2e8f0" }
+]
+
+const HAIR_STYLE_NAMES: Array[String] = [
+	"Gondrong Liar",
+	"Kuncir Purba",
+	"Jabrik Rimba",
+	"Cepak Tangguh",
+	"Kepang Suku"
+]
+
+const FACE_TYPE_NAMES: Array[String] = [
+	"Ramah & Tenang",
+	"Tegas Berwibawa",
+	"Tangguh Bekas Luka",
+	"Bijak Berewok"
+]
+
+const OUTFIT_NAMES: Array[String] = [
+	"Kulit Rusa Klasik",
+	"Kulit Serigala Gelap",
+	"Kulit Macan Tutul"
+]
+
+const PREVIEW_DIRS: Array[String] = ["bawah", "serong_bawah", "samping", "serong_atas", "atas"]
+const DIR_LABELS: Array[String] = ["Depan", "Serong Depan", "Samping", "Serong Belakang", "Belakang"]
+
+var selected_appearance: Dictionary = {
+	"kulit": 1,
+	"rambut": 0,
+	"gaya": 2,
+	"wajah": 0,
+	"baju": 0
+}
+var preview_dir_idx: int = 1
+var preview_step: int = 0
+var preview_timer: float = 0.0
+
+var player_name_edit: LineEdit
+var world_name_edit: LineEdit
+var seed_edit: LineEdit
+var preview_stage: PreviewStage
+var seed_map_preview: TextureRect
+var style_value_lbl: Label
+var face_value_lbl: Label
+var outfit_value_lbl: Label
+var dir_lbl: Label
+var name_tag: Label
+
+var skin_buttons: Array[Button] = []
+var hair_buttons: Array[Button] = []
+
+var tab_btn_new: Button
+var tab_btn_load: Button
+var tab_new_world: Control
+var tab_load_game: Control
+var load_list_container: VBoxContainer
+var start_btn: Button
+
+# Pratinjau peta dunia dibuat di thread terpisah (generator benua butuh ~1 detik)
+var _map_thread: Thread
+var _map_busy: bool = false
+var _map_seed: int = 0
+var _map_debounce: float = -1.0
+
+
+# Panggung pratinjau: menggambar sprite sendiri (skala bulat, tajam) lalu menaruh
+# bayangan elips tepat di telapak kaki karakter.
+class PreviewStage extends Control:
+	var t: float = 0.0
+	var tex: Texture2D
+	var feet_px: int = 0   # baris piksel terbawah sprite (diambil dari area non-transparan)
+
+	func set_character(new_tex: Texture2D) -> void:
+		tex = new_tex
+		if tex:
+			var img: Image = tex.get_image()
+			if img:
+				var r: Rect2i = img.get_used_rect()
+				if r.size.y > 0:
+					feet_px = maxi(feet_px, r.end.y)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var floor_pad: float = 20.0
+		var tsz := Vector2(32.0, 40.0)
+		if tex:
+			tsz = tex.get_size()
+		var feet: float = float(feet_px) if feet_px > 0 else tsz.y
+		var avail := Vector2(size.x - 12.0, size.y - floor_pad - 6.0)
+		var s: int = maxi(1, int(floor(minf(avail.x / tsz.x, avail.y / tsz.y))))
+		var floor_y: float = size.y - floor_pad + 4.0
+		var pos := Vector2((size.x - tsz.x * float(s)) * 0.5, floor_y - feet * float(s))
+
+		# cahaya hangat di belakang karakter
+		var gc := Vector2(size.x * 0.5, floor_y - tsz.y * float(s) * 0.45)
+		for i in range(7):
+			draw_circle(gc, size.x * (0.14 + float(i) * 0.06),
+				Color(1.0, 0.62, 0.2, 0.035 * (1.0 + 0.15 * sin(t * 2.0))))
+
+		# bayangan elips + cincin di lantai
+		draw_set_transform(Vector2(size.x * 0.5, floor_y), 0.0, Vector2(1.0, 0.28))
+		draw_circle(Vector2.ZERO, size.x * 0.30, Color(0, 0, 0, 0.5))
+		draw_arc(Vector2.ZERO, size.x * 0.33, 0.0, TAU, 48, Color(0.98, 0.75, 0.25, 0.55), 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		if tex:
+			draw_texture_rect(tex, Rect2(pos, tsz * float(s)), false)
+
+
+func _ready() -> void:
+	GameManager.is_in_world = false
+	clip_contents = true
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	size = get_viewport_rect().size
+	get_viewport().size_changed.connect(_on_viewport_resized)
+
+	_build_ui()
+	_refresh_swatch_borders()
+	_update_character_preview()
+	_update_seed_map_preview()
+	_refresh_load_slots()
+	_switch_tab(0, false)
+
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.6)
+
+	if start_btn:
+		var pulse := create_tween().set_loops()
+		pulse.tween_property(start_btn, "modulate", Color(1.15, 1.08, 0.92), 0.9).set_trans(Tween.TRANS_SINE)
+		pulse.tween_property(start_btn, "modulate", Color.WHITE, 0.9).set_trans(Tween.TRANS_SINE)
+
+
+func _on_viewport_resized() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	size = get_viewport_rect().size
+
+
+func _process(delta: float) -> void:
+	if _map_debounce >= 0.0:
+		_map_debounce -= delta
+		if _map_debounce < 0.0:
+			if _map_busy:
+				_map_debounce = 0.1      # masih menghitung peta sebelumnya, coba lagi sebentar lagi
+			else:
+				_start_map_thread()
+	preview_timer += delta
+	if preview_timer >= 0.25:
+		preview_timer = 0.0
+		preview_step = (preview_step % 4) + 1
+		_update_character_preview()
+
+
+# ============================== BANGUN UI ==============================
+func _build_ui() -> void:
+	var bg := AmbientBackground.new()
+	bg.glow_pos = Vector2(0.5, 1.08)
+	add_child(bg)
+
+	# Scroll vertikal sebagai pengaman: jika jendela sangat kecil, konten bisa di-scroll (tidak terpotong)
+	var outer := ScrollContainer.new()
+	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	outer.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(outer)
+
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	outer.add_child(margin)
+
+	var root_vbox := VBoxContainer.new()
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_theme_constant_override("separation", 10)
+	margin.add_child(root_vbox)
+
+	root_vbox.add_child(_build_header())
+
+	tab_new_world = _build_new_world_tab()
+	root_vbox.add_child(tab_new_world)
+
+	tab_load_game = _build_load_tab()
+	root_vbox.add_child(tab_load_game)
+
+	var footer := UIStyle.make_label("Seed yang sama selalu menghasilkan dunia yang sama.", 10, UIStyle.DIM)
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.clip_text = true
+	root_vbox.add_child(footer)
+
+
+func _build_header() -> Control:
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 0)
+	header.add_child(title_box)
+
+	var title := UIStyle.make_label("🔥 JEJAK PERADABAN PURBA", 24, UIStyle.GOLD)
+	title.add_theme_color_override("font_outline_color", Color("#3b1d05"))
+	title.add_theme_constant_override("outline_size", 5)
+	title.clip_text = true
+	title_box.add_child(title)
+
+	var sub := UIStyle.make_label("Dari api unggun pertama hingga kota megah", 11, UIStyle.MUTED)
+	sub.clip_text = true
+	title_box.add_child(sub)
+
+	var tabs_panel := PanelContainer.new()
+	tabs_panel.add_theme_stylebox_override("panel", UIStyle.box(Color(0.07, 0.05, 0.035, 0.85), UIStyle.EDGE, 2, 12, 4.0, 4.0))
+	header.add_child(tabs_panel)
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	tabs_panel.add_child(tabs)
+
+	tab_btn_new = Button.new()
+	tab_btn_new.text = "🌍 Dunia Baru"
+	tab_btn_new.custom_minimum_size = Vector2(124, 32)
+	tab_btn_new.pressed.connect(_switch_tab.bind(0))
+	tabs.add_child(tab_btn_new)
+
+	tab_btn_load = Button.new()
+	tab_btn_load.text = "📂 Muat Game"
+	tab_btn_load.custom_minimum_size = Vector2(124, 32)
+	tab_btn_load.pressed.connect(_on_tab_load_pressed)
+	tabs.add_child(tab_btn_load)
+
+	var btn_quit := Button.new()
+	btn_quit.text = "🚪 Keluar"
+	btn_quit.custom_minimum_size = Vector2(84, 38)
+	UIStyle.style_button(btn_quit, "danger", 13, true)
+	btn_quit.pressed.connect(func() -> void: get_tree().quit())
+	header.add_child(btn_quit)
+
+	return header
+
+
+func _build_new_world_tab() -> Control:
+	var tab := HBoxContainer.new()
+	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab.add_theme_constant_override("separation", 12)
+
+	# ---------- PANEL KIRI: KARAKTER ----------
+	var char_panel := PanelContainer.new()
+	char_panel.add_theme_stylebox_override("panel", UIStyle.panel(UIStyle.EDGE, 0.86, 14.0, 12.0))
+	char_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	char_panel.size_flags_stretch_ratio = 1.5
+	tab.add_child(char_panel)
+
+	var char_root := VBoxContainer.new()
+	char_root.add_theme_constant_override("separation", 8)
+	char_panel.add_child(char_root)
+	char_root.add_child(UIStyle.section_header("① Kustomisasi Kepala Desa", "Tentukan rupa sang pemimpin suku"))
+
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 16)
+	char_root.add_child(cols)
+
+	# kolom pratinjau
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(160, 0)
+	left.add_theme_constant_override("separation", 4)
+	cols.add_child(left)
+
+	preview_stage = PreviewStage.new()
+	preview_stage.custom_minimum_size = Vector2(160, 130)
+	preview_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_stage.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	left.add_child(preview_stage)
+
+	name_tag = UIStyle.make_label("Kepala Desa", 14, UIStyle.CREAM)
+	name_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_tag.clip_text = true
+	left.add_child(name_tag)
+
+	var rot_row := HBoxContainer.new()
+	rot_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	rot_row.add_theme_constant_override("separation", 4)
+	left.add_child(rot_row)
+
+	var btn_rot_l := Button.new()
+	btn_rot_l.text = "◀"
+	btn_rot_l.custom_minimum_size = Vector2(34, 28)
+	UIStyle.style_button(btn_rot_l, "secondary", 12, true)
+	btn_rot_l.pressed.connect(_rotate_preview.bind(-1))
+	rot_row.add_child(btn_rot_l)
+
+	dir_lbl = UIStyle.make_label("", 11, UIStyle.MUTED)
+	dir_lbl.custom_minimum_size = Vector2(84, 0)
+	dir_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dir_lbl.clip_text = true
+	rot_row.add_child(dir_lbl)
+
+	var btn_rot_r := Button.new()
+	btn_rot_r.text = "▶"
+	btn_rot_r.custom_minimum_size = Vector2(34, 28)
+	UIStyle.style_button(btn_rot_r, "secondary", 12, true)
+	btn_rot_r.pressed.connect(_rotate_preview.bind(1))
+	rot_row.add_child(btn_rot_r)
+
+	# kolom form
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(scroll)
+
+	var form := VBoxContainer.new()
+	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	form.add_theme_constant_override("separation", 8)
+	scroll.add_child(form)
+
+	var name_row := _form_row(form, "Nama Tokoh")
+	player_name_edit = LineEdit.new()
+	player_name_edit.text = "Kepala Desa"
+	player_name_edit.max_length = 24
+	player_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyle.style_line_edit(player_name_edit, 13)
+	player_name_edit.text_changed.connect(func(t: String) -> void:
+		name_tag.text = t if t.strip_edges() != "" else "Kepala Desa"
+	)
+	name_row.add_child(player_name_edit)
+
+	skin_buttons.clear()
+	_build_swatches(_form_row(form, "Warna Kulit"), SKIN_OPTIONS, "kulit", skin_buttons)
+	hair_buttons.clear()
+	_build_swatches(_form_row(form, "Warna Rambut"), HAIR_COLOR_OPTIONS, "rambut", hair_buttons)
+
+	style_value_lbl = _add_cycle_selector(form, "Gaya Rambut", "gaya", HAIR_STYLE_NAMES.size())
+	face_value_lbl = _add_cycle_selector(form, "Tipe Wajah", "wajah", FACE_TYPE_NAMES.size())
+	outfit_value_lbl = _add_cycle_selector(form, "Pakaian", "baju", OUTFIT_NAMES.size())
+
+	var btn_rand := Button.new()
+	btn_rand.text = "🎲 Acak Penampilan"
+	btn_rand.custom_minimum_size = Vector2(0, 32)
+	UIStyle.style_button(btn_rand, "secondary", 13, true)
+	btn_rand.pressed.connect(_randomize_appearance)
+	form.add_child(btn_rand)
+
+	# ---------- PANEL KANAN: DUNIA ----------
+	var world_panel := PanelContainer.new()
+	world_panel.add_theme_stylebox_override("panel", UIStyle.panel(UIStyle.EDGE, 0.86, 14.0, 12.0))
+	world_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	world_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab.add_child(world_panel)
+
+	var world_vbox := VBoxContainer.new()
+	world_vbox.add_theme_constant_override("separation", 8)
+	world_panel.add_child(world_vbox)
+	world_vbox.add_child(UIStyle.section_header("② Pembuatan Dunia", "Setiap seed melahirkan benua berbeda"))
+
+	var wname_row := _form_row(world_vbox, "Nama Dunia")
+	world_name_edit = LineEdit.new()
+	world_name_edit.text = "Nusantara Purba"
+	world_name_edit.max_length = 32
+	world_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyle.style_line_edit(world_name_edit, 13)
+	wname_row.add_child(world_name_edit)
+
+	var seed_row := _form_row(world_vbox, "World Seed")
+	seed_edit = LineEdit.new()
+	seed_edit.text = str(randi_range(100000, 99999999))
+	seed_edit.placeholder_text = "Angka / kata..."
+	seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyle.style_line_edit(seed_edit, 13)
+	seed_edit.text_changed.connect(func(_t: String) -> void: _update_seed_map_preview())
+	seed_row.add_child(seed_edit)
+
+	var btn_rand_seed := Button.new()
+	btn_rand_seed.text = "🎲"
+	btn_rand_seed.tooltip_text = "Seed acak"
+	btn_rand_seed.custom_minimum_size = Vector2(36, 32)
+	UIStyle.style_button(btn_rand_seed, "secondary", 13, true)
+	btn_rand_seed.pressed.connect(func() -> void:
+		seed_edit.text = str(randi_range(100000, 99999999))
+		_update_seed_map_preview()
+	)
+	seed_row.add_child(btn_rand_seed)
+
+	var map_frame := PanelContainer.new()
+	map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_frame.add_theme_stylebox_override("panel", UIStyle.box(Color(0.04, 0.03, 0.02, 0.9), Color("#5a3f26"), 2, 10, 8.0, 6.0))
+	world_vbox.add_child(map_frame)
+
+	var map_vbox := VBoxContainer.new()
+	map_vbox.add_theme_constant_override("separation", 4)
+	map_frame.add_child(map_vbox)
+
+	var cap := UIStyle.make_label("🗺 Peta Dunia 32.000×32.000 · menyambung di tepi · titik awal acak", 10, UIStyle.MUTED)
+	cap.clip_text = true
+	map_vbox.add_child(cap)
+
+	seed_map_preview = TextureRect.new()
+	seed_map_preview.custom_minimum_size = Vector2(0, 70)
+	seed_map_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_map_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	seed_map_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	seed_map_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	seed_map_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	map_vbox.add_child(seed_map_preview)
+
+	var legend := HFlowContainer.new()
+	legend.add_theme_constant_override("h_separation", 10)
+	legend.add_theme_constant_override("v_separation", 2)
+	map_vbox.add_child(legend)
+	for b in range(WorldGen.BIOME_COUNT):
+		var sw := ColorRect.new()
+		sw.color = WorldGen.biome_color(b)
+		sw.custom_minimum_size = Vector2(15, 11)
+		sw.tooltip_text = WorldGen.BIOME_NAMES[b]
+		sw.mouse_filter = Control.MOUSE_FILTER_STOP
+		legend.add_child(sw)
+
+	start_btn = Button.new()
+	start_btn.text = "▶  MULAI PETUALANGAN"
+	start_btn.custom_minimum_size = Vector2(0, 46)
+	UIStyle.style_button(start_btn, "primary", 16)
+	start_btn.pressed.connect(_on_start_new_world_pressed)
+	world_vbox.add_child(start_btn)
+
+	return tab
+
+
+func _build_load_tab() -> Control:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UIStyle.panel(UIStyle.EDGE, 0.86, 14.0, 12.0))
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	panel.add_child(outer)
+	outer.add_child(UIStyle.section_header("Pilih Data Tersimpan", "Autosave terpisah dari save manual"))
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
+
+	load_list_container = VBoxContainer.new()
+	load_list_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	load_list_container.add_theme_constant_override("separation", 8)
+	scroll.add_child(load_list_container)
+	return panel
+
+
+# ============================== KOMPONEN FORM ==============================
+func _form_row(parent: Control, label_txt: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var lbl := UIStyle.make_label(label_txt, 12, UIStyle.MUTED)
+	lbl.custom_minimum_size = Vector2(84, 0)
+	lbl.clip_text = true
+	row.add_child(lbl)
+	return row
+
+
+func _build_swatches(row: HBoxContainer, options: Array[Dictionary], key: String, store: Array[Button]) -> void:
+	row.add_theme_constant_override("separation", 8)
+	for i in range(options.size()):
+		var sw := Button.new()
+		sw.custom_minimum_size = Vector2(28, 28)
+		sw.tooltip_text = options[i]["nama"]
+		sw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		sw.pressed.connect(func() -> void:
+			selected_appearance[key] = i
+			_refresh_swatch_borders()
+			_update_character_preview()
+		)
+		row.add_child(sw)
+		store.append(sw)
+
+
+func _add_cycle_selector(parent: Control, label_txt: String, key: String, count: int) -> Label:
+	var row := _form_row(parent, label_txt)
+
+	var b_prev := Button.new()
+	b_prev.text = "◀"
+	b_prev.custom_minimum_size = Vector2(30, 30)
+	UIStyle.style_button(b_prev, "secondary", 12, true)
+	b_prev.pressed.connect(_cycle_option.bind(key, count, -1))
+	row.add_child(b_prev)
+
+	var pill := PanelContainer.new()
+	pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pill.add_theme_stylebox_override("panel", UIStyle.box(Color("#1a120c"), Color("#4a3320"), 1, 8, 6.0, 5.0))
+	row.add_child(pill)
+
+	var val_lbl := UIStyle.make_label("", 12, UIStyle.CREAM)
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	val_lbl.clip_text = true
+	val_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	val_lbl.custom_minimum_size = Vector2(70, 0)
+	pill.add_child(val_lbl)
+
+	var b_next := Button.new()
+	b_next.text = "▶"
+	b_next.custom_minimum_size = Vector2(30, 30)
+	UIStyle.style_button(b_next, "secondary", 12, true)
+	b_next.pressed.connect(_cycle_option.bind(key, count, 1))
+	row.add_child(b_next)
+
+	return val_lbl
+
+
+func _cycle_option(key: String, count: int, step: int) -> void:
+	selected_appearance[key] = (int(selected_appearance[key]) + count + step) % count
+	_update_character_preview()
+
+
+func _rotate_preview(step: int) -> void:
+	preview_dir_idx = (preview_dir_idx + PREVIEW_DIRS.size() + step) % PREVIEW_DIRS.size()
+	_update_character_preview()
+
+
+func _randomize_appearance() -> void:
+	selected_appearance["kulit"] = randi() % SKIN_OPTIONS.size()
+	selected_appearance["rambut"] = randi() % HAIR_COLOR_OPTIONS.size()
+	selected_appearance["gaya"] = randi() % HAIR_STYLE_NAMES.size()
+	selected_appearance["wajah"] = randi() % FACE_TYPE_NAMES.size()
+	selected_appearance["baju"] = randi() % OUTFIT_NAMES.size()
+	_refresh_swatch_borders()
+	_update_character_preview()
+
+
+func _refresh_swatch_borders() -> void:
+	_style_swatch_set(skin_buttons, SKIN_OPTIONS, int(selected_appearance["kulit"]))
+	_style_swatch_set(hair_buttons, HAIR_COLOR_OPTIONS, int(selected_appearance["rambut"]))
+
+
+func _style_swatch_set(btns: Array[Button], options: Array[Dictionary], active_idx: int) -> void:
+	for i in range(btns.size()):
+		var active: bool = (active_idx == i)
+		var sb := UIStyle.box(Color(options[i]["hex"]),
+			UIStyle.GOLD if active else Color("#4a3a2a"), 3 if active else 1, 14, -1.0, -1.0,
+			8 if active else 0, Color(0.98, 0.75, 0.15, 0.45))
+		btns[i].add_theme_stylebox_override("normal", sb)
+		btns[i].add_theme_stylebox_override("hover", sb)
+		btns[i].add_theme_stylebox_override("pressed", sb)
+		btns[i].add_theme_stylebox_override("focus", sb)
+
+
+# ============================== TAB ==============================
+func _on_tab_load_pressed() -> void:
+	_refresh_load_slots()
+	_switch_tab(1)
+
+
+func _switch_tab(idx: int, animate: bool = true) -> void:
+	tab_new_world.visible = (idx == 0)
+	tab_load_game.visible = (idx == 1)
+	UIStyle.style_button(tab_btn_new, "tab_active" if idx == 0 else "tab", 13, true)
+	UIStyle.style_button(tab_btn_load, "tab_active" if idx == 1 else "tab", 13, true)
+	if animate:
+		var target: Control = tab_new_world if idx == 0 else tab_load_game
+		target.modulate.a = 0.0
+		create_tween().tween_property(target, "modulate:a", 1.0, 0.25)
+
+
+# ============================== PRATINJAU ==============================
+func _update_character_preview() -> void:
+	var dir_str: String = PREVIEW_DIRS[preview_dir_idx]
+	if preview_stage:
+		preview_stage.set_character(PixelArtFactory.gambar_pemain(
+			dir_str,
+			preview_step,
+			false,
+			0,
+			selected_appearance
+		))
+	if dir_lbl:
+		dir_lbl.text = DIR_LABELS[preview_dir_idx]
+	if style_value_lbl:
+		style_value_lbl.text = HAIR_STYLE_NAMES[int(selected_appearance["gaya"])]
+	if face_value_lbl:
+		face_value_lbl.text = FACE_TYPE_NAMES[int(selected_appearance["wajah"])]
+	if outfit_value_lbl:
+		outfit_value_lbl.text = OUTFIT_NAMES[int(selected_appearance["baju"])]
+
+
+func _parse_seed_input() -> int:
+	var raw: String = seed_edit.text.strip_edges()
+	if raw == "":
+		return randi_range(100000, 99999999)
+	if raw.is_valid_int():
+		return int(raw)
+	return abs(raw.hash())
+
+
+func _update_seed_map_preview() -> void:
+	if not seed_map_preview:
+		return
+	_map_seed = _parse_seed_input()
+	_map_debounce = 0.45   # tunggu pengguna selesai mengetik
+
+
+func _start_map_thread() -> void:
+	_map_busy = true
+	var s: int = _map_seed
+	_map_thread = Thread.new()
+	_map_thread.start(_map_worker.bind(s))
+
+
+func _map_worker(s: int) -> void:
+	var g: WorldGen = WorldGen.get_for_seed(s)
+	var img: Image = g.make_preview_image()
+	call_deferred("_on_map_ready", img, s)
+
+
+func _on_map_ready(img: Image, s: int) -> void:
+	if _map_thread:
+		_map_thread.wait_to_finish()
+		_map_thread = null
+	_map_busy = false
+	if s != _map_seed:
+		_map_debounce = 0.05   # seed berubah saat menghitung -> hitung ulang
+		return
+	if seed_map_preview:
+		seed_map_preview.texture = ImageTexture.create_from_image(img)
+
+
+func _exit_tree() -> void:
+	if _map_thread:
+		_map_thread.wait_to_finish()
+		_map_thread = null
+
+
+func _on_start_new_world_pressed() -> void:
+	var p_name: String = player_name_edit.text.strip_edges()
+	if p_name == "":
+		p_name = "Kepala Desa"
+	var w_name: String = world_name_edit.text.strip_edges()
+	if w_name == "":
+		w_name = "Dunia Baru"
+	var w_seed: int = _parse_seed_input()
+	GameManager.start_new_world(
+		p_name,
+		selected_appearance,
+		w_name,
+		w_seed
+	)
+	get_tree().change_scene_to_file(WORLD_SCENE_PATH)
+
+
+# ============================== SLOT SAVE ==============================
+func _refresh_load_slots() -> void:
+	if not load_list_container:
+		return
+	for child in load_list_container.get_children():
+		child.queue_free()
+
+	_add_save_slot_card(
+		"⚡ AUTOSAVE OTOMATIS  ·  tiap 5 menit & saat keluar",
+		GameManager.AUTOSAVE_PATH,
+		Color("#facc15")
+	)
+
+	for i in range(1, 4):
+		_add_save_slot_card(
+			"💾 SAVE MANUAL — SLOT %d" % i,
+			GameManager.get_manual_slot_path(i),
+			Color("#4ade80")
+		)
+
+	for extra_path in GameManager.get_extra_save_files():
+		_add_save_slot_card(
+			"📁 SAVE TERSIMPAN (%s)" % extra_path.get_file(),
+			extra_path,
+			Color("#38bdf8")
+		)
+
+
+func _add_save_slot_card(title_text: String, file_path: String, badge_color: Color) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel",
+		UIStyle.box(Color(0.15, 0.11, 0.08, 0.95), Color(badge_color.r, badge_color.g, badge_color.b, 0.45), 1, 10, 12.0, 8.0, 6))
+	load_list_container.add_child(card)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 12)
+	card.add_child(hbox)
+
+	var stripe := ColorRect.new()
+	stripe.color = badge_color
+	stripe.custom_minimum_size = Vector2(4, 0)
+	hbox.add_child(stripe)
+
+	var meta: Dictionary = GameManager.read_save_metadata(file_path)
+
+	var info_vbox := VBoxContainer.new()
+	info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vbox.add_theme_constant_override("separation", 4)
+	hbox.add_child(info_vbox)
+
+	var head := UIStyle.make_label(title_text, 11, badge_color)
+	head.clip_text = true
+	info_vbox.add_child(head)
+
+	if meta.is_empty():
+		info_vbox.add_child(UIStyle.make_label("— Kosong (belum ada data tersimpan) —", 12, UIStyle.DIM))
+		return
+
+	var mins: int = int(float(meta.get("playtime", 0.0)) / 60.0)
+	var era_idx: int = clampi(int(meta.get("current_era", 0)), 0, GameManager.era_names.size() - 1)
+	var res: Dictionary = meta.get("resources", {})
+
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	info_vbox.add_child(name_row)
+	var wn := UIStyle.make_label(str(meta.get("world_name", "Dunia")), 16, UIStyle.CREAM)
+	wn.clip_text = true
+	name_row.add_child(wn)
+	var by := UIStyle.make_label("oleh %s" % str(meta.get("player_name", "Chief")), 11, UIStyle.MUTED)
+	by.clip_text = true
+	name_row.add_child(by)
+
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 5)
+	chips.add_theme_constant_override("v_separation", 3)
+	info_vbox.add_child(chips)
+	chips.add_child(UIStyle.pill(GameManager.era_names[era_idx], UIStyle.GOLD, 11))
+	chips.add_child(UIStyle.pill("⏱ %d mnt" % mins, UIStyle.SKY, 11))
+	chips.add_child(UIStyle.pill("🕒 %s" % str(meta.get("timestamp", "-")), UIStyle.MUTED, 11))
+	chips.add_child(UIStyle.pill("🌱 %d" % int(meta.get("world_seed", 0)), UIStyle.MOSS, 11))
+	chips.add_child(UIStyle.pill("🪵 %d" % int(res.get("kayu", 0)), UIStyle.AMBER, 11))
+	chips.add_child(UIStyle.pill("🍖 %d" % int(res.get("makanan", 0)), UIStyle.EMBER, 11))
+	chips.add_child(UIStyle.pill("🪨 %d" % int(res.get("batu", 0)), Color("#9ca3af"), 11))
+
+	var btn_load := Button.new()
+	btn_load.text = "▶ Muat"
+	btn_load.custom_minimum_size = Vector2(80, 36)
+	btn_load.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UIStyle.style_button(btn_load, "primary", 13, true)
+	btn_load.pressed.connect(func() -> void:
+		if GameManager.load_from_path(file_path):
+			get_tree().change_scene_to_file(WORLD_SCENE_PATH)
+	)
+	hbox.add_child(btn_load)
+
+	var btn_del := Button.new()
+	btn_del.text = "🗑"
+	btn_del.custom_minimum_size = Vector2(52, 36)
+	btn_del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UIStyle.style_button(btn_del, "danger", 13, true)
+	btn_del.pressed.connect(func() -> void:
+		# klik pertama = minta konfirmasi, klik kedua = hapus
+		if btn_del.get_meta("armed", false):
+			GameManager.delete_save_file(file_path)
+			_refresh_load_slots()
+		else:
+			btn_del.set_meta("armed", true)
+			btn_del.text = "Yakin?"
+			get_tree().create_timer(2.0).timeout.connect(func() -> void:
+				if is_instance_valid(btn_del):
+					btn_del.set_meta("armed", false)
+					btn_del.text = "🗑"
+			)
+	)
+	hbox.add_child(btn_del)

@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3 uid="uid://dj8qdrojid6lu"]
+
+[ext_resource type="Script" uid="uid://c05sugsitp80b" path="res://scenes/world/villagernpc.gd" id="1_q56cl"]
+[ext_resource type="Script" uid="uid://chv4ybu451sd0" path="res://scenes/world/Villagerworker.gd" id="2_47jpc"]
+
+[node name="VillagerNpc" type="Node2D"]
+script = ExtResource("1_q56cl")
+
+[node name="Node2D" type="Node2D" parent="."]
+script = ExtResource("2_47jpc")

@@ -1,0 +1,14 @@
+Reviewed-Content-Hash: project.godot bc31120457a70a8917406bc5dfcbe1f846f2e12a
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 8a99f67197ba88c40586c7d5cbe27b84d48e458d
+Reviewed-Content-Hash: scenes/player/Chief.gd 5f190eb3fd26c92e32fccaa7d0fb965d81f61c0b
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 63396688e0cc84319bfe4d16ef7c66329a79644c
+Reviewed-Content-Hash: scenes/world/ResourceNode.gd 2b3f2e942c4b4a2a92d74f791836d2ff0816ff20
+Reviewed-Content-Hash: scenes/world/BiomeArt.gd c6cc5ad58fff7b3c5da16fff125cd6ac7222011a
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd 4f604da889fa2a34ce551f3b6462ecdf4038aa81
+Reviewed-Content-Hash: scenes/ui/LoadingScreen.gd 72dbb1603a7372593628917c93264157f1417c02
+Reviewed-Content-Hash: scenes/world/Building.gd 88baf7040cb0158df389a0652b8414a7b4da4ecd
+Reviewed-Content-Hash: scenes/world/PlacedBuilding.gd 16d0b458b07e32a4fcdad5544415a0af18ef5934
+Reviewed-Content-Hash: scenes/ui/HUD.gd ac3175c2b87019d3426769c1ed7d1a606ab3d56f
+Reviewed-Content-Hash: scenes/world/Fauna.gd cea0350a83d8e2cb422415f5a87a42d1253a1d21
+Reviewed-Content-Hash: scenes/world/MeatDrop.gd 5326fc38b43286f2b124e7f38d8a9fabfbc223e6
+Reviewed-Content-Hash: scenes/ui/TechTreeScreen.gd fa9ed49377d7c1cc7f7f161098dd5c3ee9bf0839

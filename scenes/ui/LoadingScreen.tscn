@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c3aefbyfh51fs"]
+
+[ext_resource type="Script" uid="uid://cgwx754klt1qj" path="res://scenes/ui/LoadingScreen.gd" id="1_uo7ie"]
+
+[node name="LoadingScreen" type="CanvasLayer"]
+script = ExtResource("1_uo7ie")

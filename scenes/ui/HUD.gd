@@ -35,6 +35,9 @@ var hp_label: Label
 var heal_btn: Button
 var death_overlay: ColorRect
 var death_desc_lbl: Label
+var death_title_lbl: Label
+var date_panel: PanelContainer
+var date_label: Label
 var sub_header_row: HBoxContainer
 var coord_panel: PanelContainer
 var coord_label: Label
@@ -106,6 +109,12 @@ func _ready() -> void:
 		GameManager.conversation_interrupted.connect(_on_conversation_interrupted)
 	if GameManager.has_signal("player_died"):
 		GameManager.player_died.connect(_on_player_died)
+	# Date and the chief's age follow the one game clock (TimeManager), once per game day
+	var tm: Node = get_node_or_null("/root/TimeManager")
+	if tm != null:
+		tm.day_passed.connect(func(_d: int, _m: int, _y: int) -> void: _refresh_date())
+	GameManager.chief_succeeded.connect(func(_o: String, _n: String, _c: String) -> void: _refresh_date())
+	_refresh_date()
 	if GameManager.has_signal("home_tent_changed"):
 		GameManager.home_tent_changed.connect(func(_h: bool, _p: Vector2) -> void:
 			_show_toast_notification("Tenda diklaim sebagai Tempat Tinggal!")
@@ -375,6 +384,13 @@ func _setup_hud_nodes() -> void:
 	_reg_panel(coord_panel, 0.55, 8.0, 4.0)
 	sub_header_row.add_child(coord_panel)
 
+	date_panel = PanelContainer.new()
+	date_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reg_panel(date_panel, 0.55, 8.0, 4.0)
+	sub_header_row.add_child(date_panel)
+	date_label = _make_label("", 11, Color("#f5eedc"))
+	date_panel.add_child(date_label)
+
 	coord_label = _make_label("", 11, Color("#f5eedc"))
 	coord_panel.add_child(coord_label)
 	set_coord_text("Pos: X: 0, Y: 0 | Chunk: [0, 0] | Bioma: Padang Rumput\nTokoh: %s | Status: Diam | Seed: %d" % [
@@ -589,7 +605,7 @@ func _start_building_drag(b_id: String, start_screen_pos: Vector2) -> void:
 	if ghost_sprite.texture:
 		var th: float = float(ghost_sprite.texture.get_height())
 		var bottom_pad: float = 16.0 if b_id == "tenda_purba" else 8.0
-		ghost_sprite.offset = Vector2(0, -th * 0.5 + bottom_pad)
+		ghost_sprite.offset = Vector2(0, -th * 0.5 + bottom_pad * PixelArtFactory.art_scale_of(ghost_sprite.texture))
 	ghost_sprite.visible = true
 	_update_drag_preview(start_screen_pos)
 
@@ -606,7 +622,7 @@ func _update_drag_preview(screen_pos: Vector2) -> void:
 	var w_rect: Rect2 = _get_footprint_world_rect(current_grid_cell, dragging_building_id)
 	var anchor_world := Vector2(w_rect.get_center().x, w_rect.end.y - GRID_SIZE * 0.35)
 
-	ghost_sprite.scale = get_viewport().get_canvas_transform().get_scale()
+	ghost_sprite.scale = get_viewport().get_canvas_transform().get_scale() / PixelArtFactory.art_scale_of(ghost_sprite.texture)
 	ghost_sprite.position = _world_to_screen(anchor_world)
 
 	if over_hud:
@@ -1064,6 +1080,16 @@ func _on_health_changed(cur_hp: int, max_hp: int) -> void:
 		hp_fill.bg_color = Color("#f97316") if low else Color("#ef4444")
 
 
+## Date (from TimeManager) and the chief's age; kept short so it clears the toast area.
+func _refresh_date() -> void:
+	if date_label == null:
+		return
+	var tm: Node = get_node_or_null("/root/TimeManager")
+	if tm == null:
+		return
+	date_label.text = "📅 %s · usia %d" % [tm.get_date_text(), GameManager.get_chief_age()]
+
+
 func _on_player_died() -> void:
 	if not death_overlay:
 		death_overlay = ColorRect.new()
@@ -1085,9 +1111,9 @@ func _on_player_died() -> void:
 		vbox.add_theme_constant_override("separation", 12)
 		panel.add_child(vbox)
 
-		var title := _make_label("💀 KEPALA DESA TEWAS!", 20, Color("#fca5a5"))
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vbox.add_child(title)
+		death_title_lbl = _make_label("", 20, Color("#fca5a5"))
+		death_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vbox.add_child(death_title_lbl)
 
 		death_desc_lbl = _make_label("", 13, Color("#f4e9e9"))
 		death_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1095,19 +1121,26 @@ func _on_player_died() -> void:
 		vbox.add_child(death_desc_lbl)
 
 		var respawn_btn := Button.new()
-		respawn_btn.text = "✨ Bangkit Kembali"
+		respawn_btn.text = "👑 Lanjutkan sebagai Pewaris"
 		respawn_btn.custom_minimum_size = Vector2(0, 40)
 		respawn_btn.pressed.connect(func() -> void:
 			death_overlay.visible = false
-			GameManager.respawn_player()
+			GameManager.continue_as_heir()
 		)
 		_reg_btn(respawn_btn, true)
 		vbox.add_child(respawn_btn)
 
-	if GameManager.has_home_tent:
-		death_desc_lbl.text = "Anda akan bangkit kembali di Tenda Tempat Tinggal yang telah diklaim."
+	# One screen for both ways a chief dies; the heir carries on with the village as it is
+	var next_chief: Dictionary = GameManager.ensure_heir()
+	var old_age: bool = GameManager.last_death_cause == "usia_tua"
+	if old_age:
+		death_title_lbl.text = "🕯 %s WAFAT KARENA USIA TUA" % GameManager.player_name.to_upper()
 	else:
-		death_desc_lbl.text = "Anda belum mengklaim tenda tempat tinggal.\nAnda akan bangkit kembali di Titik Awal (0, 0)."
+		death_title_lbl.text = "💀 %s TEWAS!" % GameManager.player_name.to_upper()
+	var where: String = "di Tenda Tempat Tinggal yang telah diklaim" if GameManager.has_home_tent else "di Titik Awal desa"
+	var lead_in: String = ("Pada usia %d tahun, garis kepemimpinan berpindah.\n" % GameManager.get_chief_age()) if old_age else ("Garis kepemimpinan berpindah ke pewaris.\n")
+	death_desc_lbl.text = "%s%s (usia %d) melanjutkan sebagai kepala desa %s.\nSumber daya, teknologi, zaman, dan bangunan desa diwarisi." % [
+		lead_in, str(next_chief.get("name", "Pewaris")), int(next_chief.get("age", 20)), where]
 	death_overlay.visible = true
 
 

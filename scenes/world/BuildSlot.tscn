@@ -1,0 +1,20 @@
+[gd_scene load_steps=3 format=3 uid="uid://dnjcvd5moxxy4"]
+
+[ext_resource type="Script" uid="uid://ryk7h5aovufl" path="res://scenes/world/BuildSlot.gd" id="1_yyix1"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_yyix1"]
+size = Vector2(24, 24)
+
+[node name="BuildSlot" type="Area2D"]
+script = ExtResource("1_yyix1")
+
+[node name="PadSprite" type="Sprite2D" parent="."]
+
+[node name="BuildingSprite" type="Sprite2D" parent="."]
+
+[node name="CostLabel" type="Label" parent="."]
+offset_right = 40.0
+offset_bottom = 23.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_yyix1")

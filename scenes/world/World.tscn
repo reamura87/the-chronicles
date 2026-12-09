@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3 uid="uid://deqtnjb1lhc45"]
+
+[ext_resource type="Script" uid="uid://dnsnefxkpulew" path="res://scenes/world/WorldEnvironment.gd" id="1_o0be3"]
+[ext_resource type="PackedScene" uid="uid://bmdbfe0ywniov" path="res://scenes/player/Chief.tscn" id="2_1oml7"]
+
+[node name="World" type="Node2D"]
+y_sort_enabled = true
+script = ExtResource("1_o0be3")
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+
+[node name="Chief" parent="." instance=ExtResource("2_1oml7")]

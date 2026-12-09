@@ -120,7 +120,9 @@ func _ready() -> void:
 	sprite.texture = _resolve_texture(_tex_key)
 	if sprite.texture:
 		var th: float = float(sprite.texture.get_height())
-		var bottom_pad: float = 5.0 if resource_type == "kayu" else 3.0
+		# HD textures carry several texels per world pixel: offset in texels, scale down
+		var art: float = PixelArtFactory.art_scale_of(sprite.texture)
+		var bottom_pad: float = (5.0 if resource_type == "kayu" else 3.0) * art
 		sprite.offset = Vector2(0, -th * 0.5 + bottom_pad)
 
 		var preset: Vector2 = Vector2.ONE
@@ -132,10 +134,10 @@ func _ready() -> void:
 				preset = Vector2(float(ps), float(ps))
 
 		if resource_type == "kayu":
-			sprite.scale = preset * Vector2(randf_range(0.92, 1.12), randf_range(0.88, 1.18))
+			sprite.scale = preset * Vector2(randf_range(0.92, 1.12), randf_range(0.88, 1.18)) / art
 		else:
 			var s: float = randf_range(0.92, 1.12)
-			sprite.scale = preset * Vector2(s, s)
+			sprite.scale = preset * Vector2(s, s) / art
 
 		_base_scale = sprite.scale
 		_trunk_len = (th - bottom_pad) * sprite.scale.y
@@ -168,8 +170,10 @@ func _ready() -> void:
 		tree_shader_mat.shader = _shader_cache
 		var tex_h: float = float(sprite.texture.get_height())
 		tree_shader_mat.set_shader_parameter("tex_size", Vector2(sprite.texture.get_size()))
-		tree_shader_mat.set_shader_parameter("hole_radius", 48.0 / max(0.8, sprite.scale.x))
-		tree_shader_mat.set_shader_parameter("wind_amp", clampf(tex_h * 0.0065, 0.3, 2.2))
+		# Shader works in texels: keep the see-through hole and sway the same size in the world
+		var art_s: float = PixelArtFactory.art_scale_of(sprite.texture)
+		tree_shader_mat.set_shader_parameter("hole_radius", 48.0 * art_s / max(0.8, sprite.scale.x * art_s))
+		tree_shader_mat.set_shader_parameter("wind_amp", clampf(tex_h / art_s * 0.0065, 0.3, 2.2) * art_s)
 		tree_shader_mat.set_shader_parameter("wind_speed", randf_range(1.0, 1.6))
 		tree_shader_mat.set_shader_parameter("wind_phase", randf() * TAU)
 		sprite.material = tree_shader_mat
@@ -195,10 +199,15 @@ func _resolve_texture(key: String) -> Texture2D:
 		tex = PixelArtFactory.get_sprite(key)
 	return tex
 
+## Texels per world pixel of the dahan / kerikil sprites.
+const DEBRIS_ART: int = 2
+
 func _debris_texture(key: String) -> Texture2D:
 	if _debris_tex_cache.has(key):
 		return _debris_tex_cache[key]
-	var im := Image.create_empty(28, 18, false, Image.FORMAT_RGBA8)
+	# Drawn at DEBRIS_ART texels per world pixel (coordinates below stay in world pixels)
+	var k: int = DEBRIS_ART
+	var im := Image.create_empty(28 * k, 18 * k, false, Image.FORMAT_RGBA8)
 	if key == "dahan":
 		var dark := Color("#3b200e")
 		var mid := Color("#6b4423")
@@ -212,31 +221,36 @@ func _debris_texture(key: String) -> Texture2D:
 		_db_line(im, 6, 13, 9, 16, dark, mid, hi)
 		# beberapa daun kecil
 		for p in [Vector2i(15, 5), Vector2i(16, 4), Vector2i(22, 4), Vector2i(23, 3), Vector2i(21, 5)]:
-			im.set_pixel(p.x, p.y, leaf)
-		im.set_pixel(16, 3, leaf_hi)
-		im.set_pixel(23, 2, leaf_hi)
+			im.fill_rect(Rect2i(p.x * k, p.y * k, k, k), leaf)
+		im.fill_rect(Rect2i(16 * k, 3 * k, k, k), leaf_hi)
+		im.fill_rect(Rect2i(23 * k, 2 * k, k, k), leaf_hi)
 	else:
-		_db_pebble(im, 9.0, 12.0, 5.5, 3.8)
-		_db_pebble(im, 18.0, 13.0, 4.5, 3.2)
-		_db_pebble(im, 14.0, 8.0, 3.6, 2.6)
-		_db_pebble(im, 22.5, 10.0, 2.8, 2.2)
+		_db_pebble(im, 9.0 * k, 12.0 * k, 5.5 * k, 3.8 * k)
+		_db_pebble(im, 18.0 * k, 13.0 * k, 4.5 * k, 3.2 * k)
+		_db_pebble(im, 14.0 * k, 8.0 * k, 3.6 * k, 2.6 * k)
+		_db_pebble(im, 22.5 * k, 10.0 * k, 2.8 * k, 2.2 * k)
 	_db_outline(im)
 	var t := ImageTexture.create_from_image(im)
+	t.set_meta("art_scale", k)
 	_debris_tex_cache[key] = t
 	return t
 
 # garis kayu 3 tingkat warna (bayangan / dasar / sorotan)
+# (world-pixel coordinates; plotted per texel at DEBRIS_ART, each band one world pixel tall)
 func _db_line(im: Image, x0: int, y0: int, x1: int, y1: int, dark: Color, mid: Color, hi: Color) -> void:
-	var steps: int = maxi(absi(x1 - x0), absi(y1 - y0))
+	var k: int = DEBRIS_ART
+	var a := Vector2(x0 * k, y0 * k)
+	var b := Vector2(x1 * k, y1 * k)
+	var steps: int = int(maxf(absf(b.x - a.x), absf(b.y - a.y)))
+	var bounds := Rect2i(Vector2i.ZERO, im.get_size())
 	for i in range(steps + 1):
 		var t: float = float(i) / float(maxi(1, steps))
-		var x: int = int(round(lerpf(float(x0), float(x1), t)))
-		var y: int = int(round(lerpf(float(y0), float(y1), t)))
-		if y + 1 < im.get_height():
-			im.set_pixel(x, y + 1, dark)
-		im.set_pixel(x, y, mid)
-		if y - 1 >= 0:
-			im.set_pixel(x, y - 1, hi)
+		var x: int = int(round(lerpf(a.x, b.x, t)))
+		var y: int = int(round(lerpf(a.y, b.y, t)))
+		for band in [[k, dark], [0, mid], [-k, hi]]:
+			var r := Rect2i(x, y + int(band[0]), 1, k).intersection(bounds)
+			if r.has_area():
+				im.fill_rect(r, band[1])
 
 # batu kerikil bershading (cahaya kiri-atas)
 func _db_pebble(im: Image, cx: float, cy: float, rx: float, ry: float) -> void:
@@ -540,9 +554,10 @@ func _spawn_stump() -> void:
 		return
 	_stump = Sprite2D.new()
 	_stump.texture = t
-	_stump.offset = Vector2(0, -float(t.get_height()) * 0.5 + 6.0)
+	var art: float = PixelArtFactory.art_scale_of(t)
+	_stump.offset = Vector2(0, -float(t.get_height()) * 0.5 + 6.0 * art)
 	var k: float = float(SKALA_TUNGGUL[clampi(_variant, 0, SKALA_TUNGGUL.size() - 1)])
-	_stump.scale = Vector2(k, k)
+	_stump.scale = Vector2(k, k) / art
 	if resource_type == "kayu" and _variant == 3:
 		_stump.modulate = Color(1.7, 1.7, 1.65, 1.0)
 	add_child(_stump)

@@ -1,0 +1,503 @@
+extends CharacterBody2D
+
+@export var species_id: String = "kelinci" # kelinci, ayam, rusa, babi, serigala, harimau
+
+var is_hostile: bool = false
+var species_name: String = "Kelinci Purba"
+var max_hp: int = 25
+var hp: int = 25
+var move_speed: float = 42.0
+var chase_speed: float = 78.0
+var attack_damage: int = 0
+var aggro_range: float = 135.0
+var attack_range: float = 34.0
+var food_drop_min: int = 1
+var food_drop_max: int = 2
+var _wound_ov: Sprite2D
+
+var sprite: Sprite2D
+var hp_bg: ColorRect
+var hp_fill: ColorRect
+var alert_lbl: Label
+
+var _anim_timer: float = 0.0
+var _anim_frame: int = 0
+var _ai_timer: float = 0.0
+var _was_aggro: bool = false
+var _wander_dir: Vector2 = Vector2.ZERO
+var _attack_cooldown: float = 0.0
+var _hurt_timer: float = 0.0
+var _knockback_vel: Vector2 = Vector2.ZERO
+var _cached_player: Node2D
+var _is_dying: bool = false
+var _villager_target: Node2D
+var _target_timer: float = 0.0
+
+## Story-010 tunables: how often a hostile beast re-scans group "npc" for a villager target,
+## and the random spread applied to each interval so beasts do not all scan on the same frame.
+const TARGET_SEARCH_INTERVAL: float = 0.5
+const TARGET_SEARCH_JITTER: float = 0.2
+## Aggro memory: a beast forgets it was alerted only beyond aggro_range * this factor.
+const AGGRO_RESET_FACTOR: float = 1.3
+
+# Bobot kemunculan (Total 100: 92% Hewan Non-Buas, 8% Hewan Buas)
+const SPAWN_WEIGHTS: Dictionary = {
+	"kelinci": 38,
+	"ayam": 34,
+	"rusa": 20,
+	"babi": 4,
+	"serigala": 3,
+	"harimau": 1
+}
+
+# Peluang mengubah spawn hewan buas menjadi hewan non-buas (82% dikonversi -> buas sangat langka)
+const HOSTILE_DOWNGRADE_CHANCE: float = 0.82
+const MAX_LOCAL_FAUNA: int = 20
+
+const SPECIES_CONFIG: Dictionary = {
+	"kelinci": {
+		"nama": "Kelinci Purba", "hostile": false, "hp": 20, "speed": 48.0, "chase": 95.0,
+		"dmg": 0, "aggro": 85.0, "food_min": 1, "food_max": 2, "radius": 7.0
+	},
+	"ayam": {
+		"nama": "Ayam Hutan Purba", "hostile": false, "hp": 25, "speed": 38.0, "chase": 82.0,
+		"dmg": 0, "aggro": 80.0, "food_min": 2, "food_max": 3, "radius": 8.0
+	},
+	"rusa": {
+		"nama": "Rusa Tutul Purba", "hostile": false, "hp": 45, "speed": 46.0, "chase": 110.0,
+		"dmg": 0, "aggro": 115.0, "food_min": 4, "food_max": 6, "radius": 12.0
+	},
+	"babi": {
+		"nama": "Babi Hutan Bertaring", "hostile": true, "hp": 65, "speed": 40.0, "chase": 88.0,
+		"dmg": 14, "aggro": 110.0, "food_min": 4, "food_max": 6, "radius": 12.0
+	},
+	"serigala": {
+		"nama": "Serigala Purba", "hostile": true, "hp": 55, "speed": 52.0, "chase": 106.0,
+		"dmg": 12, "aggro": 140.0, "food_min": 3, "food_max": 5, "radius": 11.0
+	},
+	"harimau": {
+		"nama": "Harimau Gigi Pedang", "hostile": true, "hp": 110, "speed": 48.0, "chase": 114.0,
+		"dmg": 22, "aggro": 148.0, "food_min": 7, "food_max": 10, "radius": 14.0
+	}
+}
+
+const VARIANT_TINTS: Array[Color] = [
+	Color(1.0, 1.0, 1.0, 1.0),
+	Color(0.92, 0.88, 0.84, 1.0),
+	Color(1.06, 0.96, 0.88, 1.0)
+]
+
+static func pick_weighted_species() -> String:
+	var total_weight: int = 0
+	for w in SPAWN_WEIGHTS.values():
+		total_weight += int(w)
+	var roll: int = randi() % maxi(1, total_weight)
+	var acc: int = 0
+	for key in SPAWN_WEIGHTS.keys():
+		acc += int(SPAWN_WEIGHTS[key])
+		if roll < acc:
+			return str(key)
+	return "kelinci"
+
+static func _pick_non_hostile_species() -> String:
+	var r: float = randf()
+	if r < 0.42:
+		return "kelinci"
+	elif r < 0.80:
+		return "ayam"
+	return "rusa"
+
+func _ready() -> void:
+	# Tekan frekuensi hewan buas agar sangat jarang muncul
+	if not has_meta("spawn_rolled"):
+		set_meta("spawn_rolled", true)
+		var init_cfg: Dictionary = SPECIES_CONFIG.get(species_id, SPECIES_CONFIG["kelinci"])
+		if bool(init_cfg.get("hostile", false)) and randf() < HOSTILE_DOWNGRADE_CHANCE:
+			species_id = _pick_non_hostile_species()
+
+	add_to_group("fauna")
+	y_sort_enabled = true
+	collision_layer = 2
+	collision_mask = 1
+
+	var cfg: Dictionary = SPECIES_CONFIG.get(species_id, SPECIES_CONFIG["kelinci"])
+	species_name = cfg["nama"]
+	is_hostile = cfg["hostile"]
+	max_hp = int(cfg["hp"])
+	hp = max_hp
+	move_speed = float(cfg["speed"])
+	chase_speed = float(cfg["chase"])
+	attack_damage = int(cfg["dmg"])
+	aggro_range = float(cfg["aggro"])
+	if is_hostile:
+		# Small group so villagers can find beasts without scanning all of "fauna" (story-010).
+		add_to_group("fauna_hostile")
+		_target_timer = randf_range(0.0, TARGET_SEARCH_INTERVAL)
+	food_drop_min = int(cfg["food_min"])
+	food_drop_max = int(cfg["food_max"])
+
+	var size_var: float = float(get_meta("size_var", randf_range(0.90, 1.15)))
+	var tint_idx: int = int(get_meta("tint_var", randi() % VARIANT_TINTS.size()))
+
+	sprite = Sprite2D.new()
+	sprite.texture = PixelArtFactory.get_sprite("fauna_%s_1" % species_id)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# HD textures: scale down by their art scale (offsets below are in texels)
+	sprite.scale = Vector2(size_var, size_var) / PixelArtFactory.art_scale_of(sprite.texture)
+	sprite.modulate = VARIANT_TINTS[tint_idx % VARIANT_TINTS.size()]
+	if sprite.texture:
+		sprite.offset = Vector2(0, -float(sprite.texture.get_height()) * 0.42)
+	add_child(sprite)
+	_wound_ov = BloodFX.attach_overlay(sprite)
+
+	var col := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = float(cfg["radius"]) * size_var
+	col.shape = circle
+	add_child(col)
+
+	var bar_y: float = -float(sprite.texture.get_height()) * sprite.scale.y - 6.0 if sprite.texture else -26.0
+	hp_bg = ColorRect.new()
+	hp_bg.size = Vector2(28, 4)
+	hp_bg.position = Vector2(-14, bar_y)
+	hp_bg.color = Color(0.1, 0.1, 0.1, 0.85)
+	hp_bg.visible = false
+	add_child(hp_bg)
+
+	hp_fill = ColorRect.new()
+	hp_fill.size = Vector2(26, 2)
+	hp_fill.position = Vector2(1, 1)
+	hp_fill.color = Color("#ef4444") if is_hostile else Color("#4ade80")
+	hp_bg.add_child(hp_fill)
+
+	alert_lbl = Label.new()
+	alert_lbl.text = "!"
+	alert_lbl.position = Vector2(-4, bar_y - 18.0)
+	alert_lbl.add_theme_font_size_override("font_size", 14)
+	alert_lbl.add_theme_color_override("font_color", Color("#facc15"))
+	alert_lbl.visible = false
+	add_child(alert_lbl)
+
+	_ai_timer = randf_range(0.5, 2.5)
+
+	# Perbanyak kawanan hewan non-buas di sekitar titik spawn
+	if not is_hostile and not has_meta("is_herd_mate"):
+		_spawn_herd_companions()
+
+func _refresh_wounds() -> void:
+	if _wound_ov:
+		BloodFX.refresh_overlay(_wound_ov, sprite, float(hp) / float(max_hp), get_instance_id())
+
+func _spawn_herd_companions() -> void:
+	var parent := get_parent()
+	if not is_instance_valid(parent):
+		return
+
+	# Batasi kepadatan lokal agar tidak membebani performa
+	var nearby_count: int = 0
+	for other in get_tree().get_nodes_in_group("fauna"):
+		if is_instance_valid(other) and other is Node2D:
+			if (other as Node2D).global_position.distance_to(global_position) <= 420.0:
+				nearby_count += 1
+	if nearby_count >= MAX_LOCAL_FAUNA:
+		return
+
+	if randf() > 0.80:
+		return
+
+	var extra_count: int = 2 if (species_id in ["kelinci", "ayam"] and randf() < 0.65) else 1
+	var own_script: Script = get_script()
+	var packed: PackedScene = load(scene_file_path) as PackedScene if scene_file_path != "" else null
+
+	for i in range(extra_count):
+		var mate: Node2D = null
+		if packed:
+			mate = packed.instantiate() as Node2D
+		elif own_script:
+			mate = CharacterBody2D.new()
+			mate.set_script(own_script)
+		if not mate:
+			continue
+
+		mate.set("species_id", species_id)
+		mate.set_meta("spawn_rolled", true)
+		mate.set_meta("is_herd_mate", true)
+		mate.set_meta("size_var", randf_range(0.86, 1.12))
+		mate.set_meta("tint_var", randi() % VARIANT_TINTS.size())
+
+		var ang: float = randf() * TAU
+		var dist_offset: float = randf_range(18.0, 44.0)
+		mate.position = position + Vector2(cos(ang), sin(ang)) * dist_offset
+		parent.call_deferred("add_child", mate)
+
+func _physics_process(delta: float) -> void:
+	if _is_dying:
+		return
+
+	if _attack_cooldown > 0.0:
+		_attack_cooldown -= delta
+
+	if _hurt_timer > 0.0:
+		_hurt_timer -= delta
+		sprite.modulate = Color(1.0, 0.35, 0.35, 1.0)
+		if _hurt_timer <= 0.0:
+			var tint_idx: int = int(get_meta("tint_var", 0))
+			sprite.modulate = VARIANT_TINTS[tint_idx % VARIANT_TINTS.size()]
+
+	if not is_instance_valid(_cached_player):
+		_cached_player = get_tree().get_first_node_in_group("player") as Node2D
+
+	# Idle ambient cries are NOT played from here: with up to ~20 animals near the player a
+	# per-animal timer meant several cries a second. AudioManager picks one nearby animal
+	# at a time (AudioManager.FAUNA_AMBIENT_INTERVAL). This script only plays event cries:
+	# alert, bite, hurt.
+
+	var desired_vel := Vector2.ZERO
+	var show_alert: bool = false
+
+	if is_hostile:
+		# Story-010: target = nearest living player/villager in aggro range; a wounded
+		# villager only when nothing living is in range.
+		var target: Node2D = _choose_hostile_target(delta)
+		if target != null:
+			var to_target: Vector2 = target.global_position - global_position
+			show_alert = true
+			if not _was_aggro:
+				_was_aggro = true
+				_play_fauna_sfx(0.95, 1.05, 3.5)
+			if to_target.length() > attack_range:
+				desired_vel = to_target.normalized() * chase_speed
+			elif _attack_cooldown <= 0.0:
+				_attack_cooldown = 1.25
+				_perform_bite_attack(target)
+		else:
+			if _should_reset_aggro():
+				_was_aggro = false
+			desired_vel = _process_wander(delta)
+	elif is_instance_valid(_cached_player) and not GameManager.is_dead:
+		var to_player: Vector2 = _cached_player.global_position - global_position
+		var dist: float = to_player.length()
+		if dist <= aggro_range:
+			if not _was_aggro:
+				_was_aggro = true
+				_play_fauna_sfx(1.06, 1.20, 1.5)
+			desired_vel = (-to_player.normalized()) * chase_speed
+		else:
+			if dist > aggro_range * 1.4:
+				_was_aggro = false
+			desired_vel = _process_wander(delta)
+	else:
+		desired_vel = _process_wander(delta)
+
+	if alert_lbl:
+		alert_lbl.visible = show_alert
+
+	velocity = desired_vel + _knockback_vel
+	_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO, 320.0 * delta)
+	move_and_slide()
+
+	if absf(velocity.x) > 3.0:
+		sprite.flip_h = (velocity.x < 0.0)
+	if absf(velocity.x) > 3.0:
+		sprite.flip_h = (velocity.x < 0.0)
+		_refresh_wounds()
+	if velocity.length() > 5.0:
+		_anim_timer += delta
+		var interval: float = 0.14 if velocity.length() > 65.0 else 0.24
+		if _anim_timer >= interval:
+			_anim_timer = 0.0
+			_anim_frame = 1 - _anim_frame
+			sprite.texture = PixelArtFactory.get_sprite("fauna_%s_%d" % [species_id, _anim_frame + 1])
+		if absf(velocity.x) > 3.0:
+			sprite.flip_h = (velocity.x < 0.0)
+			_refresh_wounds()
+	elif _anim_frame != 0:
+		_anim_frame = 0
+		sprite.texture = PixelArtFactory.get_sprite("fauna_%s_1" % species_id)
+		if absf(velocity.x) > 3.0:
+			sprite.flip_h = (velocity.x < 0.0)
+			_refresh_wounds()
+
+## True while the beast is not dying; villagers use it to drop dead targets (story-010).
+func is_alive() -> bool:
+	return not _is_dying
+
+## Picks this frame's target for a hostile beast. The villager candidate is refreshed on a
+## timer (TARGET_SEARCH_INTERVAL, random phase); the player check stays a cheap per-frame
+## distance test. Nearest living target wins; a wounded villager is chosen only when no
+## living target is in range.
+func _choose_hostile_target(delta: float) -> Node2D:
+	_target_timer -= delta
+	if _target_timer <= 0.0:
+		_target_timer = TARGET_SEARCH_INTERVAL * randf_range(1.0 - TARGET_SEARCH_JITTER, 1.0 + TARGET_SEARCH_JITTER)
+		_villager_target = _find_villager_target()
+
+	var best: Node2D = null
+	var best_dist: float = INF
+	if is_instance_valid(_cached_player) and not GameManager.is_dead:
+		var pd: float = global_position.distance_to(_cached_player.global_position)
+		if pd <= aggro_range:
+			best = _cached_player
+			best_dist = pd
+
+	if is_instance_valid(_villager_target) and not _villager_target.is_queued_for_deletion() \
+			and _villager_target.call("can_be_targeted") == true:
+		var vd: float = global_position.distance_to(_villager_target.global_position)
+		if vd <= aggro_range:
+			if _villager_target.get("is_wounded") == true:
+				if best == null:
+					best = _villager_target
+			elif vd < best_dist:
+				best = _villager_target
+	return best
+
+## Scans group "npc" (called only from the timer): nearest healthy villager in aggro range,
+## otherwise nearest wounded one, otherwise null.
+func _find_villager_target() -> Node2D:
+	var best_healthy: Node2D = null
+	var best_healthy_dist: float = INF
+	var best_wounded: Node2D = null
+	var best_wounded_dist: float = INF
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if not is_instance_valid(npc) or not (npc is Node2D) or npc.is_queued_for_deletion():
+			continue
+		if not npc.has_method("can_be_targeted") or npc.call("can_be_targeted") != true:
+			continue
+		var d: float = global_position.distance_to((npc as Node2D).global_position)
+		if d > aggro_range:
+			continue
+		if npc.get("is_wounded") == true:
+			if d < best_wounded_dist:
+				best_wounded_dist = d
+				best_wounded = npc as Node2D
+		elif d < best_healthy_dist:
+			best_healthy_dist = d
+			best_healthy = npc as Node2D
+	return best_healthy if best_healthy != null else best_wounded
+
+## True when neither the player nor the cached villager target is within the aggro memory range.
+func _should_reset_aggro() -> bool:
+	var reset_range: float = aggro_range * AGGRO_RESET_FACTOR
+	if is_instance_valid(_cached_player) and not GameManager.is_dead \
+			and global_position.distance_to(_cached_player.global_position) <= reset_range:
+		return false
+	if is_instance_valid(_villager_target) \
+			and global_position.distance_to(_villager_target.global_position) <= reset_range:
+		return false
+	return true
+
+func _play_fauna_sfx(pitch_min: float = 0.92, pitch_max: float = 1.10, extra_db: float = 0.0) -> void:
+	if not is_instance_valid(_cached_player):
+		_cached_player = get_tree().get_first_node_in_group("player") as Node2D
+	if not is_instance_valid(_cached_player):
+		return
+	var dist: float = global_position.distance_to(_cached_player.global_position)
+	if dist > 480.0:
+		return
+	var am := get_tree().get_first_node_in_group("audio_manager")
+	if am:
+		var atten_db: float = lerpf(3.0, -10.0, clampf(dist / 480.0, 0.0, 1.0)) + extra_db
+		am.play_sfx("fauna_" + species_id, randf_range(pitch_min, pitch_max), atten_db)
+
+func _process_wander(delta: float) -> Vector2:
+	_ai_timer -= delta
+	if _ai_timer <= 0.0:
+		if _wander_dir == Vector2.ZERO:
+			var ang: float = randf() * TAU
+			_wander_dir = Vector2(cos(ang), sin(ang))
+			_ai_timer = randf_range(1.2, 2.8)
+		else:
+			_wander_dir = Vector2.ZERO
+			_ai_timer = randf_range(1.5, 3.5)
+	return _wander_dir * move_speed
+
+func _perform_bite_attack(target: Node2D) -> void:
+	_play_fauna_sfx(1.02, 1.15, 4.0)
+	var lunge_dir: Vector2 = (target.global_position - global_position).normalized()
+	var orig_offset: Vector2 = sprite.offset
+	var tw := create_tween()
+	tw.tween_property(sprite, "offset", orig_offset + lunge_dir * 6.0 * PixelArtFactory.art_scale_of(sprite.texture), 0.08)
+	tw.tween_property(sprite, "offset", orig_offset, 0.12)
+
+	if target.has_method("take_damage"):
+		target.take_damage(attack_damage, global_position)
+
+func take_damage(amount: int, attacker_pos: Vector2) -> void:
+	if _is_dying:
+		return
+	hp = maxi(0, hp - amount)
+	_hurt_timer = 0.18
+	_knockback_vel = (global_position - attacker_pos).normalized() * 145.0
+	_play_fauna_sfx(1.12, 1.28, 3.5)
+	
+	var hit_dir: Vector2 = (global_position - attacker_pos).normalized()
+	BloodFX.splatter(get_parent(), global_position + Vector2(0, -8), hit_dir, 1.0)
+	if randf() < 0.5:
+		BloodFX.decal(get_parent(), global_position + hit_dir * 10.0, 0.6)
+	_refresh_wounds()
+
+	if not is_hostile:
+		_wander_dir = (global_position - attacker_pos).normalized()
+		_ai_timer = 3.0
+	else:
+		aggro_range = maxf(aggro_range, 200.0)
+
+	if hp_bg and hp_fill:
+		hp_bg.visible = true
+		hp_fill.size.x = 26.0 * (float(hp) / float(max_hp))
+
+	if hp <= 0:
+		_die_and_drop_food()
+
+func _die_and_drop_food() -> void:
+	_is_dying = true
+	BloodFX.splatter(get_parent(), global_position + Vector2(0, -8), Vector2.UP, 2.2)
+	BloodFX.decal(get_parent(), global_position, 1.4)
+	collision_layer = 0
+	collision_mask = 0
+	if hp_bg:
+		hp_bg.visible = false
+	if alert_lbl:
+		alert_lbl.visible = false
+
+	var total_food: int = randi_range(food_drop_min, food_drop_max)
+	_spawn_food_drops(total_food)
+
+	var tw := create_tween()
+	tw.tween_property(sprite, "modulate:a", 0.0, 0.30)
+	tw.tween_callback(queue_free)
+
+func _spawn_food_drops(total_food: int) -> void:
+	if total_food <= 0:
+		return
+
+	var root_scene: Node = get_tree().current_scene
+	if not root_scene:
+		GameManager.add_resource("makanan", total_food)
+		return
+
+	var meat_path: String = "res://scenes/world/MeatDrop.gd"
+	if not ResourceLoader.exists(meat_path):
+		GameManager.add_resource("makanan", total_food)
+		return
+
+	var meat_script := load(meat_path) as GDScript
+	if not meat_script:
+		GameManager.add_resource("makanan", total_food)
+		return
+
+	var drop_count: int = clampi(total_food, 1, 3)
+	var base_val: int = total_food / drop_count
+	var remainder: int = total_food % drop_count
+	var death_pos: Vector2 = global_position
+
+	for i in range(drop_count):
+		var val: int = base_val + (1 if i < remainder else 0)
+		var angle: float = (TAU / float(drop_count)) * float(i) + randf_range(-0.35, 0.35)
+		var spread := Vector2(cos(angle), sin(angle)) * randf_range(14.0, 24.0)
+
+		var drop := Area2D.new()
+		drop.set_script(meat_script)
+		drop.position = death_pos
+		root_scene.add_child(drop)
+		drop.setup(death_pos, val, spread)

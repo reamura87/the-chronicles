@@ -4,7 +4,7 @@ extends Node2D
 # DUNIA BERBATAS & MELINGKAR (torus)
 #  - Koordinat tile: -16000 .. 15999 pada X dan Y. Melewati tepi = muncul di sisi seberang.
 #  - Y = lintang: Y=0 khatulistiwa (tropis), |Y| mendekati 16000 = kutub.
-#  - Tata letak benua/bioma dibuat WorldGen (makro), detail tanah dibuat di sini (mikro).
+#  - Tata letak benua/bioma/elevasi dibuat WorldGen (makro + pantai fraktal), detail tanah dibuat di sini.
 #  - Posisi fisik pemain tidak pernah di-teleport: chunk diberi kunci "tak terbungkus"
 #    (agar mulus), sedangkan isi/penyimpanannya memakai koordinat kanonik (terbungkus).
 # ============================================================================
@@ -26,7 +26,6 @@ const WORLD_TILES: int = 32000
 const WORLD_HALF: int = 16000
 const EX_W: int = 18             # grid elevasi: x -1..16
 const EX_H: int = 23             # grid elevasi: y -5..17
-const WARP_AMP: float = 90.0     # lengkung batas bioma (tile)
 const FORD_KX: float = TAU * 331.0 / 32000.0   # periodik tepat terhadap lebar dunia
 const FORD_KY: float = TAU * 277.0 / 32000.0
 
@@ -48,18 +47,17 @@ const GROUND_ROW: Dictionary = { 1: 5, 2: 14, 3: 15, 4: 6, 5: 21, 6: 20, 7: 19, 
 
 var world_seed: int = 20260513
 var gen: WorldGen
-var noise_elev := FastNoiseLite.new()
 var noise_river := FastNoiseLite.new()
 var noise_ramp := FastNoiseLite.new()
 var noise_ford := FastNoiseLite.new()
-var noise_warp := FastNoiseLite.new()
 var noise_patch := FastNoiseLite.new()
-var noise_island := FastNoiseLite.new()
 
 var _initial_chunks_pending: Array[Vector2i] = []
 var _initial_chunks_total: int = 0
 
 var tile_set: TileSet
+## Texels per world pixel of the ground atlas (see _setup_tileset).
+var _tile_art: int = 1
 var active_chunks: Dictionary = {}   # Vector2i (tak terbungkus) -> Node2D
 var saved_chunks: Dictionary = {}    # Vector2i (kanonik) -> Dictionary
 var water_cells: Dictionary = {}     # Vector2i -> true
@@ -262,13 +260,11 @@ func _mk_noise(s: int, freq: float, octaves: int, gain: float = 0.5) -> FastNois
 
 
 func _setup_noises() -> void:
-	noise_elev = _mk_noise(world_seed, 0.0065, 4)
+	# Elevasi, pantai, pulau, dan bioma ada di WorldGen; di sini hanya noise detail tanah.
 	noise_river = _mk_noise(world_seed + 7331, 0.0028, 2)
 	noise_ramp = _mk_noise(world_seed + 9001, 0.045, 1)
 	noise_ford = _mk_noise(world_seed + 9101, 0.016, 1)
-	noise_warp = _mk_noise(world_seed + 4242, 0.004, 2)
 	noise_patch = _mk_noise(world_seed + 5151, 0.012, 2)
-	noise_island = _mk_noise(world_seed + 6161, 0.011, 2)
 	gen = WorldGen.get_for_seed(world_seed)
 	_village_cache.clear()
 	_code_cache.clear()
@@ -302,11 +298,16 @@ func _spawn_tile_ok(t: Vector2i) -> bool:
 
 # ============================== TILESET ==============================
 func _setup_tileset() -> void:
+	# The atlas has _tile_art texels per world pixel: tiles are that much bigger in the
+	# tile set, and the ground layers are scaled down by it (cells stay TILE_PX in the world).
+	var atlas_tex: Texture2D = BiomeArt.create_atlas()
+	_tile_art = int(PixelArtFactory.art_scale_of(atlas_tex))
+	var t_tex: int = TILE_PX * _tile_art
 	tile_set = TileSet.new()
-	tile_set.tile_size = Vector2i(TILE_PX, TILE_PX)
+	tile_set.tile_size = Vector2i(t_tex, t_tex)
 	var atlas_src := TileSetAtlasSource.new()
-	atlas_src.texture = BiomeArt.create_atlas()
-	atlas_src.texture_region_size = Vector2i(TILE_PX, TILE_PX)
+	atlas_src.texture = atlas_tex
+	atlas_src.texture_region_size = Vector2i(t_tex, t_tex)
 
 	for row in range(14):
 		for col in range(20):
@@ -415,30 +416,11 @@ func _process(_delta: float) -> void:
 
 
 # ============================== ELEVASI & MEDAN ==============================
-func _coast_curve(v: float) -> float:
-	if v >= 0.045:
-		return 0.03 + 0.20 * smoothstep(0.045, 0.8, v)
-	return -0.62 + 0.65 * smoothstep(-0.10, 0.045, v)
-
-
-# cx_f, cy_f = tile kanonik 0..31999
-func _elev_tile(v: float, lift: float, relief: float, arch: float, cx_f: float, cy_f: float) -> float:
-	var e0: float = _coast_curve(v)
-	var land_fac: float = clampf((e0 + 0.10) / 0.14, 0.0, 1.0)
-	var n: float = WorldGen.pn(noise_elev, cx_f, cy_f)
-	var e: float = e0 + land_fac * (lift + relief * n) + (1.0 - land_fac) * n * 0.045
-	if arch > 0.02 and land_fac < 0.5:
-		var ni: float = WorldGen.pn(noise_island, cx_f, cy_f)
-		e += (1.0 - land_fac) * arch * (0.30 + 0.62 * smoothstep(0.25, 0.65, ni))
-	return e
-
-
 # Elevasi pada tile (tak terbungkus). Dipertahankan untuk skrip lain.
 func _eval_elevation(wx: int, wy: int) -> float:
 	var cx_f: float = float(posmod(wx + WORLD_HALF, WORLD_TILES))
 	var cy_f: float = float(posmod(wy + WORLD_HALF, WORLD_TILES))
-	gen.sample(cx_f + 0.5, cy_f + 0.5)
-	return _elev_tile(gen.s_v, gen.s_lift, gen.s_relief, gen.s_arch, cx_f, cy_f)
+	return gen.elevation(cx_f, cy_f)
 
 
 func _is_shallow_river(cx_i: int, cy_i: int) -> bool:
@@ -450,11 +432,9 @@ func _is_ramp(cx_i: int, cy_i: int) -> bool:
 	return WorldGen.pn(noise_ramp, float(cx_i), float(cy_i)) > 0.48
 
 
-# Bioma darat pada tile kanonik, dengan batas yang sedikit dilengkungkan agar alami.
+# Bioma darat pada tile kanonik (dihitung kontinu dari lintang, kelembapan, pegunungan).
 func _biome_tile(cx_i: int, cy_i: int) -> int:
-	var wx: float = WorldGen.pn(noise_warp, float(cx_i), float(cy_i))
-	var wy: float = WorldGen.pn(noise_warp, float(cx_i) + 9000.0, float(cy_i) + 4000.0)
-	return gen.lbiome_at(float(cx_i) + 0.5 + wx * WARP_AMP, float(cy_i) + 0.5 + wy * WARP_AMP)
+	return gen.biome_at_tile(float(cx_i), float(cy_i))
 
 
 # Mengembalikan (tanah | kode << 8) untuk tile darat biasa pada bioma tertentu.
@@ -493,18 +473,21 @@ func _chunk_fields(c_coord: Vector2i) -> Dictionary:
 	elev.resize(n_e)
 	var river := PackedByteArray()
 	river.resize(n_e)
+	var biome_g := PackedByteArray()
+	biome_g.resize(n_e)
 
-	# --- 1. elevasi + sungai pada grid x -1..16, y -5..17 ---
+	# --- 1. elevasi + bioma + sungai pada grid x -1..16, y -5..17 ---
 	for iy in range(EX_H):
 		var cy_f: float = float(posmod(base_ty + iy - 5 + WORLD_HALF, WORLD_TILES))
 		for ix in range(EX_W):
 			var cx_f: float = float(posmod(base_tx + ix - 1 + WORLD_HALF, WORLD_TILES))
-			gen.sample(cx_f + 0.5, cy_f + 0.5)
-			var v: float = gen.s_v
-			var e: float = _elev_tile(v, gen.s_lift, gen.s_relief, gen.s_arch, cx_f, cy_f)
+			var e: float = gen.elevation(cx_f, cy_f)     # juga mengisi gen.s_* untuk tile ini
 			var idx: int = iy * EX_W + ix
 			elev[idx] = e
-			if e >= 0.03 and e < 0.42 and v >= 0.12 and gen.s_mois >= 0.30:
+			if e >= -0.17:
+				biome_g[idx] = gen.biome_here(cx_f, cy_f)
+			# sungai: hanya di daratan dalam yang cukup lembap, jauh dari pantai
+			if e >= 0.03 and e < 0.42 and gen.s_sd_eff >= 480.0 and gen.s_mois >= 0.30:
 				var rn: float = absf(WorldGen.pn(noise_river, cx_f, cy_f))
 				if rn < 0.026 + 0.022 * gen.s_mois:
 					river[idx] = 1
@@ -536,7 +519,7 @@ func _chunk_fields(c_coord: Vector2i) -> Dictionary:
 			elif e < -0.17:
 				code = 5
 			else:
-				b_id = _biome_tile(cx_i, cy_i)
+				b_id = biome_g[idx]
 				var pt: float = WorldGen.pn(noise_patch, float(cx_i), float(cy_i))
 				var base: int = _base_land(b_id, pt, lat)
 				var b_ground: int = base & 255
@@ -716,6 +699,7 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 	tmap.name = "GroundTiles"
 	tmap.tile_set = tile_set
 	tmap.position = Vector2(-8.0, -8.0)
+	tmap.scale = Vector2.ONE / float(_tile_art)
 	chunk_node.add_child(tmap)
 
 	# Layer dinamis: 0 laut, 1 perairan dangkal, lalu 1 layer per jenis tanah yang ada, lalu sungai
@@ -744,6 +728,7 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 	var cliff_map := TileMap.new()
 	cliff_map.name = "CliffWaterfallTiles"
 	cliff_map.tile_set = tile_set
+	cliff_map.scale = Vector2.ONE / float(_tile_art)
 	cliff_map.z_index = -11
 	chunk_node.add_child(cliff_map)
 
@@ -857,8 +842,9 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 		var spr := Sprite2D.new()
 		spr.texture = BiomeArt.sprite(dec["kind"])
 		spr.position = dec["pos"]
-		spr.offset = Vector2(0, -10)
-		spr.scale = dec["scale"]
+		var art: float = PixelArtFactory.art_scale_of(spr.texture)
+		spr.offset = Vector2(0, -10) * art
+		spr.scale = dec["scale"] / art
 		if dec["kind"] in ["bunga_liar", "pakis_hutan", "semak_kering", "semak_tundra"]:
 			EnvironmentFX.apply_sway(spr)
 		chunk_node.add_child(spr)
@@ -1502,15 +1488,14 @@ func _home_chunk() -> Vector2i:
 
 
 func _village_ok(tx: int, ty: int) -> bool:
-	var cx_i: int = posmod(tx + WORLD_HALF, WORLD_TILES)
-	var cy_i: int = posmod(ty + WORLD_HALF, WORLD_TILES)
-	gen.sample(float(cx_i) + 0.5, float(cy_i) + 0.5)
-	if gen.s_v < 0.25:
+	var cx_f: float = float(posmod(tx + WORLD_HALF, WORLD_TILES))
+	var cy_f: float = float(posmod(ty + WORLD_HALF, WORLD_TILES))
+	var e: float = gen.elevation(cx_f, cy_f)
+	if gen.s_sd_eff < 1000.0:
 		return false
-	var b: int = _biome_tile(cx_i, cy_i)
+	var b: int = gen.biome_here(cx_f, cy_f)
 	if b != WorldGen.TEMPERATE and b != WorldGen.GRASSLAND and b != WorldGen.TROPICAL and b != WorldGen.TAIGA:
 		return false
-	var e: float = _elev_tile(gen.s_v, gen.s_lift, gen.s_relief, gen.s_arch, float(cx_i), float(cy_i))
 	return e >= 0.05 and e <= 0.38
 
 

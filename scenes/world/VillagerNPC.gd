@@ -159,8 +159,10 @@ func _ready() -> void:
 
 	sprite = Sprite2D.new()
 	sprite.name = "Sprite2D"
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.offset = Vector2(0, -27)
+	# Drawn at PixelArtFactory.SKALA_DUNIA texels per world pixel: scale down, offset in texels.
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.scale = Vector2.ONE / float(PixelArtFactory.SKALA_DUNIA)
+	sprite.offset = Vector2(0, -27) * float(PixelArtFactory.SKALA_DUNIA)
 	add_child(sprite)
 
 	var col := CollisionShape2D.new()
@@ -487,7 +489,7 @@ func _apply_wound_visuals() -> void:
 	else:
 		if interact_lbl:
 			interact_lbl.text = "[E] Interaksi"
-		sprite.offset = HEALTHY_SPRITE_OFFSET
+		sprite.offset = HEALTHY_SPRITE_OFFSET * float(PixelArtFactory.SKALA_DUNIA)
 		sprite.position = Vector2.ZERO
 		sprite.rotation_degrees = 0.0
 		sprite.modulate = Color.WHITE

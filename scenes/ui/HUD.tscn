@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3 uid="uid://dhk6edm6udfu5"]
+
+[ext_resource type="Script" uid="uid://bl0kex2hvb1jy" path="res://scenes/ui/HUD.gd" id="1_kw0id"]
+[ext_resource type="Script" uid="uid://dnpo6hcmwej6e" path="res://scenes/ui/CraftingTechUI.gd" id="2_atyv1"]
+
+[node name="Hud" type="CanvasLayer"]
+script = ExtResource("1_kw0id")
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+script = ExtResource("2_atyv1")

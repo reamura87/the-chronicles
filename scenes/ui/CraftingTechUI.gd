@@ -1,11 +1,20 @@
 extends CanvasLayer
 
 # ==============================================================================
-# UI CRAFTING & TECHNOLOGY
-#  [C] Crafting  : tab Perkakas | Senjata | Pelindung | Bangunan
-#  [T] Teknologi : layar pohon teknologi (TechTreeScreen), tombol Upgrade Zaman, tombol DEBUG
-#  [F8] debug buka semua tech   [F9] debug naik zaman (hanya build debug)
+# UI CRAFTING & TECHNOLOGY   (versi ringkas)
+#  [C] Crafting  : tab Perkakas | Senjata | Pelindung | Bangunan  (hanya tab terbuka yang dibangun)
+#  [T] Teknologi : pohon teknologi (TechTreeScreen) + panel naik zaman ringkas (EraRoadsPanel)
+#  [F8] debug buka semua tech   [F9] debug naik zaman (hanya build debug; tombol 🐞 melipat panel debug)
 # Layout dirancang untuk viewport 960x540.
+#
+# Perubahan efisiensi:
+#  - Header satu baris (judul + zaman + legenda) menggantikan dua baris.
+#  - Dua panel "Jalur Logam/Lokal" + dua tombol + dua daftar syarat diganti satu EraRoadsPanel
+#    (~60 px, dulu ~170 px; syarat riset tidak lagi ditulis dua kali).
+#  - Tombol debug dilipat di balik 🐞 (tertutup secara default).
+#  - Tab crafting hanya dibangun ulang untuk tab yang sedang terbuka.
+#  - Tooltip bawaan dikecilkan (font 11, latar gelap) lewat theme pada panel; sebelumnya
+#    memakai ukuran font bawaan sehingga menutupi pohon teknologi.
 # ==============================================================================
 
 const C_PANEL := Color("#1a1f2b")
@@ -21,20 +30,21 @@ const LAYER_IDLE: int = 15
 ## so HUD bars do not cover the tech tree headers or the crafting list.
 const LAYER_PANEL_OPEN: int = 21
 const TECH_PANEL_TOP: float = 6.0   # jarak panel pohon teknologi dari tepi atas viewport
+const CRAFT_TAB_KEYS: Array[String] = ["tools", "weapons", "armor", "buildings"]
 
 var _craft_panel: PanelContainer
+var _craft_tabs: TabContainer
 var _tech_panel: PanelContainer
 var _craft_lists: Dictionary = {}
 var _tech_tree: TechTreeScreen
+var _roads_panel: EraRoadsPanel
 var _tech_header: Label
 var _era_label: Label
 var _gear_label: Label
 var _toast_label: Label
 var _toast_tween: Tween
-var _upgrade_era_btn: Button
-var _upgrade_era_alt_btn: Button   # naik zaman lewat jalur lokal (tanpa resource unik)
-var _era_info: RichTextLabel       # daftar syarat jalur standar (riset + sumber daya, punya/butuh)
-var _era_info_alt: RichTextLabel   # daftar syarat jalur lokal
+var _debug_toggle: Button
+var _debug_open: bool = false
 var _debug_box: HFlowContainer
 
 func _ready() -> void:
@@ -107,6 +117,23 @@ func _style(bg: Color, border: Color, radius: int = 8, bw: int = 2) -> StyleBoxF
 	sb.content_margin_top = 6
 	sb.content_margin_bottom = 6
 	return sb
+
+## Tooltip bawaan Godot memakai font besar; theme ini mengecilkannya untuk semua kontrol di bawah panel.
+func _compact_tooltip_theme() -> Theme:
+	var th := Theme.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.09, 0.13, 0.97)
+	sb.border_color = Color("#5b6478")
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(5)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	th.set_stylebox("panel", "TooltipPanel", sb)
+	th.set_font_size("font_size", "TooltipLabel", 11)
+	th.set_color("font_color", "TooltipLabel", Color("#e5e7eb"))
+	return th
 
 func _center(c: Control) -> void:
 	c.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
@@ -183,10 +210,13 @@ func _build_ui() -> void:
 	_toast_label.add_theme_stylebox_override("normal", toast_bg)
 	add_child(_toast_label)
 
+	var tooltip_theme: Theme = _compact_tooltip_theme()
+
 	# ---------- Panel Crafting ----------
 	_craft_panel = PanelContainer.new()
 	_craft_panel.custom_minimum_size = Vector2(560, 350)
 	_craft_panel.add_theme_stylebox_override("panel", _style(C_PANEL, C_CRAFT, 10, 3))
+	_craft_panel.theme = tooltip_theme
 	_craft_panel.visible = false
 	_center(_craft_panel)
 	add_child(_craft_panel)
@@ -201,15 +231,20 @@ func _build_ui() -> void:
 	c_title.add_theme_color_override("font_color", C_CRAFT)
 	c_vbox.add_child(c_title)
 
-	var tabs := TabContainer.new()
-	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	c_vbox.add_child(tabs)
+	_craft_tabs = TabContainer.new()
+	_craft_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	c_vbox.add_child(_craft_tabs)
 	for pair in [["tools", "🪓 Perkakas"], ["weapons", "⚔ Senjata"], ["armor", "🛡 Pelindung"], ["buildings", "🏠 Bangunan"]]:
 		var vb: VBoxContainer = _make_scroll()
 		var sc: ScrollContainer = vb.get_meta("scroll")
 		sc.name = str(pair[1])
-		tabs.add_child(sc)
+		_craft_tabs.add_child(sc)
 		_craft_lists[str(pair[0])] = vb
+	# Dihubungkan setelah semua tab ada; tab baru dibangun saat dibuka
+	_craft_tabs.tab_changed.connect(func(_i: int) -> void:
+		if _craft_panel.visible:
+			_refresh_all()
+	)
 
 	var c_hint := Label.new()
 	c_hint.text = "[C] tutup  •  Chief lemah: tanpa alat hanya bisa memetik berry, memungut dahan & kerikil."
@@ -217,9 +252,10 @@ func _build_ui() -> void:
 	c_hint.modulate = Color(1, 1, 1, 0.65)
 	c_vbox.add_child(c_hint)
 
-	# ---------- Panel Teknologi (layar pohon teknologi) ----------
+	# ---------- Panel Teknologi ----------
 	_tech_panel = PanelContainer.new()
 	_tech_panel.add_theme_stylebox_override("panel", _style(C_PANEL, C_TECH, 10, 3))
+	_tech_panel.theme = tooltip_theme
 	_tech_panel.visible = false
 	# Menempel di atas layar (pohon cukup tinggi); bilah bawah tetap terlihat.
 	_tech_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -233,66 +269,49 @@ func _build_ui() -> void:
 	t_vbox.add_theme_constant_override("separation", 4)
 	_tech_panel.add_child(t_vbox)
 
-	var t_title := Label.new()
-	t_title.text = "🔬  TEKNOLOGI & ZAMAN   —   [T] / [Esc] tutup"
-	t_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_title.add_theme_font_size_override("font_size", 14)
-	t_title.add_theme_color_override("font_color", C_TECH)
-	t_vbox.add_child(t_title)
+	# Satu baris: judul + zaman + legenda; tombol 🐞 di ujung kanan (hanya build debug)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 6)
+	t_vbox.add_child(title_row)
 
 	_tech_header = Label.new()
 	_tech_header.clip_text = true
 	_tech_header.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_tech_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tech_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_tech_header.add_theme_font_size_override("font_size", 11)
-	_tech_header.modulate = Color(1, 1, 1, 0.8)
-	t_vbox.add_child(_tech_header)
+	_tech_header.add_theme_font_size_override("font_size", 13)
+	_tech_header.add_theme_color_override("font_color", C_TECH)
+	title_row.add_child(_tech_header)
+
+	_debug_toggle = Button.new()
+	_debug_toggle.text = "🐞"
+	_debug_toggle.toggle_mode = true
+	_debug_toggle.custom_minimum_size = Vector2(28, 22)
+	_debug_toggle.add_theme_font_size_override("font_size", 11)
+	_debug_toggle.visible = false
+	_debug_toggle.toggled.connect(func(on: bool) -> void:
+		_debug_open = on
+		_debug_box.visible = on
+	)
+	title_row.add_child(_debug_toggle)
 
 	_tech_tree = TechTreeScreen.new()
 	_tech_tree.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	t_vbox.add_child(_tech_tree)
 
-	# Dua tombol naik zaman sebaris supaya panel tidak bertambah tinggi.
-	var era_row := HBoxContainer.new()
-	era_row.add_theme_constant_override("separation", 6)
-	t_vbox.add_child(era_row)
-
-	_upgrade_era_btn = Button.new()
-	_upgrade_era_btn.custom_minimum_size = Vector2(0, 28)
-	_upgrade_era_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_upgrade_era_btn.clip_text = true
-	_upgrade_era_btn.pressed.connect(func() -> void:
+	# Panel naik zaman ringkas: syarat riset sekali, dua jalur sebagai kartu bersisian
+	_roads_panel = EraRoadsPanel.new()
+	_roads_panel.upgrade_requested.connect(func(path: String) -> void:
 		var s := _get_sys()
 		if s != null:
-			s.upgrade_era()
+			s.upgrade_era(path)
 	)
-	era_row.add_child(_upgrade_era_btn)
-
-	_upgrade_era_alt_btn = Button.new()
-	_upgrade_era_alt_btn.custom_minimum_size = Vector2(0, 28)
-	_upgrade_era_alt_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_upgrade_era_alt_btn.clip_text = true
-	_upgrade_era_alt_btn.visible = false
-	_upgrade_era_alt_btn.pressed.connect(func() -> void:
-		var s := _get_sys()
-		if s != null:
-			s.upgrade_era("lokal")
-	)
-	era_row.add_child(_upgrade_era_alt_btn)
-
-	# Syarat tiap jalan, satu baris per riset dan per sumber daya: jalan yang terkunci
-	# menyebut persis apa yang kurang (teks tombol saja terpotong).
-	var info_row := HBoxContainer.new()
-	info_row.add_theme_constant_override("separation", 6)
-	t_vbox.add_child(info_row)
-	_era_info = _make_era_info()
-	info_row.add_child(_era_info)
-	_era_info_alt = _make_era_info()
-	info_row.add_child(_era_info_alt)
+	t_vbox.add_child(_roads_panel)
 
 	_debug_box = HFlowContainer.new()
 	_debug_box.add_theme_constant_override("h_separation", 6)
 	_debug_box.add_theme_constant_override("v_separation", 4)
+	_debug_box.visible = false
 	t_vbox.add_child(_debug_box)
 	var debug_defs: Array = [
 		["🐞 Buka Semua Tech [F8]", "debug_unlock_all_techs"],
@@ -324,12 +343,28 @@ func _build_ui() -> void:
 # ROW HELPER
 # ==============================================================================
 # buttons: Array of {text, disabled, cb (Callable, opsional)}
-func _row(info_text: String, buttons: Array, dim: bool = false) -> PanelContainer:
+func _row(info_text: String, buttons: Array, dim: bool = false, icon: Texture2D = null, tip: String = "") -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _style(C_ROW_LOCK if dim else C_ROW, C_LINE, 6, 1))
+	# Hover the row: the full details (cost, stats, durability, description, requirement)
+	if tip != "":
+		pc.tooltip_text = tip
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	pc.add_child(h)
+
+	if icon != null:
+		var logo := TextureRect.new()
+		logo.texture = icon
+		logo.custom_minimum_size = Vector2(36, 36)
+		logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if dim:
+			logo.modulate = Color(1, 1, 1, 0.45)
+		h.add_child(logo)
 
 	var info := Label.new()
 	info.text = info_text
@@ -357,6 +392,26 @@ func _row(info_text: String, buttons: Array, dim: bool = false) -> PanelContaine
 				b.pressed.connect(spec["cb"])
 			bv.add_child(b)
 	return pc
+
+## A divider between eras: the era's name between two lines.
+func _era_header(era_idx: int) -> Control:
+	var sys := _get_sys()
+	var name_txt: String = sys.get_era_name(era_idx) if sys != null else "Zaman %d" % (era_idx + 1)
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 2)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	wrap.add_child(row)
+	var l := Label.new()
+	l.text = "— %s —" % name_txt
+	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_color_override("font_color", Color("#e7c77a"))
+	row.add_child(l)
+	var rule := HSeparator.new()
+	rule.add_theme_constant_override("separation", 4)
+	wrap.add_child(rule)
+	return wrap
 
 func _clear(box: Control) -> void:
 	for ch in box.get_children():
@@ -388,43 +443,63 @@ func _refresh_all() -> void:
 	if _tech_panel.visible:
 		_refresh_tech(sys)
 
+# Hanya tab yang sedang terbuka yang dibangun ulang.
 func _refresh_craft(sys: Node) -> void:
-	_fill_craft_tab(sys, "tools", ["axe", "pickaxe"], "Alat dipilih otomatis (yang terkuat) saat menebang/menambang. Kekuatan lebih tinggi = kerja lebih cepat & bisa material lebih keras.")
-	_fill_craft_tab(sys, "weapons", ["weapon"], "Tangan kosong hanya 1 damage. Senjata aus tiap serangan mengenai musuh.")
-	_fill_craft_tab(sys, "armor", ["armor"], "Pelindung mengurangi damage yang diterima, tapi aus tiap terkena serangan.")
-	_fill_buildings_tab(sys)
+	match CRAFT_TAB_KEYS[clampi(_craft_tabs.current_tab, 0, CRAFT_TAB_KEYS.size() - 1)]:
+		"tools":
+			_fill_craft_tab(sys, "tools", ["axe", "pickaxe"], "Alat dipilih otomatis (yang terkuat) saat menebang/menambang. Kekuatan lebih tinggi = kerja lebih cepat & bisa material lebih keras.")
+		"weapons":
+			_fill_craft_tab(sys, "weapons", ["weapon"], "Tangan kosong hanya 1 damage. Senjata aus tiap serangan mengenai musuh.")
+		"armor":
+			_fill_craft_tab(sys, "armor", ["armor"], "Pelindung mengurangi damage yang diterima, tapi aus tiap terkena serangan.")
+		"buildings":
+			_fill_buildings_tab(sys)
 
 func _fill_craft_tab(sys: Node, key: String, cats: Array, hint: String) -> void:
 	var box: VBoxContainer = _craft_lists[key]
 	_clear(box)
 	box.add_child(_hint_label(hint))
 	var shown: int = 0
-	for r in sys.CRAFTING_RECIPES:
-		if not (str(r["category"]) in cats):
+	# Recipes grouped by the era they belong to, a divider per era
+	for era in range(int(sys.current_era) + 1):
+		var group: Array = []
+		for r in sys.CRAFTING_RECIPES:
+			if str(r["category"]) in cats and int(r["req_era"]) == era:
+				group.append(r)
+		if group.is_empty():
 			continue
-		if int(r["req_era"]) > sys.current_era:
-			continue   # belum "ditemukan"
-		shown += 1
-		var id: String = str(r["id"])
-		var stat: String = sys.get_recipe_stat_text(r)
-		var req_tech: String = str(r["req_tech"])
-		if req_tech != "" and not sys.is_tech_unlocked(req_tech):
-			box.add_child(_row("🔒 %s\n%s\nButuh riset: %s [T]" % [r["name"], stat, sys.get_tech_name(req_tech)],
-				[{"text": "Terkunci", "disabled": true}], true))
-			continue
-		var dur: int = int(sys.tool_durabilities.get(id, 0))
-		var info: String = "%s  (%s)\n%s%s\n%s" % [r["name"], _format_cost(r["cost"]), stat, ("  •  Dimiliki: %d" % dur) if dur > 0 else "", r["desc"]]
-		var btns: Array = []
-		var chk: Dictionary = sys.can_craft(id)
-		if dur > 0:
-			var eq: bool = sys.is_equipped(id)
-			btns.append({"text": "Terpakai ✓" if eq else "Pakai", "disabled": eq, "cb": func() -> void: sys.equip_item(id)})
-			btns.append({"text": "Buat Ulang", "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
-		else:
-			btns.append({"text": "Buat" if chk["ok"] else str(chk["reason"]), "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
-		box.add_child(_row(info, btns))
+		box.add_child(_era_header(era))
+		for r in group:
+			shown += 1
+			_add_recipe_row(box, sys, r)
 	if shown == 0:
 		box.add_child(_hint_label("Belum ada resep di kategori ini. Naiklah zaman untuk menemukan yang baru."))
+
+## One recipe: logo, name and cost, and on hover the full details.
+func _add_recipe_row(box: VBoxContainer, sys: Node, r: Dictionary) -> void:
+	var id: String = str(r["id"])
+	var stat: String = sys.get_recipe_stat_text(r)
+	var req_tech: String = str(r["req_tech"])
+	var icon: Texture2D = PixelArtFactory.get_item_icon(id)
+	var cost_txt: String = _format_cost(r["cost"])
+	if req_tech != "" and not sys.is_tech_unlocked(req_tech):
+		var locked_tip: String = "%s\n%s\nBiaya: %s\nButuh riset: %s [T]" % [r["name"], stat, cost_txt, sys.get_tech_name(req_tech)]
+		box.add_child(_row("🔒 %s\n%s" % [r["name"], stat],
+			[{"text": "Terkunci", "disabled": true}], true, icon, locked_tip))
+		return
+	var dur: int = int(sys.tool_durabilities.get(id, 0))
+	var owned_txt: String = ("  •  Dimiliki: %d" % dur) if dur > 0 else ""
+	var info: String = "%s  (%s)\n%s%s" % [r["name"], cost_txt, stat, owned_txt]
+	var tip: String = "%s\n%s\nBiaya: %s%s\n\n%s" % [r["name"], stat, cost_txt, ("\nDimiliki: %d" % dur) if dur > 0 else "", r["desc"]]
+	var btns: Array = []
+	var chk: Dictionary = sys.can_craft(id)
+	if dur > 0:
+		var eq: bool = sys.is_equipped(id)
+		btns.append({"text": "Terpakai ✓" if eq else "Pakai", "disabled": eq, "cb": func() -> void: sys.equip_item(id)})
+		btns.append({"text": "Buat Ulang", "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
+	else:
+		btns.append({"text": "Buat" if chk["ok"] else str(chk["reason"]), "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
+	box.add_child(_row(info, btns, false, icon, tip))
 
 func _fill_buildings_tab(sys: Node) -> void:
 	var box: VBoxContainer = _craft_lists["buildings"]
@@ -447,88 +522,23 @@ func _fill_buildings_tab(sys: Node) -> void:
 		box.add_child(_row("%s %s  (%s)\n%s • %s" % ["🏠" if kind == "Rumah" else "🏗", b.get("nama", b_id), _format_cost(b.get("cost", {})), kind, status], [], locked))
 
 func _refresh_tech(sys: Node) -> void:
-	_tech_header.modulate = Color(1, 1, 1, 0.8)
-	var era_idx: int = sys.current_era
-	_tech_header.text = "Zaman saat ini: %s — %s   (★ = syarat naik zaman)" % [sys.get_era_name(era_idx), str(sys.ERAS[era_idx]["desc"])]
+	_tech_header.modulate = Color.WHITE
+	_tech_header.text = "🔬 TEKNOLOGI — %s     ★ syarat naik zaman     [T]/[Esc] tutup" % sys.get_era_name(sys.current_era)
 	_tech_tree.visible = true
 	_tech_tree.setup(sys)
 	_tech_tree.refresh()
 
-	# Tombol upgrade zaman
-	_upgrade_era_alt_btn.visible = false
-	_era_info.visible = false
-	_era_info_alt.visible = false
-	if era_idx >= sys.ERAS.size() - 1:
-		_upgrade_era_btn.text = "Zaman Tertinggi Tercapai (%s)" % sys.get_era_name(era_idx)
-		_upgrade_era_btn.disabled = true
-		_upgrade_era_btn.tooltip_text = _upgrade_era_btn.text
-	else:
-		var next_name: String = sys.get_era_name(era_idx + 1)
-		var two_roads: bool = sys.has_era_alt_path()
-		var up: Dictionary = sys.can_upgrade_era()
-		_upgrade_era_btn.disabled = not up["ok"]
-		# Short button texts (a long text is clipped): the full list of what is met and what
-		# is missing sits under the buttons and in the tooltip.
-		var std_title: String = "Jalur Logam" if two_roads else "Naik zaman"
-		if up["ok"]:
-			_upgrade_era_btn.text = "⬆ %s ke %s" % [std_title, next_name.to_upper()]
-		else:
-			_upgrade_era_btn.text = "🔒 %s ke %s" % [std_title, next_name]
-		var std_lines: Array[Dictionary] = sys.get_era_upgrade_checklist()
-		_era_info.text = _road_info_bbcode(std_lines)
-		_era_info.visible = true
-		_upgrade_era_btn.tooltip_text = _road_info_plain("%s ke %s" % [std_title, next_name], std_lines)
-		# Jalur lokal: biaya tanpa resource unik (hanya bila zaman ini punya dua jalan)
-		if two_roads:
-			var alt_up: Dictionary = sys.can_upgrade_era("lokal")
-			_upgrade_era_alt_btn.visible = true
-			_upgrade_era_alt_btn.disabled = not alt_up["ok"]
-			if alt_up["ok"]:
-				_upgrade_era_alt_btn.text = "⬆ Jalur Lokal ke %s" % next_name.to_upper()
-			else:
-				_upgrade_era_alt_btn.text = "🔒 Jalur Lokal ke %s" % next_name
-			var alt_lines: Array[Dictionary] = sys.get_era_upgrade_checklist("lokal")
-			_era_info_alt.text = _road_info_bbcode(alt_lines)
-			_era_info_alt.visible = true
-			_upgrade_era_alt_btn.tooltip_text = _road_info_plain("Jalur Lokal ke %s" % next_name, alt_lines)
-	_debug_box.visible = sys.is_debug()
+	_roads_panel.visible = true
+	_roads_panel.setup(sys)
+	_roads_panel.refresh()
+
+	var dbg: bool = sys.is_debug()
+	_debug_toggle.visible = dbg
+	_debug_box.visible = dbg and _debug_open
 
 # ==============================================================================
 # UTIL
 # ==============================================================================
-func _make_era_info() -> RichTextLabel:
-	var l := RichTextLabel.new()
-	l.bbcode_enabled = true
-	l.fit_content = true
-	l.scroll_active = false
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_theme_font_size_override("normal_font_size", 10)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.visible = false
-	return l
-
-## Two compact lines for one road: the researches and the resources, each item marked ✔ (met,
-## green) or ✘ (missing, red). The button names the road, so there is no title.
-func _road_info_bbcode(lines: Array[Dictionary]) -> String:
-	var groups: Dictionary = {"riset": [], "sumber": []}
-	for l in lines:
-		var ok: bool = bool(l["ok"])
-		(groups[str(l["kind"])] as Array).append("[color=%s]%s %s[/color]" % ["#86efac" if ok else "#fca5a5", "✔" if ok else "✘", str(l["text"])])
-	var out: Array[String] = []
-	if not (groups["riset"] as Array).is_empty():
-		out.append("Riset: " + "  ·  ".join(PackedStringArray(groups["riset"])))
-	if not (groups["sumber"] as Array).is_empty():
-		out.append("Sumber daya: " + "  ·  ".join(PackedStringArray(groups["sumber"])))
-	return "
-".join(PackedStringArray(out))
-
-func _road_info_plain(title: String, lines: Array[Dictionary]) -> String:
-	var s: String = title
-	for l in lines:
-		s += "
-%s %s%s" % ["✔" if bool(l["ok"]) else "✘", "Riset: " if str(l["kind"]) == "riset" else "", str(l["text"])]
-	return s
-
 func _format_cost(cost: Dictionary) -> String:
 	var parts: Array[String] = []
 	for k in cost.keys():
@@ -597,13 +607,10 @@ func _show_problem(msg: String) -> void:
 	_tech_header.text = "⚠ " + msg
 	_tech_header.modulate = col
 	_tech_tree.visible = false
+	_roads_panel.visible = false
 	for key in _craft_lists.keys():
 		var box: VBoxContainer = _craft_lists[key]
 		_clear(box)
 		box.add_child(_hint_label("⚠ " + msg))
-	_upgrade_era_btn.text = "Sistem teknologi belum siap"
-	_upgrade_era_btn.disabled = true
-	_upgrade_era_alt_btn.visible = false
-	_era_info.visible = false
-	_era_info_alt.visible = false
+	_debug_toggle.visible = false
 	_debug_box.visible = false

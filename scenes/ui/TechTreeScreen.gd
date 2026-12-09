@@ -933,7 +933,9 @@ class TechNodeView extends Control:
 			draw_rect(Rect2(Vector2(-2.0, -2.0), size + Vector2(4.0, 4.0)), TechTreeScreen.C_GLOW, false, 1.0)
 		draw_rect(TechTreeScreen.NODE_ICON_WELL, well)
 		if tex != null:
-			draw_texture(tex, TechTreeScreen.NODE_ICON_POS, tint)
+			# Fixed size: icons may carry several texels per UI pixel (art_scale)
+			var isz := Vector2(PixelArtFactory.TECH_ICON_SIZE, PixelArtFactory.TECH_ICON_SIZE)
+			draw_texture_rect(tex, Rect2(TechTreeScreen.NODE_ICON_POS, isz), false, tint)
 		var c: Vector2 = TechTreeScreen.NODE_BADGE_CENTER
 		var r: float = TechTreeScreen.NODE_BADGE_RADIUS
 		if tech_state == STATE_RESEARCHED:
