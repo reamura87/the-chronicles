@@ -1,0 +1,6 @@
+Reviewed-Content-Hash: autoload/Rulesets.gd d55d39bcbb4cbc10bd71b9546105a53b487a3bcd
+Reviewed-Content-Hash: autoload/survival_tech_system.gd 1b5950cb704e48fcd7d46b10d18c0f175c8468d8
+Reviewed-Content-Hash: autoload/GameManager.gd 2cbadfc58ff142baa4db0cac6dbc6068f35182ec
+Reviewed-Content-Hash: project.godot 710e22544ddb83401112260e02d2934105f44f4a
+Reviewed-Content-Hash: rulesets/nusantara_purba/ruleset.json 5750d9f622cf839e925b6350149c0736eeecc8c7
+Reviewed-Content-Hash: rulesets/nusantara_purba/rules.json 9e67ed5c0b5f3c76c2365574b47241f46c4cb6b1

@@ -24,212 +24,30 @@ const DEBUG_ENABLED := true
 const VERSION := 5   # naikkan tiap perubahan; tampil di panel Output saat game mulai
 
 # ==================== DEFINISI ZAMAN ====================
-# Nama asli diambil dari GameManager.era_names; biaya naik zaman dari
-# GameManager.era_upgrade_costs. Di sini hanya syarat teknologi.
-const ERAS: Array[Dictionary] = [
-	{
-		"name": "Zaman Batu Tua",
-		"desc": "Bertahan hidup dengan memungut dahan jatuh dan kerikil. Chief masih lemah.",
-		"req_techs": ["perkakas_batu", "pembagian_kerja", "konstruksi_awal"]
-	},
-	{
-		"name": "Zaman Batu Muda",
-		"desc": "Perkakas batu terasah, pembagian tugas teratur, dan rumah yang lebih layak.",
-		"req_techs": ["asah_batu", "logistik_desa"]
-	},
-	{
-		"name": "Zaman Perunggu",
-		"desc": "Pengolahan logam perunggu untuk menaklukkan hutan lebat.",
-		"req_techs": ["metalurgi_perunggu", "ahli_tebang", "peleburan_besi"]
-	},
-	{
-		"name": "Zaman Besi",
-		"desc": "Peradaban maju dengan perkakas dan senjata besi terkuat.",
-		"req_techs": []
-	}
-]
+## Eras of the active ruleset (rules.json "eras"): name, desc, req_techs (era gate techs),
+## upgrade_cost, alt_upgrade. Era names and upgrade costs are mirrored in GameManager.
+var ERAS: Array[Dictionary] = Rulesets.dicts(Rulesets.rules()["eras"])
 
 # ==================== POHON TEKNOLOGI ====================
 # requires = tech lain yang harus selesai dulu.
 # Resep & bangunan yang dibuka dihitung otomatis dari field "req_tech" mereka.
-const TECH_TREE: Array[Dictionary] = [
-	# ---------- Era 0: Zaman Batu Tua ----------
-	{"id": "perkakas_batu", "era": 0, "name": "Perkakas Batu Dasar",
-		"desc": "Mengikat batu pada kayu: kapak & beliung pertama.",
-		"cost": {"kayu": 2, "batu": 1}, "requires": []},
-	{"id": "pembagian_kerja", "era": 0, "name": "Pembagian Tugas Warga",
-		"desc": "Warga dapat menebang pohon dan menambang batu.",
-		"cost": {"kayu": 6, "makanan": 5}, "requires": []},
-	{"id": "konstruksi_awal", "era": 0, "name": "Konstruksi Kayu Awal",
-		"desc": "Pengetahuan dasar membangun tempat tinggal dari kayu.",
-		"cost": {"kayu": 10, "batu": 6}, "requires": []},
-	{"id": "senjata_primitif", "era": 0, "name": "Senjata & Pelindung Primitif",
-		"desc": "Tombak kayu, gada batu, dan pakaian kulit untuk melawan hewan buas.",
-		"cost": {"kayu": 5, "batu": 3, "makanan": 3}, "requires": ["perkakas_batu"]},
-
-	# ---------- Era 1: Zaman Batu Muda ----------
-	{"id": "asah_batu", "era": 1, "name": "Teknik Asah Batu",
-		"desc": "Alat batu/kayu +1 kekuatan & +35% awet. Kerja warga +30%.",
-		"cost": {"kayu": 25, "batu": 25}, "requires": ["perkakas_batu"]},
-	{"id": "logistik_desa", "era": 1, "name": "Logistik & Gudang Desa",
-		"desc": "Hasil kerja warga +1 per tebangan/tambangan.",
-		"cost": {"kayu": 35, "makanan": 25}, "requires": ["pembagian_kerja"]},
-	{"id": "arsitektur_panggung", "era": 1, "name": "Arsitektur Rumah Panggung",
-		"desc": "Rumah di atas tiang kayu: aman dari banjir dan hewan.",
-		"cost": {"kayu": 30, "batu": 15}, "requires": ["konstruksi_awal"]},
-	{"id": "pondasi_batu", "era": 1, "name": "Pondasi & Dinding Batu",
-		"desc": "Menyusun batu menjadi dinding rumah yang kokoh.",
-		"cost": {"kayu": 20, "batu": 40}, "requires": ["asah_batu", "konstruksi_awal"]},
-	{"id": "tombak_asah", "era": 1, "name": "Mata Tombak Terasah",
-		"desc": "Senjata batu terasah dan busur kayu untuk berburu.",
-		"cost": {"kayu": 15, "batu": 30}, "requires": ["asah_batu", "senjata_primitif"]},
-
-	# ---------- Era 2: Zaman Perunggu ----------
-	{"id": "metalurgi_perunggu", "era": 2, "name": "Metalurgi Perunggu",
-		"desc": "Melebur tembaga & timah: perkakas logam pertama.",
-		"cost": {"kayu": 60, "batu": 60, "tembaga": 12}, "requires": ["asah_batu"],
-		"path": "logam", "path_slot": "perunggu"},
-	# Jalur lokal (story 002): tanpa tembaga tetap mencapai tingkat yang sama.
-	# "satisfies" = tech ini dihitung memenuhi syarat zaman / prasyarat "accepts_alt".
-	{"id": "kerajinan_obsidian", "era": 2, "name": "Kerajinan Batu Hitam",
-		"desc": "Mengasah obsidian dan tulang menjadi perkakas tajam tanpa logam. Jalur budaya lokal.",
-		"cost": {"kayu": 70, "batu": 90, "makanan": 30}, "requires": ["asah_batu"],
-		"satisfies": "metalurgi_perunggu", "path": "lokal", "path_slot": "perunggu"},
-	{"id": "ahli_tebang", "era": 2, "name": "Regu Penebang Ahli",
-		"desc": "Warga menebang pohon 2x lebih cepat.",
-		"cost": {"kayu": 80, "makanan": 50}, "requires": ["logistik_desa"]},
-	{"id": "peleburan_besi", "era": 2, "name": "Peleburan Bijih Besi",
-		"desc": "Tungku bersuhu tinggi: gerbang menuju Zaman Besi.",
-		"cost": {"kayu": 90, "batu": 80, "makanan": 40}, "requires": ["metalurgi_perunggu"],
-		"accepts_alt": true},
-	{"id": "senjata_perunggu", "era": 2, "name": "Senjata & Baju Perunggu",
-		"desc": "Pedang, tombak, dan baju perunggu.",
-		"cost": {"kayu": 55, "batu": 50}, "requires": ["metalurgi_perunggu", "tombak_asah"]},
-	{"id": "arsitektur_joglo", "era": 2, "name": "Arsitektur Rumah Joglo",
-		"desc": "Rumah besar beratap tinggi dengan tiang utama (soko guru).",
-		"cost": {"kayu": 90, "batu": 50}, "requires": ["arsitektur_panggung"]},
-
-	# ---------- Era 3: Zaman Besi ----------
-	{"id": "tempa_besi", "era": 3, "name": "Tempa Besi",
-		"desc": "Menempa kapak & beliung besi yang nyaris tak mudah patah.",
-		"cost": {"kayu": 140, "batu": 120}, "requires": ["peleburan_besi"]},
-	{"id": "senjata_besi", "era": 3, "name": "Senjata & Baju Besi",
-		"desc": "Pedang dan baju besi untuk menghadapi ancaman terbesar.",
-		"cost": {"kayu": 130, "batu": 110, "makanan": 60}, "requires": ["tempa_besi", "senjata_perunggu"]},
-	{"id": "arsitektur_benteng", "era": 3, "name": "Arsitektur Benteng & Rumah Bangsawan",
-		"desc": "Dinding tebal, menara, dan rumah kepala suku yang megah.",
-		"cost": {"kayu": 160, "batu": 180}, "requires": ["pondasi_batu", "tempa_besi"]}
-]
+var TECH_TREE: Array[Dictionary] = Rulesets.dicts(Rulesets.rules()["techs"])
 
 # ==================== RESEP CRAFTING ====================
 # category: axe | pickaxe | weapon | armor
 # axe/pickaxe -> "power" | weapon -> "damage" (+ "ranged") | armor -> "reduction"
 # material: kayu | batu | obsidian | perunggu | besi  (bonus Asah Batu hanya kayu/batu)
-const CRAFTING_RECIPES: Array[Dictionary] = [
-	# ----- Perkakas -----
-	{"id": "kapak_batu", "name": "Kapak Batu", "category": "axe", "material": "batu",
-		"power": 2, "max_durability": 35, "req_tech": "perkakas_batu", "req_era": 0,
-		"cost": {"kayu": 3, "batu": 2},
-		"desc": "Menebang pohon (lambat). Pohon besar butuh waktu lama."},
-	{"id": "beliung_batu", "name": "Beliung Batu", "category": "pickaxe", "material": "batu",
-		"power": 2, "max_durability": 35, "req_tech": "perkakas_batu", "req_era": 0,
-		"cost": {"kayu": 3, "batu": 3},
-		"desc": "Memecah bongkahan batu besar."},
-	{"id": "kapak_perunggu", "name": "Kapak Perunggu", "category": "axe", "material": "perunggu",
-		"power": 5, "max_durability": 85, "req_tech": "metalurgi_perunggu", "req_era": 2,
-		"cost": {"kayu": 12, "batu": 10},
-		"desc": "Kapak logam: menebang jauh lebih cepat."},
-	{"id": "beliung_perunggu", "name": "Beliung Perunggu", "category": "pickaxe", "material": "perunggu",
-		"power": 5, "max_durability": 85, "req_tech": "metalurgi_perunggu", "req_era": 2,
-		"cost": {"kayu": 10, "batu": 14},
-		"desc": "Bisa memecah batu keras yang tak tertembus beliung batu."},
-	{"id": "kapak_obsidian", "name": "Kapak Obsidian", "category": "axe", "material": "obsidian",
-		"power": 4, "max_durability": 60, "req_tech": "kerajinan_obsidian", "req_era": 2,
-		"cost": {"kayu": 8, "batu": 12},
-		"desc": "Kapak batu hitam bertangkai tulang: tajam, tanpa logam."},
-	{"id": "beliung_obsidian", "name": "Beliung Obsidian", "category": "pickaxe", "material": "obsidian",
-		"power": 4, "max_durability": 60, "req_tech": "kerajinan_obsidian", "req_era": 2,
-		"cost": {"kayu": 8, "batu": 14},
-		"desc": "Beliung batu hitam: lebih kuat dari batu biasa, tapi bijih besi masih terlalu keras."},
-	{"id": "kapak_besi", "name": "Kapak Besi", "category": "axe", "material": "besi",
-		"power": 8, "max_durability": 140, "req_tech": "tempa_besi", "req_era": 3,
-		"cost": {"kayu": 18, "batu": 20},
-		"desc": "Kapak terbaik. Pohon raksasa pun tumbang cepat."},
-	{"id": "beliung_besi", "name": "Beliung Besi", "category": "pickaxe", "material": "besi",
-		"power": 8, "max_durability": 140, "req_tech": "tempa_besi", "req_era": 3,
-		"cost": {"kayu": 16, "batu": 24},
-		"desc": "Beliung terbaik untuk batu terkeras."},
-
-	# ----- Senjata -----
-	{"id": "tongkat_kayu", "name": "Tongkat Kayu", "category": "weapon", "material": "kayu",
-		"damage": 3, "max_durability": 25, "req_tech": "", "req_era": 0,
-		"cost": {"kayu": 2},
-		"desc": "Lebih baik daripada tangan kosong. Hanya cukup untuk hewan kecil."},
-	{"id": "tombak_kayu", "name": "Tombak Kayu", "category": "weapon", "material": "kayu",
-		"damage": 7, "max_durability": 30, "req_tech": "senjata_primitif", "req_era": 0,
-		"cost": {"kayu": 4, "batu": 1},
-		"desc": "Ujung kayu yang dikeraskan dengan api."},
-	{"id": "gada_batu", "name": "Gada Batu", "category": "weapon", "material": "batu",
-		"damage": 10, "max_durability": 28, "req_tech": "senjata_primitif", "req_era": 0,
-		"cost": {"kayu": 3, "batu": 4},
-		"desc": "Berat dan menghancurkan, tapi cepat aus."},
-	{"id": "tombak_batu", "name": "Tombak Batu", "category": "weapon", "material": "batu",
-		"damage": 15, "max_durability": 45, "req_tech": "tombak_asah", "req_era": 1,
-		"cost": {"kayu": 6, "batu": 8},
-		"desc": "Mata tombak batu terasah, tajam dan seimbang."},
-	{"id": "busur_kayu", "name": "Busur Kayu", "category": "weapon", "material": "kayu", "ranged": true,
-		"damage": 12, "max_durability": 40, "req_tech": "tombak_asah", "req_era": 1,
-		"cost": {"kayu": 10, "batu": 2},
-		"desc": "Senjata jarak jauh untuk berburu dari kejauhan."},
-	{"id": "tombak_perunggu", "name": "Tombak Perunggu", "category": "weapon", "material": "perunggu",
-		"damage": 22, "max_durability": 65, "req_tech": "senjata_perunggu", "req_era": 2,
-		"cost": {"kayu": 7, "batu": 12},
-		"desc": "Mata tombak logam yang menembus kulit tebal."},
-	{"id": "pedang_perunggu", "name": "Pedang Perunggu", "category": "weapon", "material": "perunggu",
-		"damage": 26, "max_durability": 70, "req_tech": "senjata_perunggu", "req_era": 2,
-		"cost": {"kayu": 8, "batu": 18},
-		"desc": "Pedang cor perunggu, simbol kekuatan."},
-	{"id": "pedang_besi", "name": "Pedang Besi", "category": "weapon", "material": "besi",
-		"damage": 42, "max_durability": 130, "req_tech": "senjata_besi", "req_era": 3,
-		"cost": {"kayu": 14, "batu": 32},
-		"desc": "Senjata terkuat. Tajam, awet, dan mematikan."},
-
-	# ----- Pelindung -----
-	{"id": "pakaian_kulit", "name": "Pakaian Kulit Hewan", "category": "armor", "material": "kulit",
-		"reduction": 0.15, "max_durability": 40, "req_tech": "senjata_primitif", "req_era": 0,
-		"cost": {"kayu": 4, "makanan": 6},
-		"desc": "Mengurangi damage 15%. Aus saat terkena serangan."},
-	{"id": "baju_perunggu", "name": "Baju Perunggu", "category": "armor", "material": "perunggu",
-		"reduction": 0.30, "max_durability": 80, "req_tech": "senjata_perunggu", "req_era": 2,
-		"cost": {"kayu": 10, "batu": 20, "makanan": 10},
-		"desc": "Lempeng perunggu di dada dan bahu."},
-	{"id": "baju_besi", "name": "Baju Besi", "category": "armor", "material": "besi",
-		"reduction": 0.45, "max_durability": 140, "req_tech": "senjata_besi", "req_era": 3,
-		"cost": {"kayu": 14, "batu": 36, "makanan": 12},
-		"desc": "Perlindungan terbaik zamannya."}
-]
+var CRAFTING_RECIPES: Array[Dictionary] = Rulesets.dicts(Rulesets.rules()["recipes"])
 
 # ==================== ATURAN PANEN ====================
 # Chief lemah: tanpa alat hanya "berry", "dahan", "kerikil".
 # hardness / kekuatan alat = pengali waktu kerja (lebih kecil = lebih cepat).
-const BASE_GATHER_RULES := {
-	"berry": {"tool": "", "resource": "makanan", "yield": 2},
-	"dahan": {"tool": "", "resource": "kayu", "yield": 1},
-	"kerikil": {"tool": "", "resource": "batu", "yield": 1},
-	"pohon": {"tool": "axe", "min_power": 1, "hardness": 3.0, "resource": "kayu", "yield": 3,
-		"need_msg": "Tanganmu terlalu lemah menebang pohon. Buat Kapak dulu [C]."},
-	"pohon_besar": {"tool": "axe", "min_power": 2, "hardness": 8.0, "resource": "kayu", "yield": 6,
-		"need_msg": "Pohon sebesar ini butuh kapak. Buat Kapak dulu [C]."},
-	"batu_besar": {"tool": "pickaxe", "min_power": 1, "hardness": 3.0, "resource": "batu", "yield": 3,
-		"need_msg": "Batu besar tak bisa dipecah dengan tangan kosong. Buat Beliung dulu [C]."},
-	"batu_keras": {"tool": "pickaxe", "min_power": 5, "hardness": 8.0, "resource": "batu", "yield": 6,
-		"need_msg": "Batu keras butuh beliung logam (Perunggu ke atas)."}
-}
+var BASE_GATHER_RULES: Dictionary = Rulesets.rules()["gather"]
 
 ## Base rules plus one pickaxe rule per ore node type, built from UniqueResources.DATA (story-002).
 var GATHER_RULES: Dictionary = _build_gather_rules()
 
-static func _build_gather_rules() -> Dictionary:
+func _build_gather_rules() -> Dictionary:
 	var rules: Dictionary = BASE_GATHER_RULES.duplicate(true)
 	for id in UniqueResources.IDS:
 		var d: Dictionary = UniqueResources.DATA[id]

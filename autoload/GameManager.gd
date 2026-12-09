@@ -56,19 +56,11 @@ const SAVE_DIR: String = "user://saves/"
 const AUTOSAVE_PATH: String = "user://saves/autosave.dat"
 const AUTOSAVE_INTERVAL: float = 300.0 # 5 menit (300 detik) waktu bermain aktif
 
-var era_names: Array[String] = [
-	"Zaman Batu Tua",
-	"Zaman Batu Muda",
-	"Zaman Perunggu",
-	"Zaman Besi"
-]
+## Era names, upgrade costs and buildings come from the active ruleset (rules.json).
+var era_names: Array[String] = _rule_era_names()
 
 # Biaya resource naik zaman. Syarat TEKNOLOGI dicek oleh SurvivalTechSystem.
-var era_upgrade_costs: Array[Dictionary] = [
-	{ "kayu": 40, "makanan": 30, "batu": 20 },
-	{ "kayu": 100, "makanan": 80, "batu": 60 },
-	{ "kayu": 220, "makanan": 180, "batu": 150, "besi": 15 }
-]
+var era_upgrade_costs: Array[Dictionary] = _rule_era_costs()
 
 # Jalur budaya (story 002): "logam" = jalan baku dengan resource unik, "lokal" = jalan bahan lokal.
 const PATH_LOGAM: String = "logam"
@@ -76,9 +68,7 @@ const PATH_LOKAL: String = "lokal"
 
 # Biaya alternatif naik zaman tanpa resource unik (jalur lokal). era index -> {cost, slot}.
 # "slot" = nama pilihan jalur yang dicatat di path_choices saat zaman dinaikkan.
-var era_upgrade_alt_costs: Dictionary = {
-	2: { "cost": { "kayu": 300, "makanan": 240, "batu": 220 }, "slot": "zaman_besi" }
-}
+var era_upgrade_alt_costs: Dictionary = _rule_era_alt_costs()
 
 # Pilihan jalur budaya yang sudah diambil: slot -> "logam" | "lokal". Disimpan di save.
 var path_choices: Dictionary = {}
@@ -87,25 +77,7 @@ var path_choices: Dictionary = {}
 # "kategori" = "rumah" untuk bentuk rumah, "fasilitas" untuk lainnya.
 # CATATAN: id baru (rumah_panggung, rumah_batu, lumbung_desa, rumah_joglo,
 # rumah_bangsawan, benteng_desa) perlu visual/handler di sistem Build Anda.
-var buildings: Dictionary = {
-	"api_unggun": { "nama": "Api Unggun", "era": 0, "kategori": "fasilitas", "req_tech": "", "cost": { "kayu": 5, "batu": 3 } },
-	"tenda_purba": { "nama": "Tenda Purba", "era": 0, "kategori": "rumah", "req_tech": "", "cost": { "kayu": 12, "batu": 4 } },
-	"ladang_berry": { "nama": "Ladang Berry", "era": 0, "kategori": "fasilitas", "req_tech": "", "cost": { "kayu": 6, "makanan": 4 } },
-	"rumah_purba": { "nama": "Rumah Purba", "era": 0, "kategori": "rumah", "req_tech": "", "cost": { "kayu": 6, "batu": 2 } },
-	"gubuk_kayu": { "nama": "Gubuk Kayu", "era": 0, "kategori": "rumah", "req_tech": "konstruksi_awal", "cost": { "kayu": 25, "batu": 10 } },
-
-	"rumah_panggung": { "nama": "Rumah Panggung", "era": 1, "kategori": "rumah", "req_tech": "arsitektur_panggung", "cost": { "kayu": 40, "batu": 12 } },
-	"rumah_batu": { "nama": "Rumah Batu", "era": 1, "kategori": "rumah", "req_tech": "pondasi_batu", "cost": { "kayu": 20, "batu": 50 } },
-	"lumbung_desa": { "nama": "Lumbung Desa", "era": 1, "kategori": "fasilitas", "req_tech": "logistik_desa", "cost": { "kayu": 45, "batu": 15 } },
-
-	"bengkel_perunggu": { "nama": "Bengkel Perunggu", "era": 2, "kategori": "fasilitas", "req_tech": "metalurgi_perunggu", "path": "logam", "cost": { "kayu": 40, "batu": 35, "tembaga": 8 } },
-	# Local (lokal) road counterpart of the bronze workshop: no tembaga, its own building style.
-	"bengkel_batu_hitam": { "nama": "Bengkel Batu Hitam", "era": 2, "kategori": "fasilitas", "req_tech": "kerajinan_obsidian", "path": "lokal", "cost": { "kayu": 45, "batu": 50 } },
-	"rumah_joglo": { "nama": "Rumah Joglo", "era": 2, "kategori": "rumah", "req_tech": "arsitektur_joglo", "cost": { "kayu": 90, "batu": 40 } },
-
-	"rumah_bangsawan": { "nama": "Rumah Kepala Suku", "era": 3, "kategori": "rumah", "req_tech": "arsitektur_benteng", "cost": { "kayu": 120, "batu": 100 } },
-	"benteng_desa": { "nama": "Benteng Desa", "era": 3, "kategori": "fasilitas", "req_tech": "arsitektur_benteng", "cost": { "kayu": 150, "batu": 160 } }
-}
+var buildings: Dictionary = (Rulesets.rules()["buildings"] as Dictionary).duplicate(true)
 
 # Data Sesi Permainan Aktif
 var is_in_world: bool = false
@@ -220,10 +192,35 @@ func has_resources(cost: Dictionary) -> bool:
 
 ## Fresh resource table: the base resources plus every unique resource, all at 0.
 func _default_resources() -> Dictionary:
-	var d: Dictionary = { "kayu": 0, "makanan": 0, "batu": 0 }
+	var d: Dictionary = (Rulesets.rules()["start_resources"] as Dictionary).duplicate()
 	for id in UniqueResources.IDS:
-		d[id] = 0
+		if not d.has(id):
+			d[id] = 0
 	return d
+
+func _rule_era_names() -> Array[String]:
+	var out: Array[String] = []
+	for e in Rulesets.rules()["eras"]:
+		out.append(str(e["name"]))
+	return out
+
+## Upgrade cost out of each era but the last (an era without "upgrade_cost" ends the list).
+func _rule_era_costs() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e in Rulesets.rules()["eras"]:
+		if not (e as Dictionary).has("upgrade_cost"):
+			break
+		out.append(e["upgrade_cost"])
+	return out
+
+## era index -> {"cost", "slot"}: the local-road upgrade out of that era.
+func _rule_era_alt_costs() -> Dictionary:
+	var out: Dictionary = {}
+	var eras: Array = Rulesets.rules()["eras"]
+	for i in eras.size():
+		if (eras[i] as Dictionary).has("alt_upgrade"):
+			out[i] = eras[i]["alt_upgrade"]
+	return out
 
 ## Adds [param amount] of [param res_type]; marks a unique resource as "ever owned" when amount > 0.
 func add_resource(res_type: String, amount: int) -> void:
@@ -382,6 +379,7 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"playtime": playtime_seconds,
 		"world_name": world_name,
 		"world_seed": world_seed,
+		"ruleset": {"id": str(Rulesets.info.get("id", "")), "version": str(Rulesets.info.get("version", ""))},
 		"player_name": player_name,
 		"player_appearance": player_appearance.duplicate(true),
 		"player_pos": p_pos,

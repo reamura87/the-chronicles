@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Rulesets="*res://autoload/Rulesets.gd"
 TimeManager="*res://autoload/TimeManager.gd"
 GameManager="*res://autoload/GameManager.gd"
 SurvivalTechSystem="*res://autoload/survival_tech_system.gd"
@@ -38,8 +39,7 @@ window/stretch/aspect="expand"
 
 [rendering]
 
-2d/snap/snap_2d_transforms_to_pixel=true
-
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
+2d/snap/snap_2d_transforms_to_pixel=true
