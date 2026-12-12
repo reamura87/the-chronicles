@@ -22,6 +22,9 @@ const SPOUSE_CHANCE: float = 0.85
 const CHILDREN_MAX: int = 4
 ## Youngest age at which someone has a child.
 const PARENT_AGE_MIN: int = 16
+## Engine constant (CANON.md §4): no culture, scenario or mod changes it. Only people this
+## old stand in the world as villagers, so no child is ever there to be struck.
+const ADULT_AGE: int = 18
 ## Age range of a father and a mother when the chief was born.
 const FATHER_AGE_AT_BIRTH: Vector2i = Vector2i(18, 38)
 const MOTHER_AGE_AT_BIRTH: Vector2i = Vector2i(16, 34)
@@ -92,7 +95,7 @@ func character(id: String) -> Dictionary:
 
 ## The chief of village [param vil_id], then the chief's living family who are grown
 ## ([param min_age] or older at year [param year]): spouse, children, parents.
-func household(vil_id: String, min_age: int = PARENT_AGE_MIN, year: int = 0) -> Array[Dictionary]:
+func household(vil_id: String, min_age: int = ADULT_AGE, year: int = 0) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var chief: Dictionary = character(str(villages.get(vil_id, {}).get("chief", "")))
 	if chief.is_empty():

@@ -95,6 +95,8 @@ func _finish_collect() -> void:
 	if _collected_done:
 		return
 	_collected_done = true
+	# A hunter's skill brings home more meat (design/social-ladder.md §2).
+	food_amount = GameManager.skilled_yield("makanan", food_amount, "buru")
 	GameManager.add_resource("makanan", food_amount)
 	_spawn_pickup_popup("+%d Makanan" % food_amount)
 	queue_free()

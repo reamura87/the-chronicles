@@ -13,7 +13,7 @@ const BASE_ID: String = "nusantara_purba"
 const DIRS: Array[String] = ["res://rulesets/", "user://rulesets/"]
 ## The JSON files a ruleset may hold, besides ruleset.json. Loaded as each step of
 ## docs/modding/rulesets.md moves its data out of code.
-const FILES: Array[String] = ["rules", "races", "cultures", "religions"]
+const FILES: Array[String] = ["rules", "races", "cultures", "religions", "jobs"]
 ## JSON has one number type. Numbers under these keys stay floats; every other whole
 ## number becomes an int, matching what the game code expects.
 const FLOAT_KEYS: Array[String] = ["hardness", "reduction"]
@@ -241,6 +241,21 @@ func religion(id: String) -> Dictionary:
 			return r
 	return {}
 
+## Job definitions of the active ruleset (jobs.json; design/social-ladder.md §2).
+func jobs() -> Array[Dictionary]:
+	return dicts((data.get("jobs", {}) as Dictionary).get("jobs", []))
+
+## Job definition [param id]; empty when unknown.
+func job(id: String) -> Dictionary:
+	for j in jobs():
+		if str(j["id"]) == id:
+			return j
+	return {}
+
+## The "settings" object of jobs.json: quota misses, relation changes, skill steps.
+func job_settings() -> Dictionary:
+	return (data.get("jobs", {}) as Dictionary).get("settings", {})
+
 ## Tenet [param id] of the religions file; empty when unknown.
 func tenet(id: String) -> Dictionary:
 	for t in dicts((data.get("religions", {}) as Dictionary).get("tenets", [])):
@@ -411,7 +426,10 @@ const SCHEMA: Dictionary = {
 	"religions": {"id": "s", "name": "s", "desc": "s?", "type": "s", "form": "s", "spirit": "s",
 		"deities": "S", "tenets": "S", "expansionism": "n"},
 	"tenets": {"id": "s", "name": "s", "desc": "s?", "opposes": "s?"},
+	"jobs": {"id": "s", "name": "s", "desc": "s?", "era_min": "i", "quota": "c", "pay": "c",
+		"skill": "o"},
 }
+const JOB_SKILL_SOURCES: Array[String] = ["pungut", "buru"]
 const RECIPE_CATEGORIES: Array[String] = ["axe", "pickaxe", "weapon", "armor"]
 
 
@@ -443,7 +461,36 @@ func validate(d: Dictionary) -> Array[String]:
 		_check_refs(rd, errs)
 	_validate_races(d, errs)
 	_validate_beliefs(d, errs)
+	_validate_jobs(d, errs)
 	return errs
+
+
+## jobs.json (optional): fields, a quota, and a skill naming a resource and a source.
+func _validate_jobs(d: Dictionary, errs: Array[String]) -> void:
+	var raw: Variant = d.get("jobs", null)
+	if raw == null:
+		return
+	if not raw is Dictionary or not (raw as Dictionary).get("jobs", null) is Array:
+		errs.append("jobs.json: jobs: must be a list")
+		return
+	var seen: Dictionary = {}
+	var list: Array = raw["jobs"]
+	for i in list.size():
+		var where: String = "jobs.json: jobs[%d]" % i
+		_check_fields(list[i], SCHEMA["jobs"], where, errs)
+		if not list[i] is Dictionary:
+			continue
+		var j: Dictionary = list[i]
+		if seen.has(str(j.get("id", ""))):
+			errs.append("%s: id \"%s\" used twice" % [where, j.get("id", "")])
+		seen[str(j.get("id", ""))] = true
+		if j.get("quota", null) is Dictionary and (j["quota"] as Dictionary).is_empty():
+			errs.append("%s: quota: must name at least one resource" % where)
+		var sk: Variant = j.get("skill", null)
+		if sk is Dictionary and not str((sk as Dictionary).get("source", "")) in JOB_SKILL_SOURCES:
+			errs.append("%s: skill.source: must be one of %s" % [where, ", ".join(JOB_SKILL_SOURCES)])
+		if sk is Dictionary and not (sk as Dictionary).get("resource", null) is String:
+			errs.append("%s: skill.resource: must be a string" % where)
 
 
 ## cultures.json and religions.json: fields, types, and every reference by id.

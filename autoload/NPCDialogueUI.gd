@@ -1236,8 +1236,16 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 	_play_open_animation()
 
 	var rel: int = _rel_value()
-	var expr: String = "senang" if rel >= 50 else "netral"
+	var expr: String = _greeting_expression(rel)
 	_show_node({"pages": _get_greeting_pages(), "expr": expr, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
+
+## Greeting face: a hurt villager (wounded or below full HP) greets in pain whatever the
+## relationship, otherwise friendship shows as a smile.
+func _greeting_expression(rel: int) -> String:
+	var npc: Node = _current_npc
+	if is_instance_valid(npc) and (npc.get("is_wounded") == true or int(npc.get("hp")) < int(npc.get("MAX_HP"))):
+		return "kesakitan"
+	return "senang" if rel >= 50 else "netral"
 
 func _play_open_animation() -> void:
 	if _open_tween and _open_tween.is_valid():
@@ -1434,6 +1442,8 @@ func _hub_choices() -> Array:
 		c.append(_go("💬 Berbicara Santai", "fv_casual"))
 		c.append(_go("🎁 Memberi Hadiah (Upeti)", "gift"))
 		c.append(_go("🏛️ Tentang Desa & Diplomasi", "fv_village"))
+		if _is_chief():
+			c.append(_go("🛠️ Pekerjaan", "pjob"))
 		c.append(_go("⚔️ Konflik", "conflict"))
 	elif _is_recruited():
 		c.append(_go("💬 Berbicara Santai", "casual"))
@@ -1585,6 +1595,58 @@ func _node_fv_village() -> Dictionary:
 		_back_choice()
 	]
 	return _menu_node("“Urusan antar desa? Baik, mari bicara.”", "“Urusan antar desa? Silakan duduk.”", c, "🏛️ Desa & Diplomasi")
+
+## The player's job with this chief's village (design/social-ladder.md §2): offers when the
+## player has none, the month's quota and quitting when they work here.
+func _node_player_job() -> Dictionary:
+	var jb: JobBoard = GameManager.job
+	var vid: String = _village_id()
+	var c: Array = []
+	var page: String = ""
+	if jb.job_id == "":
+		if _village_relation() < int(Rulesets.job_settings().get("min_relation", 0)):
+			page = "“Pekerjaan? Untuk orang yang belum kami percaya? Tidak.”"
+		else:
+			page = "“Desa kami selalu butuh tangan. Setor tiap bulan, dan upahmu kubayar di akhir bulan.”"
+			var era: int = int(_vmgr().villages.get(vid, {}).get("era", 0)) if _vmgr() != null else 0
+			for j in JobBoard.offers(era):
+				c.append(_act("%s: setor %s, upah %s" % [jb.title(str(j["id"])), _res_icons(j["quota"]), _res_icons(j["pay"])], "pjob_take|%s" % j["id"]))
+	elif jb.village_id == vid:
+		var j: Dictionary = jb.current()
+		var quota: Dictionary = j["quota"]
+		var prog: Array[String] = []
+		var can: bool = false
+		for r in quota:
+			prog.append("%d/%d %s" % [int(jb.delivered.get(r, 0)), int(quota[r]), r])
+			if jb.remaining().has(r) and GameManager.get_resource(r) > 0:
+				can = true
+		page = "“Kau %s kami. Setoran bulan ini: %s. Upahmu: %s.”" % [jb.title(jb.job_id), ", ".join(prog), _res_list(j["pay"])]
+		c.append(_act("📦 Serahkan Setoran", "pjob_deliver", can, "Sudah lunas" if jb.remaining().is_empty() else "Tidak membawa barang setoran"))
+		c.append(_act("🚪 Berhenti Bekerja", "pjob_quit"))
+	else:
+		page = "“Bukankah kau sudah bekerja untuk Desa %s? Selesaikan urusanmu di sana dulu.”" % jb.village_name
+	c.append(_back_choice())
+	return {"pages": _fmt_pages([page]), "expr": "netral", "choices": c, "menu": "🛠️ Pekerjaan"}
+
+
+const RES_ICONS: Dictionary = {"kayu": "🪵", "makanan": "🍖", "batu": "🪨"}
+
+
+## "20🪵 8🍖" for resource amounts [param d]: short enough for a choice button.
+static func _res_icons(d: Dictionary) -> String:
+	var parts: Array[String] = []
+	for r in d:
+		parts.append("%d%s" % [int(d[r]), RES_ICONS.get(r, " " + str(r))])
+	return " ".join(parts)
+
+
+## "20 kayu, 8 makanan" for resource amounts [param d].
+static func _res_list(d: Dictionary) -> String:
+	var parts: Array[String] = []
+	for r in d:
+		parts.append("%d %s" % [int(d[r]), r])
+	return ", ".join(parts)
+
 
 func _node_gift() -> Dictionary:
 	var f: int = _res("makanan")
@@ -1843,6 +1905,7 @@ func _get_node(id: String) -> Dictionary:
 		"fv_casual": return _node_fv_casual()
 		"village": return _node_village()
 		"fv_village": return _node_fv_village()
+		"pjob": return _node_player_job()
 		"gift": return _node_gift()
 		"task": return _node_task()
 		"transfer": return _node_transfer()
@@ -2260,6 +2323,27 @@ func _run_action(action: String) -> void:
 			if vm and vid != "":
 				vm.call("open_trade_window", vid)
 			return
+		"pjob_take":
+			if GameManager.take_job(str(p[1]), vid):
+				msg = ["“Baik. Mulai hari ini kau %s untuk Desa %s. Setor tiap bulan, upahmu kubayar di akhir bulan.”" % [str(Rulesets.job(str(p[1]))["name"]), vname]]
+				expr = "senang"
+			else:
+				msg = ["“Tidak sekarang. Kami belum cukup mengenalmu.”"]
+				expr = "ragu"
+		"pjob_deliver":
+			var taken: Dictionary = GameManager.deliver_job_quota()
+			if taken.is_empty():
+				msg = ["[i]Kamu belum membawa apa-apa untuk disetor.[/i]"]
+				expr = "ragu"
+			else:
+				msg = ["[i]Kamu menyerahkan %s.[/i]" % _res_list(taken),
+					"“Bagus.%s”" % (" Setoran bulan ini sudah lunas." if GameManager.job.remaining().is_empty() else " Masih kurang %s." % _res_list(GameManager.job.remaining()))]
+				expr = "senang"
+		"pjob_quit":
+			var old: String = GameManager.job.title(GameManager.job.job_id)
+			GameManager.quit_job()
+			msg = ["“Jadi kau berhenti sebagai %s? Sayang sekali.”" % old]
+			expr = "ragu"
 		"village_chat":
 			var nr: int = int(vm.call("modify_village_relation", vid, 4)) if (vm and vid != "") else 4
 			msg = ["Warga Desa %s senang bertukar kabar denganmu! Hubungan desa sekarang %d/100." % [vname, nr]]

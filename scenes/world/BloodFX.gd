@@ -51,7 +51,87 @@ static func splatter(world: Node, pos: Vector2, dir: Vector2, power: float = 1.0
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 
-# ---------- NODA DARAH DI TANAH ----------
+## A pool that spreads under a body: dark, flat, and long-lived (wounded and dead villagers).
+static func pool(world: Node, pos: Vector2, size: float = 1.0) -> void:
+	if gore_level <= 0 or not is_instance_valid(world):
+		return
+	var s := Sprite2D.new()
+	s.texture = _get_pool_tex(randi() % 3)
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.position = _to_local(world, pos) - Vector2(0.0, 1.0)
+	s.scale = Vector2(size, size)
+	s.z_index = -1
+	world.add_child(s)
+	var tw: Tween = s.create_tween()
+	tw.tween_property(s, "scale", s.scale * 1.35, 2.5)
+	tw.tween_interval(70.0)
+	tw.tween_property(s, "modulate:a", 0.0, 20.0)
+	tw.tween_callback(s.queue_free)
+
+static var _pool_tex: Array[ImageTexture] = []
+
+static func _get_pool_tex(i: int) -> ImageTexture:
+	if _pool_tex.is_empty():
+		for v in range(3):
+			var img: Image = Image.create_empty(44, 30, false, Image.FORMAT_RGBA8)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 4200 + v
+			for b in range(9):
+				var cx: float = rng.randf_range(14.0, 30.0)
+				var cy: float = rng.randf_range(10.0, 20.0)
+				var rx: float = rng.randf_range(4.0, 10.0)
+				var ry: float = rng.randf_range(2.5, 5.0)
+				for y in range(30):
+					for x in range(44):
+						var dx: float = (float(x) + 0.5 - cx) / rx
+						var dy: float = (float(y) + 0.5 - cy) / ry
+						if dx * dx + dy * dy <= 1.0:
+							img.set_pixel(x, y, BLOOD_COLORS[0])
+			_pool_tex.append(ImageTexture.create_from_image(img))
+	return _pool_tex[i % _pool_tex.size()]
+
+## Burst of meat chunks on a killing blow (explicit gore): ragged pieces thrown out, then
+## left lying as small stains.
+static func gore_burst(world: Node, pos: Vector2, power: float = 1.0) -> void:
+	if gore_level <= 0 or not is_instance_valid(world):
+		return
+	splatter(world, pos, Vector2.UP, power * 2.0)
+	splatter(world, pos, Vector2.LEFT, power)
+	splatter(world, pos, Vector2.RIGHT, power)
+	for i in range(int(5 + 4 * gore_level * power)):
+		var ch := Sprite2D.new()
+		ch.texture = _get_chunk_tex(randi() % 4)
+		ch.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ch.position = _to_local(world, pos)
+		var ang: float = randf() * TAU
+		var dist: float = randf_range(14.0, 46.0) * power
+		var land: Vector2 = ch.position + Vector2(cos(ang), sin(ang) * 0.6) * dist
+		ch.z_index = 3
+		world.add_child(ch)
+		var tw: Tween = ch.create_tween()
+		tw.tween_property(ch, "position", land + Vector2(0.0, -randf_range(6.0, 16.0)), 0.16)
+		tw.tween_property(ch, "position", land, 0.2).set_ease(Tween.EASE_IN)
+		tw.tween_interval(randf_range(30.0, 55.0))
+		tw.tween_property(ch, "modulate:a", 0.0, 12.0)
+		tw.tween_callback(ch.queue_free)
+
+static var _chunk_tex: Array[ImageTexture] = []
+
+static func _get_chunk_tex(i: int) -> ImageTexture:
+	if _chunk_tex.is_empty():
+		for v in range(4):
+			var img: Image = Image.create_empty(7, 6, false, Image.FORMAT_RGBA8)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 7300 + v
+			for y in range(6):
+				for x in range(7):
+					var dx: float = (float(x) - 3.0) / 3.0
+					var dy: float = (float(y) - 2.5) / 2.5
+					if dx * dx + dy * dy <= 1.0 - rng.randf() * 0.25:
+						img.set_pixel(x, y, BLOOD_COLORS[0] if rng.randf() < 0.55 else Color("#c2564a"))
+			_chunk_tex.append(ImageTexture.create_from_image(img))
+	return _chunk_tex[i % _chunk_tex.size()]
+
 static func _to_local(world: Node, gpos: Vector2) -> Vector2:
 	if world is Node2D:
 		return (world as Node2D).to_local(gpos)
@@ -129,6 +209,17 @@ static func refresh_overlay(ov: Sprite2D, sprite: Sprite2D, hp_ratio: float, see
 		return
 	var stage: int = stage_from_ratio(hp_ratio)
 	var tex: Texture2D = wound_texture(sprite.texture, stage, seed_id)
+	ov.texture = tex
+	ov.offset = sprite.offset
+	ov.flip_h = sprite.flip_h
+	ov.visible = tex != null
+
+## Sets the overlay to a fixed wound stage (1 = light .. 3 = critical), for callers that
+## derive the stage from damage taken rather than an HP ratio.
+static func apply_wound_stage(ov: Sprite2D, sprite: Sprite2D, stage: int, seed_id: int) -> void:
+	if not is_instance_valid(ov) or not is_instance_valid(sprite):
+		return
+	var tex: Texture2D = wound_texture(sprite.texture, clampi(stage, 0, 3), seed_id)
 	ov.texture = tex
 	ov.offset = sprite.offset
 	ov.flip_h = sprite.flip_h

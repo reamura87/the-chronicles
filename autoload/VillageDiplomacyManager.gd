@@ -518,7 +518,7 @@ func _spawn_player_family(v: Dictionary, center: Vector2, parent_node: Node) -> 
 	var year: int = GameManager.years_since_start()
 	var family: Array[Dictionary] = []
 	for c in pop.player_family():
-		if c["died"] == null and year - int(c["born"]) >= WorldPopulation.PARENT_AGE_MIN:
+		if c["died"] == null and year - int(c["born"]) >= WorldPopulation.ADULT_AGE:
 			family.append(c)
 	for i in family.size():
 		var c: Dictionary = family[i]

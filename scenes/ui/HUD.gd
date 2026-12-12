@@ -38,6 +38,9 @@ var death_desc_lbl: Label
 var death_title_lbl: Label
 var date_panel: PanelContainer
 var date_label: Label
+## The player's job: "🛠️ Penebang · 12/20 kayu", tooltip with the village and pay.
+var job_panel: PanelContainer
+var job_label: Label
 var sub_header_row: HBoxContainer
 var coord_panel: PanelContainer
 var coord_label: Label
@@ -399,6 +402,20 @@ func _setup_hud_nodes() -> void:
 	sub_header_row.add_child(date_panel)
 	date_label = _make_label("", 11, Color("#f5eedc"))
 	date_panel.add_child(date_label)
+
+	# The job pill sits on its own line under the sub-header, which is full at 1280 px.
+	if is_instance_valid(job_panel):
+		job_panel.queue_free()
+	job_panel = PanelContainer.new()
+	_reg_panel(job_panel, 0.55, 8.0, 4.0)
+	job_panel.position = Vector2(8, 88)
+	add_child(job_panel)
+	job_label = _make_label("", 11, Color("#f5eedc"))
+	job_panel.add_child(job_label)
+	if not GameManager.job_changed.is_connected(_refresh_job):
+		GameManager.job_changed.connect(_refresh_job)
+		GameManager.job_notice.connect(_show_toast_notification)
+	_refresh_job()
 
 	var coord_box := HBoxContainer.new()
 	coord_panel.add_child(coord_box)
@@ -1148,6 +1165,25 @@ func _on_health_changed(cur_hp: int, max_hp: int) -> void:
 		hp_fill.bg_color = Color("#f97316") if low else Color("#ef4444")
 
 
+## The job pill: hidden without a job; the month's quota progress with one.
+func _refresh_job() -> void:
+	if job_panel == null:
+		return
+	var jb: JobBoard = GameManager.job
+	var j: Dictionary = jb.current()
+	job_panel.visible = not j.is_empty()
+	if j.is_empty():
+		return
+	var prog: Array[String] = []
+	for r in j["quota"]:
+		prog.append("%d/%d %s" % [int(jb.delivered.get(r, 0)), int(j["quota"][r]), r])
+	job_label.text = "🛠️ %s · %s" % [jb.title(jb.job_id), ", ".join(prog)]
+	var pay: Array[String] = []
+	for r in j["pay"]:
+		pay.append("%d %s" % [int(j["pay"][r]), r])
+	job_panel.tooltip_text = "Bekerja untuk Desa %s. Setor ke kepala desanya sebelum bulan berganti; upah %s." % [jb.village_name, ", ".join(pay)]
+
+
 ## Date (from TimeManager) and the chief's age; kept short so it clears the toast area.
 func _refresh_date() -> void:
 	if date_label == null:
@@ -1396,9 +1432,13 @@ func _refresh_npc_dialog(custom_speech: String = "") -> void:
 	var gender_txt: String = "♀ Perempuan" if is_fem else "♂ Laki-laki"
 	var status_txt: String = "Warga Desa" if active_npc.is_recruited else "Kandidat Warga"
 
-	npc_portrait.texture = PixelArtFactory.gambar_npc(
-		"bawah", 0, false, GameManager.current_era, active_npc.appearance
-	)
+	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
+	if gen != null:
+		npc_portrait.texture = gen.get_npc_portrait(active_npc)
+	else:
+		npc_portrait.texture = PixelArtFactory.gambar_npc(
+			"bawah", 0, false, GameManager.current_era, active_npc.appearance
+		)
 	npc_title_lbl.text = "%s (%s)" % [active_npc.npc_name, gender_txt]
 	npc_sub_lbl.text = "Sifat: %s  |  Status: %s" % [active_npc.trait_name, status_txt]
 	npc_rel_bar.value = active_npc.relationship

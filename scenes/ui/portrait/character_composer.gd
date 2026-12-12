@@ -67,7 +67,9 @@ func resolve_recipe(appearance: Dictionary, era: int, source: Object) -> Diction
 ## `variant` picks a frame of the same expression: "" the still face, "m1" mouth slightly
 ## open, "m2" mouth open (talking), "b" eyes closed (blink). Everything else is identical,
 ## so the frames line up exactly.
-func render(appearance: Dictionary, era: int, expression: String, chief: bool, source: Object, scale: float = 1.0, variant: String = "") -> Image:
+## `wounds` 0 = untouched; 1..5 paints battle damage over the face and clothes, worse each
+## step (4 and 5 are heavy gore for a villager past zero HP).
+func render(appearance: Dictionary, era: int, expression: String, chief: bool, source: Object, scale: float = 1.0, variant: String = "", wounds: int = 0) -> Image:
 	var rec: Dictionary = resolve_recipe(appearance, era, source)
 	var seed_base: int = appearance_seed(appearance)
 	var r: OrganicPathRenderer = OrganicPathRenderer.new(CANVAS_W, CANVAS_H, seed_base)
@@ -82,6 +84,7 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	ctx["gray"] = bool(ctx["w"]["gray"])
 	ctx["traits"] = FaceRenderer.pick_traits(appearance, int(rec["fitur"]), int(rec["wajah"]), seed_base)
 	_palette(ctx, appearance, int(rec["era"]), chief, source)
+	ctx["wounds"] = clampi(wounds, 0, 5)
 
 	# each layer reseeds, so an expression change never shifts another layer's wobble
 	r.rng.seed = seed_base + 1
@@ -106,6 +109,9 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	clothing.draw_figure(ctx)
 	r.rng.seed = seed_base + 6
 	clothing.draw_garment(ctx)
+	if int(ctx["wounds"]) > 0:
+		r.rng.seed = seed_base + 10
+		face.draw_blood_drops(ctx, int(ctx["wounds"]) * 3)
 	r.transform = head_xf
 	r.crisp_res = EDGE_RES_FACE
 	r.rng.seed = seed_base + 7

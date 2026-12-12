@@ -1,0 +1,2 @@
+Jobs (social ladder piece 2), 2026-12-09, seed 777
+Offers at chief, take penebang, hand in 20 kayu, month 1 paid 8 makanan, skill after 3 months = Penebang Terampil x1.1, two missed months = dismissed (relation -8), save round trip ok, ruleset validates.

@@ -129,13 +129,13 @@ func _build_loading_ui() -> void:
 	card.add_child(vbox)
 
 	# Judul
-	var title_lbl := UIStyle.make_label("🔥 JEJAK PERADABAN PURBA", 26, UIStyle.GOLD)
+	var title_lbl := UIStyle.make_label("🔥 " + GameManager.GAME_TITLE.to_upper(), 26, UIStyle.GOLD)
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_lbl.add_theme_color_override("font_outline_color", Color("#3b1d05"))
 	title_lbl.add_theme_constant_override("outline_size", 6)
 	vbox.add_child(title_lbl)
 
-	var sub_lbl := UIStyle.make_label("Memasuki dunia peradaban purba...", 13, UIStyle.MUTED)
+	var sub_lbl := UIStyle.make_label("Memasuki dunia %s..." % Rulesets.info.get("name", "Nusantara Purba"), 13, UIStyle.MUTED)
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(sub_lbl)
 

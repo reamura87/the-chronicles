@@ -2,14 +2,36 @@ extends CharacterBody2D
 
 ## Warga / NPC desa (rumah sendiri dan desa tetangga).
 ## Story-010 (design/game-brief.md, Features item 8): HP, luka, gugur, dan melawan hewan buas.
+## Story-013: the player can attack any villager. Damage pushes the body, sprays blood, and
+## every wound stage shows on the sprite, in the earth under it and in the portrait. A hurt
+## villager turns on the player instead of talking, fights back until either breaks away,
+## and flees home once badly hurt. The fight ends a conversation on its own.
+## Story-014: HP runs from 100 down to -100. Below 0 the villager goes down: it crawls for
+## the nearest living person (half the time it only wails where it lies), below -30 it is
+## the rest of the bar while down, so an untreated body dies on its own. A blow on a downed
+## body is DOWN_HIT_SCALE times as effective.
 
 ## Story-010 tunables (this project has no data/config.json).
-const MAX_HP: int = 40
+const MAX_HP: int = 100
+## The lowest bar value: at this HP the villager dies.
+const MIN_HP: int = -100
+## At or below this HP the villager is crippled (limbless) instead of only crawling.
+const CRAWL_HP: int = -30
 const ATTACK_DAMAGE: int = 8
 const ATTACK_COOLDOWN: float = 1.1
 const SIGHT_RADIUS: float = 150.0
 const LEASH_DISTANCE: float = 260.0
 const WOUND_DEATH_TIME: float = 45.0
+## Chance a downed villager crawls for help instead of wailing where it lies.
+const DOWN_MOVE_CHANCE: float = 0.5
+const DOWN_HIT_SCALE: float = 1.5
+const CRAWL_SPEED: float = 26.0
+const CRIPPLE_SPEED: float = 14.0
+const CRAWL_SEEK_RADIUS: float = 420.0
+const WAIL_INTERVAL: float = 4.5
+const CRAWL_SFX_INTERVAL: float = 0.9
+## Bleeding while down, HP per second (worse while still whole). The bar drains to MIN_HP.
+const HP_DRAIN_PER_SEC: float = 1.1
 const SEARCH_INTERVAL: float = 0.5
 const SEARCH_JITTER: float = 0.2
 const FIGHT_SPEED: float = 70.0
@@ -19,11 +41,14 @@ const LOSE_TARGET_FACTOR: float = 1.6
 const HURT_FLASH_TIME: float = 0.18
 const DEATH_FADE_TIME: float = 0.35
 
-## Wounded look: sprite lying down (rotated), darkened tint, lowered labels.
+## Wounded look: sprite lying down (rotated), darkened tint, lowered labels. A crippled
+## villager is darker still and leaves a smear behind.
 const WOUNDED_ROTATION_DEG: float = 80.0
 const WOUNDED_SPRITE_POS: Vector2 = Vector2(0, -8)
 const HEALTHY_SPRITE_OFFSET: Vector2 = Vector2(0, -27)
 const WOUNDED_TINT: Color = Color(0.55, 0.5, 0.5, 1.0)
+const CRIPPLED_TINT: Color = Color(0.42, 0.36, 0.36, 1.0)
+const CRIPPLED_SPRITE_POS: Vector2 = Vector2(0, -3)
 const HURT_TINT: Color = Color(1.0, 0.35, 0.35, 1.0)
 const NAME_Y_HEALTHY: float = -68.0
 const NAME_Y_WOUNDED: float = -42.0
@@ -51,6 +76,23 @@ const HEAL_WALK_SPEED: float = 60.0
 const HEAL_TEXT_COLOR: Color = Color("#86efac")
 const GRIEF_NAME_COLOR: Color = Color("#a5b4fc")
 const STRIKE_NAME_COLOR: Color = Color("#94a3b8")
+
+## Story-013 combat tunables.
+const PLAYER_HIT_BLEED: float = 1.0
+## Knockback a hit gives (velocity, decays each frame).
+const HIT_KNOCKBACK: float = 120.0
+const HIT_KNOCKBACK_DECAY: float = 420.0
+## How far (from home) a hurt villager runs before giving up the chase, and how close the
+## player must stand for a hurt villager to turn on them.
+const FLEE_DISTANCE: float = 150.0
+const RETALIATE_RANGE: float = 110.0
+const RETALIATE_COOLDOWN: float = 5.0
+## Damage dealt back to the player per strike (unarmed, by an ordinary villager).
+const PLAYER_DAMAGE: int = 6
+const PLAYER_RANGE: float = 26.0
+## A hit this hard (or one that wounds) is a killing-style blow: a gore burst instead of a spray.
+const GORE_HIT: int = 12
+const BLOOD_TEXT_COLOR: Color = Color("#f87171")
 
 var npc_id: String = ""
 var npc_name: String = "Raka"
@@ -102,6 +144,23 @@ var _healer_claim: Node = null
 var _cause_of_harm: String = ""
 
 static var _npc_tex_cache: Dictionary = {}
+## Story-013: the player this villager fights (null = peaceful), its timer, and the wound
+## overlay on the sprite (light 1 .. critical 3, same source as the portrait).
+var _player_fight: Node2D = null
+var _player_fight_timer: float = 0.0
+var _knockback_vel: Vector2 = Vector2.ZERO
+var _hurt_reported: bool = false
+var _fleeing: bool = false
+var _wound_ov: Sprite2D = null
+
+## Story-014 down state: whether it crawls for help, whom it crawls to, and its timers.
+var _down_move: bool = false
+var _crawl_target: Node2D = null
+var _crippled: bool = false
+var _wail_timer: float = 0.0
+var _smear_timer: float = 0.0
+var _bleed_accum: float = 0.0
+var _crawl_sfx_timer: float = 0.0
 
 func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 	npc_id = str(profile.get("npc_id", "npc_%d" % randi()))
@@ -119,17 +178,27 @@ func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 		if profile.has(k):
 			info[k] = profile[k]
 	global_position = spawn_pos
-	# Profiles saved before story-010 lack these keys -> healthy villager at full HP.
-	is_wounded = bool(profile.get("is_wounded", false))
-	if is_wounded:
-		hp = 0
+	# Saved before story-014 hp was a 1..40 bar. Map it onto the 100-point bar; a body saved
+	# down is kept down at 0.
+	var saved_hp: int = int(profile.get("hp", MAX_HP))
+	var down: bool = bool(profile.get("is_wounded", false))
+	if down or (profile.has("hp") and saved_hp <= 0):
+		is_wounded = true
+		hp = clampi(saved_hp, MIN_HP, 0)
 		wound_time_left = clampf(float(profile.get("wound_time_left", WOUND_DEATH_TIME)), 0.0, WOUND_DEATH_TIME)
+	elif profile.has("hp") and saved_hp <= 40:
+		hp = clampi(saved_hp * 5 / 2, 1, MAX_HP)
+		wound_time_left = 0.0
 	else:
-		hp = clampi(int(profile.get("hp", MAX_HP)), 1, MAX_HP)
+		hp = clampi(saved_hp, 1, MAX_HP)
 		wound_time_left = 0.0
 	# Story 011 keys; older profiles start untroubled
 	morale = clampf(float(profile.get("morale", VillagerBonds.BASE_MORALE)), 0.0, 100.0)
 	grieving_for = str(profile.get("grieving_for", ""))
+	# Story-014 down keys; a saved body without them stays flat
+	_down_move = bool(profile.get("down_move", false))
+	_crippled = is_wounded and hp <= CRAWL_HP
+	_wail_timer = randf_range(0.6, WAIL_INTERVAL)
 	_apply_wound_visuals()
 
 func to_save_dict() -> Dictionary:
@@ -147,6 +216,7 @@ func to_save_dict() -> Dictionary:
 		"hp": hp,
 		"is_wounded": is_wounded,
 		"wound_time_left": wound_time_left,
+		"down_move": _down_move,
 		"morale": morale,
 		"grieving_for": grieving_for
 	}.merged(info)
@@ -173,6 +243,7 @@ func _ready() -> void:
 	sprite.scale = Vector2.ONE / float(PixelArtFactory.SKALA_DUNIA)
 	sprite.offset = Vector2(0, -27) * float(PixelArtFactory.SKALA_DUNIA)
 	add_child(sprite)
+	_wound_ov = BloodFX.attach_overlay(sprite)
 
 	var col := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
@@ -191,6 +262,7 @@ func _ready() -> void:
 	click_area.add_child(click_col)
 	click_area.input_event.connect(_on_npc_clicked)
 	add_child(click_area)
+	# Body of a hovering player hits the villager too: a swung weapon passes through nobody.
 
 	# No name or prompt floats over the villager: the NPC card on the right of the HUD
 	# shows them while the player is near (scenes/ui/NpcInfoCard.gd).
@@ -218,6 +290,9 @@ func _ready() -> void:
 	_apply_wound_visuals()
 	_ai_timer = randf_range(0.8, 2.4)
 	_search_timer = randf_range(0.0, SEARCH_INTERVAL)
+	_wail_timer = randf_range(0.6, WAIL_INTERVAL)
+	if is_wounded:
+		_pick_crawl_target()
 
 func _on_era_changed(_arg1 = null) -> void:
 	_last_tex_key = ""
@@ -231,14 +306,24 @@ func is_player_near() -> bool:
 
 ## What [E] does with this villager now, for the NPC card.
 func interact_hint() -> String:
-	return "[E] Rawat (%d Makanan)" % HEAL_FOOD_COST if is_wounded else "[E] Bicara"
+	if is_wounded:
+		return "[E] Rawat (%d Makanan)" % HEAL_FOOD_COST
+	if is_fighting_player():
+		return "[Spasi] Serang · menimpamu"
+	return "[E] Bicara"
 
 
 ## The villager's state in a few words for the NPC card: "Terluka", "Mogok", "Berduka",
 ## "Warga" (recruited); "" when none applies.
 func status_text() -> String:
+	if _crippled:
+		return "Cacat, merangkak (HP %d)" % hp
 	if is_wounded:
-		return "Terluka"
+		return "Merangkak terluka (HP %d)" % hp
+	if is_fighting_player():
+		return "Memukulmu balik (HP %d)" % hp
+	if hp < MAX_HP:
+		return "Terluka (HP %d)" % hp
 	if is_on_strike():
 		return "Mogok"
 	if is_grieving():
@@ -252,9 +337,15 @@ func _refresh_nameplate() -> void:
 	if not name_lbl:
 		return
 	var g_icon: String = "♀" if gender == "perempuan" else "♂"
-	if is_wounded:
-		name_lbl.text = "%s %s (Terluka)" % [g_icon, npc_name]
+	if _crippled:
+		name_lbl.text = "%s %s (Cacat)" % [g_icon, npc_name]
 		name_lbl.add_theme_color_override("font_color", WOUNDED_NAME_COLOR)
+	elif is_wounded:
+		name_lbl.text = "%s %s (Terluka %d)" % [g_icon, npc_name, hp]
+		name_lbl.add_theme_color_override("font_color", WOUNDED_NAME_COLOR)
+	elif hp < MAX_HP:
+		name_lbl.text = "%s %s (HP %d)" % [g_icon, npc_name, hp]
+		name_lbl.add_theme_color_override("font_color", BLOOD_TEXT_COLOR)
 	elif is_on_strike():
 		name_lbl.text = "%s %s (Mogok)" % [g_icon, npc_name]
 		name_lbl.add_theme_color_override("font_color", STRIKE_NAME_COLOR)
@@ -273,6 +364,9 @@ func _on_npc_clicked(_vp: Node, event: InputEvent, _shape: int) -> void:
 		return
 	if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) or (event is InputEventScreenTouch and event.pressed):
 		var player := get_tree().get_first_node_in_group("player") as Node2D
+		# A hurt villager is mid-fight: clicking it out of reach closes in instead of talking.
+		if is_fighting_player() and is_instance_valid(player):
+			return
 		if is_wounded:
 			if is_instance_valid(player) and global_position.distance_to(player.global_position) <= HEAL_PLAYER_REACH:
 				heal_by_player()
@@ -304,6 +398,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					GameManager.npc_interaction_requested.emit(self)
 				get_viewport().set_input_as_handled()
 
+## Story-013: whether this villager is fighting the player right now.
+func is_fighting_player() -> bool:
+	return is_instance_valid(_player_fight) and not is_wounded and not _is_dead
 func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
@@ -312,9 +409,18 @@ func _physics_process(delta: float) -> void:
 	if _hurt_timer > 0.0:
 		_hurt_timer -= delta
 		if _hurt_timer <= 0.0 and sprite:
-			sprite.modulate = WOUNDED_TINT if is_wounded else Color.WHITE
+			sprite.modulate = (CRIPPLED_TINT if _crippled else WOUNDED_TINT) if is_wounded else Color.WHITE
+	if _knockback_vel.length() > 0.5:
+		_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO, HIT_KNOCKBACK_DECAY * delta)
+	else:
+		_knockback_vel = Vector2.ZERO
+	if _player_fight_timer > 0.0:
+		_player_fight_timer -= delta
+		if _player_fight_timer <= 0.0:
+			_player_fight = null
 	if is_wounded:
 		_process_wounded(delta)
+		move_and_slide()   # a crawling body still travels, on its own crawl velocity
 		return
 
 	if _chat_cooldown > 0.0:
@@ -342,13 +448,16 @@ func _physics_process(delta: float) -> void:
 			interact_lbl.visible = false
 
 	_update_fight_target(delta)
-	if is_instance_valid(_fight_target):
+	if is_fighting_player():
 		_release_patient()
-		velocity = _process_fight() + separation_vel
+		velocity = _process_player_fight() + _knockback_vel
+	elif is_instance_valid(_fight_target):
+		_release_patient()
+		velocity = _process_fight() + _knockback_vel
 	elif _update_healing(delta):
-		velocity = _heal_velocity() + separation_vel
+		velocity = _heal_velocity() + separation_vel + _knockback_vel
 	elif _is_player_near or sedang_aksi:
-		velocity = separation_vel
+		velocity = separation_vel + _knockback_vel
 	else:
 		_ai_timer -= delta
 		if _ai_timer <= 0.0:
@@ -363,7 +472,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				_wander_dir = Vector2.ZERO
 				_ai_timer = randf_range(1.8, 3.8)
-		velocity = _wander_dir * 36.0 + separation_vel
+		velocity = _wander_dir * 36.0 + separation_vel + _knockback_vel
 
 	move_and_slide()
 
@@ -399,39 +508,193 @@ func is_fighting() -> bool:
 func can_be_targeted() -> bool:
 	return not _is_dead
 
-## Damages the villager (same signature as Fauna's bite call). HP 0 -> wounded; any hit
-## while wounded -> dies. Also ends a conversation with this villager.
+## Damages the villager (same signature as Fauna's bite call). Also ends any conversation.
+## HP crosses 0 -> it goes down (crawling, or crippled below CRAWL_HP); at MIN_HP it dies.
+## A hit while already down takes 1.5x, so a downed body can be finished off.
+##
+## Story-013, when [param source_pos] is the player: the villager turns on them and fights
+## back (never while down), a hard blow throws a gore burst, and `_cause_of_harm` becomes
+## "pemain" so the others talk about a death by the player's hand.
 func take_damage(amount: int, source_pos: Vector2) -> void:
 	if _is_dead or amount <= 0:
 		return
 	GameManager.conversation_interrupted.emit(self)
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var by_player: bool = is_instance_valid(player) and source_pos.distance_to(player.global_position) < 4.0
+	var dealt: int = amount if hp > 0 else int(round(float(amount) * DOWN_HIT_SCALE))
 	var hit_dir: Vector2 = (global_position - source_pos).normalized()
-	BloodFX.splatter(get_parent(), global_position + Vector2(0, -8), hit_dir, 1.0)
+	var hit_center: Vector2 = global_position + Vector2(0, -8)
+	if by_player:
+		_play_hit_sfx(hit_center)
+		_knockback_vel = hit_dir * HIT_KNOCKBACK
 	if is_wounded:
-		_cause_of_harm = "binatang"
-		_die()
-		return
-	hp = maxi(0, hp - amount)
-	_spawn_floating_text("-%d" % amount, DAMAGE_TEXT_COLOR)
+		# a downed body only sprays: it has no strength left to lunge
+		BloodFX.splatter(get_parent(), hit_center, hit_dir, 1.4)
+		BloodFX.gore_burst(get_parent(), hit_center, 1.5)
+		_smear_here()
+	elif dealt >= GORE_HIT:
+		BloodFX.gore_burst(get_parent(), hit_center, 1.3 if by_player else 1.0)
+	else:
+		BloodFX.splatter(get_parent(), hit_center, hit_dir, PLAYER_HIT_BLEED if by_player else 1.0)
+	var was_down: bool = is_wounded
+	hp = maxi(MIN_HP, hp - dealt)
+	_spawn_floating_text("-%d" % dealt, DAMAGE_TEXT_COLOR)
 	_hurt_timer = HURT_FLASH_TIME
 	if sprite:
 		sprite.modulate = HURT_TINT
+	if by_player:
+		_cause_of_harm = "pemain"
+	if hp <= MIN_HP:
+		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "binatang"
+		_die()
+		return
 	if hp <= 0:
-		_become_wounded()
-	else:
-		_update_hp_bar()
+		if not was_down:
+			_go_down(hit_dir)
+		else:
+			_maybe_cripple()
+			_update_hp_bar()
+			_refresh_wound_overlay()
+		return
+	if by_player:
+		_engage_player(player)
+	_update_hp_bar()
+	_refresh_wound_overlay()
 
-func _become_wounded() -> void:
+## Punch / gore burst sound where the blow landed (played only if near the player).
+func _play_hit_sfx(pos: Vector2) -> void:
+	var am := get_tree().get_first_node_in_group("audio_manager")
+	if am:
+		am.play_sfx_at("punch", pos, randf_range(0.9, 1.12), 3.0)
+		am.play_sfx_at("hurt", pos, randf_range(0.92, 1.1), 1.0)
+
+## A dark smear under a body that is being dragged along.
+func _smear_here() -> void:
+	if randf() < 0.6:
+		BloodFX.decal(get_parent(), global_position + Vector2(randf_range(-4.0, 4.0), 2.0), 0.55)
+
+## Turns on the player after a hit: the fight replaces any conversation or beast chase. A
+## villager left badly hurt (half HP) backs away home and only strikes what comes close.
+func _engage_player(player: Node2D) -> void:
+	if _player_fight != player:
+		_fight_target = null
+		_release_patient()
+	if not is_instance_valid(_player_fight):
+		_hurt_reported = false
+	_player_fight = player
+	_player_fight_timer = RETALIATE_COOLDOWN
+	_fleeing = hp * 2 <= MAX_HP
+	_face_towards(player.global_position)
+	if not _hurt_reported:
+		_hurt_reported = true
+		_spawn_floating_text("%s membalas!" % npc_name, DAMAGE_TEXT_COLOR)
+
+## Blood on the body for its current HP ratio (nothing at full health, nothing while the
+## lying-down wound look takes over).
+func _refresh_wound_overlay() -> void:
+	if _wound_ov == null or sprite == null:
+		return
+	if is_wounded:
+		# maximum gore on the body once it is down, worse still when crippled
+		BloodFX.apply_wound_stage(_wound_ov, sprite, 3, get_instance_id())
+	else:
+		BloodFX.refresh_overlay(_wound_ov, sprite, float(hp) / float(MAX_HP), get_instance_id())
+
+## Story-013 fight AI: close in and punch back, or run for home when badly hurt. Breaks off
+## when the player walks away, dies or is far past home; returns the fight velocity.
+func _process_player_fight() -> Vector2:
+	if not is_instance_valid(_player_fight) or GameManager.is_dead:
+		_end_player_fight("")
+		return Vector2.ZERO
+	var to_p: Vector2 = _player_fight.global_position - global_position
+	if to_p.length() > RETALIATE_RANGE or global_position.distance_to(home_anchor_pos) > LEASH_DISTANCE * 1.8:
+		_end_player_fight("%s melepas" % npc_name)
+		return Vector2.ZERO
+	var in_reach: bool = to_p.length() <= PLAYER_RANGE
+	if in_reach and _attack_cd <= 0.0:
+		_attack_cd = ATTACK_COOLDOWN
+		_update_direction_from_vec(to_p)
+		_player_fight.call("take_damage", PLAYER_DAMAGE, global_position)
+		_spawn_floating_text("Memukul!", BLOOD_TEXT_COLOR)
+		return Vector2.ZERO
+	if _fleeing and to_p.length() < PLAYER_RANGE * 1.6:
+		var home_vec: Vector2 = home_anchor_pos - global_position
+		if home_vec.length() > 20.0:
+			_update_direction_from_vec(home_vec)
+			return home_vec.normalized() * FIGHT_SPEED * 0.8
+		return Vector2.ZERO
+	_update_direction_from_vec(to_p)
+	if not in_reach:
+		return to_p.normalized() * FIGHT_SPEED * 0.85
+	return Vector2.ZERO
+
+func _end_player_fight(line: String) -> void:
+	_player_fight = null
+	_player_fight_timer = 0.0
+	_fleeing = false
+	_hurt_reported = false
+	if line != "":
+		_spawn_floating_text(line, BLOOD_TEXT_COLOR)
+
+## HP crossed 0: the villager drops, bleeding out. Half the time it drags itself toward the
+## nearest living person instead of staying flat. Calls _die if it is already below MIN_HP.
+func _go_down(hit_dir: Vector2) -> void:
 	is_wounded = true
-	hp = 0
+	hp = clampi(hp, MIN_HP, 0)
 	wound_time_left = WOUND_DEATH_TIME
 	_fight_target = null
+	_player_fight = null
 	_wander_dir = Vector2.ZERO
 	velocity = Vector2.ZERO
+	_knockback_vel = hit_dir * HIT_KNOCKBACK * 0.5
 	_hurt_timer = 0.0
+	_crawl_target = null
+	_down_move = randf() < DOWN_MOVE_CHANCE
+	_pick_crawl_target()
+	# the body bleeds out where it lies: a spreading pool and a heavy burst
+	BloodFX.pool(get_parent(), global_position, 1.0)
+	BloodFX.gore_burst(get_parent(), global_position + Vector2(0, -8), 1.0)
 	_apply_wound_visuals()
-	_spawn_floating_text("Terluka!", WOUND_TEXT_COLOR)
+	# it goes down with a cry
+	var am := get_tree().get_first_node_in_group("audio_manager")
+	if am:
+		am.play_sfx_at("hurt", global_position, randf_range(0.7, 0.82), 3.0)
+	_spawn_floating_text("Terluka! %s" % ("Merangkak..." if _down_move else "Terdiam..."), WOUND_TEXT_COLOR)
+	_update_hp_bar()
 
+## The nearest living person (player or another villager) to crawl to, or null.
+func _pick_crawl_target() -> void:
+	var best: Node2D = null
+	var best_d: float = CRAWL_SEEK_RADIUS
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if is_instance_valid(player) and not GameManager.is_dead:
+		best = player
+		best_d = global_position.distance_to(player.global_position)
+	for other in get_tree().get_nodes_in_group("npc"):
+		if other == self or not is_instance_valid(other) or other.get("is_wounded") == true:
+			continue
+		var d: float = global_position.distance_to((other as Node2D).global_position)
+		if d < best_d:
+			best_d = d
+			best = other as Node2D
+	_crawl_target = best
+
+## True once the villager is crippled: down and below CRAWL_HP, dragging itself on stumps.
+func is_crippled() -> bool:
+	return _is_dead or (is_wounded and hp <= CRAWL_HP)
+
+## Crossed CRAWL_HP while down: loses the legs, blood gushes, it keeps breathing.
+func _maybe_cripple() -> void:
+	if _crippled or hp > CRAWL_HP:
+		return
+	_crippled = true
+	BloodFX.gore_burst(get_parent(), global_position, 1.6)
+	BloodFX.pool(get_parent(), global_position, 1.5)
+	_spawn_floating_text("%s cacat! Masih bernapas." % npc_name, WOUND_TEXT_COLOR)
+	_apply_wound_visuals()
+
+## Each frame while down: drain the wound clock (bleeding out), wail, and either crawl for
+## a living person or lie still.
 func _process_wounded(delta: float) -> void:
 	velocity = Vector2.ZERO
 	var player := get_tree().get_first_node_in_group("player") as Node2D
@@ -439,12 +702,58 @@ func _process_wounded(delta: float) -> void:
 	if interact_lbl:
 		interact_lbl.visible = _is_player_near
 		interact_lbl.text = "[E] Rawat (%d Makanan)" % HEAL_FOOD_COST
+	if hp <= CRAWL_HP:
+		_maybe_cripple()
+	# bleeding: a fractional accumulator so the bar falls at HP_DRAIN_PER_SEC, not a point
+	# per frame; faster while still whole
+	_bleed_accum += HP_DRAIN_PER_SEC * delta * (1.5 if not _crippled else 1.0)
+	if _bleed_accum >= 1.0:
+		var whole: int = int(_bleed_accum)
+		_bleed_accum -= float(whole)
+		hp = maxi(MIN_HP, hp - whole)
 	wound_time_left -= delta
-	if wound_time_left <= 0.0:
-		_cause_of_harm = "luka"
+	if hp <= MIN_HP or wound_time_left <= 0.0:
+		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "luka"
 		_die()
 		return
+	_wail(delta)
+	if _down_move:
+		_crawl(delta)
 	_update_hp_bar()
+
+## Wailing: a short cry every WAIL_INTERVAL, and a drag sound while dragging itself.
+func _wail(delta: float) -> void:
+	_wail_timer -= delta
+	if _wail_timer > 0.0:
+		return
+	_wail_timer = WAIL_INTERVAL * randf_range(0.7, 1.3)
+	var am := get_tree().get_first_node_in_group("audio_manager")
+	if am:
+		am.play_sfx_at("hurt", global_position, randf_range(0.72, 0.86), -2.0)
+	_spawn_floating_text("Aduh..." if not _crippled else "Tolong...", WOUND_TEXT_COLOR)
+
+## Dragging itself (crawl, or a slower crippled drag) toward the nearest living person.
+func _crawl(delta: float) -> void:
+	if not is_instance_valid(_crawl_target) or (_crawl_target.get("is_wounded") == true and _crawl_target != self):
+		_crawl_target = null
+		_pick_crawl_target()
+	if not is_instance_valid(_crawl_target):
+		return
+	var to_t: Vector2 = _crawl_target.global_position - global_position
+	if to_t.length() < 18.0:
+		return
+	velocity = to_t.normalized() * (CRIPPLE_SPEED if _crippled else CRAWL_SPEED)
+	_update_direction_from_vec(to_t)
+	_smear_timer -= delta
+	if _smear_timer <= 0.0:
+		_smear_timer = 0.35
+		_smear_here()
+	_crawl_sfx_timer -= delta
+	if _crawl_sfx_timer <= 0.0:
+		_crawl_sfx_timer = CRAWL_SFX_INTERVAL
+		var am := get_tree().get_first_node_in_group("audio_manager")
+		if am:
+			am.play_sfx_at("crawl", global_position, randf_range(0.85, 1.1), -3.0)
 
 ## Removes the villager: leaves group "npc", is dropped from GameManager.villagers_data (so the
 ## save fallback cannot revive it), population signal fires, "gugur" text shows.
@@ -452,9 +761,14 @@ func _die() -> void:
 	if _is_dead:
 		return
 	_is_dead = true
+	hp = MIN_HP
 	_fight_target = null
+	_crawl_target = null
 	_release_patient()
 	remove_from_group("npc")
+	var am := get_tree().get_first_node_in_group("audio_manager")
+	if am:
+		am.play_sfx_at("death", global_position, randf_range(0.9, 1.05), 2.0)
 	# Story 011: the others grieve, remember the death for the village talk, drop its bonds
 	GameManager.report_villager_death(to_save_dict(), _cause_of_harm if _cause_of_harm != "" else "luka")
 	if npc_id != "":
@@ -463,8 +777,11 @@ func _die() -> void:
 				GameManager.villagers_data.remove_at(i)
 	GameManager.conversation_interrupted.emit(self)
 	GameManager.villagers_changed.emit()
-	BloodFX.splatter(get_parent(), global_position + Vector2(0, -8), Vector2.UP, 2.2)
+	BloodFX.pool(get_parent(), global_position, 1.4)
+	BloodFX.gore_burst(get_parent(), global_position + Vector2(0, -8), 1.6)
 	_spawn_floating_text("%s gugur" % npc_name, DEATH_TEXT_COLOR)
+	_player_fight = null
+	_fleeing = false
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector2.ZERO
@@ -488,24 +805,29 @@ func _apply_wound_visuals() -> void:
 		return
 	if is_wounded:
 		sprite.offset = Vector2.ZERO
-		sprite.position = WOUNDED_SPRITE_POS
-		sprite.rotation_degrees = WOUNDED_ROTATION_DEG
-		sprite.modulate = WOUNDED_TINT
+		sprite.position = CRIPPLED_SPRITE_POS if _crippled else WOUNDED_SPRITE_POS
+		sprite.rotation_degrees = WOUNDED_ROTATION_DEG if not _crippled else 96.0
+		sprite.modulate = CRIPPLED_TINT if _crippled else WOUNDED_TINT
 		sprite.flip_h = false
 		arah_hadap = "bawah"
 		fase_langkah = 0
 		sedang_aksi = false
 		_is_player_near = false
 		_fight_target = null
+		_player_fight = null
+		_fleeing = false
+		_hurt_reported = false
 	else:
 		sprite.offset = HEALTHY_SPRITE_OFFSET * float(PixelArtFactory.SKALA_DUNIA)
 		sprite.position = Vector2.ZERO
 		sprite.rotation_degrees = 0.0
 		sprite.modulate = Color.WHITE
+	_knockback_vel = Vector2.ZERO
 	_last_tex_key = ""
 	_refresh_nameplate()
 	_update_hp_bar()
 	_update_visual()
+	_refresh_wound_overlay()
 
 ## Small HP bar: shown for damaged villagers; while wounded it shows the remaining wound time.
 func _update_hp_bar() -> void:
@@ -513,10 +835,11 @@ func _update_hp_bar() -> void:
 		return
 	var inner_w: float = BAR_WIDTH - 2.0
 	if is_wounded:
+		# the bar now shows how far it has bled toward MIN_HP
 		hp_bg.visible = true
 		hp_bg.position.y = BAR_Y_WOUNDED
 		hp_fill.color = WOUND_BAR_COLOR
-		hp_fill.size.x = inner_w * clampf(wound_time_left / WOUND_DEATH_TIME, 0.0, 1.0)
+		hp_fill.size.x = inner_w * clampf(float(hp - MIN_HP) / float(-MIN_HP), 0.0, 1.0)
 	else:
 		hp_bg.visible = hp < MAX_HP
 		hp_bg.position.y = BAR_Y_HEALTHY
@@ -616,14 +939,17 @@ func heal_by_player() -> bool:
 	_recover(HEAL_HP)
 	return true
 
-## Brought back from wounded with [param amount] HP.
+## Brought back to its feet with [param amount] HP; a crippled body heals whole again.
 func _recover(amount: int) -> void:
 	is_wounded = false
 	wound_time_left = 0.0
-	hp = clampi(amount, 1, MAX_HP)
+	hp = clampi(maxi(amount, 1), 1, MAX_HP)
+	_crippled = false
+	_crawl_target = null
+	_down_move = false
 	_healer_claim = null
 	_apply_wound_visuals()
-	_spawn_floating_text("Dirawat +%d HP" % amount, HEAL_TEXT_COLOR)
+	_spawn_floating_text("Dirawat +%d HP" % maxi(amount, 1), HEAL_TEXT_COLOR)
 
 ## True when this villager belongs to the player's village (pays from the player's food)
 ## and the player cannot afford a heal.
@@ -747,6 +1073,7 @@ func _update_visual() -> void:
 			appearance
 		)
 	sprite.texture = _npc_tex_cache[key]
+	_refresh_wound_overlay()
 
 func get_relationship_title() -> String:
 	if relationship >= 90: return "Kepercayaan Penuh"

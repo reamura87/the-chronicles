@@ -1,0 +1,29 @@
+Story 013 — attacking villagers, explicit gore, wounded portrait
+Date: 2026-12-10
+
+What was checked, and how
+-------------------------
+Headless, no window (this box can run Godot only headless):
+- Parse gate for every edited script (.claude/scripts/godot-parse-check.gd): all ok.
+- Game boots with nothing new erroring: `--headless --quit-after 240`.
+- Combat simulation (throwaway SceneTree script, real Chief.gd + VillagerNPC.gd):
+  * one swing in front hits the villager once (hp 40 -> 26) and it turns on the player;
+  * it closes in and strikes back (player 100 -> 88 HP over ~1.6 s);
+  * walking away ends the fight ("melepas");
+  * badly hurt (hp 14/40), it backs toward home instead of trading blows;
+  * a second blow while wounded kills ("Terluka" -> "gugur"), leaving a blood pool and gore;
+  * `heal_by_player` clears the wound and the blood overlay redraws for the healed HP.
+  * wound stage mapping: 40 -> 0, 39..21 -> 1, 20..1 -> 2, wounded -> 3.
+- Portrait render of the same villager at all four stages: images below. Stage 3 differs
+  from stage 0 over 6219 pixels inside the face and chest (x 73..215, y 126..322 of 288x360),
+  i.e. the damage lands on the face and clothes, not the background.
+
+Files
+-----
+portrait-wound-0.png .. -3.png  the same face at stages 0,1,2,3 (288x360)
+portrait-wound-strip.png        all four side by side at half size
+
+Still to look at on a screen (cannot be seen headless)
+------------------------------------------------------
+- the swing lunge, spray, chunk burst and pool in play;
+- the dialogue greeting with a hurt villager ("kesakitan" face plus blood).

@@ -36,7 +36,7 @@ const PREBUILD_PER_FRAME: int = 1
 const PREBUILD_EXPRESSION: String = "netral"
 ## Expressions queued (one per frame) when a dialogue opens, so a later change of
 ## expression does not stall the conversation. "netral" is built on open already.
-const DIALOGUE_PREBUILD_EXPRESSIONS: Array[String] = ["senang", "ragu", "bangga"]
+const DIALOGUE_PREBUILD_EXPRESSIONS: Array[String] = ["senang", "ragu", "bangga", "kesakitan"]
 ## Era range drawn by the sprite renderer (PixelArtFactory._hm_render clamps to it).
 const ERA_MAX: int = 3
 
@@ -58,7 +58,7 @@ func _process(_delta: float) -> void:
 		if not is_instance_valid(npc):
 			continue
 		var expr: String = str(job.get("expr", PREBUILD_EXPRESSION))
-		if _portrait_cache.has(_cache_key(_sprite_appearance(npc), _era(), expr)):
+		if _portrait_cache.has(_cache_key(_sprite_appearance(npc), _era(), expr, wound_stage(npc))):
 			continue
 		get_npc_portrait(npc, expr)
 		built += 1
@@ -117,8 +117,29 @@ func _era() -> int:
 	return clampi(GameManager.current_era, 0, ERA_MAX)
 
 
-func _cache_key(app: Dictionary, era: int, expression: String) -> String:
-	return "%d|%d|%s|%s" % [app.hash(), era, expression, ("organic%.2f" % ORGANIC_RENDER_SCALE) if USE_ORGANIC_RENDERER else str(PORTRAIT_SCALE)]
+func _cache_key(app: Dictionary, era: int, expression: String, wounds: int) -> String:
+	return "%d|%d|%s|%d|%s" % [app.hash(), era, expression, wounds, ("organic%.2f" % ORGANIC_RENDER_SCALE) if USE_ORGANIC_RENDERER else str(PORTRAIT_SCALE)]
+
+
+## Wound stage the NPC's portrait is drawn at. 0 healthy, 1..2 hurt (the further the HP has
+## fallen from full), 3 down at zero, 4 heavy gore below zero (deep gashes, torn cheek),
+## 5 critical and crippled at CRAWL_HP and under (exposed bone, half the face).
+static func wound_stage(npc: Node) -> int:
+	if not is_instance_valid(npc):
+		return 0
+	var hp_v: Variant = npc.get("hp")
+	if hp_v == null:
+		return 0
+	var hp: int = int(hp_v)
+	if hp <= 0:
+		var crawl: int = int(npc.get("CRAWL_HP")) if npc.get("CRAWL_HP") != null else -30
+		if hp <= crawl:
+			return 5
+		return 3 if hp == 0 else 4
+	var mhp: int = int(npc.get("max_hp")) if npc.get("max_hp") != null else int(npc.get("MAX_HP"))
+	if mhp <= 0 or hp >= mhp:
+		return 0
+	return clampi(1 + int((1.0 - float(hp) / float(mhp)) * 2.9), 1, 2)
 
 
 # ==============================================================================
@@ -178,10 +199,17 @@ static func split_frame(expression: String) -> Array[String]:
 	return [expression.substr(0, i), expression.substr(i + 1)]
 
 
+## Portrait of the NPC. Its current wound stage is always included: reduced hp paints a
+## battered face, a wounded villager gets cut, blood-streaked and critical features.
 func get_npc_portrait(npc: Node, expression: String = "netral") -> ImageTexture:
+	return get_npc_portrait_wounded(npc, expression, wound_stage(npc))
+
+
+## Portrait of the NPC at a fixed wound stage (0..3), for callers that know it.
+func get_npc_portrait_wounded(npc: Node, expression: String = "netral", wounds: int = 0) -> ImageTexture:
 	var app: Dictionary = _sprite_appearance(npc)
 	var era: int = _era()
-	var key: String = _cache_key(app, era, expression)
+	var key: String = _cache_key(app, era, expression, wounds)
 	if _portrait_cache.has(key):
 		return _portrait_cache[key] as ImageTexture
 
@@ -189,7 +217,7 @@ func get_npc_portrait(npc: Node, expression: String = "netral") -> ImageTexture:
 	var tex: ImageTexture = null
 	var parts: Array[String] = split_frame(expression)
 	if USE_ORGANIC_RENDERER:
-		var img: Image = _composer.render(app, era, parts[0], false, PixelArtFactory, ORGANIC_RENDER_SCALE, parts[1])
+		var img: Image = _composer.render(app, era, parts[0], false, PixelArtFactory, ORGANIC_RENDER_SCALE, parts[1], wounds)
 		if img != null:
 			tex = ImageTexture.create_from_image(img)
 	if tex == null:
@@ -208,7 +236,8 @@ func get_npc_portrait(npc: Node, expression: String = "netral") -> ImageTexture:
 func request_prebuild(npc: Node, expression: String = PREBUILD_EXPRESSION) -> void:
 	if not is_instance_valid(npc):
 		return
-	if _portrait_cache.has(_cache_key(_sprite_appearance(npc), _era(), expression)):
+	var wounds: int = wound_stage(npc)
+	if _portrait_cache.has(_cache_key(_sprite_appearance(npc), _era(), expression, wounds)):
 		return
 	for job in _prebuild_queue:
 		if job.get("npc") == npc and str(job.get("expr", "")) == expression:
@@ -220,7 +249,7 @@ func request_prebuild(npc: Node, expression: String = PREBUILD_EXPRESSION) -> vo
 ## The already-built frame for `expression` ("senang#m1" etc.), or null. Never builds: the
 ## dialogue uses it to swap frames without a stall.
 func get_cached_portrait(npc: Node, expression: String) -> ImageTexture:
-	var key: String = _cache_key(_sprite_appearance(npc), _era(), expression)
+	var key: String = _cache_key(_sprite_appearance(npc), _era(), expression, wound_stage(npc))
 	if _portrait_cache.has(key):
 		return _portrait_cache[key] as ImageTexture
 	return null

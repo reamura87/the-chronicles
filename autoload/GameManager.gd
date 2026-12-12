@@ -17,9 +17,14 @@ signal conversation_interrupted(npc_node: Node)
 signal culture_path_changed(path: String)
 ## Emitted when an heir takes over as chief (story 003); [param cause] is "usia_tua" or "tempur".
 signal chief_succeeded(old_name: String, new_name: String, cause: String)
-## Story 011: a villager died; [param cause] is "binatang" (killed by a beast while wounded)
-## or "luka" (left wounded too long). Bonds, grief and the death talk listen to it.
+## Story 011: a villager died; [param cause] is "binatang" (killed by a beast while wounded),
+## "luka" (left wounded too long) or "pemain" (struck down by the player). Bonds, grief and
+## the death talk listen to it.
 signal villager_died(npc_id: String, npc_name: String, cause: String)
+## The player's job changed: taken, quit, lost, handed in, or the month closed.
+signal job_changed
+## A line about the player's job for the HUD to show (pay, a missed quota, dismissal).
+signal job_notice(message: String)
 
 var villagers_data: Array[Dictionary] = []
 ## Story 011: bonds between villagers (by npc_id) and recent deaths the others talk about,
@@ -57,6 +62,10 @@ var population: WorldPopulation = null
 ## Villagers the player has talked with (npc_id -> true): their culture, religion and
 ## family show in the NPC card only after that. Saved.
 var known_npcs: Dictionary = {}
+## The player's job and the skill earned in jobs (design/social-ladder.md §2).
+var job: JobBoard = JobBoard.new()
+## Fractions of extra yield from job skill, per resource, carried until they make a whole one.
+var _skill_yield_carry: Dictionary = {}
 
 const SAVE_DIR: String = "user://saves/"
 ## Saves are world files (readable JSON, scenes/world/WorldFile.gd). Saves from before
@@ -124,8 +133,15 @@ var _debug_world_timer: float = 0.0
 var _saved_this_session: bool = false
 const DEBUG_DIR: String = "user://debug/"
 
+## The game's name, shown in the window title, the main menu and the loading screen.
+## application/config/name stays "geminigame": it names the user:// folder, and changing it
+## would leave existing saves behind.
+const GAME_TITLE: String = "The Chronicles"
+
+
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	get_window().title = GAME_TITLE
 	get_tree().set_auto_accept_quit(false)
 	var tm: Node = get_node_or_null("/root/TimeManager")
 	if tm != null:
@@ -195,6 +211,7 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	spawn_pending = true        # titik awal acak dipilih WorldManager setelah peta dunia dibuat
 	population = null
 	known_npcs = {}
+	job = JobBoard.new()
 	_saved_this_session = false
 	pending_chunks_data = {}
 	has_pending_load = false
@@ -514,6 +531,7 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"villager_bonds": villager_bonds.bonds.duplicate(),
 		"recent_deaths": recent_deaths.duplicate(true),
 		"known_npcs": known_npcs.keys(),
+		"job": job.to_dict(),
 		"chief_line": {
 			"birth": chief_birth.duplicate(),
 			"death_age": chief_death_age,
@@ -661,6 +679,7 @@ func load_from_path(path: String) -> bool:
 	known_npcs = {}
 	for id in data.get("known_npcs", []):
 		known_npcs[str(id)] = true
+	job = JobBoard.from_dict(data.get("job", {}) if data.get("job", {}) is Dictionary else {})
 	recent_deaths = []
 	for d in data.get("recent_deaths", []):
 		if d is Dictionary:
@@ -809,8 +828,83 @@ func get_chief_age() -> int:
 	return tm.age_of(chief_birth)
 
 func _on_month_passed(_month: int, _year: int) -> void:
+	if is_in_world and not is_dead:
+		_close_job_month()
 	if is_in_world and not is_dead and chief_death_age > 0 and get_chief_age() >= chief_death_age:
 		chief_dies("usia_tua")
+
+
+# ---------- PEKERJAAN (design/social-ladder.md §2) ----------
+## Takes job [param job_id] from village [param village_id]; false when the village will not
+## hire the player (relation below jobs.json settings.min_relation) or a job is held.
+func take_job(job_id: String, village_id: String) -> bool:
+	var vdm: Node = get_node_or_null("/root/VillageDiplomacyManager")
+	if job.job_id != "" or vdm == null or not vdm.villages.has(village_id):
+		return false
+	var v: Dictionary = vdm.villages[village_id]
+	if int(v.get("relation", 0)) < int(Rulesets.job_settings().get("min_relation", 0)):
+		return false
+	job.take(job_id, village_id, str(v["village_name"]))
+	job_changed.emit()
+	return true
+
+
+## Leaves the job; the village takes it a little ill (settings.relation_quit).
+func quit_job() -> void:
+	if job.job_id == "":
+		return
+	var v_id: String = job.village_id
+	job.quit()
+	_job_relation(v_id, int(Rulesets.job_settings().get("relation_quit", 0)))
+	job_changed.emit()
+
+
+## Hands in what the player owes this month from their stores; returns what was taken.
+func deliver_job_quota() -> Dictionary:
+	var have: Dictionary = {}
+	for r in job.remaining():
+		have[r] = get_resource(r)
+	var taken: Dictionary = job.deliver(have)
+	for r in taken:
+		spend_resource(r, int(taken[r]))
+	if not taken.is_empty():
+		job_changed.emit()
+	return taken
+
+
+## [param amount] of [param res] gathered by [param source] ("pungut" or "buru"), raised by
+## the player's job skill. Fractions are carried until they make a whole one.
+func skilled_yield(res: String, amount: int, source: String) -> int:
+	var extra: float = float(amount) * (job.yield_mult(res, source) - 1.0) + float(_skill_yield_carry.get(res, 0.0))
+	var whole: int = int(floor(extra))
+	_skill_yield_carry[res] = extra - float(whole)
+	return amount + whole
+
+
+func _close_job_month() -> void:
+	var v_id: String = job.village_id
+	var r: Dictionary = job.month_end()
+	match str(r["outcome"]):
+		"none":
+			return
+		"paid":
+			var parts: Array[String] = []
+			for res in r["pay"]:
+				add_resource(res, int(r["pay"][res]))
+				parts.append("%d %s" % [int(r["pay"][res]), res])
+			job_notice.emit("Upah %s dari Desa %s: %s" % [r["job"], r["village"], ", ".join(parts)])
+		"missed":
+			job_notice.emit("Setoran %s untuk Desa %s bulan ini kurang. Sekali lagi, kamu diberhentikan." % [r["job"], r["village"]])
+		"dismissed":
+			job_notice.emit("Kamu diberhentikan sebagai %s oleh Desa %s." % [r["job"], r["village"]])
+	_job_relation(v_id, int(r.get("relation", 0)))
+	job_changed.emit()
+
+
+func _job_relation(village_id: String, delta: int) -> void:
+	var vdm: Node = get_node_or_null("/root/VillageDiplomacyManager")
+	if delta != 0 and vdm != null and vdm.villages.has(village_id):
+		vdm.modify_village_relation(village_id, delta)
 
 ## The chief dies of [param cause] ("usia_tua" or "tempur"); an heir is made if none is waiting.
 ## play continues after the HUD's succession screen calls continue_as_heir().
@@ -855,6 +949,9 @@ func continue_as_heir() -> void:
 	chief_birth = tm.birth_date_for_age(int(h.get("age", TimeManager.HEIR_AGE))) if tm != null else {}
 	chief_death_age = _draw_death_age()
 	heir = {}
+	# The heir is another person: the job and the skill were the old chief's.
+	job = JobBoard.new()
+	job_changed.emit()
 	respawn_player()
 	chief_succeeded.emit(old_name, player_name, last_death_cause)
 
@@ -913,8 +1010,11 @@ func death_talk_line() -> String:
 		return ""
 	var d: Dictionary = recent_deaths[recent_deaths.size() - 1]
 	var who: String = str(d.get("name", "seseorang"))
-	if str(d.get("cause", "")) == "binatang":
-		return "%s tewas diterkam binatang buas. Akhir-akhir ini banyak binatang buas yang mengancam desa kita." % who
+	match str(d.get("cause", "")):
+		"binatang":
+			return "%s tewas diterkam binatang buas. Akhir-akhir ini banyak binatang buas yang mengancam desa kita." % who
+		"pemain":
+			return "%s gugur di tangan kita sendiri. Darah di tanah itu belum kering; siapa yang menyaksikannya tak akan melupakannya." % who
 	return "%s gugur karena lukanya tak sempat dirawat. Kita harus lebih cepat menolong yang terluka." % who
 
 # ---------- SISTEM POPULASI & NPC PERADABAN ----------

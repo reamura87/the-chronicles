@@ -1,0 +1,9 @@
+Reviewed-Content-Hash: scenes/world/JobBoard.gd 8486b1b3394cf73841a3e6fc2a60b6af9dc17e44
+Reviewed-Content-Hash: autoload/Rulesets.gd a5d612916c3a46a20da3d99c97d89f5d72f752b0
+Reviewed-Content-Hash: autoload/GameManager.gd e7a923336ee8dcbed2d4ffbbba2f074b0d874bdd
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd d5c1cdb370a7e983fd7e8910ea211c575b7e3dcc
+Reviewed-Content-Hash: scenes/ui/HUD.gd 57c1e9d93da132e6093ca1165ffd3badafad5a16
+Reviewed-Content-Hash: scenes/player/Chief.gd 78a8926f15ca0bf4b44e1fb0227d1a00e65fbde0
+Reviewed-Content-Hash: scenes/world/ResourceNode.gd ba82b24cf0abcfc8caab6e7cb4182a72cb8f62b3
+Reviewed-Content-Hash: scenes/world/MeatDrop.gd 450fadf0e62ee042923a2e04e8b108cb6a00d74f
+Reviewed-Content-Hash: rulesets/nusantara_purba/jobs.json 155904f9323bbba76460c155d08e80c22a2123d7

@@ -35,7 +35,7 @@ const FAUNA_LOWPASS_HZ: float = 2600.0
 const PREBUILD_KEYS: Array[String] = [
 	"chop_hit", "chop", "mine_hit", "mine", "forage", "build",
 	"swing", "step", "step_water", "ui_click", "era_up", "dialogue", "hurt",
-	"death", "respawn", "claim_home",
+	"death", "respawn", "claim_home", "punch", "crawl",
 	"fauna_ayam", "fauna_kelinci", "fauna_rusa", "fauna_babi", "fauna_serigala", "fauna_harimau"
 ]
 
@@ -45,7 +45,7 @@ const SFX_DURATIONS: Dictionary = {
 	"fauna_babi": 0.6, "build": 0.5, "fauna_ayam": 0.46, "forage": 0.4,
 	"dialogue": 0.4, "fauna_kelinci": 0.34, "chop_hit": 0.34, "mine_hit": 0.34,
 	"mine": 0.34, "step_water": 0.3, "hurt": 0.3, "swing": 0.28,
-	"step": 0.2, "ui_click": 0.18
+	"step": 0.2, "ui_click": 0.18, "punch": 0.24, "crawl": 0.34
 }
 
 # Puncak amplitudo setelah normalisasi (loudness relatif antar SFX).
@@ -55,7 +55,8 @@ const SFX_PEAKS: Dictionary = {
 	"mine": 0.52, "build": 0.52, "hurt": 0.50, "death": 0.55,
 	"dialogue": 0.36, "respawn": 0.45, "claim_home": 0.45, "era_up": 0.58,
 	"fauna_ayam": 0.30, "fauna_kelinci": 0.26, "fauna_rusa": 0.34,
-	"fauna_babi": 0.36, "fauna_serigala": 0.38, "fauna_harimau": 0.44
+	"punch": 0.62, "crawl": 0.26, "fauna_babi": 0.36, "fauna_serigala": 0.38,
+	"fauna_harimau": 0.44
 }
 
 var bgm_volume_linear: float = 0.28
@@ -858,6 +859,8 @@ func _synthesize_era_sfx(sfx_name: String, era_in: int) -> AudioStreamWAV:
 		"dialogue": _sfx_dialogue(buf, era)
 		"claim_home", "respawn": _sfx_claim_home(buf)
 		"death": _sfx_death(buf, rng)
+		"punch": _sfx_punch(buf, rng)
+		"crawl": _sfx_crawl(buf, rng)
 		"fauna_ayam": _sfx_fauna_ayam(buf, rng)
 		"fauna_kelinci": _sfx_fauna_kelinci(buf, rng)
 		"fauna_rusa": _sfx_fauna_rusa(buf, rng)
@@ -1223,6 +1226,43 @@ func _sfx_death(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	})
 	_add_modes(buf, 0.52, 58.0, [1.0, 1.8], [9.0, 14.0], [1.0, 0.4], 0.9)
 	_add_env(buf, _filter(noise, "lp", 300.0, 0.7), 0.52, 0.004, 10.0, 0.9)
+
+## Buku jari ke tubuh: dampak daging rendah, letupan mid, dan erangan singkat.
+func _sfx_punch(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
+	# dampak daging: mode rendah dengan decay cepat
+	_add_modes(buf, 0.0, 92.0, [1.0, 1.7, 2.6], [26.0, 34.0, 46.0], [1.0, 0.6, 0.3], 1.0)
+	# letupan tengah: suara "buk"
+	_add_env(buf, _filter(noise, "bp", 780.0, 1.1), 0.0, 0.0008, 62.0, 1.0)
+	# gesekan kulit
+	_add_env(buf, _filter(noise, "bp", 2300.0, 0.8), 0.012, 0.0004, 90.0, 0.6)
+	# erangan pendek sesudahnya
+	_add_voice(buf, rng, 0.05, 0.19, {
+		"f_a": 240.0, "f_b": 190.0, "f_c": 150.0, "jitter": 0.05, "breath": 0.3,
+		"attack": 0.012, "release": 0.09,
+		"formants": [[720.0, 5.0, 1.0], [1180.0, 6.0, 0.6], [2500.0, 8.0, 0.18]]
+	})
+
+## Seret tubuh di tanah: desis berdenyut dan gemeretak kerikil, dengan napas berat.
+func _sfx_crawl(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
+	var drag: PackedFloat32Array = _filter(noise, "bp", 620.0, 0.55)
+	# dua tarikan: naik-turun amplitudo
+	var n: int = buf.size()
+	for i in range(n):
+		var t: float = float(i) / float(MIX_RATE)
+		var env: float = maxf(0.0, sin(PI * t / 0.17))
+		buf[i] += drag[i] * env * 0.9
+	# kerikil kecil
+	var grit: PackedFloat32Array = _filter(noise, "bp", 3200.0, 1.2)
+	for k in range(7):
+		_add_env(buf, grit, rng.randf_range(0.01, 0.30), 0.0004, 110.0, rng.randf_range(0.2, 0.5))
+	# napas berat
+	_add_voice(buf, rng, 0.0, 0.3, {
+		"f_a": 300.0, "f_b": 230.0, "f_c": 180.0, "jitter": 0.05, "breath": 0.55,
+		"attack": 0.05, "release": 0.14, "gain": 0.5,
+		"formants": [[640.0, 4.0, 1.0], [1500.0, 5.0, 0.5]]
+	})
 
 # ==============================================================================
 # SFX: FAUNA

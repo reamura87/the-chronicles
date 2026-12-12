@@ -85,6 +85,8 @@ func _process(delta: float) -> void:
 		_fill(npc, known)
 	_state.text = _state_line(npc)
 	_hint.text = str(npc.call("interact_hint")) if npc.has_method("interact_hint") else "[E] Bicara"
+	# the portrait follows the wounds, so a hit taken while the card is open shows at once
+	_update_portrait(npc)
 	visible = true
 
 
@@ -110,9 +112,7 @@ func _fill(npc: Node, known: bool) -> void:
 	var female: bool = str(npc.get("gender")) == "perempuan"
 	_name.text = str(npc.get("npc_name"))
 	_basics.text = "%s %s · %d tahun" % ["♀" if female else "♂", "Perempuan" if female else "Laki-laki", npc_age(npc)]
-	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
-	_portrait.texture = gen.get_npc_portrait(npc) if gen != null else null
-
+	_update_portrait(npc)
 	for c in _details.get_children():
 		c.queue_free()
 	_add_row("Peran", str(npc.get("trait_name")).split(" • ")[0])
@@ -142,6 +142,12 @@ func _fill(npc: Node, known: bool) -> void:
 		if not (ch["children"] as Array).is_empty():
 			_add_row("Anak", "%d orang" % (ch["children"] as Array).size())
 	_add_row("Hubungan", "%d/100" % int(npc.get("relationship")))
+
+
+## The NPC's portrait at its current wound stage (a hurt villager looks beaten).
+func _update_portrait(npc: Node) -> void:
+	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
+	_portrait.texture = gen.get_npc_portrait(npc) if gen != null else null
 
 
 func _state_line(npc: Node) -> String:

@@ -140,6 +140,7 @@ const EXPRESSIONS: Dictionary = {
 	"trauma": {"brow": 2.4, "brow_tilt": 1.6, "lid": 1.30, "lower_lid": -0.3, "curve": -0.6, "open": 1.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 0.55, "tears": 0.0, "pallor": 0.24, "flush": 0.0, "furrow": 0.0, "bags": 0.6, "teeth": 0.0},
 	"marah": {"brow": -1.6, "brow_tilt": -3.6, "lid": 0.86, "lower_lid": 0.6, "curve": -1.6, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 0.9, "tears": 0.0, "pallor": 0.0, "flush": 0.12, "furrow": 1.0, "bags": 0.0, "teeth": 0.0},
 	"lelah": {"brow": 0.4, "brow_tilt": 1.0, "lid": 0.58, "lower_lid": 0.2, "curve": -0.6, "open": 0.5, "asym": 0.3, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.10, "flush": 0.0, "furrow": 0.0, "bags": 1.0, "teeth": 0.0},
+	"kesakitan": {"brow": 1.6, "brow_tilt": 2.8, "lid": 0.72, "lower_lid": 1.2, "curve": -1.8, "open": 1.1, "asym": 1.2, "brow_asym": 1.0, "pupil": 0.86, "tears": 0.35, "pallor": 0.18, "flush": 0.16, "furrow": 0.8, "bags": 0.5, "teeth": 1.0},
 }
 
 
@@ -383,6 +384,214 @@ func draw(ctx: Dictionary) -> void:
 	_speculars(ctx)
 	_tears(ctx)
 	_marks_over(ctx)
+	if int(ctx.get("wounds", 0)) > 0:
+		draw_wounds(ctx)
+
+## Battle damage, drawn over the finished face: flushed, grimy skin, a bruise, a black eye
+## and a split brow over the wound side, scratches across the cheek and nose, blood running
+## down the brow and out of the nose and mouth, plus dark blood drops on the clothes.
+## `ctx["wounds"]` 1 = hurt .. 3 = critical picks how much is drawn.
+const WOUND_BRUISE: Color = Color("#5b2f5e")
+const WOUND_BRUISE_DEEP: Color = Color("#3a1c3e")
+const WOUND_FRESH: Color = Color("#a8231f")
+const WOUND_CLOT: Color = Color("#6b1512")
+const WOUND_DRY: Color = Color("#451311")
+const WOUND_DIRT: Color = Color("#7a6148")
+
+func draw_wounds(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var g: Dictionary = ctx["g"]
+	var sk: Dictionary = ctx["skin"]
+	var sev: int = clampi(int(ctx.get("wounds", 1)), 1, 5)
+	var w: float = clampf(float(sev) / 3.0, 0.34, 1.0)
+	var ey: float = g["eye_y"]
+	var ew: float = g["ew"]
+	var nx: float = g["nose_x"]
+	var nt: float = g["nose_tip_y"]
+	var mx: float = g["mouth_x"]
+	var my: float = g["mouth_y"]
+	var mhw: float = g["mouth_hw"]
+	var chin: Vector2 = g["chin"]
+	var hit: Vector2 = _eye_geo(g, 1.0) + Vector2(ew * 0.95 + 6.0, -3.0)
+
+	# flushed and grimy: the skin of someone just beaten
+	r.begin_soft("face", SEMI_SOFT_RES)
+	r.soft_blob(ZONE_RED.lerp(WOUND_FRESH, 0.35), hit, 26.0, 18.0, 0.0, 0.30 * w)
+	r.soft_blob(ZONE_RED, Vector2(CX - 14.0, ey + 30.0), 26.0, 20.0, 0.0, 0.20 * w)
+	r.soft_blob(WOUND_DIRT.lerp(sk["mid"], 0.45), Vector2(CX - 16.0, ey + 8.0), 20.0, 12.0, -15.0, 0.22 * w)
+	r.soft_blob(WOUND_DIRT.lerp(sk["mid"], 0.5), Vector2(CX + 20.0, chin.y - 26.0), 16.0, 12.0, 20.0, 0.18 * w)
+	r.begin_soft("face", SOFT_RES)
+	r.soft_blob(WOUND_BRUISE, hit, 22.0, 15.0, -12.0, 0.55 * w)
+	r.soft_blob(WOUND_BRUISE_DEEP, hit + Vector2(0, 2.0), 17.0, 11.0, -12.0, 0.30 * w)
+	if sev >= 2:
+		r.soft_blob(WOUND_BRUISE, Vector2(CX - 24.0, ey - 4.0), 12.0, 9.0, 0.0, 0.35 * w)
+		r.soft_blob(WOUND_BRUISE.lerp(sk["sh"], 0.4), Vector2(chin.x - 8.0, chin.y - 12.0), 12.0, 8.0, 10.0, 0.30 * w)
+		r.soft_blob(WOUND_FRESH, Vector2(nx + 4.0, nt - 2.0), 7.0, 5.0, 0.0, 0.30)
+	r.begin_crisp()
+	r.fill_masked(OrganicPathRenderer.smooth_closed(_puff(hit, ey + 1.0, ew, sev)), OrganicPathRenderer.hex(WOUND_BRUISE.lerp(sk["mid"], 0.18)), "face", 0.42)
+
+	# a black eye: the lid swells and darkens
+	var eg: Vector2 = _eye_geo(g, 1.0)
+	var lash_c: String = OrganicPathRenderer.hex(Color(ctx["hair"]["deep"]).darkened(0.25))
+	r.fill(OrganicPathRenderer.smooth_closed(PackedVector2Array([
+		Vector2(eg.x - eg.y * 0.9, ey + 1.0), Vector2(eg.x - eg.y * 0.3, ey - 3.0 * w - 1.0),
+		Vector2(eg.x + eg.y * 0.5, ey - 2.4 * w), Vector2(eg.x + eg.y * 1.4, ey + 1.5),
+		Vector2(eg.x + eg.y * 0.4, ey + 3.0), Vector2(eg.x - eg.y * 0.5, ey + 3.0)])),
+		OrganicPathRenderer.hex(Color(sk["sh"]).lerp(WOUND_BRUISE, 0.55)), 0.85)
+	r.ribbon(PackedVector2Array([Vector2(eg.x - eg.y * 0.95, ey + 0.4), Vector2(eg.x - eg.y * 0.2, ey - 1.4 * w), Vector2(eg.x + eg.y * 1.15, ey + 0.6)]),
+		1.1, 2.0, 0.6, lash_c, 0.75, 0.5)
+
+	# a split brow on the wound side, and a cut on the other brow at higher severity
+	r.ribbon(PackedVector2Array([_brow_point(g, 1.0, 0.15), _brow_point(g, 1.0, 0.45), _brow_point(g, 1.0, 0.75)]),
+		1.2, 2.4, 1.0, OrganicPathRenderer.hex(WOUND_FRESH), 0.9, 0.5)
+	for k in range(2):
+		var bp: Vector2 = _brow_point(g, 1.0, 0.42 + 0.2 * float(k))
+		r.ribbon(PackedVector2Array([bp + Vector2(-1.5, -1.5), bp + Vector2(1.8, 1.8)]), 0.3, 0.9, 0.2, "#ffffff", 0.45, 0.5)
+	if sev >= 2:
+		r.ribbon(PackedVector2Array([_brow_point(g, -1.0, 0.3), _brow_point(g, -1.0, 0.6)]), 1.0, 1.6, 0.6, OrganicPathRenderer.hex(WOUND_FRESH), 0.8, 0.5)
+
+	# scratches across the cheek, and a scuffed nose and cheek
+	_scratch(r, Vector2(CX + 16.0, ey + 10.0), Vector2(-1.0, 1.3), 22.0, w)
+	_scratch(r, Vector2(CX + 27.0, ey + 20.0), Vector2(-1.0, 0.9), 15.0, w)
+	if sev >= 2:
+		_scratch(r, Vector2(nx + 2.0, nt), Vector2(-0.7, 1.0), 13.0, 1.0)
+		_scratch(r, Vector2(CX - 20.0, ey + 24.0), Vector2(0.9, 1.1), 14.0, 1.0)
+		r.ellipse(Vector2(nx + 3.0, nt - 0.5), 2.6, 1.9, OrganicPathRenderer.hex(WOUND_FRESH), 0.55)
+	if sev >= 3:
+		_scratch(r, Vector2(mx + mhw + 3.0, my - 2.0), Vector2(-0.2, 1.0), 16.0, 1.0)
+		_scratch(r, Vector2(CX + 8.0, chin.y - 16.0), Vector2(-1.0, 0.6), 12.0, 1.0)
+
+	# split lower lip, blood in the mouth line
+	r.ribbon(PackedVector2Array([Vector2(mx + mhw * 0.55, my - 0.6), Vector2(mx + mhw * 0.35, my + 1.4), Vector2(mx + mhw * 0.6, my + 3.0)]),
+		0.4, 1.1, 0.3, OrganicPathRenderer.hex(WOUND_CLOT), 0.85, 0.5)
+	r.ribbon(PackedVector2Array([Vector2(mx - mhw * 0.75, my - 0.4), Vector2(mx + mhw * 0.2, my + 0.6), Vector2(mx + mhw * 0.85, my - 0.2)]),
+		0.4, 1.0, 0.3, OrganicPathRenderer.hex(WOUND_CLOT), 0.5 + 0.3 * w, 0.5)
+
+	# blood: out of the nose, from the split lip and the brow, down the jaw
+	var nose_run: PackedVector2Array = [Vector2(nx + 2.5, nt + 1.0), Vector2(nx + 3.5, nt + 7.0), Vector2(nx + 2.0, nt + 15.0 + 6.0 * w)]
+	r.ribbon(nose_run, 1.4, 1.2, 0.4, OrganicPathRenderer.hex(WOUND_FRESH), 0.9, 0.5)
+	r.ellipse(nose_run[2] + Vector2(0.2, 1.6), 1.1, 1.5, OrganicPathRenderer.hex(WOUND_CLOT), 0.85)
+	var mouth_run: PackedVector2Array = [Vector2(mx + mhw * 0.62, my + 2.0), Vector2(mx + mhw * 0.7, my + 8.0), Vector2(mx + mhw * 0.55, my + 15.0 * w + 4.0)]
+	r.ribbon(mouth_run, 1.6, 1.3, 0.4, OrganicPathRenderer.hex(WOUND_FRESH), 0.85, 0.5)
+	r.ellipse(mouth_run[2] + Vector2(0.0, 1.6), 1.2, 1.6, OrganicPathRenderer.hex(WOUND_CLOT), 0.8)
+	var brow_run: PackedVector2Array = [Vector2(CX + 20.0, ey - 12.0), Vector2(CX + 23.0, ey - 1.0), Vector2(CX + 21.0, ey + 9.0 + 5.0 * w)]
+	r.ribbon(brow_run, 1.2, 1.0, 0.4, OrganicPathRenderer.hex(WOUND_FRESH), 0.8, 0.5)
+	if sev >= 3:
+		# running down the jaw and the neck onto the clothes
+		r.ribbon(PackedVector2Array([Vector2(chin.x + 9.0, chin.y - 9.0), Vector2(chin.x + 13.0, chin.y + 2.0), Vector2(chin.x + 11.0, chin.y + 14.0)]),
+			1.6, 2.2, 1.0, OrganicPathRenderer.hex(WOUND_FRESH), 0.8, 0.5)
+		r.ribbon(PackedVector2Array([Vector2(chin.x - 6.0, chin.y - 4.0), Vector2(chin.x - 10.0, chin.y + 8.0), Vector2(chin.x - 8.0, chin.y + 20.0)]),
+			1.2, 1.6, 0.7, OrganicPathRenderer.hex(WOUND_CLOT), 0.75, 0.5)
+
+	# dried-blood spatter across the face
+	for k in range(sev * 3):
+		var p: Vector2 = Vector2(r.rand(CX - 36.0, CX + 40.0), r.rand(ey - 14.0, chin.y - 6.0))
+		r.ellipse(p, r.rand(0.5, 1.5) * w, r.rand(0.4, 1.1) * w, OrganicPathRenderer.hex(WOUND_CLOT if k % 3 else WOUND_DRY), 0.7)
+	if sev >= 4:
+		draw_heavy_gore(ctx, sev >= 5)
+
+## Wounds past zero HP: the face is broken open. Deep gashes with the fat and bone showing,
+## a torn cheek, a broken nose, blood sheeting down the whole face and a far more violent
+## spatter. [param critical] (crippled) splits the lip to the jaw and exposes the skull.
+func draw_heavy_gore(ctx: Dictionary, critical: bool) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var g: Dictionary = ctx["g"]
+	var sk: Dictionary = ctx["skin"]
+	var ey: float = g["eye_y"]
+	var ew: float = g["ew"]
+	var nx: float = g["nose_x"]
+	var nt: float = g["nose_tip_y"]
+	var mx: float = g["mouth_x"]
+	var my: float = g["mouth_y"]
+	var mhw: float = g["mouth_hw"]
+	var chin: Vector2 = g["chin"]
+	var fx: float = g["fx"]
+	var jhw: float = g["jaw_hw"]
+	var bone: String = OrganicPathRenderer.hex(Color("#e6d7b4"))
+	var fat: String = OrganicPathRenderer.hex(Color("#f0d47a"))
+	var gash_c: String = OrganicPathRenderer.hex(WOUND_CLOT)
+
+	# a raw wet flush over the whole face
+	r.begin_soft("face", SEMI_SOFT_RES)
+	r.soft_blob(WOUND_FRESH, Vector2(fx, ey + 20.0), 34.0, 30.0, 0.0, 0.22)
+	r.begin_crisp()
+
+	# deep cheek gash: split skin, fat at the edges, pink meat inside, bone at the bottom
+	var gash: PackedVector2Array = [Vector2(CX + 12.0, ey + 6.0), Vector2(CX + 4.0, ey + 26.0), Vector2(CX - 1.0, ey + 46.0)]
+	r.ribbon(gash, 5.0, 6.5, 3.0, OrganicPathRenderer.hex(Color("#c0453f")))
+	r.ribbon(PackedVector2Array([gash[0] + Vector2(3.0, 0.0), gash[1] + Vector2(3.4, 0.0), gash[2] + Vector2(1.6, 0.0)]), 1.6, 2.0, 0.8, fat, 0.95)
+	r.ribbon(PackedVector2Array([gash[0] - Vector2(2.4, 0.0), gash[1] - Vector2(2.8, 0.0), gash[2] - Vector2(1.4, 0.0)]), 1.4, 1.8, 0.7, fat, 0.85)
+	r.ribbon(gash, 0.6, 1.0, 0.4, gash_c, 0.9)
+	if critical:
+		r.ribbon(PackedVector2Array([gash[1], gash[1] + Vector2(-12.0, 6.0), gash[1] + Vector2(-20.0, 16.0)]), 3.2, 4.2, 1.6, gash_c, 0.9)
+		r.ribbon(PackedVector2Array([gash[1], gash[1] + Vector2(-12.0, 6.0), gash[1] + Vector2(-20.0, 16.0)]), 0.7, 1.1, 0.4, fat, 0.9)
+
+	# forehead split open to the bone
+	var skull: PackedVector2Array = [Vector2(CX + 26.0, ey - 26.0), Vector2(CX + 14.0, ey - 22.0), Vector2(CX + 2.0, ey - 26.0)]
+	r.ribbon(skull, 4.4, 5.6, 3.2, OrganicPathRenderer.hex(Color("#b03a34")))
+	r.ribbon(OrganicPathRenderer.shifted(skull, Vector2(0, 0.8)), 1.6, 2.2, 1.2, bone, 0.95)
+	r.ribbon(skull, 0.5, 0.9, 0.4, gash_c, 0.9)
+
+	# nose broken sideways, torn cheek under the black eye
+	r.ellipse(Vector2(nx, nt), 3.4, 2.6, OrganicPathRenderer.hex(Color("#a8362f")), 0.9)
+	r.ribbon(PackedVector2Array([Vector2(nx, nt + 2.0), Vector2(nx - 2.0, nt + 8.0), Vector2(nx - 5.0, nt + 13.0)]), 1.8, 1.4, 0.6, gash_c, 0.85)
+	r.ellipse(Vector2(CX + 26.0, ey + 16.0), 6.0, 4.2, OrganicPathRenderer.hex(Color("#8f2a24")), 0.55)
+
+	# split lip runs into the jaw on a crippled face
+	r.ribbon(PackedVector2Array([Vector2(mx + mhw * 0.5, my - 1.0), Vector2(mx + mhw * 0.2, my + 4.0), Vector2(mx + mhw * 0.4, my + 12.0 + (8.0 if critical else 0.0))]),
+		1.6, 2.4, 0.8, OrganicPathRenderer.hex(Color("#9e2c26")), 0.9)
+	r.ribbon(PackedVector2Array([Vector2(mx + mhw * 0.2, my + 4.0), Vector2(mx + mhw * 0.2, my + 4.0)]), 0.4, 0.8, 0.4, bone, 0.6)
+
+	# blood sheets: from every wound, off the chin, across the neck
+	for i in range(4):
+		var a: Vector2 = [Vector2(CX - 4.0, ey + 20.0), Vector2(CX + 22.0, ey + 10.0), Vector2(CX + 8.0, ey - 24.0), Vector2(nx - 3.0, nt + 4.0)][i]
+		var run: PackedVector2Array = [a, a + Vector2(r.rand(-3.0, 3.0), 16.0), a + Vector2(r.rand(-6.0, 6.0), 34.0 + r.rand(0.0, 18.0))]
+		r.ribbon(run, 2.2, 1.6, 0.5, OrganicPathRenderer.hex(WOUND_FRESH if i % 2 == 0 else WOUND_CLOT), 0.8)
+		r.ellipse(run[2] + Vector2(0.0, 1.8), 1.4, 1.9, OrganicPathRenderer.hex(WOUND_CLOT), 0.85)
+	r.ribbon(PackedVector2Array([Vector2(chin.x - 10.0, chin.y - 6.0), Vector2(chin.x - 4.0, chin.y + 10.0), Vector2(chin.x - 6.0, chin.y + 30.0)]),
+		3.0, 3.8, 1.4, OrganicPathRenderer.hex(WOUND_FRESH), 0.75)
+	r.ribbon(PackedVector2Array([Vector2(chin.x + 12.0, chin.y - 10.0), Vector2(chin.x + 15.0, chin.y + 6.0), Vector2(chin.x + 12.0, chin.y + 24.0)]),
+		2.2, 2.8, 1.0, OrganicPathRenderer.hex(WOUND_CLOT), 0.7)
+
+	# violent spatter over everything
+	for k in range(34 if critical else 22):
+		var p: Vector2 = Vector2(r.rand(CX - 44.0, CX + 46.0), r.rand(ey - 26.0, chin.y + 2.0))
+		r.ellipse(p, r.rand(0.6, 2.4), r.rand(0.5, 1.7), OrganicPathRenderer.hex(WOUND_CLOT if k % 4 else WOUND_DRY), 0.8)
+	if critical:
+		# a hanging strip of skin and exposed jawbone at the edge of the cheek
+		r.ribbon(PackedVector2Array([Vector2(CX + 30.0, ey + 12.0), Vector2(CX + 34.0, ey + 22.0), Vector2(CX + 31.0, ey + 30.0)]),
+			3.0, 2.2, 0.6, OrganicPathRenderer.hex(Color("#c9836f")), 0.9)
+		r.ribbon(PackedVector2Array([Vector2(chin.x - jhw * 0.9, chin.y - 4.0), Vector2(chin.x - jhw * 0.6, chin.y - 8.0)]), 1.2, 1.6, 0.6, bone, 0.7)
+
+## Blood drops landing on the clothes (called by the composer after the garment).
+func draw_blood_drops(ctx: Dictionary, drops: int) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var chin: Vector2 = (ctx["g"] as Dictionary)["chin"]
+	for k in range(drops):
+		var p: Vector2 = Vector2(r.rand(CX - 46.0, CX + 46.0), r.rand(chin.y + 12.0, chin.y + 62.0))
+		var len_k: float = r.rand(2.0, 6.0)
+		r.ribbon(PackedVector2Array([p, p + Vector2(r.rand(-1.0, 1.0), len_k)]), 1.4, 1.8, 0.5, OrganicPathRenderer.hex(WOUND_FRESH), 0.85, 0.5)
+		r.ellipse(p + Vector2(0, len_k + 1.2), 1.2, 1.5, OrganicPathRenderer.hex(WOUND_CLOT), 0.8)
+
+## The swollen lower lid of the black eye.
+func _puff(c: Vector2, y: float, ew: float, sev: int) -> PackedVector2Array:
+	var a: float = 2.0 + float(sev)
+	return PackedVector2Array([
+		Vector2(c.x - ew * 0.9, y + 3.0), Vector2(c.x - ew * 0.5, y + 6.0 + a), Vector2(c.x + ew * 0.3, y + 6.6 + a),
+		Vector2(c.x + ew * 1.1, y + 4.0), Vector2(c.x + ew * 0.5, y + 1.6), Vector2(c.x - ew * 0.4, y + 1.4)])
+
+## A point along one brow, fraction t from the inner (0) to the outer (1) end.
+func _brow_point(g: Dictionary, side: float, t: float) -> Vector2:
+	var eg: Vector2 = _eye_geo(g, side)
+	return Vector2(eg.x + side * lerpf(eg.y * 0.75, eg.y * 1.5, t), float(g["eye_y"]) - 11.0 - sin(t * PI) * 2.6)
+
+func _scratch(r: OrganicPathRenderer, a: Vector2, dir: Vector2, length: float, depth: float) -> void:
+	var d: Vector2 = dir.normalized()
+	var b: Vector2 = a + d * length
+	var mid: Vector2 = a.lerp(b, 0.5) + Vector2(r.rand(-1.0, 1.0), r.rand(-1.0, 1.0))
+	r.ribbon(PackedVector2Array([a, mid, b]), 0.3, 0.95 * depth + 0.35, 0.2, OrganicPathRenderer.hex(WOUND_FRESH), 0.85, 0.5)
+	r.ribbon(OrganicPathRenderer.shifted(PackedVector2Array([a, mid, b]), Vector2(0.7, 0.4)), 0.2, 0.4 * depth + 0.2, 0.2, "#ffffff", 0.4, 0.5)
+	r.ellipse(b, 0.9, 0.7, OrganicPathRenderer.hex(WOUND_CLOT), 0.55)
 
 
 ## Broad, melting light and colour: zones, sockets, cheek planes, blush, pallor, age.

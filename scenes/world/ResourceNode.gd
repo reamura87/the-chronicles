@@ -843,7 +843,8 @@ func harvest(damage: int) -> void:
 	elif UniqueResources.is_ore(resource_type):
 		target_res = UniqueResources.id_of_ore(resource_type)
 
-	_apply_harvest(actual_damage, target_res, 1.0)
+	# The player's job skill raises what they gather (design/social-ladder.md §2).
+	_apply_harvest(actual_damage, target_res, GameManager.job.yield_mult(target_res, "pungut"))
 
 # ==============================================================================
 # PANEN OLEH WARGA

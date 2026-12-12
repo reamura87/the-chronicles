@@ -198,13 +198,13 @@ func _build_header() -> Control:
 	title_box.add_theme_constant_override("separation", 0)
 	header.add_child(title_box)
 
-	var title := UIStyle.make_label("🔥 JEJAK PERADABAN PURBA", 24, UIStyle.GOLD)
+	var title := UIStyle.make_label("🔥 " + GameManager.GAME_TITLE.to_upper(), 24, UIStyle.GOLD)
 	title.add_theme_color_override("font_outline_color", Color("#3b1d05"))
 	title.add_theme_constant_override("outline_size", 5)
 	title.clip_text = true
 	title_box.add_child(title)
 
-	var sub := UIStyle.make_label("Dari api unggun pertama hingga kota megah", 11, UIStyle.MUTED)
+	var sub := UIStyle.make_label("Kehidupan kedua, di zaman mana pun · Skenario: %s" % Rulesets.info.get("name", "Nusantara Purba"), 11, UIStyle.MUTED)
 	sub.clip_text = true
 	title_box.add_child(sub)
 

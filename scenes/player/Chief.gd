@@ -361,14 +361,30 @@ func _unhandled_input(event: InputEvent) -> void:
 				tech_q.cycle_weapon()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var click_world: Vector2 = get_global_mouse_position()
+		# A click on a villager in talk reach is a talk/heal click (VillagerNPC handles it).
+		# Further away the click is a swing toward them, so a distant villager can be struck.
+		var npc_at: Node2D = _villager_at(click_world)
+		if npc_at != null and npc_at.global_position.distance_to(global_position) <= 95.0:
+			return
 		var to_click: Vector2 = click_world - global_position
 		if to_click.length() > 6.0 and to_click.length() <= 110.0:
 			_update_direction(to_click)
 			_update_visual()
 		do_action = true
-
 	if do_action and _attack_cd <= 0.0:
 		_perform_action_in_front()
+
+## The villager whose click box holds world point [param p], or null. The NPC click box is
+## a 32x54 rect centred 26 px above the villager's feet.
+func _villager_at(p: Vector2) -> Node2D:
+	for n in get_tree().get_nodes_in_group("npc"):
+		if not (n is Node2D) or not is_instance_valid(n):
+			continue
+		var npc := n as Node2D
+		if Rect2(npc.global_position + Vector2(-16, -53), Vector2(32, 54)).has_point(p):
+			return npc
+	return null
+
 
 func _get_facing_vector() -> Vector2:
 	match arah_hadap:
@@ -425,7 +441,8 @@ func _perform_action_in_front() -> void:
 				if f.has_method("take_damage"):
 					f.take_damage(weapon_damage, global_position)
 					fauna_hits += 1
-	if fauna_hits > 0 and tech != null and tech.has_method("use_weapon"):
+	var npc_hits: int = _hit_villagers(weapon_damage, hit_center, hit_radius, ranged)
+	if (fauna_hits > 0 or npc_hits > 0) and tech != null and tech.has_method("use_weapon"):
 		tech.use_weapon()   # senjata aus 1x per ayunan yang mengenai
 
 	# ---- Panen ----
@@ -452,13 +469,31 @@ func _perform_action_in_front() -> void:
 		_harvest_target(target)
 
 	# Ayunan panen -> tampilkan alat di tangan; ayunan serang -> tampilkan senjata
-	_action_used_tool = (fauna_hits == 0 and not harvested_targets.is_empty())
+	_action_used_tool = (fauna_hits == 0 and npc_hits == 0 and not harvested_targets.is_empty())
 	_update_visual()
 
 	get_tree().create_timer(0.22).timeout.connect(func() -> void:
 		sedang_aksi = false
 		_update_visual()
 	)
+
+## Story-013: one swing hits every villager in front of the player, on the same reach as
+## fauna (a thrown weapon reaches too). Returns how many were hit. A villager already
+## wounded is finished off by the blow.
+func _hit_villagers(damage: int, center: Vector2, radius: float, ranged: bool) -> int:
+	var hits: int = 0
+	for n in get_tree().get_nodes_in_group("npc"):
+		if not (n is Node2D) or not is_instance_valid(n) or n.is_queued_for_deletion():
+			continue
+		var npc := n as Node2D
+		if npc.call("can_be_targeted") != true:
+			continue
+		var near_front: bool = npc.global_position.distance_to(center) <= radius
+		var near_self: bool = (not ranged) and npc.global_position.distance_to(global_position) <= 34.0
+		if near_front or near_self:
+			npc.take_damage(damage, global_position)
+			hits += 1
+	return hits
 
 # ---------- Klasifikasi jenis node panen ----------
 func _has_any(t: String, words: Array) -> bool:
@@ -578,7 +613,7 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 
 	if kind == "" or chk.is_empty():
 		# Perilaku lama: hasil kecil tiap pukulan
-		var gain: int = maxi(1, int(round(float(power) / 20.0)))
+		var gain: int = GameManager.skilled_yield(res_key, maxi(1, int(round(float(power) / 20.0))), "pungut")
 		GameManager.add_resource(res_key, gain)
 		_spawn_gather_popup("+%d %s" % [gain, label_nama], pos)
 		var old_hp: int = int(res.get_meta("hp", 3)) - 1
@@ -595,7 +630,7 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 		res.set_meta("hp", maxi(1, int(round(float(base_hp) * float(chk["time_mult"])))))
 	var hp: int = int(res.get_meta("hp")) - 1
 	if hp <= 0:
-		var amount: int = maxi(1, int(chk["amount"]))
+		var amount: int = GameManager.skilled_yield(res_key, maxi(1, int(chk["amount"])), "pungut")
 		GameManager.add_resource(res_key, amount)
 		_spawn_gather_popup("+%d %s" % [amount, label_nama], pos)
 		res.queue_free()
