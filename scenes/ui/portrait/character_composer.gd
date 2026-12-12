@@ -69,7 +69,9 @@ func resolve_recipe(appearance: Dictionary, era: int, source: Object) -> Diction
 ## so the frames line up exactly.
 ## `wounds` 0 = untouched; 1..5 paints battle damage over the face and clothes, worse each
 ## step (4 and 5 are heavy gore for a villager past zero HP).
-func render(appearance: Dictionary, era: int, expression: String, chief: bool, source: Object, scale: float = 1.0, variant: String = "", wounds: int = 0) -> Image:
+## `moment` 0 = the person's usual face for the expression; another number is another
+## occasion of it (FaceExpressionModel.controls).
+func render(appearance: Dictionary, era: int, expression: String, chief: bool, source: Object, scale: float = 1.0, variant: String = "", wounds: int = 0, moment: int = 0) -> Image:
 	var rec: Dictionary = resolve_recipe(appearance, era, source)
 	var seed_base: int = appearance_seed(appearance)
 	var r: OrganicPathRenderer = OrganicPathRenderer.new(CANVAS_W, CANVAS_H, seed_base)
@@ -79,7 +81,7 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	ctx["chief"] = chief
 	ctx["expr"] = expression
 	ctx["w"] = _wajah_params(int(rec["wajah"]), bool(rec["female"]), source)
-	ctx["e"] = FaceRenderer.variant_params(expression, variant)
+	ctx["e"] = FaceRenderer.variant_params(expression, variant, seed_base, moment)
 	ctx["blink"] = 1.0 if variant == "b" else 0.0
 	ctx["gray"] = bool(ctx["w"]["gray"])
 	ctx["traits"] = FaceRenderer.pick_traits(appearance, int(rec["fitur"]), int(rec["wajah"]), seed_base)

@@ -32,6 +32,31 @@ const FACE_LEN_F: float = 122.0
 const FACE_LEN_M: float = 134.0
 ## Eye line as a fraction of the face length; nose length and mouth gap, woman / man.
 const EYE_LINE: float = 0.47
+## Human limits on the face: head width multiplier, the face's length-to-width ratio
+## relative to the base face, where the nose base and the mouth may sit (fractions of
+## brow-to-chin and nose-to-chin), and how far the cheekbones may stand out past the skull.
+const HEAD_W_MIN: float = 0.95
+const HEAD_W_MAX: float = 1.06
+const FACE_RATIO_MIN: float = 0.96
+const FACE_RATIO_MAX: float = 1.03
+const NOSE_THIRD_MIN: float = 0.48
+const NOSE_THIRD_MAX: float = 0.525
+const MOUTH_THIRD_MIN: float = 0.30
+const MOUTH_THIRD_MAX: float = 0.38
+const SKULL_OVER_FACE: float = 1.5
+## Where the hairline may sit below the top of the face contour.
+## Eye centre distance from the face centre, in eye half-widths (2.0 = the gap between
+## the eyes is one eye width), and the least margin between an outer corner and the
+## face's edge (pixels, or a share of the eye's half-width if larger).
+const EYE_DX_MIN: float = 1.8
+const EYE_DX_MAX: float = 2.1
+const EYE_EDGE_MIN: float = 6.0
+const EYE_EDGE_K: float = 0.5
+const HAIRLINE_MIN: float = 3.0
+const HAIRLINE_MAX: float = 14.0
+## Nose length multiplier limits (people, person and face age together).
+const NOSE_LEN_MIN: float = 0.88
+const NOSE_LEN_MAX: float = 1.12
 const NOSE_LEN_F: float = 0.23
 const NOSE_LEN_M: float = 0.245
 const MOUTH_BELOW_NOSE: float = 0.11
@@ -129,78 +154,77 @@ const IRIS_ODDS_DEFAULT: Array[float] = [3.0, 3.0, 1.2, 1.2, 1.0, 1.0, 0.6]
 const IRIS_ODDS_LIGHT: Array[float] = [0.6, 1.5, 0.8, 1.5, 2.0, 2.5, 1.2]
 const IRIS_ODDS_DARK: Array[float] = [5.0, 3.0, 1.0, 0.6, 0.35, 0.35, 0.2]
 
-## Expression shapes. brow: raise; brow_tilt: inner ends up (+, worried) or down (-, firm);
-## lid: eye opening; lower_lid: lower lid push-up (smiling eyes); curve: mouth corners up;
-## open: mouth opening; asym: right corner lower (+) or raised (-); brow_asym: right brow up;
-## pupil: pupil size; tears, pallor, flush, furrow (frown lines), bags: 0..1; teeth: show;
-## gaze_x / gaze_y: where the eyes look (-1..1; + is the viewer's right / down);
-## mouth_w: mouth width (1 = the face's own; < 1 pursed or round, > 1 stretched);
-## sneer: 0..1 nose wrinkled and upper lip pulled up (disgust, rage).
-## Keys an expression leaves out take EXPRESSION_DEFAULTS. The names are the labels the
-## NPC system derives for display (design/vision/NPC_SYSTEM.md 11.4), never decision inputs.
-const EXPRESSION_DEFAULTS: Dictionary = {"brow": 0.0, "brow_tilt": 0.0, "lid": 1.0, "lower_lid": 0.0, "curve": 0.0, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.0, "furrow": 0.0, "bags": 0.0, "teeth": 0.0, "gaze_x": 0.0, "gaze_y": 0.0, "mouth_w": 1.0, "sneer": 0.0}
-const EXPRESSIONS: Dictionary = {
-	"netral": {"brow": 0.0, "brow_tilt": 0.0, "lid": 1.0, "lower_lid": 0.0, "curve": 0.0, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.0, "furrow": 0.0, "bags": 0.0, "teeth": 0.0},
-	"senang": {"brow": 0.6, "brow_tilt": 0.3, "lid": 0.94, "lower_lid": 0.9, "curve": 2.2, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.04, "furrow": 0.0, "bags": 0.0, "teeth": 0.0},
-	"bahagia": {"brow": 1.4, "brow_tilt": 0.6, "lid": 0.70, "lower_lid": 2.2, "curve": 4.0, "open": 3.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.10, "furrow": 0.0, "bags": 0.0, "teeth": 1.0},
-	"ragu": {"brow": 1.0, "brow_tilt": 2.6, "lid": 0.98, "lower_lid": 0.2, "curve": -1.2, "open": 0.0, "asym": 1.8, "brow_asym": 1.4, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.0, "furrow": 0.0, "bags": 0.0, "teeth": 0.0},
-	"bangga": {"brow": -0.4, "brow_tilt": -1.6, "lid": 0.82, "lower_lid": 0.5, "curve": 1.4, "open": 0.0, "asym": -2.2, "brow_asym": -1.2, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.0, "furrow": 0.0, "bags": 0.0, "teeth": 0.0},
-	"menangis": {"brow": 1.8, "brow_tilt": 3.6, "lid": 0.80, "lower_lid": 0.9, "curve": -2.6, "open": 1.4, "asym": 0.4, "brow_asym": 0.0, "pupil": 1.0, "tears": 1.0, "pallor": 0.0, "flush": 0.16, "furrow": 0.3, "bags": 0.3, "teeth": 0.0},
-	"trauma": {"brow": 2.4, "brow_tilt": 1.6, "lid": 1.30, "lower_lid": -0.3, "curve": -0.6, "open": 1.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 0.55, "tears": 0.0, "pallor": 0.24, "flush": 0.0, "furrow": 0.0, "bags": 0.6, "teeth": 0.0},
-	"marah": {"brow": -1.6, "brow_tilt": -3.6, "lid": 0.86, "lower_lid": 0.6, "curve": -1.6, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 0.9, "tears": 0.0, "pallor": 0.0, "flush": 0.12, "furrow": 1.0, "bags": 0.0, "teeth": 0.0},
-	"lelah": {"brow": 0.4, "brow_tilt": 1.0, "lid": 0.58, "lower_lid": 0.2, "curve": -0.6, "open": 0.5, "asym": 0.3, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.10, "flush": 0.0, "furrow": 0.0, "bags": 1.0, "teeth": 0.0},
-	"kesakitan": {"brow": 1.6, "brow_tilt": 2.8, "lid": 0.72, "lower_lid": 1.2, "curve": -1.8, "open": 1.1, "asym": 1.2, "brow_asym": 1.0, "pupil": 0.86, "tears": 0.35, "pallor": 0.18, "flush": 0.16, "furrow": 0.8, "bags": 0.5, "teeth": 1.0},
-	# fear: brows up and drawn together, eyes wide, mouth stretched sideways, blood drains
-	"takut": {"brow": 2.4, "brow_tilt": 3.0, "lid": 1.34, "lower_lid": -0.2, "curve": -1.0, "open": 3.8, "mouth_w": 1.22, "pupil": 0.6, "pallor": 0.22, "furrow": 0.35, "teeth": 1.0},
-	# surprise: brows high and level, eyes wide, jaw dropped into a round mouth
-	"terkejut": {"brow": 3.0, "brow_tilt": 0.4, "lid": 1.36, "lower_lid": -0.3, "open": 6.2, "mouth_w": 0.58, "pupil": 0.85},
-	# suspicion: narrowed eyes looking aside, one brow up, mouth flat and pulled to one side
-	"curiga": {"brow": -0.6, "brow_tilt": -1.4, "brow_asym": 1.8, "lid": 0.64, "lower_lid": 1.0, "curve": -0.5, "asym": 0.9, "gaze_x": 0.6, "mouth_w": 0.9},
-	# contempt: heavy lids, one corner of the mouth up, looking down the nose
-	"sinis": {"brow": 0.3, "brow_tilt": -0.8, "brow_asym": 1.4, "lid": 0.7, "lower_lid": 0.4, "curve": 0.7, "asym": -5.2, "gaze_y": 0.2},
-	# disgust: nose wrinkled, upper lip up, brows down, cheeks push the lower lids
-	"jijik": {"brow": -1.2, "brow_tilt": -2.0, "lid": 0.7, "lower_lid": 1.5, "curve": -2.0, "open": 1.4, "asym": 0.7, "furrow": 0.7, "sneer": 1.0},
-	# shyness: looks down and away, flushed, small closed smile
-	"malu": {"brow": 0.6, "brow_tilt": 1.5, "lid": 0.78, "lower_lid": 0.7, "curve": 1.3, "mouth_w": 0.86, "flush": 0.4, "gaze_x": -0.5, "gaze_y": 0.55},
-	# quiet grief: inner brows up, lids low, eyes down, corners down, worn under the eyes
-	"berduka": {"brow": 1.0, "brow_tilt": 3.2, "lid": 0.6, "lower_lid": 0.3, "curve": -2.8, "pallor": 0.08, "furrow": 0.2, "bags": 0.7, "gaze_y": 0.8},
-	# anxiety: worried brows, lips pressed thin, glancing aside
-	"cemas": {"brow": 1.3, "brow_tilt": 3.0, "lid": 1.08, "lower_lid": 0.3, "curve": -0.7, "asym": 0.6, "mouth_w": 0.72, "pupil": 0.85, "furrow": 0.65, "gaze_x": 0.45, "gaze_y": 0.1},
-	# rage: brows crushed down, teeth bared, nose wrinkled, flushed
-	"murka": {"brow": -2.2, "brow_tilt": -4.4, "lid": 0.94, "lower_lid": 0.9, "curve": -2.4, "open": 4.4, "mouth_w": 1.18, "pupil": 0.72, "flush": 0.24, "furrow": 1.0, "teeth": 1.0, "sneer": 0.7},
-	# lost in thought: eyes up and aside, mouth slack and a little crooked
-	"termenung": {"brow": 0.4, "brow_tilt": 0.9, "brow_asym": 0.7, "lid": 0.86, "curve": -0.3, "asym": 0.5, "mouth_w": 0.92, "gaze_x": -0.55, "gaze_y": -0.4},
-}
+## Expressions are built part by part by FaceExpressionModel: every facial control is a
+## number on -100..100, each expression a range per control (data/portrait/expressions.json),
+## and each person lands at their own place inside the ranges. The renderer reads the
+## result as "e": every control divided by 100 (sided controls as name_l / name_r, "_l" the
+## face's left = the viewer's right), plus a few derived values the skin passes use.
+## The names are the labels the NPC system derives for display (design/vision/NPC_SYSTEM.md
+## 11.4), never decision inputs.
+
+## Mouth opening of the talking frames ("m1" slightly open, "m2" open) on the -100..100
+## jaw control. The mouth never closes below the expression's own opening.
+const TALK_OPEN_M1: float = 22.0
+## Corner travel at +-100, in mouth half-widths; jaw drop at 100, in face lengths.
+const CORNER_LIFT: float = 0.34
+const JAW_OPEN: float = 0.11
+## Points around the top of the iris for the lid's shadow on it.
+const IRIS_CAP_STEPS: int = 10
+## Depth of the shade the upper lid casts on the white of the eye (pixels).
+const LID_SHADOW_W: float = 1.6
+## Points along the lower lip's top edge (corner to corner).
+const LOWER_LIP_STEPS: int = 8
+## Extra lid lift at +100, in average eye heights, added to every eye alike.
+const LID_WIDEN_ABS: float = 0.35
+const TALK_OPEN_M2: float = 48.0
 
 
-## Expression parameters by name; unknown names give "netral".
-static func expression_params(expression: String) -> Dictionary:
-	var out: Dictionary = EXPRESSION_DEFAULTS.duplicate()
-	out.merge(EXPRESSIONS.get(expression, EXPRESSIONS["netral"]), true)
-	return out
+## Parameters for one frame of an expression as [param person_seed]'s face makes it: the
+## expression itself, a talking frame with the mouth open, or a blink (eyes closed; the
+## blink itself is applied in layout()).
+static func variant_params(expression: String, variant: String, person_seed: int = 0, moment: int = 0) -> Dictionary:
+	var c: Dictionary = FaceExpressionModel.controls(expression, person_seed, {}, moment)
+	if variant == "m1" or variant == "m2":
+		var target: float = TALK_OPEN_M1 if variant == "m1" else TALK_OPEN_M2
+		c = FaceExpressionModel.controls(expression, person_seed, {"open": maxf(float(c["open"]), target)}, moment)
+	return params_from_controls(c)
 
 
-## Mouth opening for the talking frames: "m1" slightly open, "m2" open. The mouth never closes
-## below the expression's own opening (a laughing face stays open).
-const TALK_OPEN_M1: float = 1.3
-const TALK_OPEN_M2: float = 2.9
+## The renderer's "e" from final controls [param c] (-100..100).
+static func params_from_controls(c: Dictionary) -> Dictionary:
+	var e: Dictionary = {}
+	for k in c:
+		e[k] = float(c[k]) / 100.0
+	var cheek: float = (float(e["cheek_l"]) + float(e["cheek_r"])) * 0.5
+	e["lower_lid"] = cheek * 2.0
+	e["furrow"] = maxf(float(e["brow_squeeze"]), 0.0)
+	e["sneer"] = maxf(float(e["nose_wrinkle"]), 0.0)
+	e["pupil"] = 1.0 + float(e["pupil"]) * 0.45
+	e["mouth_w"] = 1.0 + float(e["width"]) * 0.28
+	e["flush"] = maxf(float(e["flush"]), 0.0) * 0.42
+	e["pallor"] = maxf(float(e["pallor"]), 0.0) * 0.3
+	e["tears"] = maxf(float(e["tears"]), 0.0)
+	e["bags"] = maxf(float(e["bags"]), 0.0)
+	e["teeth"] = maxf(float(e["teeth"]), 0.0)
+	e["gaze_x"] = float(e["gaze_x"]) * 0.85
+	e["gaze_y"] = float(e["gaze_y"]) * 0.85
+	return e
 
 
-## Parameters for one frame of an expression: the expression itself, a talking frame with
-## the mouth open, or a blink (eyes closed; the blink itself is applied in layout()).
-static func variant_params(expression: String, variant: String) -> Dictionary:
-	var base: Dictionary = expression_params(expression)
-	if variant != "m1" and variant != "m2":
-		return base
-	var p: Dictionary = base
-	var target: float = TALK_OPEN_M1 if variant == "m1" else TALK_OPEN_M2
-	p["open"] = maxf(float(base["open"]), target)
-	return p
+## Eye-opening factor of one side: -1 shut .. 0 rest .. +1 wide. Lowering is gentle down
+## to -0.7 (a heavy, half-lidded look stays readable even on a narrow eye) and only the
+## last stretch shuts the eye.
+static func lid_factor(n: float) -> float:
+	if n >= 0.0:
+		return 1.0 + n * 0.4
+	if n >= -0.7:
+		return 1.0 + n * 0.6
+	return lerpf(0.58, 0.07, (-n - 0.7) / 0.3)
 
 
 ## Names of every expression the face can draw.
 static func expression_names() -> Array:
-	return EXPRESSIONS.keys()
+	return FaceExpressionModel.names()
 
 
 ## A multiplier from the archetype table, pushed further from 1.0 by FITUR_GAIN.
@@ -291,6 +315,11 @@ func layout(ctx: Dictionary) -> Dictionary:
 	var cheek: float = _gain_abs(float(f["cheek"]), 0.4) + float(ind["cheek"]) + float(ag["cheek"])
 	var chin_k: float = (1.0 + float(ind["chin"])) * float(ag["chin"])
 	var lw: float = ag["lower_w"]
+	# Bone structure stays human whatever the people (DIALOGUE/NPC portraits): peoples differ
+	# in proportion, not in species. The head width keeps to a narrow band and the face's
+	# length-to-width ratio to the human range around the base face.
+	wmul = clampf(wmul, HEAD_W_MIN, HEAD_W_MAX)
+	lmul = wmul * clampf(lmul / wmul, FACE_RATIO_MIN, FACE_RATIO_MAX)
 	var length: float = (FACE_LEN_F if female else FACE_LEN_M) * lmul
 	var profile: Array
 	if female:
@@ -323,23 +352,53 @@ func layout(ctx: Dictionary) -> Dictionary:
 	var eye_dx: float = ew * 1.95 * lerpf(1.0, wmul, 0.6) * (1.0 + float(ind["gap"])) + float(f["eye_gap"]) * 4.0
 	# a blink closes the lids: the opening collapses to a thin slit
 	var blink: float = float(ctx.get("blink", 0.0))
-	var eh: float = (EYE_H_F if female else EYE_H_M) * _gain(float(f["eye_open"])) * float(w["eye_open"]) * float(e["lid"]) * (1.0 + float(ind["eye_h"])) * minf(float(et["open"]) * float(ag["eye"]), EYE_OPEN_CAP) * (1.0 - blink * 0.93)
-	var nose_tip_y: float = eye_y + (NOSE_LEN_F if female else NOSE_LEN_M) * length * _gain(float(f["nose_len"])) * (1.0 + float(ind["nose_l"])) * float(ag["nose"])
+	var eh0: float = (EYE_H_F if female else EYE_H_M) * _gain(float(f["eye_open"])) * float(w["eye_open"]) * (1.0 + float(ind["eye_h"])) * minf(float(et["open"]) * float(ag["eye"]), EYE_OPEN_CAP)
+	# Eyes stay inside the face: the gap between them is about one eye width, and the outer
+	# corners keep a margin from the face's edge at the eye line. An eye too big for its
+	# face shrinks (height with it, so its shape holds).
+	var face_hw_eye: float = (HairRenderer.contour_x(right, eye_y) - HairRenderer.contour_x(left, eye_y)) * 0.5
+	var margin: float = maxf(EYE_EDGE_MIN, ew * EYE_EDGE_K)
+	var ew_max: float = (face_hw_eye - margin) / (1.0 + EYE_DX_MIN)
+	if ew > ew_max:
+		eh0 *= ew_max / ew
+		ew = ew_max
+	eye_dx = clampf(eye_dx, ew * EYE_DX_MIN, ew * EYE_DX_MAX)
+	eye_dx = minf(eye_dx, face_hw_eye - margin - ew)
+	# the average opening of both eyes (tears and shadows); each eye opens on its own in _eye
+	var eh: float = eh0 * (lid_factor(float(e["lid_l"])) + lid_factor(float(e["lid_r"]))) * 0.5 * (1.0 - blink * 0.93)
+	var nose_tip_y: float = eye_y + (NOSE_LEN_F if female else NOSE_LEN_M) * length * clampf(_gain(float(f["nose_len"])) * (1.0 + float(ind["nose_l"])) * float(ag["nose"]), NOSE_LEN_MIN, NOSE_LEN_MAX)
 	var mouth_y: float = nose_tip_y + MOUTH_BELOW_NOSE * length * float(ag["mouth_gap"])
+	# the facial thirds: brow to nose base and nose base to chin stay near equal, and the
+	# mouth sits about a third of the way from the nose to the chin
+	var brow_line: float = eye_y - (13.0 if female else 10.0)
+	var chin_y: float = FACE_TOP + length
+	nose_tip_y = clampf(nose_tip_y, lerpf(brow_line, chin_y, NOSE_THIRD_MIN), lerpf(brow_line, chin_y, NOSE_THIRD_MAX))
+	mouth_y = clampf(mouth_y, lerpf(nose_tip_y, chin_y, MOUTH_THIRD_MIN), lerpf(nose_tip_y, chin_y, MOUTH_THIRD_MAX))
+	# the hairline sits one facial third above the brow; hair is laid from it, whatever
+	# its texture, so it never floats above the skull or leaves the dome bare
+	var hairline_y: float = clampf(brow_line - (chin_y - brow_line) * 0.5, FACE_TOP + HAIRLINE_MIN, FACE_TOP + HAIRLINE_MAX)
 	var fx: float = CX + yaw * 6.0
 	var iris: Color = IRIS_COLOURS[int(tr["iris"])]
 	return {
 		"pts": pts, "d": OrganicPathRenderer.smooth_closed(pts), "right": right, "left": left,
 		"top": Vector2(CX, FACE_TOP), "chin": chin, "length": length, "wmul": wmul, "lmul": lmul, "jaw": jaw, "cheek": cheek,
-		"temple_hw": 47.5 * wmul, "skull_hw": (50.0 if female else 51.5) * wmul, "jaw_hw": (41.5 if female else 48.0) * wmul * jaw * lw,
-		"eye_y": eye_y, "eye_dx": eye_dx, "ew": ew, "eh": eh, "iris": iris, "ind": ind,
+		"temple_hw": 47.5 * wmul, "skull_hw": maxf((50.0 if female else 51.5) * wmul, _widest(right, left) - SKULL_OVER_FACE), "jaw_hw": (41.5 if female else 48.0) * wmul * jaw * lw,
+		"eye_y": eye_y, "eye_dx": eye_dx, "ew": ew, "eh": eh, "eh0": eh0, "blink": blink, "iris": iris, "ind": ind,
 		"fx": fx, "nose_x": fx + yaw * 3.0, "mouth_x": fx + yaw * 1.5, "yaw": yaw,
 		"eye_type": et, "lip_type": lt, "age": ag,
-		"brow_y": eye_y - (13.0 if female else 10.0) - float(e["brow"]) + float(ind["brow_h"]) + float(et["brow_dy"]),
-		"nose_tip_y": nose_tip_y, "mouth_y": mouth_y,
+		"brow_y": eye_y - (13.0 if female else 10.0) + float(ind["brow_h"]) + float(et["brow_dy"]),
+		"nose_tip_y": nose_tip_y, "mouth_y": mouth_y, "hairline_y": hairline_y,
 		"mouth_hw": eye_dx * (0.62 if female else 0.68) * float(w["mouth_w"]) * (1.0 + float(ind["mouth"])) * float(lt["w"]),
 		"crown_y": FACE_TOP - 31.0 * lmul,
 	}
+
+
+## Half-width of the widest point of the face contour (upper two thirds).
+static func _widest(right: PackedVector2Array, left: PackedVector2Array) -> float:
+	var w: float = 0.0
+	for i in range(mini(right.size(), 5)):
+		w = maxf(w, (right[i].x - left[i].x) * 0.5)
+	return w
 
 
 ## Centre x and half-width of one eye; the far eye of a turned head is narrower.
@@ -761,16 +820,26 @@ func _eye(ctx: Dictionary, side: float) -> void:
 	var ex: float = eg.x + r.rand(-0.3, 0.3)
 	var ey: float = float(g["eye_y"]) + r.rand(-0.4, 0.4)
 	var ew: float = eg.y
-	var eh: float = g["eh"]
-	var lid_heavy: float = clampf(_gain_abs(float(f["lid"]), 0.0) + float(et["lid"]), 0.0, 1.0)
+	var sd: String = side_key(side)
+	var eh0: float = g["eh0"]
+	# widening lifts the lid by about the same amount on any eye, so a narrow or heavy-lidded
+	# eye still shows the white of fear or surprise
+	var widen: float = maxf(float(e["lid" + sd]), 0.0) * (EYE_H_F if female else EYE_H_M) * LID_WIDEN_ABS
+	var eh: float = (eh0 * lid_factor(float(e["lid" + sd])) + widen) * (1.0 - float(g["blink"]) * 0.93)
+	var cheek: float = float(e["cheek" + sd])
+	var lid_heavy: float = clampf(_gain_abs(float(f["lid"]), 0.0) + float(et["lid"]), 0.0, 1.0) * (1.0 - maxf(float(e["lid" + sd]), 0.0) * 0.6)
 	var fold: float = clampf(_gain_abs(float(f["fold"]), 0.0), 0.0, 1.0)
 	var tilt: float = float(w["eye_tilt"]) * 2.4 + fold * 1.0 + float(ind["tilt"]) + float(et["tilt"])
-	var push: float = float(e["lower_lid"]) * 0.75
+	# the cheek pushes the lower lid up (or, dropped, lets it sag and bare the white below)
+	var push: float = cheek * eh0 * 0.42
 	var peak: float = et["peak"]
 	var flat: float = et["flat"]
 	var lower: float = et["lower"]
 	var line_c: Color = PainterlyShadingRenderer.cool(sk["mid"], 1.25)
 	var lash_c: Color = Color(hr["deep"]).lerp(line_c, 0.4).darkened(0.3)
+	if eh < eh0 * 0.22:
+		_closed_eye(ctx, side, ex, ey, ew, eh0, tilt, cheek, lid_heavy, lash_c, line_c)
+		return
 
 	var inner: Vector2 = Vector2(ex - side * ew, ey + 0.8)
 	var outer: Vector2 = Vector2(ex + side * ew, ey - 0.3 - tilt)
@@ -787,7 +856,9 @@ func _eye(ctx: Dictionary, side: float) -> void:
 	if float(e["tears"]) > 0.0:
 		sclera = sclera.lerp(Color("#e8b0a8"), 0.3)
 
-	var crease_h: float = top_h + 2.8 + (1.0 - lid_heavy) * 1.0
+	# a widened eye pulls its lid up into the fold, so the crease sits closer to the lashes
+	var wide: float = clampf(float(e["lid" + sd]), 0.0, 1.0)
+	var crease_h: float = top_h + (2.8 + (1.0 - lid_heavy) * 1.0) * (1.0 - wide * 0.5)
 	var lid_plane: PackedVector2Array = [inner + Vector2(side * 0.5, -0.6), Vector2(ex - side * ew * 0.62, ey - crease_h * 0.86 * (1.0 - flat * 0.3)), Vector2(ex + side * ew * (peak - 0.05), ey - crease_h - 0.8 - tilt * 0.3),
 		Vector2(ex + side * ew * 0.62, ey - crease_h * 0.85 - tilt * 0.7), outer + Vector2(side * 1.2, -0.8), up_out, up_peak, up_in]
 	r.fill(OrganicPathRenderer.smooth_closed(lid_plane, [0, 4]), OrganicPathRenderer.hex(sk["sh"]), 0.36 + lid_heavy * 0.15)
@@ -797,7 +868,10 @@ func _eye(ctx: Dictionary, side: float) -> void:
 	r.begin_clip(ad)
 	r.soft_blob(PainterlyShadingRenderer.cool(sclera, 0.6), inner + Vector2(side * 1.5, -0.5), ew * 0.45, eh, 0.0, 0.55)
 	r.soft_blob(PainterlyShadingRenderer.cool(sclera, 0.6), outer + Vector2(-side * 1.5, 0.5), ew * 0.45, eh, 0.0, 0.5)
-	r.fill(OrganicPathRenderer.smooth_closed(PackedVector2Array([Vector2(ex - 16.0, ey - 14.0), Vector2(ex + 16.0, ey - 14.0), Vector2(ex + 16.0, ey - top_h * 0.25), Vector2(ex, ey - top_h * 0.45), Vector2(ex - 16.0, ey - top_h * 0.25)])), OrganicPathRenderer.hex(sk["sh"]), 0.5)
+	# the upper lid and lashes shade the top of the white, in a band that follows the lid
+	# (a thin, cool band: a wide eye shows white right up to the lid)
+	var lid_sh: float = LID_SHADOW_W * (1.0 - wide * 0.4)
+	r.fill(OrganicPathRenderer.smooth_closed(PackedVector2Array([inner + Vector2(0, -2.0), up_in + Vector2(0, -2.0), up_peak + Vector2(0, -2.0), up_out + Vector2(0, -2.0), outer + Vector2(0, -2.0), outer + Vector2(-side * 1.0, 0.2), up_out + Vector2(0, lid_sh * 0.8), up_peak + Vector2(0, lid_sh), up_in + Vector2(0, lid_sh * 0.8)]), [0, 4]), OrganicPathRenderer.hex(PainterlyShadingRenderer.cool(sclera, 0.9).lerp(sk["sh"], 0.3)), 0.5)
 	var ir: float = ew * IRIS_OF_EYE_W * float(et["iris"])
 	var ic: Vector2 = Vector2(ex + side * 0.4 + float(g["yaw"]) * 1.5 + float(e["gaze_x"]) * ew * GAZE_X, ey - eh * 0.06 - push * 0.15 + float(e["gaze_y"]) * eh * GAZE_Y)
 	var iris: Color = g["iris"]
@@ -806,7 +880,14 @@ func _eye(ctx: Dictionary, side: float) -> void:
 		var ang: float = PI * 0.15 + float(k) * PI * 0.1
 		var d: Vector2 = Vector2(cos(ang), sin(ang))
 		r.ribbon(PackedVector2Array([ic + d * ir * 0.42, ic + d * ir * 0.85]), 0.2, 0.7, 0.2, OrganicPathRenderer.hex(iris.lightened(0.45)), 0.3, 0.5)
-	r.fill(OrganicPathRenderer.smooth_closed(PackedVector2Array([ic + Vector2(-ir, -ir), ic + Vector2(ir, -ir), ic + Vector2(ir, -ir * 0.1), ic + Vector2(0, -ir * 0.3), ic + Vector2(-ir, -ir * 0.1)])), OrganicPathRenderer.hex(iris.darkened(0.7)), 0.5)
+	# the lid's shadow on the iris: a cap that follows the iris rim, so on a wide-open eye
+	# it never spills onto the white
+	var cap: PackedVector2Array = []
+	for k in range(IRIS_CAP_STEPS + 1):
+		var ang: float = PI + PI * float(k) / float(IRIS_CAP_STEPS)
+		cap.append(ic + Vector2(cos(ang) * ir * 0.93, sin(ang) * ir * 0.98))
+	cap.append(ic + Vector2(0, -ir * 0.28))
+	r.fill(OrganicPathRenderer.smooth_closed(cap, [0, IRIS_CAP_STEPS]), OrganicPathRenderer.hex(iris.darkened(0.7)), 0.5)
 	var pr: float = ir * 0.37 * float(e["pupil"])
 	r.ellipse(ic + Vector2(0, 0.2), pr, pr * 1.05, "#0c0806")
 	var hl: Vector2 = ic + Vector2(-side * ir * 0.34 - 0.4, -ir * 0.36)
@@ -818,10 +899,23 @@ func _eye(ctx: Dictionary, side: float) -> void:
 	var lid_line: PackedVector2Array = [inner + Vector2(side * 0.6, -0.3), up_in + Vector2(0, -0.3), up_peak + Vector2(0, -0.3), up_out + Vector2(0, -0.3), outer + Vector2(side * 0.7, -0.2)]
 	var lw: float = ((1.9 if female else 1.25) + lid_heavy * 0.6) * (1.0 + flat * 0.25)
 	r.ribbon(lid_line, 0.5, lw, lw * (0.95 if female else 0.6) * (1.0 + flat * 0.4), OrganicPathRenderer.hex(lash_c), 0.95, 0.62)
+	# lashes grow from the lid line itself, outward along its normal and swept to the
+	# outer corner, so they stay on the lid however far it opens
 	var lash_n: int = int(round((4.0 if female else 1.0) * float(et["lash"])))
+	var lid_curve: PackedVector2Array = OrganicPathRenderer.sample_curve(PackedVector2Array([up_peak, up_out, outer]), 16)
+	var lash_len: float = ew * 0.2
 	for k in range(lash_n):
-		var base: Vector2 = up_peak.lerp(outer, 0.2 + float(k) * 0.8 / maxf(float(lash_n), 1.0))
-		r.ribbon(PackedVector2Array([base, base + Vector2(side * 1.4, -1.6), base + Vector2(side * 2.6, -2.4)]), 0.7, 0.5, 0.0, OrganicPathRenderer.hex(lash_c), 0.75, 0.3)
+		var t: float = 0.15 + float(k) * 0.8 / maxf(float(lash_n), 1.0)
+		var i: int = clampi(int(t * float(lid_curve.size() - 2)), 0, lid_curve.size() - 2)
+		var base: Vector2 = lid_curve[i] + Vector2(0, -0.3)
+		var tang: Vector2 = (lid_curve[i + 1] - lid_curve[i]).normalized()
+		var nor: Vector2 = Vector2(tang.y, -tang.x) * side
+		if nor.y > 0.0:
+			nor = -nor
+		# up off the lid, leaning toward the outer corner, tip curling up (never down)
+		var dir: Vector2 = (nor + Vector2(side * 0.45, -0.2)).normalized()
+		var len_k: float = lash_len * lerpf(0.7, 1.0, t)
+		r.ribbon(PackedVector2Array([base, base + dir * len_k * 0.55, base + dir * len_k + Vector2(side * 0.2, -0.5)]), 0.6, 0.45, 0.0, OrganicPathRenderer.hex(lash_c), 0.7, 0.3)
 	if lid_heavy < 0.5:
 		r.ribbon(PackedVector2Array([Vector2(ex - side * ew * 0.6, ey - crease_h * 0.84 * (1.0 - flat * 0.3)), Vector2(ex + side * ew * (peak - 0.05), ey - crease_h - 0.8 - tilt * 0.3), Vector2(ex + side * ew * 0.85, ey - crease_h * 0.8 - tilt * 0.7)]), 0.2, 0.9, 0.2, OrganicPathRenderer.hex(line_c), 0.42, 0.45)
 	if fold > 0.05:
@@ -829,6 +923,45 @@ func _eye(ctx: Dictionary, side: float) -> void:
 	r.ribbon(PackedVector2Array([low_in + Vector2(0, 0.9), low_mid + Vector2(0, 1.0), outer + Vector2(-side * 2.0, 0.6)]), 0.2, 1.2, 0.2, OrganicPathRenderer.hex(PainterlyShadingRenderer.warm(sk["mid"], 0.45)), 0.45, 0.45)
 	r.ribbon(PackedVector2Array([low_mid + Vector2(side * 1.0, 0.2), low_out, outer + Vector2(-side * 0.5, 0.3)]), 0.2, 0.7 * (1.0 + flat * 0.5), 0.4, OrganicPathRenderer.hex(line_c), 0.45 + flat * 0.15, 0.45)
 	r.ribbon(PackedVector2Array([Vector2(ex - side * ew * 0.8, ey + eh * lower + 1.5 - push), Vector2(ex, ey + eh * lower + 2.8 - push), Vector2(ex + side * ew * 0.7, ey + eh * lower + 1.4 - push)]), 0.2, 1.8, 0.2, OrganicPathRenderer.hex(sk["sh"]), 0.08 + push * 0.06, 0.45)
+
+
+## "_l" for the face's left (the viewer's right, side +1), "_r" for its right.
+static func side_key(side: float) -> String:
+	return "_l" if side > 0.0 else "_r"
+
+
+## A shut eye: the lid closed over it, the lash line bowed by the cheek under it (a laugh
+## pushes it up into a crescent, sleep lets it hang), creases at the outer corner when the
+## cheek bunches, and the fold of the lid above.
+func _closed_eye(ctx: Dictionary, side: float, ex: float, ey: float, ew: float, eh0: float, tilt: float, cheek: float, lid_heavy: float, lash_c: Color, line_c: Color) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var sk: Dictionary = ctx["skin"]
+	var female: bool = ctx["female"]
+	var bow: float = eh0 * (0.62 * maxf(cheek, 0.0) - 0.22 * maxf(-cheek, 0.0) - 0.08)
+	var inner: Vector2 = Vector2(ex - side * ew, ey + 0.6)
+	var outer: Vector2 = Vector2(ex + side * ew, ey - 0.2 - tilt)
+	var mid_in: Vector2 = Vector2(ex - side * ew * 0.38, ey - bow * 0.95)
+	var mid_out: Vector2 = Vector2(ex + side * ew * 0.4, ey - bow - tilt * 0.4)
+	var lash: PackedVector2Array = [inner, mid_in, mid_out, outer]
+	# lid skin over the eye, a shade over the fold
+	var lid: PackedVector2Array = [inner + Vector2(0, 0.5), Vector2(ex - side * ew * 0.6, ey - eh0 * 1.25), Vector2(ex + side * ew * 0.3, ey - eh0 * 1.45 - tilt * 0.3), outer + Vector2(side * 0.8, -eh0 * 0.4), outer, mid_out, mid_in]
+	r.fill(OrganicPathRenderer.smooth_closed(lid, [0, 4]), OrganicPathRenderer.hex(sk["sh"]), 0.3 + lid_heavy * 0.12)
+	r.ribbon(PackedVector2Array([Vector2(ex - side * ew * 0.55, ey - eh0 * 1.15 - bow * 0.4), Vector2(ex + side * ew * 0.25, ey - eh0 * 1.35 - bow * 0.5 - tilt * 0.3), Vector2(ex + side * ew * 0.8, ey - eh0 * 1.0 - bow * 0.3 - tilt * 0.6)]), 0.2, 0.9, 0.2, OrganicPathRenderer.hex(line_c), 0.4, 0.45)
+	var lw: float = (1.8 if female else 1.3) + lid_heavy * 0.4
+	r.ribbon(lash, 0.5, lw, lw * 0.7, OrganicPathRenderer.hex(lash_c), 0.95, 0.55)
+	var lash_n: int = 4 if female else 2
+	for k in range(lash_n):
+		var t: float = 0.45 + float(k) * 0.5 / float(lash_n)
+		var base: Vector2 = OrganicPathRenderer.sample_curve(lash, 12)[int(t * 11.0)]
+		r.ribbon(PackedVector2Array([base, base + Vector2(side * 1.0, 1.3), base + Vector2(side * 2.0, 1.8)]), 0.6, 0.45, 0.0, OrganicPathRenderer.hex(lash_c), 0.7, 0.3)
+	if cheek > 0.25:
+		# the bunched cheek under the shut eye, and crow's feet at the outer corner
+		var k: float = clampf((cheek - 0.25) / 0.75, 0.0, 1.0)
+		r.ribbon(PackedVector2Array([inner + Vector2(side * ew * 0.25, eh0 * 0.55), Vector2(ex, ey + eh0 * 0.75 - bow * 0.6), outer + Vector2(-side * ew * 0.2, eh0 * 0.5)]), 0.2, 1.0, 0.2, OrganicPathRenderer.hex(line_c), 0.3 * k, 0.45)
+		r.soft_blob(sk["hi"], Vector2(ex, ey + eh0 * 1.3 - bow * 0.5), ew * 0.7, eh0 * 0.5, 0.0, 0.3 * k)
+		for j in range(3):
+			var o: Vector2 = outer + Vector2(side * 2.2, -1.0 + float(j) * 1.9)
+			r.ribbon(PackedVector2Array([o, o + Vector2(side * 2.6, -0.8 + float(j) * 0.9)]), 0.3, 0.7, 0.2, OrganicPathRenderer.hex(line_c), 0.34 * k, 0.5)
 
 
 # ------------------------------------------------------------------------------
@@ -847,14 +980,20 @@ func _brow(ctx: Dictionary, side: float) -> void:
 	var ex: float = eg.x
 	var ew: float = eg.y
 	var by: float = float(g["brow_y"]) + float(w["brow_y"]) + 2.0
-	if side > 0.0:
-		by -= float(e["brow_asym"])
-	var inner_up: float = float(e["brow_tilt"]) - float(w["brow_in"]) * 1.4 + float(et["brow_tilt"])
+	var sd: String = side_key(side)
+	# the brow moves by this face's own distance between brow and eye, so a low or a high
+	# brow travels in proportion; drawing the brows together pulls the inner end down and in
+	var gap: float = maxf(float(g["eye_y"]) - float(g["brow_y"]), 6.0)
+	var sq: float = maxf(float(e["brow_squeeze"]), 0.0)
+	var in_dy: float = float(e["brow_inner" + sd]) * gap * 0.42 - sq * gap * 0.2
+	var out_dy: float = float(e["brow_outer" + sd]) * gap * 0.36
+	var in_dx: float = sq * ew * 0.13
+	var inner_up: float = in_dy - float(w["brow_in"]) * 1.4 + float(et["brow_tilt"])
 	var arch: float = (float(w["brow_arch"]) * 1.8 + float(ind["brow_arch"])) * (1.0 if female else 0.4) + (0.8 if female else 0.0)
 	var bw: float = (2.4 if female else 4.4) * (1.0 + float(w["brow_r"]) * 0.6) * (1.0 + float(ind["brow_t"])) * float(g["age"]["brow"])
 	var brow: PackedVector2Array = r.jitter(PackedVector2Array([
-		Vector2(ex - side * ew * 1.05, by + 1.6 - inner_up), Vector2(ex - side * ew * 0.2, by - 0.8 - arch * 0.5 - inner_up * 0.3),
-		Vector2(ex + side * ew * 0.6, by - 0.8 - arch), Vector2(ex + side * ew * (1.2 if female else 1.1), by + (2.4 if female else 1.2))]), 0.25)
+		Vector2(ex - side * (ew * 1.05 + in_dx), by + 1.6 - inner_up), Vector2(ex - side * (ew * 0.2 + in_dx * 0.4), by - 0.8 - arch * 0.5 - lerpf(inner_up, out_dy, 0.35)),
+		Vector2(ex + side * ew * 0.6, by - 0.8 - arch - lerpf(inner_up, out_dy, 0.8)), Vector2(ex + side * ew * (1.2 if female else 1.1), by + (2.4 if female else 1.2) - out_dy * 0.9)]), 0.25)
 	var col: Color = Color(hr["deep"]).lerp(hr["mid"], 0.3)
 	if bool(w["gray"]):
 		col = col.lerp(Color("#b9b5ae"), 0.5)
@@ -908,11 +1047,13 @@ func _nose(ctx: Dictionary) -> void:
 	r.ribbon(PackedVector2Array([Vector2(top_x + 4.0, ey - 2.0), Vector2(lerpf(top_x, cx, 0.5) + 4.6, lerpf(ey, ty, 0.5)), Vector2(cx + nw * 0.7, ty - 5.0)]), 1.0, 3.4 + bridge * 1.6, 2.2, OrganicPathRenderer.hex(sk["sh"]), 0.26 + bridge * 0.24, 0.6)
 	r.soft_blob(sk["hi"], Vector2(cx - 1.3, ty - 3.3), 3.6, 2.8, 0.0, 0.5)
 	r.fill(OrganicPathRenderer.smooth_closed(PackedVector2Array([Vector2(cx - nw * 0.42, ty - 0.6), Vector2(cx, ty + 1.6), Vector2(cx + nw * 0.45, ty - 0.8), Vector2(cx + nw * 0.2, ty + 0.4), Vector2(cx - nw * 0.2, ty + 0.5)]), [0, 2]), OrganicPathRenderer.hex(sk["sh"]), 0.65)
+	# the nose wrinkler hitches the wings and nostrils up
+	var hitch: float = float(ctx["e"]["sneer"]) * 1.6
 	for side: float in [-1.0, 1.0]:
 		var dark: float = 1.0 if side > 0.0 else 0.55
-		var wing: PackedVector2Array = [Vector2(cx + side * nw * 0.55, ty - 6.5), Vector2(cx + side * nw * (1.0 + flare * 0.2), ty - 2.8), Vector2(cx + side * nw * 0.9, ty + 0.8), Vector2(cx + side * nw * 0.55, ty + 0.4)]
+		var wing: PackedVector2Array = [Vector2(cx + side * nw * 0.55, ty - 6.5 - hitch), Vector2(cx + side * nw * (1.0 + flare * 0.2 + hitch * 0.04), ty - 2.8 - hitch), Vector2(cx + side * nw * 0.9, ty + 0.8 - hitch * 0.7), Vector2(cx + side * nw * 0.55, ty + 0.4 - hitch * 0.5)]
 		r.ribbon(wing, 0.3, 1.4 + flare * 0.8, 0.4, OrganicPathRenderer.hex(sk["sh"]), 0.45 * dark, 0.45)
-		var nost: Vector2 = Vector2(cx + side * nw * (0.42 + flare * 0.12), ty + 0.6)
+		var nost: Vector2 = Vector2(cx + side * nw * (0.42 + flare * 0.12), ty + 0.6 - hitch * 0.6)
 		r.ribbon(PackedVector2Array([nost + Vector2(-side * 1.7, -0.3), nost, nost + Vector2(side * 1.3, -0.8)]), 0.4, 1.4, 0.3, OrganicPathRenderer.hex(sk["deep"]), 0.72 * (1.0 if side > 0.0 else 0.85), 0.5)
 	_sneer_lines(ctx, cx, top_x, ey, ty, nw)
 
@@ -957,45 +1098,73 @@ func _mouth(ctx: Dictionary) -> void:
 	var cx: float = g["mouth_x"]
 	var my: float = g["mouth_y"]
 	var hw: float = float(g["mouth_hw"]) * float(e["mouth_w"])
-	var curve: float = float(w["mouth"]) * 1.0 + float(e["curve"])
-	var sneer: float = float(e["sneer"])
-	var asym: float = float(e["asym"])
-	var op: float = float(e["open"])
-	var lip_k: float = (1.0 + float(ind["lip"])) * (1.0 if female else 0.8)
+	# each corner moves on its own, by this mouth's own width; a rising corner also draws out
+	var c_l: float = float(e["corner_l"])
+	var c_r: float = float(e["corner_r"])
+	var lift_l: float = c_l * hw * CORNER_LIFT + float(w["mouth"]) * 0.7
+	var lift_r: float = c_r * hw * CORNER_LIFT + float(w["mouth"]) * 0.7
+	var curve: float = (lift_l + lift_r) * 0.5 / 0.7
+	var skew: float = (lift_l - lift_r) * 0.5
+	var lip_raise: float = maxf(float(e["lip_raise"]), 0.0)
+	# the jaw opening is measured on this face's length
+	var op: float = maxf(float(e["open"]), 0.0) * float(g["length"]) * JAW_OPEN
+	var press: float = clampf(maxf(float(e["press"]), -float(e["open"])), 0.0, 1.0)
+	var lip_k: float = (1.0 + float(ind["lip"])) * (1.0 if female else 0.8) * (1.0 - press * 0.45)
 	var lu: float = (1.8 + _gain_abs(float(f["lip_u"]), 0.5) * 1.9) * lip_k * float(lt["u"])
 	var ll: float = (2.8 + _gain_abs(float(f["lip_l"]), 0.6) * 2.8) * lip_k * float(lt["l"])
 	var bow: float = lt["bow"]
 	var lip: Color = Color(sk["mid"]).lerp(LIP_TINT, LIP_MIX_F if female else LIP_MIX_M)
-	var cl: Vector2 = Vector2(cx - hw, my - curve * 0.7)
-	var cr: Vector2 = Vector2(cx + hw, my - curve * 0.7 + asym * 0.65)
+	var cl: Vector2 = Vector2(cx - hw - maxf(c_r, 0.0) * hw * 0.08, my - lift_r)
+	var cr: Vector2 = Vector2(cx + hw + maxf(c_l, 0.0) * hw * 0.08, my - lift_l)
 	var mid_y: float = my + 0.4 - curve * 0.1
 	var smile_thin: float = clampf(curve * 0.08, 0.0, 0.35)
 
 	r.soft_blob(sk["sh"], Vector2(cx + 0.8, my - lu - 3.5), 1.8, 3.5, 0.0, 0.22)
 	r.ribbon(PackedVector2Array([Vector2(cx - 2.4, my - lu - 6.0), Vector2(cx - 2.0, my - lu - 0.5)]), 0.3, 1.0, 0.3, OrganicPathRenderer.hex(sk["hi"]), 0.28, 0.5)
-	if op > 0.3:
-		var inside: PackedVector2Array = [cl + Vector2(2.0, 0.2), Vector2(cx, mid_y - 0.3), cr + Vector2(-2.0, 0.2), Vector2(cx + hw * 0.42, mid_y + op * 0.95), Vector2(cx, mid_y + op * 1.2), Vector2(cx - hw * 0.42, mid_y + op * 0.95)]
+	var up_k: float = lip_raise * lu * 1.1
+	if op > 0.3 or up_k > 1.0:
+		var inside: PackedVector2Array = [cl + Vector2(2.0, 0.2), Vector2(cx, mid_y - 0.3 - up_k * 0.6), cr + Vector2(-2.0, 0.2), Vector2(cx + hw * 0.42, mid_y + op * 0.95), Vector2(cx, mid_y + op * 1.2), Vector2(cx - hw * 0.42, mid_y + op * 0.95)]
 		r.fill(OrganicPathRenderer.smooth_closed(inside, [0, 2]), "#4a1c1a", 0.95)
 		if float(e["teeth"]) > 0.0:
-			var teeth: PackedVector2Array = [cl + Vector2(3.6, 0.5), Vector2(cx, mid_y - 0.1), cr + Vector2(-3.6, 0.5), Vector2(cx + hw * 0.35, mid_y + op * 0.42), Vector2(cx, mid_y + op * 0.5), Vector2(cx - hw * 0.35, mid_y + op * 0.42)]
-			r.fill(OrganicPathRenderer.smooth_closed(teeth, [0, 2]), r.linear(Color("#e6dccd"), Color("#b9ab9b"), Vector2(cx - hw, 0), Vector2(cx + hw, 0)), 0.82)
+			var teeth: PackedVector2Array = [cl + Vector2(3.6, 0.5), Vector2(cx, mid_y - 0.1 - up_k * 0.55), cr + Vector2(-3.6, 0.5), Vector2(cx + hw * 0.35, mid_y + op * 0.42), Vector2(cx, mid_y + op * 0.5), Vector2(cx - hw * 0.35, mid_y + op * 0.42)]
+			r.fill(OrganicPathRenderer.smooth_closed(teeth, [0, 2]), r.linear(Color("#e6dccd"), Color("#b9ab9b"), Vector2(cx - hw, 0), Vector2(cx + hw, 0)), 0.82 * minf(float(e["teeth"]) * 1.4, 1.0))
 			r.soft_blob(Color("#7a3a36"), Vector2(cx, mid_y + op * 0.95), hw * 0.45, op * 0.3, 0.0, 0.5)
 		else:
 			r.soft_blob(Color("#7a3a36"), Vector2(cx, mid_y + op * 0.85), hw * 0.4, op * 0.35, 0.0, 0.55)
-	var up_k: float = sneer * 2.6
-	var upper: PackedVector2Array = [cl, Vector2(cx - hw * 0.5, my - lu * (1.0 - smile_thin) - curve * 0.3 - up_k), Vector2(cx - 1.6, my - lu * (0.95 + (bow - 1.0) * 0.1) - up_k * 0.8), Vector2(cx, my - lu * (1.0 - 0.26 * bow) - up_k * 0.6), Vector2(cx + 1.6, my - lu * (0.95 + (bow - 1.0) * 0.1) - up_k * 0.8), Vector2(cx + hw * 0.5, my - lu * (1.0 - smile_thin) - curve * 0.3 + asym * 0.3 - up_k), cr, Vector2(cx, mid_y - up_k * 0.5)]
+	var upper: PackedVector2Array = [cl, Vector2(cx - hw * 0.5, my - lu * (1.0 - smile_thin) - curve * 0.3 + skew * 0.4 - up_k), Vector2(cx - 1.6, my - lu * (0.95 + (bow - 1.0) * 0.1) - up_k * 0.8), Vector2(cx, my - lu * (1.0 - 0.26 * bow) - up_k * 0.6), Vector2(cx + 1.6, my - lu * (0.95 + (bow - 1.0) * 0.1) - up_k * 0.8), Vector2(cx + hw * 0.5, my - lu * (1.0 - smile_thin) - curve * 0.3 - skew * 0.4 - up_k), cr, Vector2(cx, mid_y - up_k * 0.5)]
 	r.fill(OrganicPathRenderer.smooth_closed(upper, [0, 6]), OrganicPathRenderer.hex(PainterlyShadingRenderer.cool(lip, 0.38)), 0.92)
 	r.ribbon(PackedVector2Array([cl + Vector2(2.0, -1.2), Vector2(cx - hw * 0.5, my - lu - curve * 0.3 - 0.9), Vector2(cx - 1.8, my - lu - 0.8)]), 0.2, 0.9, 0.2, OrganicPathRenderer.hex(sk["hi"]), 0.4, 0.5)
-	var lower: PackedVector2Array = [cl + Vector2(1.5, 0.4), Vector2(cx, mid_y + 0.4 + op), cr + Vector2(-1.5, 0.4), Vector2(cx + hw * 0.55, my + ll * 0.82 + op - curve * 0.15), Vector2(cx, my + ll + op), Vector2(cx - hw * 0.55, my + ll * 0.82 + op - curve * 0.15)]
-	r.fill(OrganicPathRenderer.smooth_closed(lower, [0, 2]), r.linear(PainterlyShadingRenderer.warm(lip, 0.12), PainterlyShadingRenderer.cool(lip, 0.16), Vector2(0, my), Vector2(0, my + ll + op)), 0.9)
+	# The lower lip is a band of its own thickness laid along the bottom of the mouth
+	# opening: an open jaw lowers the band's middle and the band follows, tapering into
+	# the corners, so it never stretches into a sheet from corner to corner.
+	var lower: PackedVector2Array = []
+	var outer_l: PackedVector2Array = []
+	var a_pt: Vector2 = cl + Vector2(1.5, 0.4)
+	var b_pt: Vector2 = cr + Vector2(-1.5, 0.4)
+	var sag: float = mid_y + 0.4 - (a_pt.y + b_pt.y) * 0.5
+	for k in range(LOWER_LIP_STEPS + 1):
+		var t: float = float(k) / float(LOWER_LIP_STEPS)
+		var sn: float = sin(PI * t)
+		var p: Vector2 = a_pt.lerp(b_pt, t) + Vector2(0, sag * sn + op * pow(sn, 0.8))
+		lower.append(p)
+		if k > 0 and k < LOWER_LIP_STEPS:
+			outer_l.append(p + Vector2(0, ll * pow(sn, 0.55) - curve * 0.12 * sn))
+	for k in range(outer_l.size() - 1, -1, -1):
+		lower.append(outer_l[k])
+	r.fill(OrganicPathRenderer.smooth_closed(lower, [0, LOWER_LIP_STEPS]), r.linear(PainterlyShadingRenderer.warm(lip, 0.12), PainterlyShadingRenderer.cool(lip, 0.16), Vector2(0, my), Vector2(0, my + ll + op)), 0.9)
 	r.soft_blob(PainterlyShadingRenderer.warm(lip, 0.6), Vector2(cx - 2.5, my + ll * 0.45 + op), 3.2 * minf(float(lt["w"]), 1.1), 1.1, -5.0, 0.55)
 	var line_c: Color = PainterlyShadingRenderer.cool(sk["mid"], 1.15)
-	r.ribbon(PackedVector2Array([cl + Vector2(-0.6, -0.2), Vector2(cx - hw * 0.5, mid_y + 0.15), Vector2(cx, mid_y), Vector2(cx + hw * 0.5, mid_y + 0.15 + asym * 0.2), cr + Vector2(0.6, -0.2)]), 0.4, 1.0, 0.4, OrganicPathRenderer.hex(line_c), 0.75, 0.5)
+	r.ribbon(PackedVector2Array([cl + Vector2(-0.6, -0.2), Vector2(cx - hw * 0.5, mid_y + 0.15), Vector2(cx, mid_y), Vector2(cx + hw * 0.5, mid_y + 0.15 - skew * 0.3), cr + Vector2(0.6, -0.2)]), 0.4, 1.0, 0.4, OrganicPathRenderer.hex(line_c), 0.75, 0.5)
 	for c: Vector2 in [cl, cr]:
 		r.soft_blob(line_c, c + Vector2(0, 0.3), 1.6, 1.3, 0.0, 0.35)
-	if curve > 1.0:
-		for side: float in [-1.0, 1.0]:
-			r.soft_blob(sk["sh"], Vector2(cx + side * (hw + 2.0), my - curve * 0.9), 1.8, 2.6, 0.0, 0.25)
+	# dimples beside a lifted corner; a pulled-down corner creases toward the chin
+	for side: float in [-1.0, 1.0]:
+		var lift: float = lift_l if side > 0.0 else lift_r
+		var c: Vector2 = cr if side > 0.0 else cl
+		if lift > 1.4:
+			r.soft_blob(sk["sh"], c + Vector2(side * 2.2, -0.4), 1.8, 2.6, 0.0, clampf(lift / 5.0, 0.0, 1.0) * 0.3)
+		elif lift < -1.6:
+			r.ribbon(PackedVector2Array([c + Vector2(side * 0.8, 0.6), c + Vector2(side * 1.6, 3.6), c + Vector2(side * 1.2, 6.0)]), 0.3, 0.9, 0.2, OrganicPathRenderer.hex(sk["sh"]), clampf(-lift / 5.0, 0.0, 1.0) * 0.35, 0.5)
 
 
 ## Small specular glints where skin is oily or wet: nose tip and bridge, forehead,

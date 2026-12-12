@@ -1,0 +1,6 @@
+Reviewed-Content-Hash: scenes/ui/portrait/face_expression_model.gd d9780bf66ebb27fe36f5e0f939164c31e4c5b8ff
+Reviewed-Content-Hash: scenes/ui/portrait/face_renderer.gd 47ab651e3c3206a48a43610b12bba35c4e8e5986
+Reviewed-Content-Hash: scenes/ui/portrait/hair_renderer.gd 1fe7d8d7fd9dce69e256f075e7bf91bbc0df4966
+Reviewed-Content-Hash: scenes/ui/portrait/character_composer.gd 08083e3430d4433ce906b8fd4f2fd7d901a3f322
+Reviewed-Content-Hash: data/portrait/expressions.json 965f2e9482582d3c82bb94ff92b367d86a4430d8
+Reviewed-Content-Hash: autoload/Rulesets.gd d4f13d38474db70731c7bb32de880eb1c7c39145

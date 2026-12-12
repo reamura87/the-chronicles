@@ -511,6 +511,7 @@ func validate(d: Dictionary) -> Array[String]:
 			errs.append_array(ActRegistry.validate(d["social"], FaceRenderer.expression_names()))
 		else:
 			errs.append("social.json: must be a JSON object")
+	errs.append_array(FaceExpressionModel.validate(FaceExpressionModel.data()))
 	if d.has("speech"):
 		if d["speech"] is Dictionary:
 			errs.append_array(Realizer.validate(d["speech"]))

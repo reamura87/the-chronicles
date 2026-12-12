@@ -335,7 +335,7 @@ func interact_hint() -> String:
 
 
 ## The face the villager shows the player now, as a portrait expression name
-## (FaceRenderer.EXPRESSIONS). A display label derived from state, never a decision input
+## (data/portrait/expressions.json). A display label derived from state, never a decision input
 ## (design/vision/NPC_SYSTEM.md 1.2 and 11.4). The first rule that applies wins: crawling
 ## wounded, a fight, flight, pain, how they feel about the player, grief, then friendliness.
 func mood_expression() -> String:

@@ -41,6 +41,11 @@ const RIM_OPACITY: float = 0.32
 const SOFT_RES: float = 0.26
 ## Fine strands across the crown.
 const CROWN_STRANDS: int = 34
+## Points down each side of the hair cap and over its dome, and how thick the hair is
+## where it meets the face at the temples.
+const CAP_SIDE_STEPS: int = 5
+const CAP_DOME_STEPS: int = 10
+const CAP_EDGE_THICK: float = 1.2
 
 
 # ==============================================================================
@@ -55,10 +60,13 @@ func layout(ctx: Dictionary) -> Dictionary:
 	var tex: int = ctx["tekstur"]
 	var vol: float = TEXTURE_VOLUME[tex]
 	var crop: bool = gaya == 3 and not female
-	var sw: float = float(g["skull_hw"]) + (3.0 if crop else 6.0) + vol
-	var crown: float = float(g["crown_y"]) - vol * 0.8 + (4.0 if crop else 0.0)
+	# hair lies on the skull: a crop is thin, thick hair adds only part of its volume sideways
+	var sw: float = float(g["skull_hw"]) + (3.0 if crop else 5.0) + vol * (0.35 if crop else 0.7)
+	# a crop is cut close: its texture shows, but it adds little height over the skull
+	var crown: float = float(g["crown_y"]) - vol * (0.25 if crop else 0.8) + (3.0 if crop else 0.0)
 	var ey: float = g["eye_y"]
 	var chin_y: float = g["chin"].y
+	var hl: float = float(g.get("hairline_y", FACE_TOP + 3.0))
 
 	var fringe_y: float
 	var n_locks: int
@@ -79,7 +87,8 @@ func layout(ctx: Dictionary) -> Dictionary:
 		_:
 			fringe_y = FACE_TOP + 12.0
 			n_locks = 6
-	fringe_y = lerpf(FACE_TOP - 6.0, fringe_y, TEXTURE_LENGTH[tex])
+	# coiled hair hangs shorter, but from the same hairline: it never lifts above it
+	fringe_y = maxf(lerpf(hl - 2.0, fringe_y, TEXTURE_LENGTH[tex]), hl - 2.0)
 	var tips: PackedVector2Array = []
 	var span: float = sw * (0.86 if gaya != 1 else 0.6)
 	for i in range(n_locks):
@@ -116,7 +125,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 		back_len = lerpf(ey + 20.0, back_len, TEXTURE_LENGTH[tex])
 	return {
 		"sw": sw, "crown": crown, "vol": vol, "tips": tips, "fringe": fringe, "back_len": back_len,
-		"wave_amp": TEXTURE_WAVE_AMP[tex], "wave_cycles": TEXTURE_WAVE_CYCLES[tex], "crop": crop, "cap_d": "",
+		"wave_amp": TEXTURE_WAVE_AMP[tex], "wave_cycles": TEXTURE_WAVE_CYCLES[tex], "crop": crop, "cap_d": "", "hairline": hl,
 	}
 
 
@@ -224,6 +233,16 @@ func draw_front(ctx: Dictionary) -> void:
 	_accessory(ctx)
 
 
+## x of the face contour [param pts] (ordered top to bottom) at height [param y].
+static func contour_x(pts: PackedVector2Array, y: float) -> float:
+	if y <= pts[0].y:
+		return pts[0].x
+	for i in range(pts.size() - 1):
+		if y <= pts[i + 1].y:
+			return lerpf(pts[i].x, pts[i + 1].x, (y - pts[i].y) / maxf(pts[i + 1].y - pts[i].y, 0.001))
+	return pts[pts.size() - 1].x
+
+
 func _cap(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var hr: Dictionary = ctx["hair"]
@@ -235,16 +254,48 @@ func _cap(ctx: Dictionary) -> void:
 	var vol: float = hg["vol"]
 	var crop: bool = hg["crop"]
 	var low: float = ey - (22.0 if crop else 15.0)
-	var cap: PackedVector2Array = r.jitter(PackedVector2Array([
-		Vector2(CX - sw + 1.0, low), Vector2(CX - sw - 2.0 - vol * 0.5, FACE_TOP + 4.0), Vector2(CX - sw * 0.72, crown + 12.0), Vector2(CX, crown),
-		Vector2(CX + sw * 0.72, crown + 12.0), Vector2(CX + sw + 2.0 + vol * 0.5, FACE_TOP + 4.0), Vector2(CX + sw - 1.0, low),
-		Vector2(CX + sw * 0.58, FACE_TOP + (5.0 if crop else 3.0)), Vector2(CX, FACE_TOP - (0.0 if crop else 2.0)), Vector2(CX - sw * 0.58, FACE_TOP + (5.0 if crop else 3.0))]), 1.0)
+	var hl: float = hg["hairline"]
+	# The cap is the skull's own outline made a little thicker: an ellipse over the dome
+	# that becomes the face contour down the sides, so the hair always meets the head with
+	# no overhang and no bare strip. The hair thins toward the temples, and the front edge
+	# is the hairline: highest at the centre, curving down at the temples.
+	var right_c: PackedVector2Array = g["right"]
+	var left_c: PackedVector2Array = g["left"]
+	var ecy: float = FACE_TOP + 16.0
+	var erx: float = float(g["skull_hw"])
+	var ery: float = ecy - crown
+	var t_top: float = 2.0 + vol * (0.35 if crop else 0.7)
+	var temple: float = hl + (8.0 if crop else 4.5)
+	var side_r: PackedVector2Array = []
+	var side_l: PackedVector2Array = []
+	for i in range(CAP_SIDE_STEPS + 1):
+		var y: float = lerpf(ecy, low, float(i) / float(CAP_SIDE_STEPS))
+		var t: float = lerpf(t_top, CAP_EDGE_THICK, smoothstep(FACE_TOP + 4.0, low, y))
+		var skull: float = erx - (y - ecy) * 0.12
+		side_r.append(Vector2(maxf(CX + skull, contour_x(right_c, y)) + t, y))
+		side_l.append(Vector2(minf(CX - skull, contour_x(left_c, y)) - t, y))
+	var cap: PackedVector2Array = []
+	for i in range(side_l.size() - 1, -1, -1):
+		cap.append(side_l[i])
+	for i in range(1, CAP_DOME_STEPS):
+		var ang: float = PI * float(i) / float(CAP_DOME_STEPS)
+		cap.append(Vector2(CX - cos(ang) * (erx + t_top), ecy - sin(ang) * (ery + t_top * 0.6)))
+	cap.append_array(side_r)
+	# the hairline: a soft M, receding a little at the temples
+	var tx: float = (contour_x(right_c, temple) - CX) * 0.62
+	var front: PackedVector2Array = [Vector2(CX + tx, temple), Vector2(CX + tx * 0.5, hl + 1.6), Vector2(CX, hl - (0.0 if crop else 1.0)), Vector2(CX - tx * 0.5, hl + 1.6), Vector2(CX - tx, temple)]
+	cap.append_array(front)
+	cap = r.jitter(cap, 0.6)
 	var tex: int = ctx["tekstur"]
+	# the corner where the right side meets the hairline (the left one is point 0)
+	var corner: int = cap.size() - front.size() - 1
 	if TEXTURE_BUMP[tex] > 0.0:
-		var top_part: PackedVector2Array = _bumpy(cap.slice(0, 7), TEXTURE_BUMP[tex] * 0.8, false)
-		top_part.append_array(cap.slice(7))
+		# textured hair is uneven over the dome and soft (not ruled) along the hairline
+		var top_part: PackedVector2Array = _bumpy(cap.slice(0, cap.size() - front.size()), TEXTURE_BUMP[tex] * 0.8, false)
+		corner = top_part.size() - 1
+		top_part.append_array(_bumpy(cap.slice(cap.size() - front.size()), TEXTURE_BUMP[tex] * 0.35, false))
 		cap = top_part
-	var d: String = OrganicPathRenderer.smooth_closed(cap, [0, cap.size() - 4])
+	var d: String = OrganicPathRenderer.smooth_closed(cap, [0, corner])
 	hg["cap_d"] = d
 	hg["cap_pts"] = cap
 	r.fill_masked(d, r.linear(hr["mid"], hr["sh"], Vector2(CX - sw, crown), Vector2(CX + sw, low)), "hair")
@@ -429,10 +480,14 @@ func _sideburns(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var hr: Dictionary = ctx["hair"]
 	var g: Dictionary = ctx["g"]
-	var hw: float = float(g["skull_hw"]) - 3.0
+	# just inside the face's edge, from the temple down past the ear's top, tapering
+	var ey: float = g["eye_y"]
 	for side: float in [-1.0, 1.0]:
-		var c: PackedVector2Array = [Vector2(CX + side * (hw + 2.0), float(g["eye_y"]) - 22.0), Vector2(CX + side * hw, float(g["eye_y"]) - 6.0), Vector2(CX + side * (hw - 1.0), float(g["eye_y"]) + 8.0)]
-		r.ribbon_masked(c, 6.0, 5.0, 2.0, OrganicPathRenderer.hex(hr["mid"] if side < 0.0 else hr["sh"]), "hair", 0.95, 0.4)
+		var edge: PackedVector2Array = g["right"] if side > 0.0 else g["left"]
+		var c: PackedVector2Array = []
+		for y in [ey - 22.0, ey - 8.0, ey + 6.0]:
+			c.append(Vector2(contour_x(edge, y) - side * 2.2, y))
+		r.ribbon_masked(c, 4.2, 3.4, 1.0, OrganicPathRenderer.hex(hr["mid"] if side < 0.0 else hr["sh"]), "hair", 0.92, 0.4)
 
 
 ## Two braids hanging over the front of the shoulders (Kepang Suku), built from
@@ -491,10 +546,11 @@ func _soft_volume(ctx: Dictionary) -> void:
 	r.soft_blob(hr["hi"], Vector2(CX - sw * 0.35, crown + ry * 0.42), sw * 0.6, ry * 0.36, -18.0, sheen * 0.8)
 	# a tighter, brighter core inside the broad sheen, and occlusion at the roots by the face
 	r.soft_blob(PainterlyShadingRenderer.warm(hr["hi"], 0.4), Vector2(CX - sw * 0.38, crown + ry * 0.38), sw * 0.26, 4.0, -16.0, sheen * 0.7)
-	r.soft_blob(hr["deep"], Vector2(CX, FACE_TOP + 2.0), sw * 0.7, 6.0, 0.0, 0.3)
-	r.soft_blob(hr["deep"], Vector2(CX + sw * 0.75, FACE_TOP + 4.0), sw * 0.5, 40.0, 0.0, 0.62)
+	var hl: float = hg["hairline"]
+	r.soft_blob(hr["deep"], Vector2(CX, hl), sw * 0.7, 6.0, 0.0, 0.3)
+	r.soft_blob(hr["deep"], Vector2(CX + sw * 0.75, hl + 2.0), sw * 0.5, 40.0, 0.0, 0.62)
 	var fringe: PackedVector2Array = hg["fringe"]
-	var fy: float = FACE_TOP + 6.0
+	var fy: float = hl + 4.0
 	for p in fringe:
 		fy = maxf(fy, p.y)
 	r.soft_blob(hr["deep"], Vector2(CX, fy - 4.0), sw * 0.85, 8.0, 0.0, 0.42)
