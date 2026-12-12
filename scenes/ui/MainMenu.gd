@@ -49,6 +49,15 @@ var load_list_container: VBoxContainer
 var start_btn: Button
 
 # Pratinjau peta dunia dibuat di thread terpisah (generator benua butuh ~1 detik)
+## The title screen (painted backdrop, menu, credit) and the world-creation and load pages
+## behind New Game and Load Game.
+var front: Control
+var creation: Control
+var title_scene: TitleScene
+var menu_box: VBoxContainer
+var settings_panel: PanelContainer
+var _latest_save: String = ""
+
 var _map_thread: Thread
 var _map_busy: bool = false
 var _map_seed: int = 0
@@ -112,6 +121,12 @@ func _ready() -> void:
 	size = get_viewport_rect().size
 	get_viewport().size_changed.connect(_on_viewport_resized)
 
+	GameSettings.apply(GameSettings.read())
+	_build_front()
+	creation = Control.new()
+	creation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	creation.visible = false
+	add_child(creation)
 	_build_ui()
 	_refresh_swatch_borders()
 	_update_character_preview()
@@ -148,17 +163,188 @@ func _process(delta: float) -> void:
 		_update_character_preview()
 
 
+# ============================== TITLE SCREEN ==============================
+## The first screen: the last save's life painted behind a plain menu, and the credit.
+func _build_front() -> void:
+	front = Control.new()
+	front.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(front)
+	title_scene = TitleScene.new()
+	front.add_child(title_scene)
+
+	menu_box = VBoxContainer.new()
+	menu_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu_box.add_theme_constant_override("separation", 6)
+	_place_right(menu_box)
+	front.add_child(menu_box)
+
+	settings_panel = _build_settings()
+	_place_right(settings_panel)
+	settings_panel.visible = false
+	front.add_child(settings_panel)
+
+	var credit := UIStyle.make_label(GameManager.GAME_CREDIT, 13, Color(1, 1, 1, 0.82))
+	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	credit.anchor_left = 0.0
+	credit.anchor_right = 1.0
+	credit.anchor_top = 1.0
+	credit.anchor_bottom = 1.0
+	credit.offset_top = -36
+	credit.offset_bottom = -12
+	front.add_child(credit)
+	_refresh_front()
+
+
+## Anchors [param c] in the middle of the right side of the screen.
+func _place_right(c: Control) -> void:
+	c.anchor_left = 0.6
+	c.anchor_right = 0.94
+	c.anchor_top = 0.5
+	c.anchor_bottom = 0.5
+	c.offset_top = -170
+	c.offset_bottom = 170
+
+
+## Repaints the backdrop from the latest save and rebuilds the menu (Continue needs a save).
+func _refresh_front() -> void:
+	_latest_save = GameManager.latest_save_path()
+	var meta: Dictionary = GameManager.read_save_metadata(_latest_save) if _latest_save != "" else {}
+	title_scene.show_scene(TitleScene.describe(meta))
+	for c in menu_box.get_children():
+		c.queue_free()
+	var cont := _menu_button("Lanjutkan", _on_continue_pressed, not meta.is_empty())
+	menu_box.add_child(cont)
+	if not meta.is_empty():
+		var era_idx: int = clampi(int(meta.get("current_era", 0)), 0, GameManager.era_names.size() - 1)
+		var note := UIStyle.make_label("%s · %s" % [str(meta.get("world_name", "Dunia")), GameManager.era_names[era_idx]], 12, Color(1, 1, 1, 0.7))
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		menu_box.add_child(note)
+	var new_btn := _menu_button("Permainan Baru", _show_creation.bind(0))
+	menu_box.add_child(new_btn)
+	menu_box.add_child(_menu_button("Muat Permainan", _show_creation.bind(1)))
+	menu_box.add_child(_menu_button("Pengaturan", _toggle_settings))
+	menu_box.add_child(_menu_button("Keluar", func() -> void: get_tree().quit()))
+	(new_btn if cont.disabled else cont).call_deferred("grab_focus")
+
+
+## A menu entry: plain capital words that turn gold under the pointer or keyboard focus.
+func _menu_button(text: String, on_press: Callable, enabled: bool = true) -> Button:
+	var b := Button.new()
+	b.text = text.to_upper()
+	b.disabled = not enabled
+	b.add_theme_font_size_override("font_size", 24)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", Color(1, 1, 1, 0.94))
+	b.add_theme_color_override("font_hover_color", UIStyle.GOLD)
+	b.add_theme_color_override("font_focus_color", UIStyle.GOLD)
+	b.add_theme_color_override("font_pressed_color", UIStyle.AMBER)
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.32))
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+	b.add_theme_constant_override("outline_size", 4)
+	b.pressed.connect(on_press)
+	return b
+
+
+## Esc steps back: from settings or a page to the title menu.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if creation.visible:
+			_show_front()
+		elif settings_panel.visible:
+			_toggle_settings()
+		else:
+			return
+		get_viewport().set_input_as_handled()
+
+
+func _on_continue_pressed() -> void:
+	if _latest_save != "" and GameManager.load_from_path(_latest_save):
+		get_tree().change_scene_to_file(WORLD_SCENE_PATH)
+
+
+## Opens world creation (tab 0) or the save list (tab 1).
+func _show_creation(tab: int) -> void:
+	settings_panel.visible = false
+	menu_box.visible = true
+	front.visible = false
+	creation.visible = true
+	if tab == 1:
+		_refresh_load_slots()
+	_switch_tab(tab)
+
+
+func _show_front() -> void:
+	creation.visible = false
+	front.visible = true
+	_refresh_front()
+
+
+func _toggle_settings() -> void:
+	settings_panel.visible = not settings_panel.visible
+	menu_box.visible = not settings_panel.visible
+
+
+## Music and sound volume, mute and full screen, saved as they change (GameSettings).
+func _build_settings() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UIStyle.box(Color(0.05, 0.04, 0.03, 0.78), Color(1, 1, 1, 0.18), 1, 10, 22.0, 18.0))
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	var head := UIStyle.make_label("PENGATURAN", 22, Color.WHITE)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	var cur: Dictionary = GameSettings.read()
+	for row in [["Musik", "music"], ["Efek suara", "sfx"]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		var l := UIStyle.make_label(row[0], 15, UIStyle.CREAM)
+		l.custom_minimum_size = Vector2(110, 0)
+		h.add_child(l)
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.value = float(cur[row[1]])
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var key: String = row[1]
+		sl.value_changed.connect(func(v: float) -> void: _set_setting(key, v))
+		h.add_child(sl)
+		box.add_child(h)
+	for row in [["Bisukan suara", "muted"], ["Layar penuh", "fullscreen"]]:
+		var cb := CheckBox.new()
+		cb.text = row[0]
+		cb.button_pressed = bool(cur[row[1]])
+		cb.add_theme_font_size_override("font_size", 15)
+		var key: String = row[1]
+		cb.toggled.connect(func(on: bool) -> void: _set_setting(key, on))
+		box.add_child(cb)
+	var back := _menu_button("Kembali", _toggle_settings)
+	back.add_theme_font_size_override("font_size", 18)
+	box.add_child(back)
+	return panel
+
+
+func _set_setting(key: String, value: Variant) -> void:
+	var cur: Dictionary = GameSettings.read()
+	cur[key] = value
+	GameSettings.write(cur)
+
+
 # ============================== BANGUN UI ==============================
 func _build_ui() -> void:
 	var bg := AmbientBackground.new()
 	bg.glow_pos = Vector2(0.5, 1.08)
-	add_child(bg)
+	creation.add_child(bg)
 
 	# Scroll vertikal sebagai pengaman: jika jendela sangat kecil, konten bisa di-scroll (tidak terpotong)
 	var outer := ScrollContainer.new()
 	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	outer.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(outer)
+	creation.add_child(outer)
 
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -193,20 +379,17 @@ func _build_header() -> Control:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 
-	var title_box := VBoxContainer.new()
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_box.add_theme_constant_override("separation", 0)
-	header.add_child(title_box)
+	var btn_back := Button.new()
+	btn_back.text = "Kembali"
+	btn_back.custom_minimum_size = Vector2(96, 38)
+	UIStyle.style_button(btn_back, "secondary", 13, true)
+	btn_back.pressed.connect(_show_front)
+	header.add_child(btn_back)
 
-	var title := UIStyle.make_label("🔥 " + GameManager.GAME_TITLE.to_upper(), 24, UIStyle.GOLD)
-	title.add_theme_color_override("font_outline_color", Color("#3b1d05"))
-	title.add_theme_constant_override("outline_size", 5)
-	title.clip_text = true
-	title_box.add_child(title)
-
-	var sub := UIStyle.make_label("Kehidupan kedua, di zaman mana pun · Skenario: %s" % Rulesets.info.get("name", "Nusantara Purba"), 11, UIStyle.MUTED)
-	sub.clip_text = true
-	title_box.add_child(sub)
+	var scenario := UIStyle.make_label("Skenario: %s" % Rulesets.info.get("name", "Nusantara Purba"), 12, UIStyle.MUTED)
+	scenario.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scenario.clip_text = true
+	header.add_child(scenario)
 
 	var tabs_panel := PanelContainer.new()
 	tabs_panel.add_theme_stylebox_override("panel", UIStyle.box(Color(0.07, 0.05, 0.035, 0.85), UIStyle.EDGE, 2, 12, 4.0, 4.0))
@@ -217,23 +400,16 @@ func _build_header() -> Control:
 	tabs_panel.add_child(tabs)
 
 	tab_btn_new = Button.new()
-	tab_btn_new.text = "🌍 Dunia Baru"
+	tab_btn_new.text = "Dunia Baru"
 	tab_btn_new.custom_minimum_size = Vector2(124, 32)
 	tab_btn_new.pressed.connect(_switch_tab.bind(0))
 	tabs.add_child(tab_btn_new)
 
 	tab_btn_load = Button.new()
-	tab_btn_load.text = "📂 Muat Game"
+	tab_btn_load.text = "Muat Game"
 	tab_btn_load.custom_minimum_size = Vector2(124, 32)
 	tab_btn_load.pressed.connect(_on_tab_load_pressed)
 	tabs.add_child(tab_btn_load)
-
-	var btn_quit := Button.new()
-	btn_quit.text = "🚪 Keluar"
-	btn_quit.custom_minimum_size = Vector2(84, 38)
-	UIStyle.style_button(btn_quit, "danger", 13, true)
-	btn_quit.pressed.connect(func() -> void: get_tree().quit())
-	header.add_child(btn_quit)
 
 	return header
 
@@ -338,7 +514,7 @@ func _build_new_world_tab() -> Control:
 	outfit_value_lbl = _add_cycle_selector(form, "Pakaian", "baju")
 
 	var btn_rand := Button.new()
-	btn_rand.text = "🎲 Acak Penampilan"
+	btn_rand.text = "Acak Penampilan"
 	btn_rand.custom_minimum_size = Vector2(0, 32)
 	UIStyle.style_button(btn_rand, "secondary", 13, true)
 	btn_rand.pressed.connect(_randomize_appearance)
@@ -374,7 +550,7 @@ func _build_new_world_tab() -> Control:
 	seed_row.add_child(seed_edit)
 
 	var btn_rand_seed := Button.new()
-	btn_rand_seed.text = "🎲"
+	btn_rand_seed.text = "Acak"
 	btn_rand_seed.tooltip_text = "Seed acak"
 	btn_rand_seed.custom_minimum_size = Vector2(36, 32)
 	UIStyle.style_button(btn_rand_seed, "secondary", 13, true)
@@ -393,7 +569,7 @@ func _build_new_world_tab() -> Control:
 	map_vbox.add_theme_constant_override("separation", 4)
 	map_frame.add_child(map_vbox)
 
-	var cap := UIStyle.make_label("🗺 Peta Dunia 32.000×32.000 · menyambung di tepi · titik awal acak", 10, UIStyle.MUTED)
+	var cap := UIStyle.make_label("Peta Dunia 32.000×32.000 · menyambung di tepi · titik awal acak", 10, UIStyle.MUTED)
 	cap.clip_text = true
 	map_vbox.add_child(cap)
 
@@ -720,21 +896,21 @@ func _refresh_load_slots() -> void:
 		child.queue_free()
 
 	_add_save_slot_card(
-		"⚡ AUTOSAVE OTOMATIS  ·  tiap 5 menit & saat keluar",
+		"AUTOSAVE OTOMATIS  ·  tiap 5 menit & saat keluar",
 		GameManager.autosave_path(),
 		Color("#facc15")
 	)
 
 	for i in range(1, 4):
 		_add_save_slot_card(
-			"💾 SAVE MANUAL — SLOT %d" % i,
+			"SAVE MANUAL — SLOT %d" % i,
 			GameManager.get_manual_slot_path(i),
 			Color("#4ade80")
 		)
 
 	for extra_path in GameManager.get_extra_save_files():
 		_add_save_slot_card(
-			"📁 SAVE TERSIMPAN (%s)" % extra_path.get_file(),
+			"SAVE TERSIMPAN (%s)" % extra_path.get_file(),
 			extra_path,
 			Color("#38bdf8")
 		)
@@ -790,12 +966,12 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 	chips.add_theme_constant_override("v_separation", 3)
 	info_vbox.add_child(chips)
 	chips.add_child(UIStyle.pill(GameManager.era_names[era_idx], UIStyle.GOLD, 11))
-	chips.add_child(UIStyle.pill("⏱ %d mnt" % mins, UIStyle.SKY, 11))
-	chips.add_child(UIStyle.pill("🕒 %s" % str(meta.get("timestamp", "-")), UIStyle.MUTED, 11))
-	chips.add_child(UIStyle.pill("🌱 %d" % int(meta.get("world_seed", 0)), UIStyle.MOSS, 11))
-	chips.add_child(UIStyle.pill("🪵 %d" % int(res.get("kayu", 0)), UIStyle.AMBER, 11))
-	chips.add_child(UIStyle.pill("🍖 %d" % int(res.get("makanan", 0)), UIStyle.EMBER, 11))
-	chips.add_child(UIStyle.pill("🪨 %d" % int(res.get("batu", 0)), Color("#9ca3af"), 11))
+	chips.add_child(UIStyle.pill("%d mnt" % mins, UIStyle.SKY, 11))
+	chips.add_child(UIStyle.pill("%s" % str(meta.get("timestamp", "-")), UIStyle.MUTED, 11))
+	chips.add_child(UIStyle.pill("%d" % int(meta.get("world_seed", 0)), UIStyle.MOSS, 11))
+	chips.add_child(UIStyle.pill("%d" % int(res.get("kayu", 0)), UIStyle.AMBER, 11))
+	chips.add_child(UIStyle.pill("%d" % int(res.get("makanan", 0)), UIStyle.EMBER, 11))
+	chips.add_child(UIStyle.pill("%d" % int(res.get("batu", 0)), Color("#9ca3af"), 11))
 
 	var btn_load := Button.new()
 	btn_load.text = "▶ Muat"
@@ -809,7 +985,7 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 	hbox.add_child(btn_load)
 
 	var btn_del := Button.new()
-	btn_del.text = "🗑"
+	btn_del.text = "Hapus"
 	btn_del.custom_minimum_size = Vector2(52, 36)
 	btn_del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UIStyle.style_button(btn_del, "danger", 13, true)
@@ -824,7 +1000,7 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				if is_instance_valid(btn_del):
 					btn_del.set_meta("armed", false)
-					btn_del.text = "🗑"
+					btn_del.text = "Hapus"
 			)
 	)
 	hbox.add_child(btn_del)

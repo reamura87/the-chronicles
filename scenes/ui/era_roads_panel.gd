@@ -27,8 +27,8 @@ extends PanelContainer
 signal upgrade_requested(path: String)
 
 const ROAD_DEFS: Array[Dictionary] = [
-	{"id": "logam", "icon": "🔩", "name": "Jalur Logam"},
-	{"id": "lokal", "icon": "🪨", "name": "Jalur Lokal"}
+	{"id": "logam", "icon": "", "name": "Jalur Logam"},
+	{"id": "lokal", "icon": "", "name": "Jalur Lokal"}
 ]
 const BASIC_RESOURCES: Array[String] = ["kayu", "makanan", "batu"]
 const C_OK: Color = Color("#4ade80")
@@ -101,7 +101,7 @@ func _rebuild() -> void:
 		ch.queue_free()
 	var era: int = int(_sys.current_era)
 	if era >= _sys.ERAS.size() - 1:
-		_body.add_child(UIStyle.make_label("👑 Zaman tertinggi tercapai", 12, UIStyle.GOLD))
+		_body.add_child(UIStyle.make_label("Zaman tertinggi tercapai", 12, UIStyle.GOLD))
 		return
 
 	_body.add_child(_build_header(era))
@@ -120,14 +120,14 @@ func _build_header(era: int) -> Control:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 6)
 	row.add_theme_constant_override("v_separation", 3)
-	row.add_child(UIStyle.make_label("⬆ Menuju %s" % _sys.get_era_name(era + 1), 12, UIStyle.GOLD))
+	row.add_child(UIStyle.make_label("Menuju %s" % _sys.get_era_name(era + 1), 12, UIStyle.GOLD))
 	var gates: Array = _sys.ERAS[era]["req_techs"]
 	var missing: Array[String] = []
 	for id in gates:
 		if not _sys.is_gate_met(str(id)):
 			missing.append(_gate_label(str(id)))
 	if missing.is_empty():
-		row.add_child(UIStyle.pill("✔ Riset %d/%d" % [gates.size(), gates.size()], C_OK, 11))
+		row.add_child(UIStyle.pill("Riset %d/%d" % [gates.size(), gates.size()], C_OK, 11))
 	else:
 		row.add_child(UIStyle.make_label("Riset belum:", 11, C_MUTED))
 		for m in missing:
@@ -157,7 +157,7 @@ func _build_road_card(path: String, icon: String, title: String) -> Control:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 3)
 	h.add_child(col)
-	col.add_child(UIStyle.make_label("%s %s" % [icon, title], 12, UIStyle.CREAM))
+	col.add_child(UIStyle.make_label(title, 12, UIStyle.CREAM))
 
 	var costs := HFlowContainer.new()
 	costs.add_theme_constant_override("h_separation", 10)
@@ -168,7 +168,7 @@ func _build_road_card(path: String, icon: String, title: String) -> Control:
 		costs.add_child(_res_chip(str(k), GameManager.get_resource(str(k)), int(cost[k])))
 
 	var btn := Button.new()
-	btn.text = "⬆ Naik"
+	btn.text = "Naik"
 	btn.disabled = not ok
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UIStyle.style_button(btn, "primary" if ok else "secondary", 12, true)

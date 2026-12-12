@@ -1,0 +1,4 @@
+Title menu (2026-12-13). real.png = the menu from the newest save on this machine.
+The other title PNGs are the same menu with the backdrop forced to one descriptor each
+(era settlement x biome land x role) by the probe. settings/load_page/new_game_page show
+the pages behind the menu; world_hud and dialogue show in-game UI after the emoji sweep.

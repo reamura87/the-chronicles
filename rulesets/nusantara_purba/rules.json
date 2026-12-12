@@ -7,6 +7,7 @@
 	"eras": [
 		{
 			"id": "batu_tua",
+			"settlement": "camp",
 			"name": "Zaman Batu Tua",
 			"desc": "Bertahan hidup dengan memungut dahan jatuh dan kerikil. Chief masih lemah.",
 			"req_techs": [
@@ -22,6 +23,7 @@
 		},
 		{
 			"id": "batu_muda",
+			"settlement": "village",
 			"name": "Zaman Batu Muda",
 			"desc": "Perkakas batu terasah, pembagian tugas teratur, dan rumah yang lebih layak.",
 			"req_techs": [
@@ -36,6 +38,7 @@
 		},
 		{
 			"id": "perunggu",
+			"settlement": "town",
 			"name": "Zaman Perunggu",
 			"desc": "Pengolahan logam perunggu untuk menaklukkan hutan lebat.",
 			"req_techs": [
@@ -60,6 +63,7 @@
 		},
 		{
 			"id": "besi",
+			"settlement": "city",
 			"name": "Zaman Besi",
 			"desc": "Peradaban maju dengan perkakas dan senjata besi terkuat.",
 			"req_techs": []

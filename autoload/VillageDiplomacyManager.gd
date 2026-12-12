@@ -657,7 +657,7 @@ func _build_compass_ui() -> void:
 	_compass_layer.add_child(_compass_pill)
 
 	_compass_label = Label.new()
-	_compass_label.text = "🧭 Mencari desa tetangga..."
+	_compass_label.text = "Mencari desa tetangga..."
 	_compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_compass_label.add_theme_font_size_override("font_size", 11)
 	_compass_label.add_theme_color_override("font_color", Color("#fef08a"))
@@ -679,7 +679,7 @@ func _update_village_compass() -> void:
 		return
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player) or villages.is_empty():
-		_compass_label.text = "🧭 Mencari desa tetangga..."
+		_compass_label.text = "Mencari desa tetangga..."
 		return
 
 	var nearest: Dictionary = _get_nearest_village(player.global_position)
@@ -692,27 +692,27 @@ func _update_village_compass() -> void:
 	var v_name: String = str(nearest["village_name"])
 
 	if diff.length() < 140.0:
-		_compass_label.text = "🏘️ Kamu di Desa %s (Temui Kepala Desa!)" % v_name
+		_compass_label.text = "Kamu di Desa %s (Temui Kepala Desa!)" % v_name
 	else:
 		var arrow: String = _direction_to_arrow(diff)
-		_compass_label.text = "🧭 Desa %s: %dm %s  [F8: Ke Desa]" % [v_name, dist_m, arrow]
+		_compass_label.text = "Desa %s: %dm %s  [F8: Ke Desa]" % [v_name, dist_m, arrow]
 
 func _direction_to_arrow(vec: Vector2) -> String:
 	var deg: float = rad_to_deg(vec.angle())
 	if deg >= -22.5 and deg < 22.5:
-		return "➡ Timur"
+		return "Timur"
 	elif deg >= 22.5 and deg < 67.5:
 		return "↘ Tenggara"
 	elif deg >= 67.5 and deg < 112.5:
-		return "⬇ Selatan"
+		return "Selatan"
 	elif deg >= 112.5 and deg < 157.5:
 		return "↙ Barat Daya"
 	elif deg >= 157.5 or deg < -157.5:
-		return "⬅ Barat"
+		return "Barat"
 	elif deg >= -157.5 and deg < -112.5:
 		return "↖ Barat Laut"
 	elif deg >= -112.5 and deg < -67.5:
-		return "⬆ Utara"
+		return "Utara"
 	return "↗ Timur Laut"
 
 func _teleport_player_to_nearest_village() -> void:
@@ -729,14 +729,14 @@ func _teleport_player_to_nearest_village() -> void:
 # ==============================================================================
 func get_relation_status_label(rel: int) -> String:
 	if rel <= -40:
-		return "⚔️ Bermusuhan (Siap Perang)"
+		return "Bermusuhan (Siap Perang)"
 	elif rel < 0:
-		return "😠 Waspada"
+		return "Waspada"
 	elif rel < 35:
-		return "🤝 Netral"
+		return "Netral"
 	elif rel < 75:
-		return "💰 Mitra Dagang"
-	return "🛡️ Sekutu Erat"
+		return "Mitra Dagang"
+	return "Sekutu Erat"
 
 func modify_village_relation(village_id: String, delta: int) -> int:
 	if not villages.has(village_id):
@@ -858,7 +858,7 @@ func open_trade_window(village_id: String) -> void:
 	panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "⚖️ Pasar Barter — Desa %s (%s)" % [v["village_name"], GameManager.era_names[int(v["era"])]]
+	title.text = "Pasar Barter — Desa %s (%s)" % [v["village_name"], GameManager.era_names[int(v["era"])]]
 	title.add_theme_font_size_override("font_size", 15)
 	title.add_theme_color_override("font_color", Color("#fde047"))
 	vbox.add_child(title)
@@ -901,7 +901,7 @@ func open_trade_window(village_id: String) -> void:
 		vbox.add_child(btn)
 
 	var close_btn := Button.new()
-	close_btn.text = "✖ Tutup Pasar Barter"
+	close_btn.text = "Tutup Pasar Barter"
 	close_btn.pressed.connect(func() -> void:
 		layer.queue_free()
 	)

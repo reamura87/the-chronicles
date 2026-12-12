@@ -137,7 +137,7 @@ func _update_label() -> void:
 		return
 	var lines: Array[String] = [building_name]
 	if _lock_reason != "":
-		lines.append("🔒 " + _lock_reason)
+		lines.append("" + _lock_reason)
 	else:
 		if cost_kayu > 0:
 			lines.append("Kayu: %d/%d" % [paid_kayu, cost_kayu])

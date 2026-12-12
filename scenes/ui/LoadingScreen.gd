@@ -17,7 +17,7 @@ enum LoadStage {
 
 const SURVIVAL_TIPS: Array[String] = [
 	"Tips: Dekati Tenda Purba dan tekan [E] untuk mengklaimnya sebagai titik respawn.",
-	"Tips: Tekan [H] atau tombol 🍗+25 di sub-header untuk memakan daging dan memulihkan darah.",
+	"Tips: Tekan [H] atau tombol Makan di sub-header untuk memakan daging dan memulihkan darah.",
 	"Tips: Tekan [Spasi], [F], atau Klik Kiri untuk berburu fauna dan melawan predator.",
 	"Tips: Waspadai Babi Hutan, Serigala Purba, dan Harimau Gigi Pedang di hutan & dataran tinggi!",
 	"Tips: Tekan [B] untuk membuka Build Mode. Bangunan hanya bisa diletakkan di tanah datar yang aman.",
@@ -129,7 +129,7 @@ func _build_loading_ui() -> void:
 	card.add_child(vbox)
 
 	# Judul
-	var title_lbl := UIStyle.make_label("🔥 " + GameManager.GAME_TITLE.to_upper(), 26, UIStyle.GOLD)
+	var title_lbl := UIStyle.make_label("" + GameManager.GAME_TITLE.to_upper(), 26, UIStyle.GOLD)
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_lbl.add_theme_color_override("font_outline_color", Color("#3b1d05"))
 	title_lbl.add_theme_constant_override("outline_size", 6)
@@ -144,9 +144,9 @@ func _build_loading_ui() -> void:
 	pills.alignment = FlowContainer.ALIGNMENT_CENTER
 	pills.add_theme_constant_override("h_separation", 8)
 	vbox.add_child(pills)
-	pills.add_child(UIStyle.pill("🌍 %s" % GameManager.world_name, UIStyle.GOLD))
-	pills.add_child(UIStyle.pill("👤 %s" % GameManager.player_name, UIStyle.SKY))
-	pills.add_child(UIStyle.pill("🌱 Seed %d" % GameManager.world_seed, UIStyle.MOSS))
+	pills.add_child(UIStyle.pill("%s" % GameManager.world_name, UIStyle.GOLD))
+	pills.add_child(UIStyle.pill("%s" % GameManager.player_name, UIStyle.SKY))
+	pills.add_child(UIStyle.pill("Seed %d" % GameManager.world_seed, UIStyle.MOSS))
 
 	vbox.add_child(UIStyle.divider())
 
@@ -212,7 +212,6 @@ func _build_loading_ui() -> void:
 	var tip_row := HBoxContainer.new()
 	tip_row.add_theme_constant_override("separation", 10)
 	tip_panel.add_child(tip_row)
-	tip_row.add_child(UIStyle.make_label("💡", 18, UIStyle.GOLD))
 
 	tip_lbl = UIStyle.make_label(SURVIVAL_TIPS[_tip_idx], 12, UIStyle.MOSS)
 	tip_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL

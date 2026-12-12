@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: scenes/ui/TitleScene.gd 555095d57a4dd2af133acc7943cdaf6a2245962c
+Reviewed-Content-Hash: scenes/ui/MainMenu.gd 5c53545610a08c12ba00db482697833ab21cc26a
+Reviewed-Content-Hash: scenes/ui/GameSettings.gd beebbdf90a157dbad407d8f0a256fdf66fce8d6c
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd e326c104666cb78e2cfabefc9624ef3adc1510fa
+Reviewed-Content-Hash: scenes/ui/HUD.gd 603238adf727dece5674a0152f9780810be02c69

@@ -226,7 +226,7 @@ func _build_ui() -> void:
 	_craft_panel.add_child(c_vbox)
 
 	var c_title := Label.new()
-	c_title.text = "⚒  CRAFTING PERKAKAS & SENJATA"
+	c_title.text = "CRAFTING PERKAKAS & SENJATA"
 	c_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c_title.add_theme_color_override("font_color", C_CRAFT)
 	c_vbox.add_child(c_title)
@@ -234,7 +234,7 @@ func _build_ui() -> void:
 	_craft_tabs = TabContainer.new()
 	_craft_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	c_vbox.add_child(_craft_tabs)
-	for pair in [["tools", "🪓 Perkakas"], ["weapons", "⚔ Senjata"], ["armor", "🛡 Pelindung"], ["buildings", "🏠 Bangunan"]]:
+	for pair in [["tools", "Perkakas"], ["weapons", "Senjata"], ["armor", "Pelindung"], ["buildings", "Bangunan"]]:
 		var vb: VBoxContainer = _make_scroll()
 		var sc: ScrollContainer = vb.get_meta("scroll")
 		sc.name = str(pair[1])
@@ -284,7 +284,7 @@ func _build_ui() -> void:
 	title_row.add_child(_tech_header)
 
 	_debug_toggle = Button.new()
-	_debug_toggle.text = "🐞"
+	_debug_toggle.text = "Debug"
 	_debug_toggle.toggle_mode = true
 	_debug_toggle.custom_minimum_size = Vector2(28, 22)
 	_debug_toggle.add_theme_font_size_override("font_size", 11)
@@ -314,11 +314,11 @@ func _build_ui() -> void:
 	_debug_box.visible = false
 	t_vbox.add_child(_debug_box)
 	var debug_defs: Array = [
-		["🐞 Buka Semua Tech [F8]", "debug_unlock_all_techs"],
-		["🐞 Naik Zaman Gratis [F9]", "debug_force_upgrade_era"],
-		["🐞 +100 Resource", "debug_grant_resources"],
-		["🐞 Beri Semua Alat", "debug_give_all_gear"],
-		["🐞 Reset Progress", "debug_reset_progress"]
+		["Buka Semua Tech [F8]", "debug_unlock_all_techs"],
+		["Naik Zaman Gratis [F9]", "debug_force_upgrade_era"],
+		["+100 Resource", "debug_grant_resources"],
+		["Beri Semua Alat", "debug_give_all_gear"],
+		["Reset Progress", "debug_reset_progress"]
 	]
 	for d in debug_defs:
 		var b := Button.new()
@@ -437,7 +437,7 @@ func _refresh_all() -> void:
 		return
 	var sys := _get_sys()
 	_era_label.text = "[%s]" % sys.get_era_name(sys.current_era)
-	_gear_label.text = "⛏ %s  ⚔ %s  🛡 %s" % [sys.get_item_label(sys.equipped_tool), sys.get_item_label(sys.equipped_weapon), sys.get_item_label(sys.equipped_armor)]
+	_gear_label.text = "Alat: %s   Senjata: %s   Pelindung: %s" % [sys.get_item_label(sys.equipped_tool), sys.get_item_label(sys.equipped_weapon), sys.get_item_label(sys.equipped_armor)]
 	if _craft_panel.visible:
 		_refresh_craft(sys)
 	if _tech_panel.visible:
@@ -484,7 +484,7 @@ func _add_recipe_row(box: VBoxContainer, sys: Node, r: Dictionary) -> void:
 	var cost_txt: String = _format_cost(r["cost"])
 	if req_tech != "" and not sys.is_tech_unlocked(req_tech):
 		var locked_tip: String = "%s\n%s\nBiaya: %s\nButuh riset: %s [T]" % [r["name"], stat, cost_txt, sys.get_tech_name(req_tech)]
-		box.add_child(_row("🔒 %s\n%s" % [r["name"], stat],
+		box.add_child(_row("%s\n%s" % [r["name"], stat],
 			[{"text": "Terkunci", "disabled": true}], true, icon, locked_tip))
 		return
 	var dur: int = int(sys.tool_durabilities.get(id, 0))
@@ -517,13 +517,13 @@ func _fill_buildings_tab(sys: Node) -> void:
 			continue
 		var reason: String = GameManager.get_building_lock_reason(str(b_id))
 		var locked: bool = reason != ""
-		var status: String = ("🔒 " + reason) if locked else "✅ Terbuka"
+		var status: String = ("" + reason) if locked else "Terbuka"
 		var kind: String = "Rumah" if str(b.get("kategori", "")) == "rumah" else "Fasilitas"
-		box.add_child(_row("%s %s  (%s)\n%s • %s" % ["🏠" if kind == "Rumah" else "🏗", b.get("nama", b_id), _format_cost(b.get("cost", {})), kind, status], [], locked))
+		box.add_child(_row("%s  (%s)\n%s • %s" % [b.get("nama", b_id), _format_cost(b.get("cost", {})), kind, status], [], locked))
 
 func _refresh_tech(sys: Node) -> void:
 	_tech_header.modulate = Color.WHITE
-	_tech_header.text = "🔬 TEKNOLOGI — %s     ★ syarat naik zaman     [T]/[Esc] tutup" % sys.get_era_name(sys.current_era)
+	_tech_header.text = "TEKNOLOGI — %s     ★ syarat naik zaman     [T]/[Esc] tutup" % sys.get_era_name(sys.current_era)
 	_tech_tree.visible = true
 	_tech_tree.setup(sys)
 	_tech_tree.refresh()
@@ -604,13 +604,13 @@ func _diagnose() -> String:
 
 func _show_problem(msg: String) -> void:
 	var col := Color("#f87171")
-	_tech_header.text = "⚠ " + msg
+	_tech_header.text = "" + msg
 	_tech_header.modulate = col
 	_tech_tree.visible = false
 	_roads_panel.visible = false
 	for key in _craft_lists.keys():
 		var box: VBoxContainer = _craft_lists[key]
 		_clear(box)
-		box.add_child(_hint_label("⚠ " + msg))
+		box.add_child(_hint_label("" + msg))
 	_debug_toggle.visible = false
 	_debug_box.visible = false

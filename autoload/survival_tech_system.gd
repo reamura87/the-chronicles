@@ -479,7 +479,7 @@ func get_tech_requires_text(tech: Dictionary) -> String:
 	var names: Array[String] = []
 	for rid in tech.get("requires", []):
 		var done: bool = is_requirement_met(tech, str(rid))
-		names.append("%s%s" % ["✔ " if done else "", get_requirement_name(tech, str(rid))])
+		names.append("%s%s" % ["" if done else "", get_requirement_name(tech, str(rid))])
 	return "Butuh: " + ", ".join(names) if not names.is_empty() else ""
 
 func can_research(tech_id: String) -> Dictionary:

@@ -258,10 +258,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L:
 		current_preset = (current_preset + 1) % 4
 		var preset_names: Array[String] = [
-			"☀️ Pencahayaan [L]: Siang Cerah Realistis",
-			"🌅 Pencahayaan [L]: Senja Emas (Golden Hour)",
-			"🌙 Pencahayaan [L]: Malam Api Unggun",
-			"🔄 Pencahayaan [L]: Siklus Siang-Malam Otomatis"
+			"Pencahayaan [L]: Siang Cerah Realistis",
+			"Pencahayaan [L]: Senja Emas (Golden Hour)",
+			"Pencahayaan [L]: Malam Api Unggun",
+			"Pencahayaan [L]: Siklus Siang-Malam Otomatis"
 		]
 		_show_preset_banner(preset_names[current_preset])
 

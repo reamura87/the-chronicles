@@ -69,7 +69,7 @@ func _ready() -> void:
 
 	if building_id == "tenda_purba":
 		home_badge_lbl = Label.new()
-		home_badge_lbl.text = "🏠 Tempat Tinggal"
+		home_badge_lbl.text = "Tempat Tinggal"
 		home_badge_lbl.position = Vector2(-52, -138)
 		home_badge_lbl.add_theme_font_size_override("font_size", 11)
 		home_badge_lbl.add_theme_color_override("font_color", Color("#fde047"))

@@ -135,7 +135,7 @@ func _build_touch_ui() -> void:
 
 	# Tombol Utama Gabungan: Aksi / Tebang [F] + Bicara / Interaksi [E]
 	_btn_action = _create_circle_button(
-		"⚡", "AKSI", Color("#b45309"), Color("#fde68a"), 92.0,
+		"", "AKSI", Color("#b45309"), Color("#fde68a"), 92.0,
 		func(pressed: bool) -> void:
 			_set_virtual_key(KEY_E, pressed)
 			_set_virtual_action("interact", pressed)
@@ -148,7 +148,7 @@ func _build_touch_ui() -> void:
 
 	# Tombol Makan Pulihkan Stamina [H] + Lencana Stok
 	_btn_eat = _create_circle_button(
-		"🍖", "MAKAN", Color("#15803d"), Color("#bbf7d0"), 68.0,
+		"", "MAKAN", Color("#15803d"), Color("#bbf7d0"), 68.0,
 		func(pressed: bool) -> void:
 			_set_virtual_key(KEY_H, pressed)
 			_set_virtual_action("eat", pressed)

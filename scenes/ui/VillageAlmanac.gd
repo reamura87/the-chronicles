@@ -54,7 +54,7 @@ func _build(v: Dictionary) -> void:
 	var pv: Dictionary = _pop_village(v)
 	var head := HBoxContainer.new()
 	col.add_child(head)
-	var title := UIStyle.make_label("🏘️ Desa %s" % v["village_name"], 20, UIStyle.GOLD)
+	var title := UIStyle.make_label("Desa %s" % v["village_name"], 20, UIStyle.GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var close := Button.new()
@@ -145,7 +145,7 @@ func _member(c: Dictionary, relation: String) -> void:
 		return
 	var age: int = GameManager.character_age(str(c["id"]))
 	var dead: bool = c["died"] != null
-	_row(relation, "%s %s · %s" % ["♀" if str(c["gender"]) == "perempuan" else "♂", c["name"],
+	_row(relation, "%s · %s" % [c["name"],
 		("wafat pada usia %d" % age) if dead else ("%d tahun" % age)])
 
 

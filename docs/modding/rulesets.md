@@ -190,6 +190,10 @@ Eras, tech tree, crafting recipes, buildings and their costs, starting
 resources — today's `ERAS`, `TECH_TREE` and `CRAFTING_RECIPES` tables in
 `autoload/survival_tech_system.gd`, moved as they are.
 
+Each era may name a `settlement` style: `camp`, `village`, `town` or `city`. The
+main menu draws the last save's home in that style (`scenes/ui/TitleScene.gd`); an
+era without one uses the style at its own position in that list.
+
 ## text/<lang>.json
 
 A flat map from key to string, plus dialogue lines grouped by situation:

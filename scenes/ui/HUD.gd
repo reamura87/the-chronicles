@@ -5,12 +5,12 @@ const GRID_SIZE: float = 32.0
 # Tema HUD per zaman (indeks = GameManager.current_era; zaman di luar daftar memakai tema terakhir).
 # Zaman awal: hangat & membulat (tanah/api). Zaman maju: lebih dingin & bersudut tegas.
 const ERA_THEMES: Array[Dictionary] = [
-	{ "glyph": "🔥", "accent": Color("#f59e0b"), "bg": Color(0.10, 0.075, 0.05), "edge": Color("#6b4a2a"), "text": Color("#fff3d6"), "radius": 9 },
-	{ "glyph": "⚒", "accent": Color("#d98a4a"), "bg": Color(0.11, 0.08, 0.06), "edge": Color("#8a5a35"), "text": Color("#fde7cf"), "radius": 6 },
-	{ "glyph": "⚔", "accent": Color("#7dd3fc"), "bg": Color(0.07, 0.09, 0.12), "edge": Color("#475569"), "text": Color("#e2f1fb"), "radius": 4 },
-	{ "glyph": "♛", "accent": Color("#c4b5fd"), "bg": Color(0.09, 0.07, 0.12), "edge": Color("#6d5aa8"), "text": Color("#efeaff"), "radius": 3 },
-	{ "glyph": "⚜", "accent": Color("#f87171"), "bg": Color(0.12, 0.07, 0.07), "edge": Color("#8b3a3a"), "text": Color("#ffe4e4"), "radius": 2 },
-	{ "glyph": "⚙", "accent": Color("#34d399"), "bg": Color(0.06, 0.10, 0.09), "edge": Color("#2f7a63"), "text": Color("#dcfce7"), "radius": 2 }
+	{ "glyph": "", "accent": Color("#f59e0b"), "bg": Color(0.10, 0.075, 0.05), "edge": Color("#6b4a2a"), "text": Color("#fff3d6"), "radius": 9 },
+	{ "glyph": "", "accent": Color("#d98a4a"), "bg": Color(0.11, 0.08, 0.06), "edge": Color("#8a5a35"), "text": Color("#fde7cf"), "radius": 6 },
+	{ "glyph": "", "accent": Color("#7dd3fc"), "bg": Color(0.07, 0.09, 0.12), "edge": Color("#475569"), "text": Color("#e2f1fb"), "radius": 4 },
+	{ "glyph": "", "accent": Color("#c4b5fd"), "bg": Color(0.09, 0.07, 0.12), "edge": Color("#6d5aa8"), "text": Color("#efeaff"), "radius": 3 },
+	{ "glyph": "", "accent": Color("#f87171"), "bg": Color(0.12, 0.07, 0.07), "edge": Color("#8b3a3a"), "text": Color("#ffe4e4"), "radius": 2 },
+	{ "glyph": "", "accent": Color("#34d399"), "bg": Color(0.06, 0.10, 0.09), "edge": Color("#2f7a63"), "text": Color("#dcfce7"), "radius": 2 }
 ]
 const DIM_TEXT: Color = Color("#8a7c68")
 
@@ -304,7 +304,7 @@ func _setup_hud_nodes() -> void:
 	right_cluster.add_child(r_row)
 
 	upgrade_btn = Button.new()
-	upgrade_btn.text = "⬆ Zaman"
+	upgrade_btn.text = "Zaman"
 	upgrade_btn.tooltip_text = "Naik ke zaman berikutnya (butuh resource)"
 	upgrade_btn.custom_minimum_size = Vector2(0, 28)
 	upgrade_btn.add_theme_font_size_override("font_size", 12)
@@ -313,7 +313,7 @@ func _setup_hud_nodes() -> void:
 	r_row.add_child(upgrade_btn)
 
 	build_toggle_btn = Button.new()
-	build_toggle_btn.text = "🔨 Bangun"
+	build_toggle_btn.text = "Bangun"
 	build_toggle_btn.tooltip_text = "Mode bangun [B]"
 	build_toggle_btn.custom_minimum_size = Vector2(0, 28)
 	build_toggle_btn.add_theme_font_size_override("font_size", 12)
@@ -322,7 +322,7 @@ func _setup_hud_nodes() -> void:
 	r_row.add_child(build_toggle_btn)
 
 	var menu_btn := Button.new()
-	menu_btn.text = "💾 Menu"
+	menu_btn.text = "Menu"
 	menu_btn.tooltip_text = "Simpan / Muat / Keluar"
 	menu_btn.custom_minimum_size = Vector2(0, 28)
 	menu_btn.add_theme_font_size_override("font_size", 12)
@@ -381,7 +381,7 @@ func _setup_hud_nodes() -> void:
 	hp_holder.add_child(hp_label)
 
 	heal_btn = Button.new()
-	heal_btn.text = "🍗"
+	heal_btn.text = "Makan"
 	heal_btn.custom_minimum_size = Vector2(26, 20)
 	heal_btn.add_theme_font_size_override("font_size", 11)
 	heal_btn.tooltip_text = "Makan 2 Makanan untuk memulihkan +25 HP [H]"
@@ -579,7 +579,7 @@ func _on_toggle_build_mode() -> void:
 	build_panel.visible = GameManager.is_building_mode
 	grid_overlay.visible = GameManager.is_building_mode
 	if build_toggle_btn:
-		build_toggle_btn.text = "✖ Tutup" if GameManager.is_building_mode else "🔨 Bangun"
+		build_toggle_btn.text = "Tutup" if GameManager.is_building_mode else "Bangun"
 	if GameManager.is_building_mode:
 		_rebuild_building_cards()
 		grid_overlay.queue_redraw()
@@ -679,7 +679,7 @@ func _get_footprint_world_rect(anchor_cell: Vector2i, b_id: String) -> Rect2:
 func _start_building_drag(b_id: String, start_screen_pos: Vector2) -> void:
 	var lock_msg: String = GameManager.get_building_lock_reason(b_id)
 	if lock_msg != "":
-		_show_toast_notification("🔒 %s — buka teknologinya dengan [T]" % lock_msg)
+		_show_toast_notification("%s — buka teknologinya dengan [T]" % lock_msg)
 		return
 	if not GameManager.can_afford_building(b_id):
 		_show_toast_notification("Resource belum cukup untuk bangunan ini.")
@@ -932,7 +932,7 @@ func _refresh_ui(_arg1 = null, _arg2 = null) -> void:
 		_restyle_all()
 
 	if era_label:
-		era_label.text = "%s %s" % [str(_th["glyph"]), GameManager.era_names[era_now]]
+		era_label.text = GameManager.era_names[era_now]
 
 	if warga_label:
 		warga_label.text = str(GameManager.get_recruited_villager_count())
@@ -1005,7 +1005,7 @@ func _show_toast_notification(msg: String) -> void:
 		Color(0.06, 0.07, 0.06, 0.9), Color(accent.r, accent.g, accent.b, 0.8), 1, int(_th["radius"]), 12.0, 6.0))
 	toast_box.add_child(toast)
 
-	var lbl := _make_label("✦ " + msg, 12, Color("#f4f1e6"))
+	var lbl := _make_label("" + msg, 12, Color("#f4f1e6"))
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	lbl.custom_minimum_size = Vector2(300, 0)
@@ -1050,13 +1050,13 @@ func _build_in_game_save_menu() -> void:
 
 	var top_row := HBoxContainer.new()
 	vbox.add_child(top_row)
-	var title := _make_label("💾 Simpan & Muat — %s" % GameManager.world_name, 15, _th["accent"])
+	var title := _make_label("Simpan & Muat — %s" % GameManager.world_name, 15, _th["accent"])
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
 	top_row.add_child(title)
 
 	var close_btn := Button.new()
-	close_btn.text = "✖"
+	close_btn.text = "✕"
 	close_btn.custom_minimum_size = Vector2(32, 28)
 	close_btn.pressed.connect(func() -> void: save_menu_overlay.visible = false)
 	_reg_btn(close_btn)
@@ -1072,7 +1072,7 @@ func _build_in_game_save_menu() -> void:
 	vbox.add_child(bottom_row)
 
 	var to_menu_btn := Button.new()
-	to_menu_btn.text = "🏠 Autosave & Menu Utama"
+	to_menu_btn.text = "Autosave & Menu Utama"
 	to_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	to_menu_btn.custom_minimum_size = Vector2(0, 34)
 	to_menu_btn.pressed.connect(func() -> void:
@@ -1085,7 +1085,7 @@ func _build_in_game_save_menu() -> void:
 	bottom_row.add_child(to_menu_btn)
 
 	var quit_btn := Button.new()
-	quit_btn.text = "🚪 Autosave & Keluar"
+	quit_btn.text = "Autosave & Keluar"
 	quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quit_btn.custom_minimum_size = Vector2(0, 34)
 	quit_btn.pressed.connect(func() -> void:
@@ -1099,9 +1099,9 @@ func _refresh_in_game_save_slots() -> void:
 	for c in save_slots_box.get_children():
 		c.queue_free()
 
-	_add_in_game_slot_row("⚡ Autosave (tiap 5 menit & saat keluar)", GameManager.autosave_path(), -1)
+	_add_in_game_slot_row("Autosave (tiap 5 menit & saat keluar)", GameManager.autosave_path(), -1)
 	for i in range(1, 4):
-		_add_in_game_slot_row("💾 Slot Manual %d" % i, GameManager.get_manual_slot_path(i), i)
+		_add_in_game_slot_row("Slot Manual %d" % i, GameManager.get_manual_slot_path(i), i)
 
 
 func _add_in_game_slot_row(label_txt: String, path: String, manual_slot_idx: int) -> void:
@@ -1177,7 +1177,7 @@ func _refresh_job() -> void:
 	var prog: Array[String] = []
 	for r in j["quota"]:
 		prog.append("%d/%d %s" % [int(jb.delivered.get(r, 0)), int(j["quota"][r]), r])
-	job_label.text = "🛠️ %s · %s" % [jb.title(jb.job_id), ", ".join(prog)]
+	job_label.text = "%s · %s" % [jb.title(jb.job_id), ", ".join(prog)]
 	var pay: Array[String] = []
 	for r in j["pay"]:
 		pay.append("%d %s" % [int(j["pay"][r]), r])
@@ -1191,7 +1191,7 @@ func _refresh_date() -> void:
 	var tm: Node = get_node_or_null("/root/TimeManager")
 	if tm == null:
 		return
-	date_label.text = "📅 %s · usia %d" % [tm.get_date_text(), GameManager.get_chief_age()]
+	date_label.text = "%s · usia %d" % [tm.get_date_text(), GameManager.get_chief_age()]
 
 
 func _on_player_died() -> void:
@@ -1225,7 +1225,7 @@ func _on_player_died() -> void:
 		vbox.add_child(death_desc_lbl)
 
 		var respawn_btn := Button.new()
-		respawn_btn.text = "👑 Lanjutkan sebagai Pewaris"
+		respawn_btn.text = "Lanjutkan sebagai Pewaris"
 		respawn_btn.custom_minimum_size = Vector2(0, 40)
 		respawn_btn.pressed.connect(func() -> void:
 			death_overlay.visible = false
@@ -1238,9 +1238,9 @@ func _on_player_died() -> void:
 	var next_chief: Dictionary = GameManager.ensure_heir()
 	var old_age: bool = GameManager.last_death_cause == "usia_tua"
 	if old_age:
-		death_title_lbl.text = "🕯 %s WAFAT KARENA USIA TUA" % GameManager.player_name.to_upper()
+		death_title_lbl.text = "%s WAFAT KARENA USIA TUA" % GameManager.player_name.to_upper()
 	else:
-		death_title_lbl.text = "💀 %s TEWAS!" % GameManager.player_name.to_upper()
+		death_title_lbl.text = "%s TEWAS!" % GameManager.player_name.to_upper()
 	var where: String = "di Tenda Tempat Tinggal yang telah diklaim" if GameManager.has_home_tent else "di Titik Awal desa"
 	var lead_in: String = ("Pada usia %d tahun, garis kepemimpinan berpindah.\n" % GameManager.get_chief_age()) if old_age else ("Garis kepemimpinan berpindah ke pewaris.\n")
 	death_desc_lbl.text = "%s%s (usia %d) melanjutkan sebagai kepala desa %s.\nSumber daya, teknologi, zaman, dan bangunan desa diwarisi." % [
@@ -1346,7 +1346,7 @@ func _build_npc_dialog_ui() -> void:
 	info_col.add_child(npc_chance_lbl)
 
 	var close_btn := Button.new()
-	close_btn.text = "✖"
+	close_btn.text = "✕"
 	close_btn.custom_minimum_size = Vector2(30, 30)
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	close_btn.pressed.connect(func() -> void:
@@ -1375,7 +1375,7 @@ func _build_npc_dialog_ui() -> void:
 	vbox.add_child(act_grid)
 
 	var chat_btn := Button.new()
-	chat_btn.text = "💬 Mengobrol (+Rel)"
+	chat_btn.text = "Mengobrol (+Rel)"
 	chat_btn.custom_minimum_size = Vector2(0, 34)
 	chat_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chat_btn.pressed.connect(func() -> void:
@@ -1387,7 +1387,7 @@ func _build_npc_dialog_ui() -> void:
 	act_grid.add_child(chat_btn)
 
 	var gift_food_btn := Button.new()
-	gift_food_btn.text = "🍖 Beri 3 Makanan (+18)"
+	gift_food_btn.text = "Beri 3 Makanan (+18)"
 	gift_food_btn.custom_minimum_size = Vector2(0, 34)
 	gift_food_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gift_food_btn.pressed.connect(func() -> void:
@@ -1400,7 +1400,7 @@ func _build_npc_dialog_ui() -> void:
 	act_grid.add_child(gift_food_btn)
 
 	var gift_wood_btn := Button.new()
-	gift_wood_btn.text = "🪵 Beri 3 Kayu (+15)"
+	gift_wood_btn.text = "Beri 3 Kayu (+15)"
 	gift_wood_btn.custom_minimum_size = Vector2(0, 34)
 	gift_wood_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gift_wood_btn.pressed.connect(func() -> void:
@@ -1429,7 +1429,7 @@ func _refresh_npc_dialog(custom_speech: String = "") -> void:
 	if not is_instance_valid(active_npc):
 		return
 	var is_fem: bool = (active_npc.gender == "perempuan")
-	var gender_txt: String = "♀ Perempuan" if is_fem else "♂ Laki-laki"
+	var gender_txt: String = "Perempuan" if is_fem else "Laki-laki"
 	var status_txt: String = "Warga Desa" if active_npc.is_recruited else "Kandidat Warga"
 
 	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
@@ -1446,12 +1446,12 @@ func _refresh_npc_dialog(custom_speech: String = "") -> void:
 
 	var chance: int = active_npc.get_recruit_chance_percent()
 	if active_npc.is_recruited:
-		npc_chance_lbl.text = "✔ Sudah menetap di desamu & membantu mengumpulkan resource."
-		npc_recruit_btn.text = "✔ Sudah Warga Desa"
+		npc_chance_lbl.text = "Sudah menetap di desamu & membantu mengumpulkan resource."
+		npc_recruit_btn.text = "Sudah Warga Desa"
 		npc_recruit_btn.disabled = true
 	else:
 		npc_chance_lbl.text = "Peluang diajak ke desa: %d%%" % chance
-		npc_recruit_btn.text = "🏘️ Ajak ke Desa (%d%%)" % chance
+		npc_recruit_btn.text = "Ajak ke Desa (%d%%)" % chance
 		npc_recruit_btn.disabled = false
 
 	if custom_speech != "":
@@ -1597,7 +1597,7 @@ func _rebuild_building_cards() -> void:
 
 		var cost_lbls: Array[Dictionary] = []
 		if locked:
-			var lock_lbl := _make_label("🔒 " + lock_reason, 10, Color("#fca5a5"))
+			var lock_lbl := _make_label("" + lock_reason, 10, Color("#fca5a5"))
 			lock_lbl.clip_text = true
 			lock_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			vbox.add_child(lock_lbl)

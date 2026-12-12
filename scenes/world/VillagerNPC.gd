@@ -297,7 +297,7 @@ func _ready() -> void:
 func _on_era_changed(_arg1 = null) -> void:
 	_last_tex_key = ""
 	_update_visual()
-	_spawn_floating_text("✨ Pakaian Zaman Baru!", Color("#fde047"))
+	_spawn_floating_text("Pakaian Zaman Baru!", Color("#fde047"))
 
 ## Whether the player stands close enough to talk ([E]).
 func is_player_near() -> bool:
@@ -336,27 +336,26 @@ func status_text() -> String:
 func _refresh_nameplate() -> void:
 	if not name_lbl:
 		return
-	var g_icon: String = "♀" if gender == "perempuan" else "♂"
 	if _crippled:
-		name_lbl.text = "%s %s (Cacat)" % [g_icon, npc_name]
+		name_lbl.text = "%s (Cacat)" % [npc_name]
 		name_lbl.add_theme_color_override("font_color", WOUNDED_NAME_COLOR)
 	elif is_wounded:
-		name_lbl.text = "%s %s (Terluka %d)" % [g_icon, npc_name, hp]
+		name_lbl.text = "%s (Terluka %d)" % [npc_name, hp]
 		name_lbl.add_theme_color_override("font_color", WOUNDED_NAME_COLOR)
 	elif hp < MAX_HP:
-		name_lbl.text = "%s %s (HP %d)" % [g_icon, npc_name, hp]
+		name_lbl.text = "%s (HP %d)" % [npc_name, hp]
 		name_lbl.add_theme_color_override("font_color", BLOOD_TEXT_COLOR)
 	elif is_on_strike():
-		name_lbl.text = "%s %s (Mogok)" % [g_icon, npc_name]
+		name_lbl.text = "%s (Mogok)" % [npc_name]
 		name_lbl.add_theme_color_override("font_color", STRIKE_NAME_COLOR)
 	elif is_grieving():
-		name_lbl.text = "%s %s (Berduka)" % [g_icon, npc_name]
+		name_lbl.text = "%s (Berduka)" % [npc_name]
 		name_lbl.add_theme_color_override("font_color", GRIEF_NAME_COLOR)
 	elif is_recruited:
-		name_lbl.text = "%s %s (Warga)" % [g_icon, npc_name]
+		name_lbl.text = "%s (Warga)" % [npc_name]
 		name_lbl.add_theme_color_override("font_color", Color("#86efac"))
 	else:
-		name_lbl.text = "%s %s [Rel:%d]" % [g_icon, npc_name, relationship]
+		name_lbl.text = "%s [Rel:%d]" % [npc_name, relationship]
 		name_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
 
 func _on_npc_clicked(_vp: Node, event: InputEvent, _shape: int) -> void:
@@ -1140,7 +1139,7 @@ func attempt_recruit() -> Dictionary:
 		is_recruited = true
 		relationship = maxi(relationship, 60)
 		_refresh_nameplate()
-		_spawn_floating_text("🎉 Bergabung ke Desa!", Color("#facc15"))
+		_spawn_floating_text("Bergabung ke Desa!", Color("#facc15"))
 		GameManager.villagers_changed.emit()
 		return {
 			"success": true,

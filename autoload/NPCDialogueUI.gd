@@ -36,18 +36,18 @@ const NAV_FAMILIES := [["news_food", "news_safe", "news_season"], ["fv_history",
 
 const JOBS := {
 	"paleolitikum": {
-		"food": {"name": "Pemburu", "icon": "🍖", "desc": "berburu dan mengumpulkan makanan"},
-		"wood": {"name": "Pengumpul Kayu", "icon": "🪵", "desc": "mencari kayu bakar dan bahan bangunan"},
-		"stone": {"name": "Pemecah Batu", "icon": "🪨", "desc": "memecah batu api dan membuat perkakas"},
-		"guard": {"name": "Penjaga Api", "icon": "🛡️", "desc": "berjaga di api dan mulut gua"},
-		"craft": {"name": "Penyamak Kulit", "icon": "🧶", "desc": "menyamak kulit dan membuat pakaian"}
+		"food": {"name": "Pemburu", "icon": "", "desc": "berburu dan mengumpulkan makanan"},
+		"wood": {"name": "Pengumpul Kayu", "icon": "", "desc": "mencari kayu bakar dan bahan bangunan"},
+		"stone": {"name": "Pemecah Batu", "icon": "", "desc": "memecah batu api dan membuat perkakas"},
+		"guard": {"name": "Penjaga Api", "icon": "", "desc": "berjaga di api dan mulut gua"},
+		"craft": {"name": "Penyamak Kulit", "icon": "", "desc": "menyamak kulit dan membuat pakaian"}
 	},
 	"neolitikum": {
-		"food": {"name": "Petani", "icon": "🌾", "desc": "menggarap ladang dan memanen hasilnya"},
-		"wood": {"name": "Penebang", "icon": "🪓", "desc": "menebang kayu untuk gubuk dan pagar"},
-		"stone": {"name": "Penambang Batu", "icon": "⛏️", "desc": "menggali dan memahat batu"},
-		"guard": {"name": "Penjaga Gerbang", "icon": "🛡️", "desc": "menjaga gerbang, pagar, dan lumbung"},
-		"craft": {"name": "Pembuat Tembikar", "icon": "🏺", "desc": "membentuk tembikar dan menenun serat"}
+		"food": {"name": "Petani", "icon": "", "desc": "menggarap ladang dan memanen hasilnya"},
+		"wood": {"name": "Penebang", "icon": "", "desc": "menebang kayu untuk gubuk dan pagar"},
+		"stone": {"name": "Penambang Batu", "icon": "", "desc": "menggali dan memahat batu"},
+		"guard": {"name": "Penjaga Gerbang", "icon": "", "desc": "menjaga gerbang, pagar, dan lumbung"},
+		"craft": {"name": "Pembuat Tembikar", "icon": "", "desc": "membentuk tembikar dan menenun serat"}
 	}
 }
 
@@ -457,8 +457,8 @@ func _normalize_era(v: Variant) -> String:
 func _build_themes() -> Dictionary:
 	return {
 		ERA_PALEO: {
-			"label": "🔥  ZAMAN BATU TUA  ·  Paleolitikum",
-			"icon": "🔥",
+			"label": "ZAMAN BATU TUA  ·  Paleolitikum",
+			"icon": "",
 			"dim": Color(0.035, 0.02, 0.015, 0.58),
 			"glow": Color(1.0, 0.42, 0.10, 0.30),
 			"bg": Color("#231a15"),
@@ -479,8 +479,8 @@ func _build_themes() -> Dictionary:
 			"border_w": 5
 		},
 		ERA_NEO: {
-			"label": "🌾  ZAMAN BATU BARU  ·  Neolitikum",
-			"icon": "🌾",
+			"label": "ZAMAN BATU BARU  ·  Neolitikum",
+			"icon": "",
 			"dim": Color(0.04, 0.07, 0.03, 0.40),
 			"glow": Color(1.0, 0.88, 0.45, 0.22),
 			"bg": Color("#1f2a1c"),
@@ -1368,10 +1368,9 @@ func _refresh_npc_header_and_portrait() -> void:
 		gen.call("request_variant_prebuilds", _current_npc, _current_expression)
 		_frame_key = ""
 		_update_portrait_frame(0.0)
-		_recipe_lbl.text = "🎨 Potret Komposit: " + str(gen.call("format_recipe_badge", recipe))
+		_recipe_lbl.text = "Potret Komposit: " + str(gen.call("format_recipe_badge", recipe))
 
 	var gender: String = str(_current_npc.get("gender") if _current_npc.get("gender") != null else "perempuan")
-	var g_icon: String = "♀" if gender == "perempuan" else "♂"
 	var nm: String = _npc_name()
 	_trait_lbl.text = "• " + _npc_trait()
 
@@ -1380,13 +1379,13 @@ func _refresh_npc_header_and_portrait() -> void:
 		var vm: Node = _vmgr()
 		rel_shown = _village_relation()
 		var status_v: String = str(vm.call("get_relation_status_label", rel_shown)) if (vm and vm.has_method("get_relation_status_label")) else "Netral"
-		_name_lbl.text = "%s %s%s" % [g_icon, nm, " ★ Kepala" if _is_chief() else ""]
-		_rel_lbl.text = "🏛 Relasi %d · %s" % [rel_shown, status_v]
+		_name_lbl.text = "%s%s" % [nm, " ★ Kepala" if _is_chief() else ""]
+		_rel_lbl.text = "Relasi %d · %s" % [rel_shown, status_v]
 	else:
 		rel_shown = _relationship()
 		var rel_title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Kenalan"
-		_name_lbl.text = "%s %s%s" % [g_icon, nm, " • Warga Desa" if _is_recruited() else ""]
-		_rel_lbl.text = "♥ %d · %s" % [rel_shown, rel_title]
+		_name_lbl.text = "%s%s" % [nm, " • Warga Desa" if _is_recruited() else ""]
+		_rel_lbl.text = "Relasi %d · %s" % [rel_shown, rel_title]
 
 	var tw := create_tween()
 	tw.tween_property(_rel_bar, "value", float(rel_shown), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1439,28 +1438,28 @@ func _get_greeting_pages() -> Array:
 func _hub_choices() -> Array:
 	var c: Array = []
 	if _is_foreign():
-		c.append(_go("💬 Berbicara Santai", "fv_casual"))
-		c.append(_go("🎁 Memberi Hadiah (Upeti)", "gift"))
-		c.append(_go("🏛️ Tentang Desa & Diplomasi", "fv_village"))
+		c.append(_go("Berbicara Santai", "fv_casual"))
+		c.append(_go("Memberi Hadiah (Upeti)", "gift"))
+		c.append(_go("Tentang Desa & Diplomasi", "fv_village"))
 		if _is_chief():
-			c.append(_go("🛠️ Pekerjaan", "pjob"))
-		c.append(_go("⚔️ Konflik", "conflict"))
+			c.append(_go("Pekerjaan", "pjob"))
+		c.append(_go("Konflik", "conflict"))
 	elif _is_recruited():
-		c.append(_go("💬 Berbicara Santai", "casual"))
-		c.append(_go("🎁 Memberi Hadiah", "gift"))
-		c.append(_go("🏡 Tentang Desa", "village"))
-		c.append(_go("⚔️ Konflik", "conflict"))
+		c.append(_go("Berbicara Santai", "casual"))
+		c.append(_go("Memberi Hadiah", "gift"))
+		c.append(_go("Tentang Desa", "village"))
+		c.append(_go("Konflik", "conflict"))
 	else:
 		var chance: int = int(_current_npc.call("get_recruit_chance_percent")) if _current_npc.has_method("get_recruit_chance_percent") else 25
-		c.append(_go("💬 Berbicara Santai", "casual"))
-		c.append(_go("🎁 Memberi Hadiah", "gift"))
-		c.append(_act("🤝 Ajak Bergabung ke Desa (%d%%)" % chance, "recruit"))
-		c.append(_go("⚔️ Konflik", "conflict"))
-	c.append(_act("🚪 Keluar", "close"))
+		c.append(_go("Berbicara Santai", "casual"))
+		c.append(_go("Memberi Hadiah", "gift"))
+		c.append(_act("Ajak Bergabung ke Desa (%d%%)" % chance, "recruit"))
+		c.append(_go("Konflik", "conflict"))
+	c.append(_act("Keluar", "close"))
 	return c
 
 func _back_choice() -> Dictionary:
-	return _go("↩ Kembali", "__back")
+	return _go("Kembali", "__back")
 
 func _menu_node(p_paleo: String, p_neo: String, choices: Array, menu: String) -> Dictionary:
 	return {"pages": _fmt_pages([str(_pick(p_paleo, p_neo))]), "expr": "netral", "choices": choices, "menu": menu, "menu_only": true}
@@ -1548,53 +1547,53 @@ func _expel_npc() -> void:
 # ---------------------------------------------------------------- MENU NODES
 func _node_casual() -> Dictionary:
 	var c: Array = [
-		_go("📖 Latar Belakang", "about"),
-		_go("🪪 Status & Kondisi", "status"),
-		_go("💭 Impian & Kekhawatiran", "dream"),
-		_go("🍃 Tanya Kabar", "news"),
-		_go("📜 Kisah Leluhur", "lore"),
-		_act("🗨️ Obrolan Ringan (+♥)", "chat"),
+		_go("Latar Belakang", "about"),
+		_go("Status & Kondisi", "status"),
+		_go("Impian & Kekhawatiran", "dream"),
+		_go("Tanya Kabar", "news"),
+		_go("Kisah Leluhur", "lore"),
+		_act("Obrolan Ringan (+relasi)", "chat"),
 		_back_choice()
 	]
-	return _menu_node("“Mau mengobrol? Duduklah dekat api, kita bicara santai.”", "“Santai saja. Mau bicara soal apa?”", c, "💬 Berbicara Santai")
+	return _menu_node("“Mau mengobrol? Duduklah dekat api, kita bicara santai.”", "“Santai saja. Mau bicara soal apa?”", c, "Berbicara Santai")
 
 func _node_fv_casual() -> Dictionary:
 	var c: Array = [
-		_act("💬 Berbincang Keadaan Desa (+4)", "village_chat"),
-		_go("🏛️ Sejarah Desa", "fv_history"),
-		_go("🪶 Adat & Kebiasaan", "fv_customs"),
-		_go("⚠️ Ancaman di Sekitar", "fv_threat"),
-		_go("📜 Dengar Sebuah Kisah", "lore"),
-		_go("📖 Tentang Lawan Bicara", "about"),
+		_act("Berbincang Keadaan Desa (+4)", "village_chat"),
+		_go("Sejarah Desa", "fv_history"),
+		_go("Adat & Kebiasaan", "fv_customs"),
+		_go("Ancaman di Sekitar", "fv_threat"),
+		_go("Dengar Sebuah Kisah", "lore"),
+		_go("Tentang Lawan Bicara", "about"),
 		_back_choice()
 	]
-	return _menu_node("“Kau ingin bertukar kabar? Silakan, tamu.”", "“Mari bercakap-cakap. Apa yang ingin kau tahu?”", c, "💬 Berbicara Santai")
+	return _menu_node("“Kau ingin bertukar kabar? Silakan, tamu.”", "“Mari bercakap-cakap. Apa yang ingin kau tahu?”", c, "Berbicara Santai")
 
 func _node_village() -> Dictionary:
 	var c: Array = [
-		_go("📋 Beri Tugas Hari Ini", "task"),
-		_go("🔄 Mutasi Pekerjaan", "transfer"),
-		_go("🧾 Kewajiban Desa", "duty"),
-		_go("📊 Laporan Kinerja & Desa", "report"),
-		_go("🎓 Minta Nasihat / Usul", "advice"),
-		_act("🏅 Beri Penghargaan (+5 ♥)", "praise", not _flags.get("praise", false), "Hanya sekali per percakapan"),
+		_go("Beri Tugas Hari Ini", "task"),
+		_go("Mutasi Pekerjaan", "transfer"),
+		_go("Kewajiban Desa", "duty"),
+		_go("Laporan Kinerja & Desa", "report"),
+		_go("Minta Nasihat / Usul", "advice"),
+		_act("Beri Penghargaan (+5 relasi)", "praise", not _flags.get("praise", false), "Hanya sekali per percakapan"),
 		_back_choice()
 	]
 	# Story 011: a recent death in the village is the first thing they bring up
 	var death_line: String = GameManager.death_talk_line()
 	if death_line != "":
-		return _menu_node("“%s”" % death_line, "“%s”" % death_line, c, "🏡 Tentang Desa")
-	return _menu_node("“Urusan suku, ya? Katakan, Kepala Desa.”", "“Soal desa? Aku siap menerima perintahmu.”", c, "🏡 Tentang Desa")
+		return _menu_node("“%s”" % death_line, "“%s”" % death_line, c, "Tentang Desa")
+	return _menu_node("“Urusan suku, ya? Katakan, Kepala Desa.”", "“Soal desa? Aku siap menerima perintahmu.”", c, "Tentang Desa")
 
 func _node_fv_village() -> Dictionary:
-	var kn: String = str(_pick("🔥 Bertukar Pengetahuan: Api & Buru (+6)", "🌾 Bertukar Pengetahuan: Benih (+6)"))
+	var kn: String = str(_pick("Bertukar Pengetahuan: Api & Buru (+6)", "Bertukar Pengetahuan: Benih (+6)"))
 	var c: Array = [
-		_act("⚖️ Berdagang Barter", "village_trade"),
-		_go("🕊️ Bicarakan Persekutuan", "fv_alliance"),
+		_act("Berdagang Barter", "village_trade"),
+		_go("Bicarakan Persekutuan", "fv_alliance"),
 		_act(kn, "village_knowledge", not _flags.get("knowledge", false), "Hanya sekali per percakapan"),
 		_back_choice()
 	]
-	return _menu_node("“Urusan antar desa? Baik, mari bicara.”", "“Urusan antar desa? Silakan duduk.”", c, "🏛️ Desa & Diplomasi")
+	return _menu_node("“Urusan antar desa? Baik, mari bicara.”", "“Urusan antar desa? Silakan duduk.”", c, "Desa & Diplomasi")
 
 ## The player's job with this chief's village (design/social-ladder.md §2): offers when the
 ## player has none, the month's quota and quitting when they work here.
@@ -1621,15 +1620,15 @@ func _node_player_job() -> Dictionary:
 			if jb.remaining().has(r) and GameManager.get_resource(r) > 0:
 				can = true
 		page = "“Kau %s kami. Setoran bulan ini: %s. Upahmu: %s.”" % [jb.title(jb.job_id), ", ".join(prog), _res_list(j["pay"])]
-		c.append(_act("📦 Serahkan Setoran", "pjob_deliver", can, "Sudah lunas" if jb.remaining().is_empty() else "Tidak membawa barang setoran"))
-		c.append(_act("🚪 Berhenti Bekerja", "pjob_quit"))
+		c.append(_act("Serahkan Setoran", "pjob_deliver", can, "Sudah lunas" if jb.remaining().is_empty() else "Tidak membawa barang setoran"))
+		c.append(_act("Berhenti Bekerja", "pjob_quit"))
 	else:
 		page = "“Bukankah kau sudah bekerja untuk Desa %s? Selesaikan urusanmu di sana dulu.”" % jb.village_name
 	c.append(_back_choice())
-	return {"pages": _fmt_pages([page]), "expr": "netral", "choices": c, "menu": "🛠️ Pekerjaan"}
+	return {"pages": _fmt_pages([page]), "expr": "netral", "choices": c, "menu": "Pekerjaan"}
 
 
-const RES_ICONS: Dictionary = {"kayu": "🪵", "makanan": "🍖", "batu": "🪨"}
+const RES_ICONS: Dictionary = {"kayu": " kayu", "makanan": " makanan", "batu": " batu"}
 
 
 ## "20🪵 8🍖" for resource amounts [param d]: short enough for a choice button.
@@ -1656,41 +1655,41 @@ func _node_gift() -> Dictionary:
 	var c: Array = []
 	if _is_foreign():
 		c = [
-			_act("🍖 Upeti Makanan ×5 (+12 Relasi) • %d" % f, "tribute|makanan|5|12", f >= 5, nope),
-			_act("🍖 Upeti Besar ×15 (+30 Relasi) • %d" % f, "tribute|makanan|15|30", f >= 15, nope),
-			_act("🪵 Upeti Kayu ×5 (+9 Relasi) • %d" % w, "tribute|kayu|5|9", w >= 5, nope),
-			_act("🪨 Upeti Batu ×5 (+9 Relasi) • %d" % s, "tribute|batu|5|9", s >= 5, nope),
+			_act("Upeti Makanan ×5 (+12 Relasi) • %d" % f, "tribute|makanan|5|12", f >= 5, nope),
+			_act("Upeti Besar ×15 (+30 Relasi) • %d" % f, "tribute|makanan|15|30", f >= 15, nope),
+			_act("Upeti Kayu ×5 (+9 Relasi) • %d" % w, "tribute|kayu|5|9", w >= 5, nope),
+			_act("Upeti Batu ×5 (+9 Relasi) • %d" % s, "tribute|batu|5|9", s >= 5, nope),
 			_back_choice()
 		]
-		return _menu_node("“Kau membawa upeti? Letakkan di sini.”", "“Upeti? Kami menerima hadiah yang tulus.”", c, "🎁 Upeti Persahabatan")
+		return _menu_node("“Kau membawa upeti? Letakkan di sini.”", "“Upeti? Kami menerima hadiah yang tulus.”", c, "Upeti Persahabatan")
 	c = [
-		_act("🍖 Makanan ×3 • stok %d" % f, "gift|makanan|3", f >= 3, nope),
-		_act("🍖 Bekal Besar ×10 • stok %d" % f, "gift|makanan|10", f >= 10, nope),
-		_act("🪵 Kayu ×3 • stok %d" % w, "gift|kayu|3", w >= 3, nope),
-		_act("🪵 Kayu ×10 • stok %d" % w, "gift|kayu|10", w >= 10, nope),
-		_act("🪨 Batu ×3 • stok %d" % s, "gift|batu|3", s >= 3, nope),
-		_act("🪨 Batu ×10 • stok %d" % s, "gift|batu|10", s >= 10, nope),
+		_act("Makanan ×3 • stok %d" % f, "gift|makanan|3", f >= 3, nope),
+		_act("Bekal Besar ×10 • stok %d" % f, "gift|makanan|10", f >= 10, nope),
+		_act("Kayu ×3 • stok %d" % w, "gift|kayu|3", w >= 3, nope),
+		_act("Kayu ×10 • stok %d" % w, "gift|kayu|10", w >= 10, nope),
+		_act("Batu ×3 • stok %d" % s, "gift|batu|3", s >= 3, nope),
+		_act("Batu ×10 • stok %d" % s, "gift|batu|10", s >= 10, nope),
 		_back_choice()
 	]
-	return _menu_node("[i]{name} melirik tanganmu, penasaran.[/i] “Kau membawa sesuatu?”", "[i]{name} mengangkat alis, tersenyum.[/i] “Apa itu untukku?”", c, "🎁 Memberi Hadiah")
+	return _menu_node("[i]{name} melirik tanganmu, penasaran.[/i] “Kau membawa sesuatu?”", "[i]{name} mengangkat alis, tersenyum.[/i] “Apa itu untukku?”", c, "Memberi Hadiah")
 
 func _node_task() -> Dictionary:
 	var c: Array = []
 	for jid in ["food", "wood", "stone", "guard", "craft"]:
 		var j: Dictionary = (JOBS[_era] as Dictionary)[jid]
-		c.append(_act("%s %s" % [j["icon"], j["name"]], "task|" + jid, true, "Tugas: " + str(j["desc"])))
-	c.append(_act("🌙 Istirahatkan Hari Ini (+1 ♥)", "task|rest", not _flags.get("rest", false), "Hanya sekali per percakapan"))
+		c.append(_act(str(j["name"]), "task|" + jid, true, "Tugas: " + str(j["desc"])))
+	c.append(_act("Istirahatkan Hari Ini (+1 relasi)", "task|rest", not _flags.get("rest", false), "Hanya sekali per percakapan"))
 	c.append(_back_choice())
-	return _menu_node("“Tugas apa yang kau berikan untukku hari ini?”", "“Apa yang harus kukerjakan hari ini?”", c, "📋 Beri Tugas Hari Ini")
+	return _menu_node("“Tugas apa yang kau berikan untukku hari ini?”", "“Apa yang harus kukerjakan hari ini?”", c, "Beri Tugas Hari Ini")
 
 func _node_transfer() -> Dictionary:
 	var cur: String = _get_job_id()
 	var c: Array = []
 	for jid in ["food", "wood", "stone", "guard", "craft"]:
 		var j: Dictionary = (JOBS[_era] as Dictionary)[jid]
-		c.append(_act("🔄 Jadikan %s" % j["name"], "job|" + jid, cur != jid, "Sudah menjabat" if cur == jid else "Bidang: " + str(j["desc"])))
+		c.append(_act("Jadikan %s" % j["name"], "job|" + jid, cur != jid, "Sudah menjabat" if cur == jid else "Bidang: " + str(j["desc"])))
 	c.append(_back_choice())
-	var title: String = "🔄 Mutasi • Kini: " + _job_name(cur, "belum ada")
+	var title: String = "Mutasi • Kini: " + _job_name(cur, "belum ada")
 	return _menu_node("“Mau memindahkan tugas tetapku?”", "“Kau ingin aku berganti pekerjaan?”", c, title)
 
 func _node_duty() -> Dictionary:
@@ -1700,10 +1699,10 @@ func _node_duty() -> Dictionary:
 		var info: Dictionary = d[_era]
 		var active: bool = _current_npc.get_meta("duty_" + str(did), false) == true
 		var asked: bool = _flags.get("duty_asked_" + str(did), false) == true
-		var lbl: String = "%s %s" % ["✅" if active else "📌", info["name"]]
+		var lbl: String = "%s %s" % ["●" if active else "○", info["name"]]
 		c.append(_act(lbl, "duty|" + str(did), (not active) and (not asked), "Butuh relasi ≥ %d • %s" % [int(d["min_rel"]), info["desc"]]))
 	c.append(_back_choice())
-	return _menu_node("“Kewajiban apa yang kau tetapkan untukku?”", "“Kewajiban desa apa yang harus kupikul?”", c, "🧾 Kewajiban Desa")
+	return _menu_node("“Kewajiban apa yang kau tetapkan untukku?”", "“Kewajiban desa apa yang harus kupikul?”", c, "Kewajiban Desa")
 
 func _node_report() -> Dictionary:
 	var jid: String = _get_job_id()
@@ -1722,14 +1721,14 @@ func _node_report() -> Dictionary:
 		"“Jabatanku: [b]%s[/b]. Kewajiban: %s.”" % [jname, duty_txt],
 		"“Simpanan desa: makanan {food}, kayu {wood}, batu %d. Yang paling perlu ditambah: [b]%s[/b].”" % [s, need]
 	]
-	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("🎓 Minta Nasihat / Usul", "advice"), _back_choice()], "menu": "📊 Laporan Kinerja"}
+	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("Minta Nasihat / Usul", "advice"), _back_choice()], "menu": "Laporan Kinerja"}
 
 func _node_status() -> Dictionary:
 	var jid: String = _get_job_id()
 	var rel: int = _relationship()
 	var title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Kenalan"
 	var job_txt: String = _job_name(jid, "belum ditetapkan") if _is_recruited() else "— (belum bergabung)"
-	var p1: String = "[b]%s[/b]  •  Sifat: %s\nPekerjaan: %s\nHubungan: ♥ %d/100 (%s)" % [_npc_name(), _npc_trait(), job_txt, rel, title]
+	var p1: String = "[b]%s[/b]  •  Sifat: %s\nPekerjaan: %s\nHubungan: %d/100 (%s)" % [_npc_name(), _npc_trait(), job_txt, rel, title]
 	var pairs: Array = [
 		["Kesehatan", ["health", "hp", "kesehatan"]],
 		["Energi", ["energy", "stamina", "energi"]],
@@ -1742,38 +1741,38 @@ func _node_status() -> Dictionary:
 		if v != null and (v is int or v is float or v is String):
 			lines.append("%s %s" % [pr[0], String.num(float(v), 1) if v is float else str(v)])
 	var p2: String = ("Kondisi: " + ", ".join(lines) + ".") if lines.size() > 0 else _npc_name() + " tampak sehat dan cukup bertenaga hari ini."
-	return {"pages": [p1, p2, _trait_line()], "expr": "netral", "choices": [_go("📖 Latar Belakang", "about"), _back_choice()], "menu": "🪪 Status & Kondisi"}
+	return {"pages": [p1, p2, _trait_line()], "expr": "netral", "choices": [_go("Latar Belakang", "about"), _back_choice()], "menu": "Status & Kondisi"}
 
 func _node_dream() -> Dictionary:
 	var db: Array = DREAMS[_era]
 	var pair: Array = db[randi() % db.size()]
 	var pages: Array = [str(_pick("[i]{name} menatap api cukup lama sebelum menjawab.[/i]", "[i]{name} menatap cakrawala cukup lama sebelum menjawab.[/i]")), pair[0], pair[1]]
-	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("💭 Dengar Yang Lain", "dream"), _back_choice()], "menu": "💭 Impian & Kekhawatiran"}
+	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("Dengar Yang Lain", "dream"), _back_choice()], "menu": "Impian & Kekhawatiran"}
 
 func _node_conflict() -> Dictionary:
 	var apology_ok: bool = _flags.get("conflict", false) == true
 	var c: Array = []
 	if _is_foreign():
 		c = [
-			_act("💰 Tuntut Upeti dari Desa Ini", "conflict|demand"),
-			_act("😠 Hina Warga & Adat Desa (-12)", "conflict|insult"),
-			_go("⚔️ Nyatakan Permusuhan Antar Desa", "confirm_hostile"),
-			_act("🕊️ Minta Damai (+5 Relasi)", "conflict|apology", apology_ok, "Hanya setelah terjadi konflik"),
+			_act("Tuntut Upeti dari Desa Ini", "conflict|demand"),
+			_act("Hina Warga & Adat Desa (-12)", "conflict|insult"),
+			_go("Nyatakan Permusuhan Antar Desa", "confirm_hostile"),
+			_act("Minta Damai (+5 Relasi)", "conflict|apology", apology_ok, "Hanya setelah terjadi konflik"),
 			_back_choice()
 		]
 	else:
 		var own: bool = _is_recruited()
-		c.append(_act("😠 Tegur Keras (-3)" if own else "😠 Hina (-4)", "conflict|scold" if own else "conflict|insult"))
+		c.append(_act("Tegur Keras (-3)" if own else "Hina (-4)", "conflict|scold" if own else "conflict|insult"))
 		if own:
-			c.append(_act("⚖️ Hukum & Potong Jatah (-6)", "conflict|punish"))
+			c.append(_act("Hukum & Potong Jatah (-6)", "conflict|punish"))
 		else:
-			c.append(_act("🗡️ Ancam (-8)", "conflict|threat"))
-		c.append(_go("⚔️ Nyatakan Permusuhan (-25)", "confirm_hostile"))
-		c.append(_act("🕊️ Minta Maaf / Berdamai (+4)", "conflict|apology", apology_ok, "Hanya setelah terjadi konflik"))
+			c.append(_act("Ancam (-8)", "conflict|threat"))
+		c.append(_go("Nyatakan Permusuhan (-25)", "confirm_hostile"))
+		c.append(_act("Minta Maaf / Berdamai (+4)", "conflict|apology", apology_ok, "Hanya setelah terjadi konflik"))
 		if own:
-			c.append(_go("🚪 Keluarkan dari Desa", "confirm_expel"))
+			c.append(_go("Keluarkan dari Desa", "confirm_expel"))
 		c.append(_back_choice())
-	return _menu_node("[i]Suasana mendadak menegang.[/i]", "[i]Udara terasa lebih berat.[/i]", c, "⚔️ Konflik")
+	return _menu_node("[i]Suasana mendadak menegang.[/i]", "[i]Udara terasa lebih berat.[/i]", c, "Konflik")
 
 func _node_confirm_hostile() -> Dictionary:
 	var pages: Array
@@ -1781,11 +1780,11 @@ func _node_confirm_hostile() -> Dictionary:
 		pages = ["[i]Semua mata tertuju padamu.[/i]", "Menyatakan permusuhan pada Desa {village} akan merusak relasi dan menutup jalur dagang serta diplomasi. Lanjutkan?"]
 	else:
 		pages = ["[i]Kata-kata ini tak mudah ditarik kembali.[/i]", "Menyatakan permusuhan pada {name} akan menghancurkan hubungan kalian. Lanjutkan?"]
-	return {"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("⚔️ Ya, Nyatakan Permusuhan", "conflict|hostile"), _go("↩ Batal", "__back")], "menu": "⚠️ Konfirmasi", "menu_only": true}
+	return {"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("Ya, Nyatakan Permusuhan", "conflict|hostile"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
 
 func _node_confirm_expel() -> Dictionary:
 	var pages: Array = ["[i]Keputusan ini akan mengubah hidup {name}.[/i]", "{name} akan diusir dari desa dan hubungan akan rusak parah. Yakin?"]
-	return {"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("🚪 Ya, Usir dari Desa", "expel"), _go("↩ Batal", "__back")], "menu": "⚠️ Konfirmasi", "menu_only": true}
+	return {"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("Ya, Usir dari Desa", "expel"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
 
 # ---------------------------------------------------------------- AKSI BERPARAMETER
 func _do_gift(res_key: String, amt: int) -> Dictionary:
@@ -1894,7 +1893,7 @@ func _do_conflict(kind: String) -> Dictionary:
 func _expel_flow() -> void:
 	_expel_npc()
 	var pages: Array = _pick(EXPEL["paleolitikum"], EXPEL["neolitikum"])
-	_show_node({"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("🚪 Tinggalkan Percakapan", "close")], "menu": ""})
+	_show_node({"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("Tinggalkan Percakapan", "close")], "menu": ""})
 
 func _get_node(id: String) -> Dictionary:
 	var f: int = _res("makanan")
@@ -1924,7 +1923,7 @@ func _get_node(id: String) -> Dictionary:
 		"news":
 			var q: String = str(_pick("[i]{name} mengangguk, memberi isyarat agar kau bertanya.[/i]", "[i]{name} menepuk debu dari tangan dan menoleh padamu.[/i]"))
 			return {"pages": _fmt_pages([q, str(_pick("“Kabar tentang apa yang ingin kau dengar?”", "“Kabar apa yang kau cari?”"))]), "expr": "netral",
-				"choices": [_go("🍖 Soal Persediaan Makanan", "news_food"), _go("🛡️ Soal Keamanan & Kayu", "news_safe"), _go("🌦️ Soal Cuaca & Musim", "news_season"), _back_choice()]}
+				"choices": [_go("Soal Persediaan Makanan", "news_food"), _go("Soal Keamanan & Kayu", "news_safe"), _go("Soal Cuaca & Musim", "news_season"), _back_choice()]}
 		"news_food":
 			var mood: int = 0 if f < 8 else (1 if f < 30 else 2)
 			var paleo_txt: Array = [
@@ -1939,7 +1938,7 @@ func _get_node(id: String) -> Dictionary:
 			]
 			var all: Array = _pick(paleo_txt, neo_txt)
 			return {"pages": _fmt_pages(all[mood]), "expr": ["ragu", "netral", "senang"][mood],
-				"choices": [_go("🛡️ Soal Keamanan & Kayu", "news_safe"), _go("🌦️ Soal Cuaca & Musim", "news_season"), _back_choice()]}
+				"choices": [_go("Soal Keamanan & Kayu", "news_safe"), _go("Soal Cuaca & Musim", "news_season"), _back_choice()]}
 		"news_safe":
 			var low_wood: bool = w < 10
 			var p_txt: Array = [
@@ -1953,13 +1952,13 @@ func _get_node(id: String) -> Dictionary:
 			var set_txt: Array = _pick(p_txt, n_txt)
 			var idx: int = 0 if low_wood else 1
 			return {"pages": _fmt_pages(set_txt[idx]), "expr": "ragu" if low_wood else "bangga",
-				"choices": [_go("🍖 Soal Persediaan Makanan", "news_food"), _go("🌦️ Soal Cuaca & Musim", "news_season"), _back_choice()]}
+				"choices": [_go("Soal Persediaan Makanan", "news_food"), _go("Soal Cuaca & Musim", "news_season"), _back_choice()]}
 		"news_season":
 			var sl: Array = SEASON_LINES[_era]
 			var pages: Array = (sl[randi() % sl.size()] as Array).duplicate()
 			pages.append(_trait_line())
 			return {"pages": _fmt_pages(pages), "expr": "netral",
-				"choices": [_go("🍖 Soal Persediaan Makanan", "news_food"), _go("🛡️ Soal Keamanan & Kayu", "news_safe"), _back_choice()]}
+				"choices": [_go("Soal Persediaan Makanan", "news_food"), _go("Soal Keamanan & Kayu", "news_safe"), _back_choice()]}
 
 		# ----------------------------- PEKERJAAN ---------------------------
 		"work":
@@ -1979,8 +1978,8 @@ func _get_node(id: String) -> Dictionary:
 			var mood2: int = {"food": 0, "wood": 0, "none": 2}[need]
 			return {"pages": _fmt_pages(txt[_era][need]), "expr": "ragu" if need != "none" else "senang",
 				"choices": [
-					_act("📋 Janji Mengatur Pasokan (+2 ♥)", "work_promise", not _flags.get("promise", false), "Hanya sekali per percakapan"),
-					_act("🌙 Suruh Beristirahat Sejenak (+1 ♥)", "work_rest", not _flags.get("rest", false), "Hanya sekali per percakapan"),
+					_act("Janji Mengatur Pasokan (+2 relasi)", "work_promise", not _flags.get("promise", false), "Hanya sekali per percakapan"),
+					_act("Suruh Beristirahat Sejenak (+1 relasi)", "work_rest", not _flags.get("rest", false), "Hanya sekali per percakapan"),
 					_back_choice()]}
 
 		# ------------------------------ KISAH ------------------------------
@@ -1993,12 +1992,12 @@ func _get_node(id: String) -> Dictionary:
 			_lore_idx = pick
 			var entry: Dictionary = db[pick]
 			return {"pages": _fmt_pages(entry["pages"]), "expr": "netral",
-				"choices": [_go("❓ Apa Makna Kisah Itu?", "lore_moral"), _go("🔁 Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
+				"choices": [_go("Apa Makna Kisah Itu?", "lore_moral"), _go("Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
 		"lore_moral":
 			var entry2: Dictionary = (LORE[_era] as Array)[maxi(_lore_idx, 0)]
 			return {"pages": _fmt_pages([entry2["moral"]]), "expr": "bangga",
 				"rel_delta": 2, "once": "lore_bonus",
-				"choices": [_go("🔁 Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
+				"choices": [_go("Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
 
 		# ------------------------------ NASIHAT ----------------------------
 		"advice":
@@ -2016,23 +2015,23 @@ func _get_node(id: String) -> Dictionary:
 					["[i]{name} menatap langit penuh bintang, lama.[/i]", "“Kita masih hidup dari apa yang alam beri hari ini. Kalau suatu saat kita belajar menanam dan menjinakkan hewan, kita tak lagi harus mengikuti jejak buruan.”", "“Itu perubahan besar. Tapi mungkin kau yang akan memimpinnya.”"],
 					["[i]{name} menatap jauh ke arah bukit.[/i]", "“Desa kita sudah stabil. Tapi desa tetangga juga tumbuh—dan lumbung yang penuh mengundang iri. Pikirkan dagang dan pagar, bukan hanya panen.”"])
 			return {"pages": _fmt_pages(pages2), "expr": "bangga",
-				"choices": [_go("📜 Dengar Kisah Leluhur", "lore"), _back_choice()]}
+				"choices": [_go("Dengar Kisah Leluhur", "lore"), _back_choice()]}
 
 		# ---------------------------- ORANG ASING --------------------------
 		"about":
 			var back_story: String = str(_pick(
 				"“Aku lahir saat salju terakhir mencair. Sukuku terpecah oleh kawanan serigala. Sejak itu aku berkelana, mencari api yang tak akan padam.”",
 				"“Dulu kami panen bersama di lembah sungai. Banjir menghanyutkan lumbung kami. Sejak itu aku mencari tanah subur yang tak gampang berubah.”"))
-			var ch: Array = [_go("📜 Dengar Sebuah Kisah", "lore")]
+			var ch: Array = [_go("Dengar Sebuah Kisah", "lore")]
 			if not _is_recruited():
-				ch.append(_act("🤝 Ajak Bergabung ke Desa", "recruit"))
+				ch.append(_act("Ajak Bergabung ke Desa", "recruit"))
 			ch.append(_back_choice())
 			return {"pages": _fmt_pages(["[i]{name} berpikir sejenak, memilih kata-kata.[/i]", _trait_line(), back_story]), "expr": "netral", "choices": ch}
 
 		# ----------------------------- DESA ASING --------------------------
 		"fv_about":
 			return {"pages": _fmt_pages([str(_pick("“Apa yang ingin kau ketahui tentang Desa {village}? Tanyakan, tapi hati-hati dengan kata-katamu.”", "“Silakan tanya soal Desa {village}. Kami tak punya banyak rahasia—kecuali jumlah isi lumbung.”"))]), "expr": "netral",
-				"choices": [_go("🏛️ Sejarah Desa", "fv_history"), _go("🪶 Adat & Kebiasaan", "fv_customs"), _go("⚠️ Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+				"choices": [_go("Sejarah Desa", "fv_history"), _go("Adat & Kebiasaan", "fv_customs"), _go("Ancaman di Sekitar", "fv_threat"), _back_choice()]}
 		"fv_history":
 			var h_p: Array = [
 				["[i]{name} menatap api seolah melihat masa lalu.[/i]", "“Desa {village} dimulai dari tiga keluarga yang selamat dari musim dingin panjang. Kami bertahan karena tak meninggalkan yang lemah.”"],
@@ -2043,11 +2042,11 @@ func _get_node(id: String) -> Dictionary:
 				["“Kepala desa pertama kami adalah perempuan penenun. Ia menukar kain dan kendi dengan benih dari desa-desa jauh.”"]
 			]
 			var hh: Array = _pick(h_p, h_n)
-			return {"pages": _fmt_pages(hh[randi() % hh.size()]), "expr": "bangga", "choices": [_go("🪶 Adat & Kebiasaan", "fv_customs"), _go("⚠️ Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+			return {"pages": _fmt_pages(hh[randi() % hh.size()]), "expr": "bangga", "choices": [_go("Adat & Kebiasaan", "fv_customs"), _go("Ancaman di Sekitar", "fv_threat"), _back_choice()]}
 		"fv_customs":
 			var cu_p: Array = ["[i]{name} menunjukkan kalung taring di lehernya.[/i]", "“Setiap pemburu yang berhasil menjatuhkan mangsa besar menerima satu taring. Kalung ini adalah kisah hidupku. Orang asing yang membawa daging sebagai hadiah selalu disambut.”"]
 			var cu_n: Array = ["[i]{name} menunjuk pola anyaman di dinding gubuk.[/i]", "“Setiap keluarga punya corak sendiri di tembikar dan tenun. Menukar kendi dengan corak keluarga lain adalah tanda persahabatan tertinggi di desa kami.”"]
-			return {"pages": _fmt_pages(_pick(cu_p, cu_n)), "expr": "senang", "choices": [_go("🏛️ Sejarah Desa", "fv_history"), _go("⚠️ Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+			return {"pages": _fmt_pages(_pick(cu_p, cu_n)), "expr": "senang", "choices": [_go("Sejarah Desa", "fv_history"), _go("Ancaman di Sekitar", "fv_threat"), _back_choice()]}
 		"fv_threat":
 			var vr: int = _village_relation()
 			var open_up: bool = vr >= 40
@@ -2061,7 +2060,7 @@ func _get_node(id: String) -> Dictionary:
 			]
 			var tt: Array = _pick(th_p, th_n)
 			return {"pages": _fmt_pages(tt[1 if open_up else 0]), "expr": "netral" if open_up else "ragu",
-				"choices": [_go("🏛️ Sejarah Desa", "fv_history"), _go("🪶 Adat & Kebiasaan", "fv_customs"), _back_choice()]}
+				"choices": [_go("Sejarah Desa", "fv_history"), _go("Adat & Kebiasaan", "fv_customs"), _back_choice()]}
 		"fv_alliance":
 			var vr2: int = _village_relation()
 			if not _is_chief():
@@ -2069,9 +2068,9 @@ func _get_node(id: String) -> Dictionary:
 			if vr2 < 30:
 				return {"pages": _fmt_pages(["[i]{name} menggeleng tegas.[/i]", str(_pick("“Persekutuan? Kau bahkan belum pernah berbagi daging dengan kami. Buktikan dulu niat baikmu.”", "“Persekutuan? Kami bahkan belum saling bertukar benih. Pertemanan itu ditanam, bukan diminta.”"))]), "expr": "ragu", "choices": [_back_choice()]}
 			if vr2 < 60:
-				return {"pages": _fmt_pages(["[i]{name} berpikir lama sambil memainkan jarinya.[/i]", str(_pick("“Kami mulai percaya padamu, tetapi belum cukup. Tambah satu-dua upeti, dan mungkin dewan kami setuju.”", "“Kami menimbang-nimbang. Tambah beberapa kali dagang yang adil, dan aku akan bujuk para tetua untuk menyetujui.”"))]), "expr": "netral", "choices": [_go("🤝 Bagaimana Cara Meningkatkan Kepercayaan?", "fv_trust_hint"), _back_choice()]}
+				return {"pages": _fmt_pages(["[i]{name} berpikir lama sambil memainkan jarinya.[/i]", str(_pick("“Kami mulai percaya padamu, tetapi belum cukup. Tambah satu-dua upeti, dan mungkin dewan kami setuju.”", "“Kami menimbang-nimbang. Tambah beberapa kali dagang yang adil, dan aku akan bujuk para tetua untuk menyetujui.”"))]), "expr": "netral", "choices": [_go("Bagaimana Cara Meningkatkan Kepercayaan?", "fv_trust_hint"), _back_choice()]}
 			return {"pages": _fmt_pages(["[i]{name} berdiri, menatapmu lama, lalu mengangguk.[/i]", str(_pick("“Darah kami dan darahmu sudah berbagi api. Kalau kau mengusulkan pakta, aku akan membawanya ke dewan dengan bangga.”", "“Desa kami dan desamu telah berbagi banyak. Aku siap membawa usulan pakta persahabatan ini ke para tetua.”"))]), "expr": "senang",
-				"choices": [_act("🕊️ Ajukan Pakta Persahabatan", "village_alliance", not _flags.get("alliance", false)), _back_choice()]}
+				"choices": [_act("Ajukan Pakta Persahabatan", "village_alliance", not _flags.get("alliance", false)), _back_choice()]}
 		"fv_trust_hint":
 			return {"pages": _fmt_pages([str(_pick("“Bawa daging sebagai hadiah, dengarkan cerita kami, dan bagikan pengetahuanmu tentang api dan perburuan. Orang mudah percaya pada yang murah hati.”", "“Berdaganglah dengan adil, kirim upeti hasil panen, dan bertukar pengetahuan benih. Kepercayaan itu seperti tanaman—butuh air tiap hari.”"))]), "expr": "bangga", "choices": [_back_choice()]}
 	return {"pages": ["..."], "expr": "netral", "choices": [_back_choice()]}
@@ -2118,9 +2117,9 @@ func _change_rel(d: int, show: bool = true) -> void:
 
 func _show_rel_delta(delta: int) -> void:
 	if delta > 0:
-		_spawn_float("♥ +%d" % delta, Color("#fda4af"))
+		_spawn_float("+%d" % delta, Color("#fda4af"))
 	elif delta < 0:
-		_spawn_float("♥ %d" % delta, Color("#f87171"))
+		_spawn_float("%d" % delta, Color("#f87171"))
 
 func _show_page(i: int) -> void:
 	_page_idx = i
@@ -2168,7 +2167,7 @@ func _present_choices() -> void:
 	_clear_choices()
 	var list: Array = _pending_choices.duplicate()
 	if list.is_empty():
-		list.append(_act("👋 Tutup Percakapan", "close"))
+		list.append(_act("Tutup Percakapan", "close"))
 	if _menu_text != "":
 		_menu_title.text = _menu_text
 		_menu_title.visible = true

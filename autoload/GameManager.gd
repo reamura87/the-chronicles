@@ -137,6 +137,8 @@ const DEBUG_DIR: String = "user://debug/"
 ## application/config/name stays "geminigame": it names the user:// folder, and changing it
 ## would leave existing saves behind.
 const GAME_TITLE: String = "The Chronicles"
+## The credit line under the main menu.
+const GAME_CREDIT: String = "The Chronicles (Base Game) by : Komang Satria Bagas Bramantara"
 
 
 func _ready() -> void:
@@ -461,6 +463,19 @@ func _all_save_paths() -> Array[String]:
 			out.append(p)
 	out.append_array(get_extra_save_files())
 	return out
+
+
+## The save written most recently (any slot), or "" when there is none. The main menu
+## continues from it and paints its backdrop from it.
+func latest_save_path() -> String:
+	var best: String = ""
+	var best_time: int = -1
+	for p in _all_save_paths():
+		var t: int = FileAccess.get_modified_time(p)
+		if t > best_time:
+			best_time = t
+			best = p
+	return best
 
 
 ## The world name stored in the save at [param path], read cheaply: a world file keeps it

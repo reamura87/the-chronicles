@@ -111,7 +111,7 @@ func _fill(npc: Node, known: bool) -> void:
 	var info: Dictionary = npc.get("info") if npc.get("info") is Dictionary else {}
 	var female: bool = str(npc.get("gender")) == "perempuan"
 	_name.text = str(npc.get("npc_name"))
-	_basics.text = "%s %s · %d tahun" % ["♀" if female else "♂", "Perempuan" if female else "Laki-laki", npc_age(npc)]
+	_basics.text = "%s · %d tahun" % ["Perempuan" if female else "Laki-laki", npc_age(npc)]
 	_update_portrait(npc)
 	for c in _details.get_children():
 		c.queue_free()

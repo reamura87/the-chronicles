@@ -408,7 +408,7 @@ func _has_ids(arr: Array) -> bool:
 ## "c" cost (object of resource -> int). A trailing "?" marks an optional field.
 const SCHEMA: Dictionary = {
 	"eras": {"id": "s", "name": "s", "desc": "s", "req_techs": "S",
-		"upgrade_cost": "c?", "alt_upgrade": "o?"},
+		"upgrade_cost": "c?", "alt_upgrade": "o?", "settlement": "s?"},
 	"techs": {"id": "s", "era": "i", "name": "s", "desc": "s", "cost": "c", "requires": "S",
 		"accepts_alt": "b?", "satisfies": "s?", "path": "s?", "path_slot": "s?"},
 	"recipes": {"id": "s", "name": "s", "category": "s", "material": "s", "max_durability": "i",
