@@ -756,6 +756,8 @@ Puluhan aksi × parameter nada menutup berteman, bermusuhan, bercanda, romantis,
 
   Dipetakan dari afek (basis), aksi (modifier), dan aturan ekspresi budaya (penekanan, dengan sebagian emosi "bocor" lewat mikro-ekspresi).
 
+  **Sudah dibangun (2026-12-13):** potret membaca `gaze_x`, `gaze_y`, lebar mulut (`mouth_w`, bagian dari `mouth_tension`) dan kerut hidung (`sneer`) di samping parameter alis, kelopak, mulut, air mata, pucat, dan rona yang sudah ada (`scenes/ui/portrait/face_renderer.gd`). Ada 20 ekspresi bernama: netral, senang, bahagia, ragu, bangga, menangis, trauma, marah, lelah, kesakitan, takut, terkejut, curiga, sinis, jijik, malu, berduka, cemas, murka, termenung. Selama afek kontinu (5.1) belum ada, `VillagerNPC.mood_expression()` memilih nama ekspresi dari keadaan yang ada (luka, perkelahian, lari, rasa sayang, dendam, duka, mogok). Nama itu hanya untuk tampilan, sesuai prinsip 1.2.
+
 ---
 
 ## 12. Pembelajaran: sifat bergeser oleh pengalaman

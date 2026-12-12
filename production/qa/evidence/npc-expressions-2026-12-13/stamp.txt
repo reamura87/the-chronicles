@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: scenes/ui/portrait/face_renderer.gd c42816200c984aa32e64a958746b2d89569dcb22
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 0366fb06e30e7f5c92399a41d4fb791bae4efe8c
+Reviewed-Content-Hash: scenes/ui/NpcInfoCard.gd ffecc62114cf3a619e0a2bf87c25b3193b402fb2
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 0ec39860f0b514a5a6402e8ff86449baf4340cff
+Reviewed-Content-Hash: autoload/NPCPortraitGenerator.gd 6de1104bac09adb65080fb152503118290cdc3a5

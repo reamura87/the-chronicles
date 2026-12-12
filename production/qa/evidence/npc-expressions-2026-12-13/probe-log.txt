@@ -1,0 +1,11 @@
+PROBE villager Camar
+PROBE 01_netral mood=netral status=
+PROBE 02_senang mood=senang status=
+PROBE 03_curiga mood=curiga status=
+PROBE 04_sinis mood=sinis status=Mendendam atas Bayu
+PROBE 05_jijik mood=jijik status=
+PROBE 06_marah mood=marah status=Memukulmu balik (HP 100)
+PROBE 07_murka mood=murka status=Menuntut balas atas Bayu
+PROBE 08_takut mood=takut status=Terluka (HP 40)
+PROBE 09_kesakitan mood=kesakitan status=Terluka (HP 70)
+PROBE 10_berduka mood=berduka status=Mogok

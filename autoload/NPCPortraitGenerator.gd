@@ -36,7 +36,7 @@ const PREBUILD_PER_FRAME: int = 1
 const PREBUILD_EXPRESSION: String = "netral"
 ## Expressions queued (one per frame) when a dialogue opens, so a later change of
 ## expression does not stall the conversation. "netral" is built on open already.
-const DIALOGUE_PREBUILD_EXPRESSIONS: Array[String] = ["senang", "ragu", "bangga", "kesakitan"]
+const DIALOGUE_PREBUILD_EXPRESSIONS: Array[String] = ["senang", "ragu", "bangga", "kesakitan", "termenung", "cemas", "malu", "terkejut"]
 ## Era range drawn by the sprite renderer (PixelArtFactory._hm_render clamps to it).
 const ERA_MAX: int = 3
 

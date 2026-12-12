@@ -68,6 +68,9 @@ const SSS_STRENGTH: float = 0.22
 const RIM_STRENGTH: float = 0.24
 const BOUNCE_LIGHT: float = 0.2
 const SPECULAR_STRENGTH: float = 1.0
+## How far the iris travels at gaze 1, as a fraction of the eye half-width / opening.
+const GAZE_X: float = 0.4
+const GAZE_Y: float = 0.38
 ## Resolution of the soft (blurred) and semi-soft passes, as a fraction of full size.
 const SOFT_RES: float = 0.22
 const SEMI_SOFT_RES: float = 0.5
@@ -129,7 +132,13 @@ const IRIS_ODDS_DARK: Array[float] = [5.0, 3.0, 1.0, 0.6, 0.35, 0.35, 0.2]
 ## Expression shapes. brow: raise; brow_tilt: inner ends up (+, worried) or down (-, firm);
 ## lid: eye opening; lower_lid: lower lid push-up (smiling eyes); curve: mouth corners up;
 ## open: mouth opening; asym: right corner lower (+) or raised (-); brow_asym: right brow up;
-## pupil: pupil size; tears, pallor, flush, furrow (frown lines), bags: 0..1; teeth: show.
+## pupil: pupil size; tears, pallor, flush, furrow (frown lines), bags: 0..1; teeth: show;
+## gaze_x / gaze_y: where the eyes look (-1..1; + is the viewer's right / down);
+## mouth_w: mouth width (1 = the face's own; < 1 pursed or round, > 1 stretched);
+## sneer: 0..1 nose wrinkled and upper lip pulled up (disgust, rage).
+## Keys an expression leaves out take EXPRESSION_DEFAULTS. The names are the labels the
+## NPC system derives for display (design/vision/NPC_SYSTEM.md 11.4), never decision inputs.
+const EXPRESSION_DEFAULTS: Dictionary = {"brow": 0.0, "brow_tilt": 0.0, "lid": 1.0, "lower_lid": 0.0, "curve": 0.0, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.0, "furrow": 0.0, "bags": 0.0, "teeth": 0.0, "gaze_x": 0.0, "gaze_y": 0.0, "mouth_w": 1.0, "sneer": 0.0}
 const EXPRESSIONS: Dictionary = {
 	"netral": {"brow": 0.0, "brow_tilt": 0.0, "lid": 1.0, "lower_lid": 0.0, "curve": 0.0, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.0, "furrow": 0.0, "bags": 0.0, "teeth": 0.0},
 	"senang": {"brow": 0.6, "brow_tilt": 0.3, "lid": 0.94, "lower_lid": 0.9, "curve": 2.2, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.0, "flush": 0.04, "furrow": 0.0, "bags": 0.0, "teeth": 0.0},
@@ -141,12 +150,34 @@ const EXPRESSIONS: Dictionary = {
 	"marah": {"brow": -1.6, "brow_tilt": -3.6, "lid": 0.86, "lower_lid": 0.6, "curve": -1.6, "open": 0.0, "asym": 0.0, "brow_asym": 0.0, "pupil": 0.9, "tears": 0.0, "pallor": 0.0, "flush": 0.12, "furrow": 1.0, "bags": 0.0, "teeth": 0.0},
 	"lelah": {"brow": 0.4, "brow_tilt": 1.0, "lid": 0.58, "lower_lid": 0.2, "curve": -0.6, "open": 0.5, "asym": 0.3, "brow_asym": 0.0, "pupil": 1.0, "tears": 0.0, "pallor": 0.10, "flush": 0.0, "furrow": 0.0, "bags": 1.0, "teeth": 0.0},
 	"kesakitan": {"brow": 1.6, "brow_tilt": 2.8, "lid": 0.72, "lower_lid": 1.2, "curve": -1.8, "open": 1.1, "asym": 1.2, "brow_asym": 1.0, "pupil": 0.86, "tears": 0.35, "pallor": 0.18, "flush": 0.16, "furrow": 0.8, "bags": 0.5, "teeth": 1.0},
+	# fear: brows up and drawn together, eyes wide, mouth stretched sideways, blood drains
+	"takut": {"brow": 2.4, "brow_tilt": 3.0, "lid": 1.34, "lower_lid": -0.2, "curve": -1.0, "open": 3.8, "mouth_w": 1.22, "pupil": 0.6, "pallor": 0.22, "furrow": 0.35, "teeth": 1.0},
+	# surprise: brows high and level, eyes wide, jaw dropped into a round mouth
+	"terkejut": {"brow": 3.0, "brow_tilt": 0.4, "lid": 1.36, "lower_lid": -0.3, "open": 6.2, "mouth_w": 0.58, "pupil": 0.85},
+	# suspicion: narrowed eyes looking aside, one brow up, mouth flat and pulled to one side
+	"curiga": {"brow": -0.6, "brow_tilt": -1.4, "brow_asym": 1.8, "lid": 0.64, "lower_lid": 1.0, "curve": -0.5, "asym": 0.9, "gaze_x": 0.6, "mouth_w": 0.9},
+	# contempt: heavy lids, one corner of the mouth up, looking down the nose
+	"sinis": {"brow": 0.3, "brow_tilt": -0.8, "brow_asym": 1.4, "lid": 0.7, "lower_lid": 0.4, "curve": 0.7, "asym": -5.2, "gaze_y": 0.2},
+	# disgust: nose wrinkled, upper lip up, brows down, cheeks push the lower lids
+	"jijik": {"brow": -1.2, "brow_tilt": -2.0, "lid": 0.7, "lower_lid": 1.5, "curve": -2.0, "open": 1.4, "asym": 0.7, "furrow": 0.7, "sneer": 1.0},
+	# shyness: looks down and away, flushed, small closed smile
+	"malu": {"brow": 0.6, "brow_tilt": 1.5, "lid": 0.78, "lower_lid": 0.7, "curve": 1.3, "mouth_w": 0.86, "flush": 0.4, "gaze_x": -0.5, "gaze_y": 0.55},
+	# quiet grief: inner brows up, lids low, eyes down, corners down, worn under the eyes
+	"berduka": {"brow": 1.0, "brow_tilt": 3.2, "lid": 0.6, "lower_lid": 0.3, "curve": -2.8, "pallor": 0.08, "furrow": 0.2, "bags": 0.7, "gaze_y": 0.8},
+	# anxiety: worried brows, lips pressed thin, glancing aside
+	"cemas": {"brow": 1.3, "brow_tilt": 3.0, "lid": 1.08, "lower_lid": 0.3, "curve": -0.7, "asym": 0.6, "mouth_w": 0.72, "pupil": 0.85, "furrow": 0.65, "gaze_x": 0.45, "gaze_y": 0.1},
+	# rage: brows crushed down, teeth bared, nose wrinkled, flushed
+	"murka": {"brow": -2.2, "brow_tilt": -4.4, "lid": 0.94, "lower_lid": 0.9, "curve": -2.4, "open": 4.4, "mouth_w": 1.18, "pupil": 0.72, "flush": 0.24, "furrow": 1.0, "teeth": 1.0, "sneer": 0.7},
+	# lost in thought: eyes up and aside, mouth slack and a little crooked
+	"termenung": {"brow": 0.4, "brow_tilt": 0.9, "brow_asym": 0.7, "lid": 0.86, "curve": -0.3, "asym": 0.5, "mouth_w": 0.92, "gaze_x": -0.55, "gaze_y": -0.4},
 }
 
 
 ## Expression parameters by name; unknown names give "netral".
 static func expression_params(expression: String) -> Dictionary:
-	return EXPRESSIONS.get(expression, EXPRESSIONS["netral"])
+	var out: Dictionary = EXPRESSION_DEFAULTS.duplicate()
+	out.merge(EXPRESSIONS.get(expression, EXPRESSIONS["netral"]), true)
+	return out
 
 
 ## Mouth opening for the talking frames: "m1" slightly open, "m2" open. The mouth never closes
@@ -161,7 +192,7 @@ static func variant_params(expression: String, variant: String) -> Dictionary:
 	var base: Dictionary = expression_params(expression)
 	if variant != "m1" and variant != "m2":
 		return base
-	var p: Dictionary = base.duplicate()
+	var p: Dictionary = base
 	var target: float = TALK_OPEN_M1 if variant == "m1" else TALK_OPEN_M2
 	p["open"] = maxf(float(base["open"]), target)
 	return p
@@ -768,7 +799,7 @@ func _eye(ctx: Dictionary, side: float) -> void:
 	r.soft_blob(PainterlyShadingRenderer.cool(sclera, 0.6), outer + Vector2(-side * 1.5, 0.5), ew * 0.45, eh, 0.0, 0.5)
 	r.fill(OrganicPathRenderer.smooth_closed(PackedVector2Array([Vector2(ex - 16.0, ey - 14.0), Vector2(ex + 16.0, ey - 14.0), Vector2(ex + 16.0, ey - top_h * 0.25), Vector2(ex, ey - top_h * 0.45), Vector2(ex - 16.0, ey - top_h * 0.25)])), OrganicPathRenderer.hex(sk["sh"]), 0.5)
 	var ir: float = ew * IRIS_OF_EYE_W * float(et["iris"])
-	var ic: Vector2 = Vector2(ex + side * 0.4 + float(g["yaw"]) * 1.5, ey - eh * 0.06 - push * 0.15)
+	var ic: Vector2 = Vector2(ex + side * 0.4 + float(g["yaw"]) * 1.5 + float(e["gaze_x"]) * ew * GAZE_X, ey - eh * 0.06 - push * 0.15 + float(e["gaze_y"]) * eh * GAZE_Y)
 	var iris: Color = g["iris"]
 	r.ellipse(ic, ir * 0.95, ir, r.radial(iris.lightened(0.34), iris, iris.darkened(0.7), ic + Vector2(0, ir * 0.3), ir * 1.05))
 	for k in range(7):
@@ -883,6 +914,31 @@ func _nose(ctx: Dictionary) -> void:
 		r.ribbon(wing, 0.3, 1.4 + flare * 0.8, 0.4, OrganicPathRenderer.hex(sk["sh"]), 0.45 * dark, 0.45)
 		var nost: Vector2 = Vector2(cx + side * nw * (0.42 + flare * 0.12), ty + 0.6)
 		r.ribbon(PackedVector2Array([nost + Vector2(-side * 1.7, -0.3), nost, nost + Vector2(side * 1.3, -0.8)]), 0.4, 1.4, 0.3, OrganicPathRenderer.hex(sk["deep"]), 0.72 * (1.0 if side > 0.0 else 0.85), 0.5)
+	_sneer_lines(ctx, cx, top_x, ey, ty, nw)
+
+
+## Disgust and rage: short creases across the bridge and deeper folds from the nose
+## wings toward the mouth, scaled by the expression's `sneer`.
+func _sneer_lines(ctx: Dictionary, cx: float, top_x: float, ey: float, ty: float, nw: float) -> void:
+	var amt: float = float(ctx["e"]["sneer"])
+	if amt <= 0.0:
+		return
+	var r: OrganicPathRenderer = ctx["r"]
+	var g: Dictionary = ctx["g"]
+	var sk: Dictionary = ctx["skin"]
+	var line_c: String = OrganicPathRenderer.hex(sk["sh"])
+	for k in range(3):
+		var y: float = ey + 1.5 + float(k) * 2.6
+		var x: float = lerpf(top_x, cx, 0.25 + float(k) * 0.12)
+		r.ribbon(PackedVector2Array([Vector2(x - 3.2, y + 0.4), Vector2(x, y - 0.5), Vector2(x + 3.2, y + 0.4)]), 0.3, 0.9, 0.3, line_c, 0.5 * amt, 0.5)
+		r.ribbon(PackedVector2Array([Vector2(x - 2.6, y - 0.8), Vector2(x + 2.6, y - 0.8)]), 0.2, 0.6, 0.2, OrganicPathRenderer.hex(sk["hi"]), 0.3 * amt, 0.5)
+	var mx: float = g["mouth_x"]
+	var my: float = g["mouth_y"]
+	var mhw: float = float(g["mouth_hw"]) * float(ctx["e"]["mouth_w"])
+	for side: float in [-1.0, 1.0]:
+		var a: Vector2 = Vector2(cx + side * nw * 1.05, ty - 3.5)
+		# arcs out around the cheek, then in to the mouth corner, so the pair never meets in a tent
+		r.ribbon(PackedVector2Array([a, a + Vector2(side * 4.2, 2.6), Vector2(mx + side * (mhw + 3.2), my - 2.0), Vector2(mx + side * (mhw + 1.2), my + 0.5)]), 0.5, 1.3, 0.3, line_c, 0.34 * amt, 0.5)
 
 
 # ------------------------------------------------------------------------------
@@ -900,8 +956,9 @@ func _mouth(ctx: Dictionary) -> void:
 	var female: bool = ctx["female"]
 	var cx: float = g["mouth_x"]
 	var my: float = g["mouth_y"]
-	var hw: float = g["mouth_hw"]
+	var hw: float = float(g["mouth_hw"]) * float(e["mouth_w"])
 	var curve: float = float(w["mouth"]) * 1.0 + float(e["curve"])
+	var sneer: float = float(e["sneer"])
 	var asym: float = float(e["asym"])
 	var op: float = float(e["open"])
 	var lip_k: float = (1.0 + float(ind["lip"])) * (1.0 if female else 0.8)
@@ -925,7 +982,8 @@ func _mouth(ctx: Dictionary) -> void:
 			r.soft_blob(Color("#7a3a36"), Vector2(cx, mid_y + op * 0.95), hw * 0.45, op * 0.3, 0.0, 0.5)
 		else:
 			r.soft_blob(Color("#7a3a36"), Vector2(cx, mid_y + op * 0.85), hw * 0.4, op * 0.35, 0.0, 0.55)
-	var upper: PackedVector2Array = [cl, Vector2(cx - hw * 0.5, my - lu * (1.0 - smile_thin) - curve * 0.3), Vector2(cx - 1.6, my - lu * (0.95 + (bow - 1.0) * 0.1)), Vector2(cx, my - lu * (1.0 - 0.26 * bow)), Vector2(cx + 1.6, my - lu * (0.95 + (bow - 1.0) * 0.1)), Vector2(cx + hw * 0.5, my - lu * (1.0 - smile_thin) - curve * 0.3 + asym * 0.3), cr, Vector2(cx, mid_y)]
+	var up_k: float = sneer * 2.6
+	var upper: PackedVector2Array = [cl, Vector2(cx - hw * 0.5, my - lu * (1.0 - smile_thin) - curve * 0.3 - up_k), Vector2(cx - 1.6, my - lu * (0.95 + (bow - 1.0) * 0.1) - up_k * 0.8), Vector2(cx, my - lu * (1.0 - 0.26 * bow) - up_k * 0.6), Vector2(cx + 1.6, my - lu * (0.95 + (bow - 1.0) * 0.1) - up_k * 0.8), Vector2(cx + hw * 0.5, my - lu * (1.0 - smile_thin) - curve * 0.3 + asym * 0.3 - up_k), cr, Vector2(cx, mid_y - up_k * 0.5)]
 	r.fill(OrganicPathRenderer.smooth_closed(upper, [0, 6]), OrganicPathRenderer.hex(PainterlyShadingRenderer.cool(lip, 0.38)), 0.92)
 	r.ribbon(PackedVector2Array([cl + Vector2(2.0, -1.2), Vector2(cx - hw * 0.5, my - lu - curve * 0.3 - 0.9), Vector2(cx - 1.8, my - lu - 0.8)]), 0.2, 0.9, 0.2, OrganicPathRenderer.hex(sk["hi"]), 0.4, 0.5)
 	var lower: PackedVector2Array = [cl + Vector2(1.5, 0.4), Vector2(cx, mid_y + 0.4 + op), cr + Vector2(-1.5, 0.4), Vector2(cx + hw * 0.55, my + ll * 0.82 + op - curve * 0.15), Vector2(cx, my + ll + op), Vector2(cx - hw * 0.55, my + ll * 0.82 + op - curve * 0.15)]

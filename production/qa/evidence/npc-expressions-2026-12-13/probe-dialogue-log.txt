@@ -1,0 +1,8 @@
+PROBE villager Rerumput
+PROBE 14_salam_kesakitan face=kesakitan
+PROBE 15_salam_berduka face=berduka
+PROBE 16_salam_sinis face=sinis
+PROBE 17_salam_curiga face=curiga
+PROBE 18_impian_termenung face=termenung
+PROBE 19_hadiah_terkejut face=terkejut
+PROBE 20_hadiah_malu face=malu

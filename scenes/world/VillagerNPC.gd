@@ -334,6 +334,40 @@ func interact_hint() -> String:
 	return "[E] Bicara"
 
 
+## The face the villager shows the player now, as a portrait expression name
+## (FaceRenderer.EXPRESSIONS). A display label derived from state, never a decision input
+## (design/vision/NPC_SYSTEM.md 1.2 and 11.4). The first rule that applies wins: crawling
+## wounded, a fight, flight, pain, how they feel about the player, grief, then friendliness.
+func mood_expression() -> String:
+	if _crippled or is_wounded:
+		return "kesakitan"
+	if is_fighting_player():
+		return "murka" if _avenging else "marah"
+	if _fleeing:
+		return "takut"
+	if hp * 2 <= MAX_HP:
+		return "kesakitan"
+	if refuses_player():
+		return "jijik"
+	if GameManager.affection.has_grudge(self):
+		return "sinis"
+	if hp < MAX_HP:
+		return "kesakitan"
+	if is_grieving():
+		return "berduka"
+	if is_on_strike():
+		return "lelah"
+	if relationship < SUSPICIOUS_BELOW:
+		return "curiga"
+	return "senang" if relationship >= FRIENDLY_FROM else "netral"
+
+
+## Affection under which a villager eyes the player with suspicion, and from which they
+## smile at them (mood_expression).
+const SUSPICIOUS_BELOW: int = 20
+const FRIENDLY_FROM: int = 50
+
+
 ## The villager's state in a few words for the NPC card: "Terluka", "Mogok", "Berduka",
 ## "Warga" (recruited); "" when none applies.
 func status_text() -> String:
@@ -525,6 +559,9 @@ func _request_portrait_prebuild() -> void:
 	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
 	if gen != null and gen.has_method("request_prebuild"):
 		gen.call_deferred("request_prebuild", self)
+		var mood: String = mood_expression()
+		if mood != "netral":
+			gen.call_deferred("request_prebuild", self, mood)
 
 func is_fighting() -> bool:
 	return is_instance_valid(_fight_target)
@@ -1195,7 +1232,7 @@ func interact_gift(res_key: String, cost: int = 3) -> Dictionary:
 	var item_label: String = "bekal makanan hangat" if res_key == "makanan" else "tumpukan kayu pilihan"
 	return {
 		"ok": true,
-		"msg": "%s menerima %s dengan gembira! (+%d Relationship)" % [npc_name, item_label, gain]
+		"msg": "%s menerima %s dengan gembira! (+%d Hubungan)" % [npc_name, item_label, gain]
 	}
 
 func attempt_recruit() -> Dictionary:

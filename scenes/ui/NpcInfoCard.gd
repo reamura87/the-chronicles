@@ -20,6 +20,8 @@ var _npc: Node = null
 var _known_shown: bool = false
 var _timer: float = 0.0
 var _portrait: TextureRect
+## The villager the portrait shows, so a new villager never borrows the last face.
+var _portrait_of: Node = null
 var _name: Label
 var _basics: Label
 var _state: Label
@@ -149,7 +151,20 @@ func _fill(npc: Node, known: bool) -> void:
 ## The NPC's portrait at its current wound stage (a hurt villager looks beaten).
 func _update_portrait(npc: Node) -> void:
 	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
-	_portrait.texture = gen.get_npc_portrait(npc) if gen != null else null
+	if gen == null:
+		_portrait.texture = null
+		return
+	# the face follows the villager's mood; a face not built yet is queued and the card keeps
+	# the last one (or the neutral face) until it is ready, so a mood change never stalls a frame
+	var expr: String = str(npc.call("mood_expression")) if npc.has_method("mood_expression") else "netral"
+	var tex: ImageTexture = gen.get_cached_portrait(npc, expr)
+	if tex == null:
+		gen.request_prebuild(npc, expr)
+		if _portrait.texture == null or npc != _portrait_of:
+			_portrait.texture = gen.get_npc_portrait(npc)
+	else:
+		_portrait.texture = tex
+	_portrait_of = npc
 
 
 func _state_line(npc: Node) -> String:
