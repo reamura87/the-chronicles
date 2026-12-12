@@ -1,0 +1,45 @@
+PROBE PASS splitmix64 golden 1
+PROBE PASS splitmix64 golden 2
+PROBE PASS splitmix64 golden 3
+PROBE PASS fnv1a64 hello
+PROBE PASS fnv1a64 empty
+PROBE PASS ruleset loads with no errors []
+PROBE PASS 16 acts, 9 for the player: 16 / 9
+PROBE broken data errors: ["social.json: settings.suhu: unknown setting", "social.json: acts[\"greet\"].responses: \"hug\" is not a registered act", "social.json: acts[\"small_talk\"].face: no expression \"gembira_sekali\"", "social.json: acts[\"compliment\"]: unknown key \"oops\"", "social.json: lines: nothing for \"insult>challenge\""]
+PROBE PASS validator catches 5 planted faults
+PROBE PASS same keys, same reply
+PROBE PASS unregistered act is NoAct
+PROBE odds greet      liking 0.75 grudge 0: greet 96%, deflect 2%, refuse 2% | affection if greet: 1
+PROBE odds greet      liking 0.35 grudge 0: greet 79%, deflect 8%, refuse 13% | affection if greet: 1
+PROBE odds greet      liking 0.10 grudge 1: greet 8%, deflect 9%, refuse 83% | affection if refuse: 0
+PROBE odds compliment liking 0.75 grudge 0: thank 96%, deflect 2%, refuse 2% | affection if thank: 4
+PROBE odds compliment liking 0.35 grudge 0: thank 70%, deflect 13%, refuse 17% | affection if thank: 4
+PROBE odds compliment liking 0.10 grudge 1: thank 3%, deflect 14%, refuse 83% | affection if refuse: 0
+PROBE odds small_talk liking 0.75 grudge 0: small_talk 96%, deflect 2%, refuse 2% | affection if small_talk: 2
+PROBE odds small_talk liking 0.35 grudge 0: small_talk 74%, deflect 11%, refuse 16% | affection if small_talk: 2
+PROBE odds small_talk liking 0.10 grudge 1: small_talk 4%, deflect 12%, refuse 84% | affection if refuse: 0
+PROBE odds insult     liking 0.75 grudge 0: insult 31%, challenge 31%, deflect 13%, refuse 24% | affection if challenge: -6
+PROBE odds insult     liking 0.35 grudge 0: insult 38%, challenge 38%, deflect 4%, refuse 19% | affection if challenge: -7
+PROBE odds insult     liking 0.10 grudge 1: insult 5%, challenge 94%, deflect 0%, refuse 1% | affection if challenge: -9
+PROBE odds apologize  liking 0.75 grudge 0: forgive 96%, refuse 2%, deflect 2% | affection if forgive: 6
+PROBE odds apologize  liking 0.35 grudge 0: forgive 70%, refuse 17%, deflect 13% | affection if forgive: 6
+PROBE odds apologize  liking 0.10 grudge 1: forgive 3%, refuse 83%, deflect 14% | affection if refuse: 0
+PROBE villager Rerumput rel 40
+PROBE   choices: ["Sapa", "Basa-basi", "Puji", "Tanya", "Beri Hadiah", "Hina", "Urusan Lain", "Pamit"]
+PROBE act greet -> greet face netral rel 40 -> 41 node hub
+PROBE   choices: ["Basa-basi", "Puji", "Tanya", "Beri Hadiah", "Hina", "Urusan Lain", "Pamit"]
+PROBE act compliment -> thank face senang rel 41 -> 45 node hub
+PROBE   choices: ["Basa-basi", "Puji", "Tanya", "Beri Hadiah", "Hina", "Urusan Lain", "Pamit"]
+PROBE act small_talk -> small_talk face netral rel 45 -> 47 node hub
+PROBE   choices: ["Basa-basi", "Puji", "Tanya", "Beri Hadiah", "Hina", "Urusan Lain", "Pamit"]
+PROBE act insult -> challenge face murka rel 47 -> 40 node hub
+PROBE   choices: ["Basa-basi", "Puji", "Tanya", "Beri Hadiah", "Minta Maaf", "Hina", "Urusan Lain", "Pamit"]
+PROBE act apologize -> forgive face senang rel 40 -> 46 node hub
+PROBE   choices: ["Basa-basi", "Puji", "Tanya", "Beri Hadiah", "Minta Maaf", "Hina", "Urusan Lain", "Pamit"]
+PROBE act ask -> refuse face curiga rel 46 -> 46 node hub
+PROBE   choices: ["Basa-basi", "Puji", "Tanya", "Beri Hadiah", "Minta Maaf", "Hina", "Urusan Lain", "Pamit"]
+PROBE act offer -> accept face senang rel 46 -> 46 node gift
+PROBE   choices: ["Upeti Makanan ×5 (+12 Relasi) • 0", "Upeti Besar ×15 (+30 Relasi) • 0", "Upeti Kayu ×5 (+9 Relasi) • 0", "Upeti Batu ×5 (+9 Relasi) • 0", "Kembali"]
+PROBE act farewell -> farewell face netral rel 46 -> 46 node hub
+PROBE   choices: ["Tinggalkan Percakapan"]
+PROBE rel end 46 acts_days { "greet": 36009, "compliment": 36011, "small_talk": 36014, "insult": 36016, "apologize": 36019, "ask": 36021, "offer": 36024, "farewell": 36026 }

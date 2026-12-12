@@ -1,0 +1,8 @@
+Reviewed-Content-Hash: sim/core/keyed_rng.gd dceb620de8e9e676a3c8bf183e28b0d4c0dc8a66
+Reviewed-Content-Hash: sim/dialogue/social_act.gd 927a68f1733e4cfaf2222550959aef94e093b3c6
+Reviewed-Content-Hash: sim/dialogue/act_registry.gd 055528e4de96135af16657916c0f28caf0a9970f
+Reviewed-Content-Hash: sim/dialogue/response_chooser.gd 37c16c14641460bd500bc038d9f76ea6e7f8c81b
+Reviewed-Content-Hash: autoload/Rulesets.gd c61f46d47182be7985ab7dca438e889c91902ad8
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 76b73b2662012e730ee677ab033b86f3ed652389
+Reviewed-Content-Hash: scenes/world/PlayerAffection.gd 7d16f9dd24ea873335892b863e95607dd62962d9
+Reviewed-Content-Hash: rulesets/nusantara_purba/social.json fd5cc321bc65fd0cd0231187bd133dd32ae7ca48

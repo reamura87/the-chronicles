@@ -1,0 +1,59 @@
+PROBE PASS ruleset loads with no errors []
+PROBE broken data errors: ["speech.json: lexemes[0].register: 0..1", "speech.json: lexemes[1]: unknown key \"oops\"", "speech.json: lexemes[3]: id \"senang_jumpa.4\" used twice", "speech.json: grammar[\"greet>greet\"]: no lexeme has concept \"kata_tak_ada\"", "speech.json: settings.suhu: unknown setting"]
+PROBE PASS validator catches 5 planted faults
+PROBE PASS same person, same idiolect
+PROBE PASS same keys, same words: “Salam, Saudara.”
+PROBE PASS no pattern -> empty
+PROBE idiolect Tua Bijak      formality +0.30 verbosity 0.75 fillers ["pengisi.3"] saying 
+PROBE   greet      greet      warm    “Selamat datang. Sudah lama tak jumpa.”
+PROBE   greet      greet      neutral “Hmm, salam, Tuan.”
+PROBE   greet      greet      cold    “Salam.”
+PROBE   compliment thank      warm    “Hmm, terima kasih, Saudara.”
+PROBE   small_talk small_talk neutral “Hmm, angin dari utara, mungkin nanti hujan.”
+PROBE   small_talk small_talk neutral “Hmm, sungai sedang deras.”
+PROBE   apologize  forgive    neutral “Maafmu kuterima. Cukup sekali ini saja.”
+PROBE   insult     challenge  cold    “Coba ucapkan sekali lagi!”
+PROBE   farewell   farewell   warm    “Jaga dirimu.”
+PROBE   hurt small_talk: “Angin dari utara... Mungkin nanti hujan...”
+PROBE idiolect Pemuda Garang  formality -0.17 verbosity 0.55 fillers ["pengisi.5", "pengisi.2"] saying 
+PROBE   greet      greet      warm    “Eh, hei, kawan.”
+PROBE   greet      greet      neutral “Salam, Saudara.”
+PROBE   greet      greet      cold    “Ya.”
+PROBE   compliment thank      warm    “Yah, makasih, sahabat.”
+PROBE   small_talk small_talk neutral “Sungai sedang deras.”
+PROBE   small_talk small_talk neutral “Anak-anak ribut sejak pagi.”
+PROBE   apologize  forgive    neutral “Sudahlah, lupakan saja. Jangan ulangi.”
+PROBE   insult     challenge  cold    “Ulangi kata-katamu kalau berani!”
+PROBE   farewell   farewell   warm    “Datang lagi, ya.”
+PROBE   hurt small_talk: “Sungai sedang deras...”
+PROBE idiolect Gadis Pemalu   formality +0.10 verbosity 0.59 fillers ["pengisi.5", "pengisi.3"] saying 
+PROBE   greet      greet      warm    “Hei.”
+PROBE   greet      greet      neutral “Salam. Sudah lama tak jumpa.”
+PROBE   greet      greet      cold    “Salam.”
+PROBE   compliment thank      warm    “Hmm, kau baik sekali, kawan.”
+PROBE   small_talk small_talk neutral “Eh, langit cerah, semoga bertahan.”
+PROBE   small_talk small_talk neutral “Hmm, sungai sedang deras.”
+PROBE   apologize  forgive    neutral “Maafmu kuterima. Cukup sekali ini saja.”
+PROBE   insult     challenge  cold    “Coba ucapkan sekali lagi!”
+PROBE   farewell   farewell   warm    “Datang lagi, ya.”
+PROBE   hurt small_talk: “Angin dari utara... Mungkin nanti hujan...”
+PROBE idiolect Ibu Ramah      formality -0.07 verbosity 0.66 fillers [] saying ungkapan.3
+PROBE   greet      greet      warm    “Hei, kawan.”
+PROBE   greet      greet      neutral “Salam, Saudara.”
+PROBE   greet      greet      cold    “Ya.”
+PROBE   compliment thank      warm    “Makasih, sahabat.”
+PROBE   small_talk small_talk neutral “Sungai sedang deras. Api kecil jadi kawan, api besar jadi lawan.”
+PROBE   small_talk small_talk neutral “Api di tungku susah menyala pagi ini.”
+PROBE   apologize  forgive    neutral “Baiklah, aku terima maafmu. Jangan ulangi.”
+PROBE   insult     challenge  cold    “Coba ucapkan sekali lagi!”
+PROBE   farewell   farewell   warm    “Jaga dirimu, ya.”
+PROBE   hurt small_talk: “Angin dari utara... Mungkin nanti hujan...”
+PROBE PASS 4 people x 9 lines give >= 28 different lines (28)
+PROBE Pakis (warm) greet -> greet: [i]Pakis menepuk bahumu.[/i] / “Hei. Kau datang juga.”
+PROBE Pakis (warm) compliment -> thank: [i]Pipi Pakis memerah.[/i] / “Makasih.”
+PROBE Pakis (warm) small_talk -> small_talk: [i]Pakis tertawa kecil.[/i] / “Begini, buah-buahan di hutan mulai matang.”
+PROBE Pakis (warm) farewell -> farewell: [i]Pakis melambai.[/i] / “Jaga dirimu, ya.”
+PROBE Akar (warm) greet -> greet: [i]Akar menepuk bahumu.[/i] / “Hei. Perut kenyang, hati tenang.”
+PROBE Akar (warm) compliment -> thank: [i]Pipi Akar memerah.[/i] / “Eh, makasih, kawan.”
+PROBE Akar (warm) small_talk -> small_talk: [i]Akar bersandar santai.[/i] / “Hmm, kemarin aku hampir terpeleset di tepi sungai.”
+PROBE Akar (warm) farewell -> farewell: [i]Akar melambai.[/i] / “Jaga dirimu.”

@@ -33,6 +33,8 @@ res://rulesets/nusantara_purba/   base ruleset, shipped with the game
   world.json     world generation
   rules.json     eras, tech, crafting, buildings, affection
   jobs.json      jobs a village offers (optional)
+  social.json    social acts, how villagers answer them, and their lines (optional)
+  speech.json    the words villagers speak with and their sentence patterns (optional)
   text/id.json   player-facing text and dialogue (more languages: text/<lang>.json)
 
 user://rulesets/<id>/             rulesets installed by players, same layout
@@ -233,6 +235,83 @@ The jobs a village offers (design/social-ladder.md piece 2). `jobs` is a list:
 `settings` holds: `min_relation` (village relation needed to be hired),
 `misses_to_dismiss`, `relation_paid`, `relation_quit`, `relation_dismissed`,
 `skill_months_per_level`, `skill_bonus_per_level` and `skill_levels` (titles per level).
+
+## social.json (optional)
+
+The social acts of conversation (design/vision/DIALOGUE_SYSTEM.md section 4): what the
+player can say to a villager, how the villager may answer, and the lines that voice it.
+The registry is closed: an act that is not here does not exist. Code:
+`sim/dialogue/act_registry.gd`, `sim/dialogue/response_chooser.gd`.
+
+`acts` is a list (merged by `id` in a child ruleset):
+
+| Field | Meaning |
+|---|---|
+| `id`, `group` | Act id and its group (hubungan, informasi, arahan, perbaikan, konflik, respons) |
+| `player` | true: the player can make it (needs a `labels` entry and `responses`) |
+| `when` | When it is offered: `always`, `first_turn`, `wronged` (a grudge, low affection, or an insult not yet forgiven), `not_recruited` |
+| `opens` | What follows the reply: `topics` (the talk topics), `gift`, `recruit`; empty for none |
+| `ends` | true: the conversation ends after the reply |
+| `face_threat`, `intimacy`, `power` | What the act claims, 0..1 (DIALOGUE_SYSTEM.md 4.4) |
+| `affection` | Affection the act earns when it is taken up |
+| `responses` | The act ids a villager may answer with |
+| `stance` | How much answering with this act serves each drive: `warm`, `cold`, `hostile`, `avoid`, `dominance` |
+| `uptake` | How much of the player's act this answer takes up (thanks 1.2, a refusal 0) |
+| `face` | Portrait expression of this answer: one name, or `{"warm", "neutral", "cold"}` |
+
+A villager's drives come from their affection, a grudge, being hurt, and boldness; each
+answer's utility is its stance times the drives, and one is picked by softmax with a
+keyed random stream (the same game, day and turn give the same answer).
+
+`labels` maps player act ids to the text on the button. `lines` maps a key to a list of
+choices, each a list of pages (`{name}` is the villager). The most specific key is used:
+`act>response:band`, `act>response`, `response:band`, `response`; band is `warm`,
+`neutral` or `cold` by affection. Every player act and response pair needs a line.
+
+`settings` (all optional numbers): `temperature` (softmax), `face_cost` and
+`face_tolerance` (affection lost per unit of face threat above the tolerance),
+`gain_every_days` (the same kindness counts once in this many game days),
+`wronged_days` (how long an insult can be apologised for), `band_warm`, `band_cold`, and
+the drive weights `warm_base`, `warm_grudge`, `cold_base`, `cold_grudge`,
+`hostile_grudge`, `hostile_power`, `avoid_hurt`, `avoid_intimacy`, `face_cost_liking`.
+An unknown setting is a load error.
+
+## speech.json (optional)
+
+The words villagers speak with (design/vision/DIALOGUE_SYSTEM.md sections 6, 9, 10).
+The reply lines in social.json keep their gesture narration; the spoken part (the text
+inside “ ”) is replaced by a sentence built here, when a pattern exists for that act and
+reply. A silent reply stays silent. Code: `sim/dialogue/realizer.gd`,
+`sim/dialogue/idiolect.gd`.
+
+`lexemes` is a list of words as data (merged by `id`):
+
+| Field | Meaning |
+|---|---|
+| `id` | Unique id, for example `salam.2` |
+| `concept` | The meaning; one concept has several forms |
+| `surface` | The written form |
+| `register` | 0 = rough or familiar, 1 = most polite |
+| `warmth` | -1..1, how warm the word is (optional, default 0) |
+| `era_min` | Earliest era the word exists in (optional) |
+
+Two concepts are special: `pengisi` (filler words; each villager has zero to two of
+their own) and `ungkapan` (sayings; some villagers have one they repeat now and then).
+
+`grammar` maps `act>reply`, `act>reply:band`, `reply:band` or `reply` (most specific
+first) to `{"patterns": [{"w": weight, "tpl": "{concept}, {concept?}."}]}`. `{concept}`
+is filled with a word of that concept; `{concept?}` is spoken only sometimes (more by
+wordy villagers, never in anger). Every concept a pattern names must have a lexeme.
+
+A word is chosen by how close its register is to the speaker's (their formality: age,
+standing, boldness; friendlier is more familiar, anger is rougher), how well its warmth
+fits the reply, the speaker's own liking for it, and whether they said it lately. Anger
+ends sentences with "!"; hurt or grief makes speech halting ("...").
+
+`settings` (optional numbers): `register_neutral`, `register_close`, `register_cold`,
+`register_hostile`, `register_hurt`, `warmth_warm`, `warmth_cold`, `warmth_hostile`,
+`w_register`, `w_pref`, `w_warmth`, `w_repeat`, `temperature`, `optional_base`,
+`optional_verbosity`, `saying_chance`, `recent_words`. An unknown setting is a load error.
 
 ## text/<lang>.json
 

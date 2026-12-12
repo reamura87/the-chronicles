@@ -1,0 +1,183 @@
+class_name ActRegistry
+extends RefCounted
+## The closed registry of social acts (design/vision/DIALOGUE_SYSTEM.md 4.3-4.5): what each
+## act claims (face threat, intimacy, power), which responses it allows, how a responder
+## leans when picking it (stance), and the lines that realise it. Built from the ruleset's
+## social.json; an act that is not registered does not exist ("NoAct", no effect).
+##
+## No Node or scene tree here (sim/ boundary, DIALOGUE_SYSTEM.md 14.1).
+
+## When a player act is offered: always; on the first turn only; only when the player has
+## wronged the villager; only to someone not yet in the player's village.
+const WHEN: Array[String] = ["always", "first_turn", "wronged", "not_recruited"]
+## What a player act opens after the reply, besides the reply itself.
+const OPENS: Array[String] = ["", "topics", "gift", "recruit"]
+## Drives a responder's stance weighs (ResponseChooser.drives).
+const STANCE_KEYS: Array[String] = ["warm", "cold", "hostile", "avoid", "dominance"]
+## Relationship bands a line or face may be written for.
+const BANDS: Array[String] = ["warm", "neutral", "cold"]
+## Field types, in the Rulesets schema notation.
+const ACT_SCHEMA: Dictionary = {"id": "s", "group": "s", "player": "b", "when": "s?", "opens": "s?",
+	"ends": "b?", "face_threat": "n", "intimacy": "n", "power": "n", "affection": "n?",
+	"responses": "S?", "stance": "o", "uptake": "n?", "face": "?"}
+
+var settings: Dictionary = {}
+var labels: Dictionary = {}
+var lines: Dictionary = {}
+var _acts: Dictionary = {}
+var _order: Array[String] = []
+
+
+## Registry from the social.json data (already validated by [method validate]).
+static func from_data(d: Dictionary) -> ActRegistry:
+	var r := ActRegistry.new()
+	r.settings = d.get("settings", {})
+	r.labels = d.get("labels", {})
+	r.lines = d.get("lines", {})
+	for a in d.get("acts", []):
+		r._acts[str(a["id"])] = a
+		r._order.append(str(a["id"]))
+	return r
+
+
+func has(id: String) -> bool:
+	return _acts.has(id)
+
+
+## The act's definition; {} when it is not registered.
+func def(id: String) -> Dictionary:
+	return _acts.get(id, {})
+
+
+## Ids of the acts the player can make, in file order.
+func player_acts() -> Array[String]:
+	var out: Array[String] = []
+	for id in _order:
+		if bool(_acts[id].get("player", false)):
+			out.append(id)
+	return out
+
+
+func label(id: String) -> String:
+	return str(labels.get(id, id))
+
+
+## The line choices for [param response] to [param act] in relationship [param band]: the
+## most specific key that exists of "act>response:band", "act>response", "response:band",
+## "response". [] when none.
+func lines_for(act: String, response: String, band: String) -> Array:
+	for k in ["%s>%s:%s" % [act, response, band], "%s>%s" % [act, response], "%s:%s" % [response, band], response]:
+		if lines.has(k):
+			return lines[k]
+	return []
+
+
+## Face for a response in a band: the act's "face" is one expression or band -> expression.
+func face_for(response: String, band: String) -> String:
+	var f: Variant = def(response).get("face", "netral")
+	if f is Dictionary:
+		return str((f as Dictionary).get(band, (f as Dictionary).get("neutral", "netral")))
+	return str(f)
+
+
+## Problems in social.json data [param d]; [param expressions] are the face names the
+## portrait can draw. Empty when usable.
+static func validate(d: Dictionary, expressions: Array) -> Array[String]:
+	var errs: Array[String] = []
+	var acts: Variant = d.get("acts", null)
+	if not acts is Array or (acts as Array).is_empty():
+		errs.append("social.json: acts: must be a non-empty list")
+		return errs
+	var st: Variant = d.get("settings", {})
+	if not st is Dictionary:
+		errs.append("social.json: settings: must be an object")
+	else:
+		for k in st:
+			if not ResponseChooser.DEFAULTS.has(k):
+				errs.append("social.json: settings.%s: unknown setting" % k)
+			elif not (st[k] is int or st[k] is float):
+				errs.append("social.json: settings.%s: must be a number" % k)
+	var ids: Dictionary = {}
+	for i in (acts as Array).size():
+		var a: Variant = acts[i]
+		var where: String = "social.json: acts[%d]" % i
+		if not a is Dictionary or not (a as Dictionary).get("id", null) is String:
+			errs.append(where + ": needs an \"id\"")
+			continue
+		if ids.has(a["id"]):
+			errs.append(where + ": id \"%s\" used twice" % a["id"])
+		ids[a["id"]] = a
+	var lines: Dictionary = d.get("lines", {}) if d.get("lines", {}) is Dictionary else {}
+	var labels: Dictionary = d.get("labels", {}) if d.get("labels", {}) is Dictionary else {}
+	for id in ids:
+		var a: Dictionary = ids[id]
+		var where: String = "social.json: acts[\"%s\"]" % id
+		for field in ACT_SCHEMA:
+			var t: String = ACT_SCHEMA[field]
+			if not a.has(field):
+				if not t.ends_with("?"):
+					errs.append(where + ": missing \"%s\"" % field)
+				continue
+			var v: Variant = a[field]
+			var ok: bool = true
+			match t.trim_suffix("?"):
+				"s": ok = v is String
+				"b": ok = v is bool
+				"n": ok = v is int or v is float
+				"o": ok = v is Dictionary
+				"S":
+					ok = v is Array
+					for s in (v if v is Array else []):
+						ok = ok and s is String
+			if not ok:
+				errs.append(where + ".%s: wrong type" % field)
+		for k in a:
+			if not ACT_SCHEMA.has(k):
+				errs.append(where + ": unknown key \"%s\"" % k)
+		if str(a.get("when", "always")) not in WHEN:
+			errs.append(where + ".when: one of %s" % ", ".join(WHEN))
+		if str(a.get("opens", "")) not in OPENS:
+			errs.append(where + ".opens: one of %s" % ", ".join(OPENS))
+		for k in (a.get("stance", {}) as Dictionary if a.get("stance", {}) is Dictionary else {}):
+			if str(k) not in STANCE_KEYS:
+				errs.append(where + ".stance: unknown drive \"%s\"" % k)
+		var face: Variant = a.get("face", "netral")
+		var faces: Array = (face as Dictionary).values() if face is Dictionary else [face]
+		for f in faces:
+			if not str(f) in expressions:
+				errs.append(where + ".face: no expression \"%s\"" % f)
+		if face is Dictionary:
+			for b in face:
+				if str(b) not in BANDS:
+					errs.append(where + ".face: unknown band \"%s\"" % b)
+		if bool(a.get("player", false)):
+			if not labels.has(id):
+				errs.append(where + ": player act needs a label in \"labels\"")
+			var resp: Variant = a.get("responses", [])
+			if not resp is Array or (resp as Array).is_empty():
+				errs.append(where + ".responses: a player act needs at least one")
+			for r in (resp if resp is Array else []):
+				if not ids.has(r):
+					errs.append(where + ".responses: \"%s\" is not a registered act" % r)
+				elif not _has_line(lines, str(id), str(r)):
+					errs.append("social.json: lines: nothing for \"%s>%s\"" % [id, r])
+	for k in lines:
+		var v: Variant = lines[k]
+		var ok: bool = v is Array and not (v as Array).is_empty()
+		for choice in (v if v is Array else []):
+			ok = ok and choice is Array and not (choice as Array).is_empty()
+			for s in (choice if choice is Array else []):
+				ok = ok and s is String
+		if not ok:
+			errs.append("social.json: lines[\"%s\"]: a list of choices, each a list of text pages" % k)
+	return errs
+
+
+static func _has_line(lines: Dictionary, act: String, response: String) -> bool:
+	for k in ["%s>%s" % [act, response], response]:
+		if lines.has(k):
+			return true
+	for b in BANDS:
+		if lines.has("%s>%s:%s" % [act, response, b]) or lines.has("%s:%s" % [response, b]):
+			return true
+	return false

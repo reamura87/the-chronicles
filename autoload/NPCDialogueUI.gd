@@ -137,6 +137,32 @@ const EXPEL := {
 # DATABASE DIALOG (placeholder: {name} {trait} {village} {food} {wood})
 # Tag [i]...[/i] = narasi, kutipan “...” = ucapan.
 # ------------------------------------------------------------------------------
+## Greetings that replace the usual one while the villager's mood says more than the
+## relationship does (VillagerNPC.mood_expression). "%s" is the one they grieve or hold a
+## grudge over. Two choices per mood; one is picked at random.
+const MOOD_GREETINGS := {
+	"kesakitan": [
+		["[i]{name} meringis sambil memegangi lukanya.[/i]", "“Jangan lama-lama... badanku masih sakit.”"],
+		["[i]{name} menarik napas pendek-pendek, menahan nyeri.[/i]", "“Ada apa? Bicara saja, aku tak bisa banyak bergerak.”"],
+	],
+	"berduka": [
+		["[i]{name} menatap tanah. Matanya sembab.[/i]", "“Maaf... pikiranku masih pada %s.”"],
+		["[i]{name} lama tak menjawab, lalu menoleh pelan.[/i]", "“Sejak %s pergi, semuanya terasa sunyi.”"],
+	],
+	"sinis": [
+		["[i]{name} mendengus dan menatapmu dari ujung kepala sampai kaki.[/i]", "“Kau masih berani muncul di depanku, setelah %s?”"],
+		["[i]{name} tersenyum miring, tanpa sedikit pun kehangatan.[/i]", "“Aku belum lupa soal %s. Tidak akan pernah.”"],
+	],
+	"curiga": [
+		["[i]{name} melirikmu dari sudut mata. Tangannya tak jauh dari senjata.[/i]", "“Ada perlu apa?”"],
+		["[i]{name} mundur setengah langkah, menjaga jarak.[/i]", "“Katakan maumu. Cepat.”"],
+	],
+	"lelah": [
+		["[i]{name} menghela napas panjang.[/i]", "“Aku tak punya tenaga lagi untuk kerja desa. Kalau cuma mau bicara, bicaralah.”"],
+		["[i]{name} duduk di tanah tanpa semangat.[/i]", "“Kerja terus, tapi untuk apa? Ya sudah, ada apa?”"],
+	],
+}
+
 const GREETINGS := {
 	"paleolitikum": {
 		"stranger": [
@@ -381,6 +407,14 @@ var _choice_ready_ms: int = 0
 var _flags: Dictionary = {}
 var _lore_idx: int = -1
 var _nav_stack: Array = []
+## Turn counter of the social acts made in this conversation (keys the reply RNG).
+var _social_turn: int = 0
+## How the last social act was answered: act, response, probabilities, drives, affection
+## change. For probes and a developer debug panel; never shown to the player.
+var last_social_trace: Dictionary = {}
+## Person key -> the lexeme ids they said lately, so they do not repeat a word at once
+## (DIALOGUE_SYSTEM.md 10.7). Kept for the play session only.
+var _recent_words: Dictionary = {}
 var _current_node_id: String = "hub"
 var _menu_text: String = ""
 var _menu_title: Label
@@ -1222,6 +1256,7 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 	_flags.clear()
 	_lore_idx = -1
 	_nav_stack.clear()
+	_social_turn = 0
 	_current_node_id = "hub"
 	_current_expression = "netral"
 	_root.visible = true
@@ -1243,10 +1278,12 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 	var expr: String = _greeting_expression(rel)
 	_show_node({"pages": _get_greeting_pages(), "expr": expr, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
 
-## Greeting face: a hurt villager (wounded or below full HP) greets in pain whatever the
-## relationship, otherwise friendship shows as a smile.
+## Greeting face: the villager's own mood (VillagerNPC.mood_expression: pain, grief,
+## suspicion, a grudge...); other NPCs smile at a friend.
 func _greeting_expression(rel: int) -> String:
 	var npc: Node = _current_npc
+	if is_instance_valid(npc) and npc.has_method("mood_expression"):
+		return str(npc.call("mood_expression"))
 	if is_instance_valid(npc) and (npc.get("is_wounded") == true or int(npc.get("hp")) < int(npc.get("MAX_HP"))):
 		return "kesakitan"
 	return "senang" if rel >= 50 else "netral"
@@ -1425,6 +1462,9 @@ func _act(label: String, action: String, enabled: bool = true, hint: String = ""
 	return {"label": label, "action": action, "enabled": enabled, "hint": hint}
 
 func _get_greeting_pages() -> Array:
+	var mood_pages: Array = _mood_greeting()
+	if not mood_pages.is_empty():
+		return _fmt_pages(mood_pages)
 	var db: Dictionary = GREETINGS[_era]
 	var pages: Array = []
 	if _is_foreign():
@@ -1439,7 +1479,197 @@ func _get_greeting_pages() -> Array:
 		pages = (db[key2] as Array)[tier2]
 	return _fmt_pages(pages)
 
+## The mood greeting for the current villager, or [] when their mood adds nothing to the
+## usual greeting. Suspicion speaks only for home villagers: a foreign village's greeting
+## already turns on how its people regard yours.
+func _mood_greeting() -> Array:
+	var npc: Node = _current_npc
+	if not is_instance_valid(npc) or not npc.has_method("mood_expression"):
+		return []
+	var mood: String = str(npc.call("mood_expression"))
+	if not MOOD_GREETINGS.has(mood) or (mood == "curiga" and _is_foreign()):
+		return []
+	var options: Array = MOOD_GREETINGS[mood]
+	var pages: Array = (options[randi() % options.size()] as Array).duplicate()
+	var about: String = ""
+	if mood == "berduka":
+		about = str(npc.get("grieving_for"))
+	elif mood == "sinis":
+		about = GameManager.affection.grudge_for(npc)
+	for i in pages.size():
+		if "%s" in str(pages[i]):
+			pages[i] = str(pages[i]) % (about if about != "" else "itu")
+	return pages
+
+## The hub: the social acts the player can make now (social.json, DIALOGUE_SYSTEM.md 4),
+## then "Urusan Lain" for the village services (jobs, diplomacy, conflict; 13.2), then the
+## farewell. A ruleset without social acts keeps the old hub.
 func _hub_choices() -> Array:
+	var reg: ActRegistry = Rulesets.social()
+	var acts: Array[String] = reg.player_acts()
+	if acts.is_empty():
+		return _legacy_hub_choices()
+	var c: Array = []
+	var last: Array = []
+	for id in acts:
+		var d: Dictionary = reg.def(id)
+		if not _act_offered(d):
+			continue
+		var ch: Dictionary = _act(reg.label(id), "social|" + id)
+		if bool(d.get("ends", false)):
+			last.append(ch)
+		else:
+			c.append(ch)
+	c.append(_go("Urusan Lain", "services"))
+	c.append_array(last)
+	return c
+
+## Whether a player act is offered now, by its "when" (ActRegistry.WHEN).
+func _act_offered(d: Dictionary) -> bool:
+	match str(d.get("when", "always")):
+		"first_turn":
+			return _social_turn == 0
+		"not_recruited":
+			return not _is_foreign() and not _is_recruited()
+		"wronged":
+			var npc: Node = _current_npc
+			var s: Dictionary = ResponseChooser.settings_of(Rulesets.social())
+			var insulted: int = GameManager.affection.act_day(PlayerAffection.key_of(npc), "insult")
+			return GameManager.affection.has_grudge(npc) or int(npc.get("relationship")) < 30 \
+				or (insulted >= 0 and GameManager.game_day() - insulted <= int(s["wronged_days"]))
+	return true
+
+## The village services that are not conversation: diplomacy, jobs, village matters, conflict.
+func _node_services() -> Dictionary:
+	var c: Array = []
+	if _is_foreign():
+		c.append(_go("Tentang Desa & Diplomasi", "fv_village"))
+		if _is_chief():
+			c.append(_go("Pekerjaan", "pjob"))
+	elif _is_recruited():
+		c.append(_go("Tentang Desa", "village"))
+	c.append(_go("Konflik", "conflict"))
+	c.append(_back_choice())
+	return {"pages": _fmt_pages(["[i]Urusan apa yang ingin kau bicarakan?[/i]"]), "expr": _current_expression, "choices": c, "menu": "Urusan Lain", "menu_only": true}
+
+## The villager's state as the response chooser reads it (ResponseChooser.drives).
+func _social_state(npc: Node) -> Dictionary:
+	var mood: String = str(npc.call("mood_expression")) if npc.has_method("mood_expression") else "netral"
+	return {
+		"liking": clampf(float(npc.get("relationship")) / 100.0, 0.0, 1.0),
+		"grudge": 1.0 if GameManager.affection.has_grudge(npc) else 0.0,
+		"hurt": 1.0 if mood in ["kesakitan", "berduka", "takut"] else 0.0,
+		"bold": {"fierce": 1.0, "calm": 0.5, "meek": 0.0}[_trait_kind()],
+	}
+
+## The player makes social act [param id]: the villager picks a reply, affection moves,
+## the reply is realised as text and a face, and acts that open something (topics, a gift,
+## a request to join) continue into it. An unregistered id does nothing.
+func _do_social(id: String) -> void:
+	var reg: ActRegistry = Rulesets.social()
+	var npc: Node = _current_npc
+	if not reg.has(id) or not is_instance_valid(npc):
+		return
+	var d: Dictionary = reg.def(id)
+	var key: String = PlayerAffection.key_of(npc)
+	var state: Dictionary = _social_state(npc)
+	var liking: float = state["liking"]
+	var act: SocialAct = SocialAct.make("player", key, id, _social_turn)
+	var rng: KeyedRng = KeyedRng.for_keys([GameManager.world_seed, key, GameManager.game_day(), act.turn, id])
+	_social_turn += 1
+	var opens: String = str(d.get("opens", ""))
+	var recruit: Dictionary = {}
+	var exclude: Array = []
+	if opens == "recruit":
+		# the game's own recruit roll decides; the reply only gives it a voice
+		recruit = npc.call("attempt_recruit") if npc.has_method("attempt_recruit") else {}
+		if recruit.get("success", false) == true:
+			exclude = (d.get("responses", []) as Array).filter(func(r): return r != "accept")
+		else:
+			exclude = ["accept"]
+	var pick: Dictionary = ResponseChooser.choose(reg, id, state, rng, exclude)
+	var resp: String = str(pick["id"])
+	if resp == "":
+		return
+	var day: int = GameManager.game_day()
+	var last: int = GameManager.affection.act_day(key, id)
+	var gain_ok: bool = last < 0 or day - last >= int(ResponseChooser.settings_of(reg)["gain_every_days"])
+	var delta: int = ResponseChooser.affection_delta(reg, id, resp, liking, gain_ok)
+	GameManager.affection.mark_act(key, id, day)
+	if resp == "forgive":
+		# forgiven: the insult no longer needs an apology
+		(GameManager.affection.acts_days.get(key, {}) as Dictionary).erase("insult")
+	if delta != 0 and npc.has_method("shift_affection"):
+		npc.call("shift_affection", delta)
+	var band: String = ResponseChooser.band(liking, ResponseChooser.settings_of(reg))
+	var options: Array = reg.lines_for(id, resp, band)
+	var chosen: Array = (options[rng.pick_weighted(options.map(func(_o): return 1.0))] as Array).duplicate() if not options.is_empty() else []
+	_voice_lines(chosen, npc, key, id, resp, band, state, act.turn)
+	var pages: Array = _fmt_pages(chosen)
+	var face: String = reg.face_for(resp, band)
+	last_social_trace = {"act": id, "response": resp, "p": pick["p"], "drives": pick["drives"], "affection": delta, "band": band, "turn": act.turn}
+
+	if bool(d.get("ends", false)):
+		_show_node({"pages": pages, "expr": face, "choices": [_act("Tinggalkan Percakapan", "close")], "menu": ""})
+		return
+	if opens == "topics" and resp == "tell":
+		_open_with(("fv_casual" if _is_foreign() else "casual"), pages, face)
+		return
+	if opens == "gift" and resp != "refuse":
+		_open_with("gift", pages, face)
+		return
+	if opens == "recruit" and recruit.get("success", false) == true:
+		pages.append(str(recruit.get("msg", "")))
+		face = "bahagia"
+	_current_node_id = "hub"
+	_nav_stack.clear()
+	_show_node({"pages": pages, "expr": face, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
+
+## Put the villager's own words in place of the spoken part of the authored reply
+## [param pages] (in place): the gesture narration stays, a silent reply stays silent, and
+## the speech is realised from speech.json in this person's idiolect and mood
+## (DIALOGUE_SYSTEM.md 9, 10). No pattern for the reply keeps the authored words.
+func _voice_lines(pages: Array, npc: Node, key: String, act_id: String, resp: String, band: String, state: Dictionary, turn: int) -> void:
+	var rz: Realizer = Rulesets.speech()
+	if not rz.has_grammar(act_id, resp, band):
+		return
+	var idio: Idiolect = _idiolect_of(npc, key)
+	var mood: Dictionary = {"band": band, "hostile": resp in ["insult", "challenge"] or (resp == "refuse" and act_id == "insult"), "hurt": float(state.get("hurt", 0.0)) > 0.0}
+	var rng: KeyedRng = KeyedRng.for_keys([GameManager.world_seed, key, GameManager.game_day(), turn, act_id, "words"])
+	if not _recent_words.has(key):
+		_recent_words[key] = []
+	var quote := RegEx.create_from_string("“[^”]*”")
+	for i in pages.size():
+		var m: RegExMatch = quote.search(str(pages[i]))
+		if m == null:
+			continue
+		var said: String = rz.realize(act_id, resp, mood, idio, rng, _recent_words[key])
+		if said != "":
+			pages[i] = str(pages[i]).substr(0, m.get_start()) + said + str(pages[i]).substr(m.get_end())
+		return
+
+## The idiolect of [param npc], generated from who they are (never stored).
+func _idiolect_of(npc: Node, key: String) -> Idiolect:
+	var rz: Realizer = Rulesets.speech()
+	var facts: Dictionary = {
+		"age": NpcInfoCard.npc_age(npc),
+		"chief": _is_chief(),
+		"bold": {"fierce": 1.0, "calm": 0.5, "meek": 0.0}[_trait_kind()],
+	}
+	return Idiolect.generate(GameManager.world_seed, key, facts, rz.ids_of("pengisi"), rz.ids_of("ungkapan"))
+
+## Go to node [param node_id] from the hub, with the reply [param pages] said first.
+func _open_with(node_id: String, pages: Array, face: String) -> void:
+	_nav_stack.clear()
+	_nav_stack.append("hub")
+	_current_node_id = node_id
+	var node: Dictionary = _get_node(node_id).duplicate()
+	node["pages"] = pages + (node.get("pages", []) as Array if not node.get("menu_only", false) else [])
+	node["expr"] = face
+	node["menu_only"] = false
+	_show_node(node)
+
+func _legacy_hub_choices() -> Array:
 	var c: Array = []
 	if _is_foreign():
 		c.append(_go("Berbicara Santai", "fv_casual"))
@@ -1556,7 +1786,6 @@ func _node_casual() -> Dictionary:
 		_go("Impian & Kekhawatiran", "dream"),
 		_go("Tanya Kabar", "news"),
 		_go("Kisah Leluhur", "lore"),
-		_act("Obrolan Ringan (+relasi)", "chat"),
 		_back_choice()
 	]
 	return _menu_node("“Mau mengobrol? Duduklah dekat api, kita bicara santai.”", "“Santai saja. Mau bicara soal apa?”", c, "Berbicara Santai")
@@ -1751,7 +1980,7 @@ func _node_dream() -> Dictionary:
 	var db: Array = DREAMS[_era]
 	var pair: Array = db[randi() % db.size()]
 	var pages: Array = [str(_pick("[i]{name} menatap api cukup lama sebelum menjawab.[/i]", "[i]{name} menatap cakrawala cukup lama sebelum menjawab.[/i]")), pair[0], pair[1]]
-	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("Dengar Yang Lain", "dream"), _back_choice()], "menu": "Impian & Kekhawatiran"}
+	return {"pages": _fmt_pages(pages), "expr": "termenung", "choices": [_go("Dengar Yang Lain", "dream"), _back_choice()], "menu": "Impian & Kekhawatiran"}
 
 func _node_conflict() -> Dictionary:
 	var apology_ok: bool = _flags.get("conflict", false) == true
@@ -1784,16 +2013,17 @@ func _node_confirm_hostile() -> Dictionary:
 		pages = ["[i]Semua mata tertuju padamu.[/i]", "Menyatakan permusuhan pada Desa {village} akan merusak relasi dan menutup jalur dagang serta diplomasi. Lanjutkan?"]
 	else:
 		pages = ["[i]Kata-kata ini tak mudah ditarik kembali.[/i]", "Menyatakan permusuhan pada {name} akan menghancurkan hubungan kalian. Lanjutkan?"]
-	return {"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("Ya, Nyatakan Permusuhan", "conflict|hostile"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
+	return {"pages": _fmt_pages(pages), "expr": "cemas", "choices": [_act("Ya, Nyatakan Permusuhan", "conflict|hostile"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
 
 func _node_confirm_expel() -> Dictionary:
 	var pages: Array = ["[i]Keputusan ini akan mengubah hidup {name}.[/i]", "{name} akan diusir dari desa dan hubungan akan rusak parah. Yakin?"]
-	return {"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("Ya, Usir dari Desa", "expel"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
+	return {"pages": _fmt_pages(pages), "expr": "cemas", "choices": [_act("Ya, Usir dari Desa", "expel"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
 
 # ---------------------------------------------------------------- AKSI BERPARAMETER
 func _do_gift(res_key: String, amt: int) -> Dictionary:
 	if _res(res_key) < amt:
 		return {"msg": ["Stok %s tidak cukup untuk hadiah ini." % res_key], "expr": "ragu"}
+	var rel_before: int = _relationship()
 	var r: Dictionary = {}
 	if _current_npc.has_method("interact_gift"):
 		var rv: Variant = _current_npc.call("interact_gift", res_key, amt)
@@ -1807,7 +2037,20 @@ func _do_gift(res_key: String, amt: int) -> Dictionary:
 	var txt: String = str(r.get("msg", ""))
 	if txt == "":
 		txt = "{name} menerima pemberianmu."
-	return {"msg": _fmt_pages([txt]), "expr": "senang" if r.get("ok", false) == true else "ragu"}
+	return {"msg": _fmt_pages([txt]), "expr": _gift_face(r.get("ok", false) == true, amt, rel_before)}
+
+## Face on receiving a gift: surprise from someone who expected nothing from the player
+## (suspicious) or at a large gift, shyness from a close friend, else a smile.
+const GIFT_LARGE: int = 10
+const GIFT_SHY_FROM: int = 70
+func _gift_face(ok: bool, amt: int, rel_before: int) -> String:
+	if not ok:
+		return "ragu"
+	if rel_before < 20 or amt >= GIFT_LARGE:
+		return "terkejut"
+	if rel_before >= GIFT_SHY_FROM:
+		return "malu"
+	return "senang"
 
 func _do_tribute(res_key: String, amt: int, gain: int) -> Dictionary:
 	GameManager.resources[res_key] = _res(res_key) - amt
@@ -1823,7 +2066,7 @@ func _do_task(tid: String) -> Dictionary:
 	if tid == "rest":
 		_flags["rest"] = true
 		_change_rel(1, false)
-		return {"msg": _fmt_pages([str(_pick("[i]{name} merebahkan diri dekat api dan menutup mata.[/i]", "[i]{name} duduk di bawah atap rumbia dan menyeruput air.[/i]")), "“Sudah lama tak ada yang menyuruhku istirahat. Terima kasih.”"]), "expr": "senang"}
+		return {"msg": _fmt_pages([str(_pick("[i]{name} merebahkan diri dekat api dan menutup mata.[/i]", "[i]{name} duduk di bawah atap rumbia dan menyeruput air.[/i]")), "“Sudah lama tak ada yang menyuruhku istirahat. Terima kasih.”"]), "expr": "malu"}
 	var j: Dictionary = (JOBS[_era] as Dictionary)[tid]
 	_assign_job(tid, false)
 	var tones: Dictionary = {
@@ -1897,7 +2140,7 @@ func _do_conflict(kind: String) -> Dictionary:
 func _expel_flow() -> void:
 	_expel_npc()
 	var pages: Array = _pick(EXPEL["paleolitikum"], EXPEL["neolitikum"])
-	_show_node({"pages": _fmt_pages(pages), "expr": "ragu", "choices": [_act("Tinggalkan Percakapan", "close")], "menu": ""})
+	_show_node({"pages": _fmt_pages(pages), "expr": "berduka", "choices": [_act("Tinggalkan Percakapan", "close")], "menu": ""})
 
 func _get_node(id: String) -> Dictionary:
 	var f: int = _res("makanan")
@@ -1910,6 +2153,7 @@ func _get_node(id: String) -> Dictionary:
 		"fv_village": return _node_fv_village()
 		"pjob": return _node_player_job()
 		"gift": return _node_gift()
+		"services": return _node_services()
 		"task": return _node_task()
 		"transfer": return _node_transfer()
 		"duty": return _node_duty()
@@ -1955,7 +2199,7 @@ func _get_node(id: String) -> Dictionary:
 			]
 			var set_txt: Array = _pick(p_txt, n_txt)
 			var idx: int = 0 if low_wood else 1
-			return {"pages": _fmt_pages(set_txt[idx]), "expr": "ragu" if low_wood else "bangga",
+			return {"pages": _fmt_pages(set_txt[idx]), "expr": "cemas" if low_wood else "bangga",
 				"choices": [_go("Soal Persediaan Makanan", "news_food"), _go("Soal Cuaca & Musim", "news_season"), _back_choice()]}
 		"news_season":
 			var sl: Array = SEASON_LINES[_era]
@@ -1980,7 +2224,7 @@ func _get_node(id: String) -> Dictionary:
 				}
 			}
 			var mood2: int = {"food": 0, "wood": 0, "none": 2}[need]
-			return {"pages": _fmt_pages(txt[_era][need]), "expr": "ragu" if need != "none" else "senang",
+			return {"pages": _fmt_pages(txt[_era][need]), "expr": "cemas" if need != "none" else "senang",
 				"choices": [
 					_act("Janji Mengatur Pasokan (+2 relasi)", "work_promise", not _flags.get("promise", false), "Hanya sekali per percakapan"),
 					_act("Suruh Beristirahat Sejenak (+1 relasi)", "work_rest", not _flags.get("rest", false), "Hanya sekali per percakapan"),
@@ -2030,7 +2274,7 @@ func _get_node(id: String) -> Dictionary:
 			if not _is_recruited():
 				ch.append(_act("Ajak Bergabung ke Desa", "recruit"))
 			ch.append(_back_choice())
-			return {"pages": _fmt_pages(["[i]{name} berpikir sejenak, memilih kata-kata.[/i]", _trait_line(), back_story]), "expr": "netral", "choices": ch}
+			return {"pages": _fmt_pages(["[i]{name} berpikir sejenak, memilih kata-kata.[/i]", _trait_line(), back_story]), "expr": "termenung", "choices": ch}
 
 		# ----------------------------- DESA ASING --------------------------
 		"fv_about":
@@ -2063,7 +2307,7 @@ func _get_node(id: String) -> Dictionary:
 				["[i]{name} merendahkan suara.[/i]", "“Ada kelompok pengembara lapar di hutan utara. Mereka sudah dua kali mencoba mencuri benih dari lumbung kami. Waspadalah.”"]
 			]
 			var tt: Array = _pick(th_p, th_n)
-			return {"pages": _fmt_pages(tt[1 if open_up else 0]), "expr": "netral" if open_up else "ragu",
+			return {"pages": _fmt_pages(tt[1 if open_up else 0]), "expr": "cemas" if open_up else "ragu",
 				"choices": [_go("Sejarah Desa", "fv_history"), _go("Adat & Kebiasaan", "fv_customs"), _back_choice()]}
 		"fv_alliance":
 			var vr2: int = _village_relation()
@@ -2317,6 +2561,9 @@ func _run_action(action: String) -> void:
 	match p[0]:
 		"close":
 			close_dialogue()
+			return
+		"social":
+			_do_social(str(p[1]))
 			return
 		"expel":
 			_expel_flow()

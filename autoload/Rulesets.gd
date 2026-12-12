@@ -13,7 +13,7 @@ const BASE_ID: String = "nusantara_purba"
 const DIRS: Array[String] = ["res://rulesets/", "user://rulesets/"]
 ## The JSON files a ruleset may hold, besides ruleset.json. Loaded as each step of
 ## docs/modding/rulesets.md moves its data out of code.
-const FILES: Array[String] = ["rules", "races", "cultures", "religions", "jobs"]
+const FILES: Array[String] = ["rules", "races", "cultures", "religions", "jobs", "social", "speech"]
 ## JSON has one number type. Numbers under these keys stay floats; every other whole
 ## number becomes an int, matching what the game code expects.
 const FLOAT_KEYS: Array[String] = ["hardness", "reduction"]
@@ -62,6 +62,8 @@ func activate(id: String) -> bool:
 	info = found["info"]
 	data = found["data"]
 	errors = []
+	_social = null
+	_speech = null
 	return true
 
 
@@ -261,6 +263,26 @@ func affection() -> Dictionary:
 		for k in own:
 			out[k] = float(own[k])
 	return out
+
+## Social acts of the active ruleset (social.json; design/vision/DIALOGUE_SYSTEM.md 4).
+## Built once per activation; an empty registry when the ruleset has no social.json.
+func social() -> ActRegistry:
+	if _social == null:
+		_social = ActRegistry.from_data(data.get("social", {}))
+	return _social
+
+
+var _social: ActRegistry = null
+
+## The words and sentence patterns villagers speak with (speech.json), built once per
+## active ruleset.
+func speech() -> Realizer:
+	if _speech == null:
+		_speech = Realizer.from_data(data.get("speech", {}))
+	return _speech
+
+var _speech: Realizer = null
+
 
 ## The "settings" object of jobs.json: quota misses, relation changes, skill steps.
 func job_settings() -> Dictionary:
@@ -484,6 +506,16 @@ func validate(d: Dictionary) -> Array[String]:
 	_validate_races(d, errs)
 	_validate_beliefs(d, errs)
 	_validate_jobs(d, errs)
+	if d.has("social"):
+		if d["social"] is Dictionary:
+			errs.append_array(ActRegistry.validate(d["social"], FaceRenderer.expression_names()))
+		else:
+			errs.append("social.json: must be a JSON object")
+	if d.has("speech"):
+		if d["speech"] is Dictionary:
+			errs.append_array(Realizer.validate(d["speech"]))
+		else:
+			errs.append("speech.json: must be a JSON object")
 	return errs
 
 

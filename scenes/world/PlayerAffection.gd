@@ -31,6 +31,21 @@ var values: Dictionary = {}
 ## Person key -> {"for": name of the one the player killed, "penalty": affection lost while
 ## the person was not in the world (applied to the start when they appear), "day": game day}.
 var grudges: Dictionary = {}
+## Person key -> {social act id: game day the player last made it to them}. The same
+## kindness counts toward affection only once in a while (social.json "gain_every_days";
+## DIALOGUE_SYSTEM.md 8.5), and an insult stays a wrong to apologise for ("wronged_days").
+var acts_days: Dictionary = {}
+
+
+## Game day the player last made [param act] to [param key]; -1 when never.
+func act_day(key: String, act: String) -> int:
+	return int((acts_days.get(key, {}) as Dictionary).get(act, -1))
+
+
+func mark_act(key: String, act: String, day: int) -> void:
+	if not acts_days.has(key):
+		acts_days[key] = {}
+	acts_days[key][act] = day
 
 
 ## The key a villager node is kept under.
@@ -133,7 +148,7 @@ static func kin_of(pop: WorldPopulation, id: String) -> Array[String]:
 
 
 func to_dict() -> Dictionary:
-	return {"values": values.duplicate(), "grudges": grudges.duplicate(true)}
+	return {"values": values.duplicate(), "grudges": grudges.duplicate(true), "acts_days": acts_days.duplicate(true)}
 
 
 static func from_dict(d: Dictionary) -> PlayerAffection:
@@ -142,6 +157,13 @@ static func from_dict(d: Dictionary) -> PlayerAffection:
 	if v is Dictionary:
 		for k in v:
 			a.values[str(k)] = clampi(int(v[k]), 0, 100)
+	var ad: Variant = d.get("acts_days", {})
+	if ad is Dictionary:
+		for k in ad:
+			if ad[k] is Dictionary:
+				a.acts_days[str(k)] = {}
+				for act in ad[k]:
+					a.acts_days[str(k)][str(act)] = int(ad[k][act])
 	var g: Variant = d.get("grudges", {})
 	if g is Dictionary:
 		for k in g:

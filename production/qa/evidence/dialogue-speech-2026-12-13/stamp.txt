@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: sim/dialogue/idiolect.gd 54bcb80bfddc66cd48ab129480ef4ef199ead317
+Reviewed-Content-Hash: sim/dialogue/realizer.gd 72d5906e8d43c6b81eec1b017f434cbded94376a
+Reviewed-Content-Hash: autoload/Rulesets.gd b8298f07e9602bddf0cb45b278cb413a4d18cb25
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 441445de49e56c6c639d37d0303d5baf4f1b28ef
+Reviewed-Content-Hash: rulesets/nusantara_purba/speech.json d543484b3ac688010471b8d1c2e4d2cf90b58a69
