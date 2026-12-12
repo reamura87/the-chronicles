@@ -1,0 +1,7 @@
+Reviewed-Content-Hash: scenes/world/PlayerAffection.gd 7b8533ea053f38631889fbd98c32a089db5b8bec
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd a8ee455030bb9fab024e1f57322f2f8b17f9791e
+Reviewed-Content-Hash: autoload/GameManager.gd e2127631054e75782608cf26bee34556077ceae8
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 27e3dd9fd110101d1b5d77cdf76c8a1f358647e6
+Reviewed-Content-Hash: autoload/Rulesets.gd 62ea4d3bb061ba31a74ece2a26efe88d67ff68c7
+Reviewed-Content-Hash: scenes/ui/NpcInfoCard.gd 460c2fc452ddbeac43c3b24a4c69bdc77b4345f4
+Reviewed-Content-Hash: rulesets/nusantara_purba/rules.json 019cfe870b1e956dbfa7ad84ac8ad59979df275f

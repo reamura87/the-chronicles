@@ -141,7 +141,9 @@ func _fill(npc: Node, known: bool) -> void:
 			_add_row("Orang tua", ", ".join(parents))
 		if not (ch["children"] as Array).is_empty():
 			_add_row("Anak", "%d orang" % (ch["children"] as Array).size())
-	_add_row("Hubungan", "%d/100" % int(npc.get("relationship")))
+	var rel: int = int(npc.get("relationship"))
+	var title: String = str(npc.call("get_relationship_title")) if npc.has_method("get_relationship_title") else ""
+	_add_row("Hubungan", "%d/100 · %s" % [rel, title] if title != "" else "%d/100" % rel)
 
 
 ## The NPC's portrait at its current wound stage (a hurt villager looks beaten).

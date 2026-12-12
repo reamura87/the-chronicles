@@ -98,7 +98,19 @@ var npc_id: String = ""
 var npc_name: String = "Raka"
 var gender: String = "laki" # "laki" atau "perempuan"
 var trait_name: String = "Pekerja Keras"
-var relationship: int = 15  # 0 - 100
+## Affection for the player, 0..100. Once the villager is set up every change is kept in
+## GameManager.affection under this person, so it outlives the node (PlayerAffection).
+var relationship: int = 15:
+	set(value):
+		relationship = clampi(value, 0, 100)
+		if _affection_live:
+			GameManager.affection.store(PlayerAffection.key_of(self), relationship)
+var _affection_live: bool = false
+## Seconds until the next look around for the one this villager wants revenge on.
+var _revenge_check: float = 0.0
+## True while this villager is after the player for revenge: it chases farther than a
+## villager who only hits back.
+var _avenging: bool = false
 var is_recruited: bool = false
 var origin_type: String = "debug_house"
 var home_anchor_pos: Vector2 = Vector2.ZERO
@@ -177,6 +189,13 @@ func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 	for k in INFO_KEYS:
 		if profile.has(k):
 			info[k] = profile[k]
+	# Affection lives in GameManager.affection. A villager saved before it existed keeps the
+	# relationship it was saved with; everyone else starts from the rule.
+	var aff_key: String = PlayerAffection.key_of(self)
+	if profile.has("pos") and profile.has("relationship") and not GameManager.affection.values.has(aff_key):
+		GameManager.affection.store(aff_key, relationship)
+	relationship = GameManager.affection_of(self)
+	_affection_live = true
 	global_position = spawn_pos
 	# Saved before story-014 hp was a 1..40 bar. Map it onto the 100-point bar; a body saved
 	# down is kept down at 0.
@@ -310,6 +329,8 @@ func interact_hint() -> String:
 		return "[E] Rawat (%d Makanan)" % HEAL_FOOD_COST
 	if is_fighting_player():
 		return "[Spasi] Serang · menimpamu"
+	if refuses_player():
+		return "Tidak mau bicara denganmu"
 	return "[E] Bicara"
 
 
@@ -320,8 +341,12 @@ func status_text() -> String:
 		return "Cacat, merangkak (HP %d)" % hp
 	if is_wounded:
 		return "Merangkak terluka (HP %d)" % hp
+	if is_fighting_player() and _avenging:
+		return "Menuntut balas atas %s" % GameManager.affection.grudge_for(self)
 	if is_fighting_player():
 		return "Memukulmu balik (HP %d)" % hp
+	if GameManager.affection.has_grudge(self):
+		return "Mendendam atas %s" % GameManager.affection.grudge_for(self)
 	if hp < MAX_HP:
 		return "Terluka (HP %d)" % hp
 	if is_on_strike():
@@ -429,6 +454,7 @@ func _physics_process(delta: float) -> void:
 	var separation_vel := Vector2.ZERO
 
 	if is_instance_valid(player) and not GameManager.is_dead:
+		_check_revenge(delta, player)
 		var to_player: Vector2 = player.global_position - global_position
 		var dist: float = to_player.length()
 		var was_near: bool = _is_player_near
@@ -543,6 +569,9 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 		sprite.modulate = HURT_TINT
 	if by_player:
 		_cause_of_harm = "pemain"
+		# The first blow of a fight costs the victim's and the onlookers' affection.
+		if _player_fight != player and not was_down:
+			GameManager.affection_after_hit(self)
 	if hp <= MIN_HP:
 		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "binatang"
 		_die()
@@ -606,7 +635,8 @@ func _process_player_fight() -> Vector2:
 		_end_player_fight("")
 		return Vector2.ZERO
 	var to_p: Vector2 = _player_fight.global_position - global_position
-	if to_p.length() > RETALIATE_RANGE or global_position.distance_to(home_anchor_pos) > LEASH_DISTANCE * 1.8:
+	var reach: float = float(Rulesets.affection()["revenge_sight"]) * 1.5 if _avenging else RETALIATE_RANGE
+	if to_p.length() > reach or global_position.distance_to(home_anchor_pos) > LEASH_DISTANCE * 1.8:
 		_end_player_fight("%s melepas" % npc_name)
 		return Vector2.ZERO
 	var in_reach: bool = to_p.length() <= PLAYER_RANGE
@@ -628,6 +658,7 @@ func _process_player_fight() -> Vector2:
 	return Vector2.ZERO
 
 func _end_player_fight(line: String) -> void:
+	_avenging = false
 	_player_fight = null
 	_player_fight_timer = 0.0
 	_fleeing = false
@@ -936,6 +967,7 @@ func heal_by_player() -> bool:
 		_spawn_floating_text("Butuh %d Makanan" % HEAL_FOOD_COST, WOUND_TEXT_COLOR)
 		return false
 	_recover(HEAL_HP)
+	GameManager.affection_after_heal(self)
 	return true
 
 ## Brought back to its feet with [param amount] HP; a crippled body heals whole again.
@@ -1079,6 +1111,7 @@ func get_relationship_title() -> String:
 	if relationship >= 70: return "Sahabat Erat"
 	if relationship >= 45: return "Teman Baik"
 	if relationship >= 20: return "Kenalan"
+	if relationship < int(Rulesets.affection()["refuse_below"]): return "Membencimu"
 	return "Orang Asing"
 
 func get_recruit_chance_percent() -> int:
@@ -1088,7 +1121,43 @@ func change_relationship(delta_rel: int) -> void:
 	relationship = clampi(relationship + delta_rel, 0, 100)
 	_refresh_nameplate()
 	if delta_rel > 0:
-		_spawn_floating_text("+%d Relationship" % delta_rel, Color("#f472b6"))
+		_spawn_floating_text("+%d Hubungan" % delta_rel, Color("#f472b6"))
+
+## Affection moved by what the player did (PlayerAffection): shown over the head both ways.
+func shift_affection(delta_rel: int) -> void:
+	if delta_rel == 0 or _is_dead:
+		return
+	relationship += delta_rel
+	_refresh_nameplate()
+	# A moment later, so it does not sit on top of the hit or "membalas!" text.
+	var line: String = "%+d Hubungan" % delta_rel
+	var col: Color = Color("#f472b6") if delta_rel > 0 else DAMAGE_TEXT_COLOR
+	get_tree().create_timer(0.45).timeout.connect(func() -> void:
+		if is_instance_valid(self) and not _is_dead:
+			_spawn_floating_text(line, col))
+
+## True when this villager will not talk with the player (affection under refuse_below).
+func refuses_player() -> bool:
+	return relationship < int(Rulesets.affection()["refuse_below"])
+
+## Revenge: a villager with a grudge whose affection is low goes for the player on sight.
+func _check_revenge(delta: float, player: Node2D) -> void:
+	_revenge_check -= delta
+	if _revenge_check > 0.0:
+		return
+	_revenge_check = 0.5
+	if is_wounded or is_fighting_player() or not GameManager.affection.has_grudge(self):
+		return
+	var cfg: Dictionary = Rulesets.affection()
+	if relationship >= int(cfg["revenge_below"]):
+		return
+	if global_position.distance_to(player.global_position) > float(cfg["revenge_sight"]):
+		return
+	var shout: bool = not _avenging
+	_avenging = true
+	_engage_player(player)
+	if shout:
+		_spawn_floating_text("Pembunuh %s!" % GameManager.affection.grudge_for(self), DAMAGE_TEXT_COLOR)
 
 func interact_chat() -> String:
 	if _chat_cooldown > 0.0:

@@ -1,0 +1,37 @@
+PROBE home village id: village_reg_-8_19
+PROBE start Bima [] village=village_reg_-8_19 aff=39 stored=false
+PROBE start Rerumput [] village=village_reg_-8_19 aff=40 stored=false
+PROBE start Bayu [] village=village_reg_-8_19 aff=30 stored=false
+PROBE start Sahara [Ibu] village=village_reg_-8_19 aff=70 stored=false
+PROBE start Taji [Kakak laki-laki] village=village_reg_-8_19 aff=70 stored=false
+PROBE start Wira [Adik laki-laki] village=village_reg_-8_19 aff=70 stored=false
+PROBE victim Bima closest friend Rerumput bond 62
+PROBE hit: Bima 39 -> 24 dist 25 grudge=false
+PROBE hit: Rerumput 40 -> 34 dist 59 grudge=false
+PROBE hit: Bayu 30 -> 24 dist 198 grudge=false
+PROBE hit: Sahara 70 -> 64 dist 35 grudge=false
+PROBE hit: Taji 70 -> 64 dist 308 grudge=false
+PROBE hit: Wira 70 -> 64 dist 90 grudge=false
+PROBE village relation before kill 4
+PROBE kill: Rerumput 34 -> 0 dist 59 grudge=true
+PROBE kill: Bayu 24 -> 0 dist 210 grudge=false
+PROBE kill: Sahara 64 -> 26 dist 35 grudge=true
+PROBE kill: Taji 64 -> 39 dist 308 grudge=false
+PROBE kill: Wira 64 -> 27 dist 90 grudge=true
+PROBE village relation after kill -16
+PROBE grudges { "chr_000004": { "for": "Bima", "penalty": 0, "day": 36022 }, "chr_000007": { "for": "Bima", "penalty": 0, "day": 36022 }, "chr_000010": { "for": "Bima", "penalty": 0, "day": 36022 } }
+PROBE avenger Rerumput aff 0 grudge true for Bima
+PROBE chase f2050 fighting true dist 178 fleeing false hp 100 playerHP 100
+PROBE chase f2060 fighting true dist 168 fleeing false hp 100 playerHP 100
+PROBE chase f2080 fighting true dist 149 fleeing false hp 100 playerHP 100
+PROBE chase f2100 fighting true dist 129 fleeing false hp 100 playerHP 100
+PROBE chase f2120 fighting true dist 109 fleeing false hp 100 playerHP 100
+PROBE avenger fighting player: true avenging true dist 79
+PROBE refuses: Rerumput aff 0 dialogue open=false
+PROBE heal ok: true
+PROBE heal: Bayu 0 -> 15 dist 26 grudge=false
+PROBE heal: Sahara 26 -> 30 dist 137 grudge=true
+PROBE heal: Taji 39 -> 43 dist 106 grudge=false
+PROBE heal: Wira 27 -> 31 dist 120 grudge=true
+PROBE round trip values equal: true grudges equal: true count 6
+PROBE ruleset errors: []

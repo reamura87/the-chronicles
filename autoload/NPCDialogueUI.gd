@@ -1206,6 +1206,10 @@ func _trait_line() -> String:
 func _open_dialogue_for_npc(npc: Node2D) -> void:
 	if not is_instance_valid(npc):
 		return
+	# Someone who has come to hate the player turns away (PlayerAffection, refuse_below).
+	if npc.has_method("refuses_player") and npc.call("refuses_player"):
+		npc.call("_spawn_floating_text", "%s tidak mau bicara denganmu" % str(npc.get("npc_name")), Color("#f87171"))
+		return
 	if _close_tween and _close_tween.is_valid():
 		_close_tween.kill()
 	_closing = false

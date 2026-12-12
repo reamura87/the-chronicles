@@ -1,4 +1,24 @@
 {
+	"affection": {
+		"family_start": 70,
+		"home_start": 28,
+		"home_spread": 14,
+		"family_friend_bonus": 8,
+		"foreign_base": 8,
+		"foreign_from_village": 0.4,
+		"hit_victim": 15,
+		"hit_witness": 6,
+		"kill_witness": 25,
+		"kill_per_bond": 0.8,
+		"kill_village_relation": 20,
+		"heal_patient": 15,
+		"heal_close": 4,
+		"close_bond": 40,
+		"witness_radius": 320,
+		"refuse_below": 8,
+		"revenge_below": 12,
+		"revenge_sight": 260
+	},
 	"start_resources": {
 		"kayu": 0,
 		"makanan": 0,

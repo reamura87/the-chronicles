@@ -252,6 +252,16 @@ func job(id: String) -> Dictionary:
 			return j
 	return {}
 
+## How people's affection for the player starts and moves (rules.json "affection"):
+## [constant PlayerAffection.DEFAULTS] with the ruleset's values over them.
+func affection() -> Dictionary:
+	var out: Dictionary = PlayerAffection.DEFAULTS.duplicate()
+	var own: Variant = rules().get("affection", {})
+	if own is Dictionary:
+		for k in own:
+			out[k] = float(own[k])
+	return out
+
 ## The "settings" object of jobs.json: quota misses, relation changes, skill steps.
 func job_settings() -> Dictionary:
 	return (data.get("jobs", {}) as Dictionary).get("settings", {})
@@ -428,6 +438,12 @@ const SCHEMA: Dictionary = {
 	"tenets": {"id": "s", "name": "s", "desc": "s?", "opposes": "s?"},
 	"jobs": {"id": "s", "name": "s", "desc": "s?", "era_min": "i", "quota": "c", "pay": "c",
 		"skill": "o"},
+	"affection": {"family_start": "n?", "home_start": "n?", "home_spread": "n?",
+		"family_friend_bonus": "n?", "foreign_base": "n?", "foreign_from_village": "n?",
+		"hit_victim": "n?", "hit_witness": "n?", "kill_witness": "n?", "kill_per_bond": "n?",
+		"kill_village_relation": "n?", "heal_patient": "n?", "heal_close": "n?",
+		"close_bond": "n?", "witness_radius": "n?", "refuse_below": "n?", "revenge_below": "n?",
+		"revenge_sight": "n?"},
 }
 const JOB_SKILL_SOURCES: Array[String] = ["pungut", "buru"]
 const RECIPE_CATEGORIES: Array[String] = ["axe", "pickaxe", "weapon", "armor"]
@@ -457,6 +473,12 @@ func validate(d: Dictionary) -> Array[String]:
 			continue
 		for k in obj:
 			_check_fields(obj[k], SCHEMA[section], "rules.json: %s.%s" % [section, k], errs)
+	if rd.has("affection"):
+		_check_fields(rd["affection"], SCHEMA["affection"], "rules.json: affection", errs)
+		if rd["affection"] is Dictionary:
+			for k in rd["affection"]:
+				if not SCHEMA["affection"].has(k):
+					errs.append("rules.json: affection.%s: unknown setting" % k)
 	if errs.is_empty():
 		_check_refs(rd, errs)
 	_validate_races(d, errs)

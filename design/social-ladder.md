@@ -1,6 +1,6 @@
 # The social ladder: from commoner to emperor
 
-Status: design, 2026-12-09, decided with the project owner. Nothing here is built yet.
+Status: design, 2026-12-09, decided with the project owner. Built so far: pieces 1 (family), 2 and 3; see §9.
 Workflow is `minimal`: this is a design note beside `design/game-brief.md`.
 Related: [dynasty-traits-eras.md](dynasty-traits-eras.md) (succession, traits, eras),
 [docs/modding/world-file.md](../docs/modding/world-file.md) (the world data),
@@ -171,8 +171,8 @@ because the family, followers and villages are characters and villages in the wo
 | # | Piece | Needs |
 |---|---|---|
 | 1 | Start as a villager with parents and siblings; the chief's role becomes an NPC's. *Family done 2026-12-09; the player still leads the village until jobs (2) and followers (4) give a villager something to do, then the role passes to an NPC* | world-file 3 |
-| 2 | Jobs: take, quit, lose; income; job-shaped traits | 1 |
-| 3 | Affection for the player (from existing bonds) | 1 |
+| 2 | Jobs: take, quit, lose; income; job-shaped traits. *Done 2026-12-13 (jobs.json, JobBoard)* | 1 |
+| 3 | Affection for the player (from existing bonds). *Done 2026-12-13: starts from family, home-village bonds and village relation; blows, killings and healing move it; kin and friends of the dead hold a grudge and take revenge; a hated player is refused talk (PlayerAffection, rules.json "affection")* | 1 |
 | 4 | Followers from events: recruit, rescue, buy, birth; NPC marriage and children | 3, world-file 5 (history) |
 | 5 | Building sites: materials and click progress, sped up by followers | 4 |
 | 6 | Nomad status; claiming land: village chief | 4, 5 |

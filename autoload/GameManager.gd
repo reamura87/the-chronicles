@@ -30,6 +30,8 @@ var villagers_data: Array[Dictionary] = []
 ## Story 011: bonds between villagers (by npc_id) and recent deaths the others talk about,
 ## each {"name", "cause", "day"} where day is TimeManager's absolute day count.
 var villager_bonds: VillagerBonds = VillagerBonds.new()
+## How much each person likes the player, and who holds a grudge (social-ladder.md piece 3).
+var affection: PlayerAffection = PlayerAffection.new()
 var recent_deaths: Array[Dictionary] = []
 var _npc_spawn_counter: int = 0
 
@@ -206,6 +208,7 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	unique_seen = {}
 	path_choices = {}
 	villager_bonds = VillagerBonds.new()
+	affection = PlayerAffection.new()
 	recent_deaths = []
 	occupied_cells = {}
 	saved_player_pos = Vector2.ZERO
@@ -544,6 +547,7 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"tech_state": tech_state,
 		"time_state": _time_state(),
 		"villager_bonds": villager_bonds.bonds.duplicate(),
+		"affection": affection.to_dict(),
 		"recent_deaths": recent_deaths.duplicate(true),
 		"known_npcs": known_npcs.keys(),
 		"job": job.to_dict(),
@@ -691,6 +695,10 @@ func load_from_path(path: String) -> bool:
 	var raw_bonds: Variant = data.get("villager_bonds", {})
 	if raw_bonds is Dictionary:
 		villager_bonds.bonds = (raw_bonds as Dictionary).duplicate()
+	# An older save has no affection record: everyone starts from the rule, and villagers
+	# saved with a relationship keep it (VillagerNPC.setup_from_profile).
+	var raw_aff: Variant = data.get("affection", {})
+	affection = PlayerAffection.from_dict(raw_aff if raw_aff is Dictionary else {})
 	known_npcs = {}
 	for id in data.get("known_npcs", []):
 		known_npcs[str(id)] = true
@@ -1016,8 +1024,117 @@ func report_villager_death(dead: Dictionary, cause: String) -> void:
 		if bond >= VillagerBonds.GRIEF_BOND_THRESHOLD:
 			v.grieve(str(dead.get("npc_name", "")), bond)
 	recent_deaths.append({"name": str(dead.get("npc_name", "")), "cause": cause, "day": game_day()})
+	if cause == "pemain":
+		_affection_after_kill(dead)
 	villager_bonds.forget(dead_id)
 	villager_died.emit(dead_id, str(dead.get("npc_name", "")), cause)
+
+# ---------- AFFECTION FOR THE PLAYER (social-ladder.md piece 3) ----------
+
+## The village_id of the player's home village in VillageDiplomacyManager; "" when none.
+func home_village_id() -> String:
+	var vdm: Node = get_node_or_null("/root/VillageDiplomacyManager")
+	if population == null or vdm == null:
+		return ""
+	for vid in vdm.villages:
+		if str((vdm.villages[vid] as Dictionary).get("vil", "")) == population.home_village:
+			return str(vid)
+	return ""
+
+
+## What [PlayerAffection] needs to work out where someone starts.
+func affection_ctx() -> Dictionary:
+	var vdm: Node = get_node_or_null("/root/VillageDiplomacyManager")
+	var family_ids: Array[String] = []
+	if population != null:
+		for c in population.player_family():
+			family_ids.append(str(c["id"]))
+	return {
+		"cfg": Rulesets.affection(),
+		"pop": population,
+		"home_village": home_village_id(),
+		"village_relation": func(vid: String) -> int:
+			if vdm != null and vdm.villages.has(vid):
+				return int((vdm.villages[vid] as Dictionary).get("relation", 0))
+			return 0,
+		"family_bond": func(npc: Node) -> int:
+			var best: int = 0
+			for v in living_villagers():
+				if v != npc and family_ids.has(PlayerAffection.key_of(v)):
+					best = maxi(best, villager_bonds.get_bond(npc, v))
+			return best,
+	}
+
+
+## How much [param npc] likes the player now (0..100).
+func affection_of(npc: Node) -> int:
+	return affection.value_for(npc, affection_ctx())
+
+
+## Living, standing villagers within the witness radius of [param pos], except [param skip].
+func _onlookers(pos: Vector2, skip: Node, radius: float) -> Array:
+	var out: Array = []
+	for v in living_villagers():
+		if v == skip or not v is Node2D or v.get("is_wounded") == true:
+			continue
+		if (v as Node2D).global_position.distance_to(pos) <= radius:
+			out.append(v)
+	return out
+
+
+## The player struck [param victim] (once per fight): the victim and the onlookers like the
+## player less.
+func affection_after_hit(victim: Node) -> void:
+	var cfg: Dictionary = Rulesets.affection()
+	victim.call("shift_affection", -int(cfg["hit_victim"]))
+	for v in _onlookers((victim as Node2D).global_position, victim, float(cfg["witness_radius"])):
+		v.call("shift_affection", -int(cfg["hit_witness"]))
+
+
+## The player killed the villager saved as [param dead]: its kin and friends turn against the
+## player in proportion to how close they were and hold a grudge, onlookers turn too, and the
+## dead one's village thinks less of the player's.
+func _affection_after_kill(dead: Dictionary) -> void:
+	var cfg: Dictionary = Rulesets.affection()
+	var name_dead: String = str(dead.get("npc_name", ""))
+	var dead_char: String = str(dead.get("character_id", dead.get("npc_id", "")))
+	var kin: Array[String] = PlayerAffection.kin_of(population, dead_char)
+	var pos: Vector2 = dead.get("pos", Vector2.ZERO) if dead.get("pos", null) is Vector2 else Vector2.ZERO
+	var touched: Dictionary = {}
+	for v in living_villagers():
+		if str(v.get("npc_id")) == str(dead.get("npc_id", "")):
+			continue
+		var k: String = PlayerAffection.key_of(v)
+		var bond: int = villager_bonds.get_bond_to_dead(v, dead)
+		if kin.has(k):
+			bond = maxi(bond, 90)
+		var loss: int = 0
+		if bond >= int(cfg["close_bond"]):
+			loss = int(round(float(bond) * float(cfg["kill_per_bond"])))
+			affection.add_grudge(k, name_dead, 0, game_day())
+		if (v as Node2D).global_position.distance_to(pos) <= float(cfg["witness_radius"]):
+			loss = maxi(loss, int(cfg["kill_witness"]))
+		if loss > 0:
+			v.call("shift_affection", -loss)
+		touched[k] = true
+	# Kin who are not in the world now learn of it all the same.
+	for k in kin:
+		if not touched.has(k) and population.character(k).get("died", null) == null:
+			affection.add_grudge(k, name_dead, int(round(90.0 * float(cfg["kill_per_bond"]))), game_day())
+	var vid: String = str(dead.get("village_id", ""))
+	var vdm: Node = get_node_or_null("/root/VillageDiplomacyManager")
+	if vid != "" and vdm != null and vdm.villages.has(vid):
+		vdm.modify_village_relation(vid, -int(cfg["kill_village_relation"]))
+
+
+## The player healed [param patient]: the patient and those close to them like the player more.
+func affection_after_heal(patient: Node) -> void:
+	var cfg: Dictionary = Rulesets.affection()
+	patient.call("shift_affection", int(cfg["heal_patient"]))
+	for v in living_villagers():
+		if v != patient and villager_bonds.get_bond(v, patient) >= int(cfg["close_bond"]):
+			v.call("shift_affection", int(cfg["heal_close"]))
+
 
 ## A line about the most recent death for the village talk, or "" when nobody died lately.
 func death_talk_line() -> String:

@@ -31,7 +31,8 @@ res://rulesets/nusantara_purba/   base ruleset, shipped with the game
   cultures.json  cultures: where they live, their faiths, their names
   religions.json tenets and religions
   world.json     world generation
-  rules.json     eras, tech, crafting, buildings
+  rules.json     eras, tech, crafting, buildings, affection
+  jobs.json      jobs a village offers (optional)
   text/id.json   player-facing text and dialogue (more languages: text/<lang>.json)
 
 user://rulesets/<id>/             rulesets installed by players, same layout
@@ -193,6 +194,45 @@ resources — today's `ERAS`, `TECH_TREE` and `CRAFTING_RECIPES` tables in
 Each era may name a `settlement` style: `camp`, `village`, `town` or `city`. The
 main menu draws the last save's home in that style (`scenes/ui/TitleScene.gd`); an
 era without one uses the style at its own position in that list.
+
+### affection (optional)
+
+How much people like the player, how it starts and how it moves
+(`scenes/world/PlayerAffection.gd`, design/social-ladder.md piece 3). Every key is
+an optional number; a missing key takes the value in `PlayerAffection.DEFAULTS`, and an
+unknown key is a load error.
+
+| Key | Meaning |
+|---|---|
+| `family_start` | Start for the player's parents and siblings (0..100) |
+| `home_start`, `home_spread` | Start for a neighbour in the home village, plus 0..spread per person |
+| `family_friend_bonus` | Added when that neighbour's bond to a family member is at least `close_bond` |
+| `foreign_base`, `foreign_from_village` | Start for someone of another village: base + village relation (-100..100) x factor |
+| `hit_victim`, `hit_witness` | Lost by the one the player starts a fight with, and by each onlooker |
+| `kill_per_bond` | A killing costs each person bond x this when their bond to the dead is at least `close_bond` (kin count as 90); they hold a grudge |
+| `kill_witness` | Lost by each onlooker of a killing (at least this much) |
+| `kill_village_relation` | Lost from the dead one's village relation |
+| `heal_patient`, `heal_close` | Gained by the one the player heals, and by each person close to them |
+| `close_bond` | Bond (0..100) that counts as close |
+| `witness_radius` | How far an onlooker sees (px) |
+| `refuse_below` | Under this, a person will not talk with the player |
+| `revenge_below`, `revenge_sight` | A person with a grudge and affection under this attacks the player seen within this distance (px) |
+
+## jobs.json (optional)
+
+The jobs a village offers (design/social-ladder.md piece 2). `jobs` is a list:
+
+| Field | Meaning |
+|---|---|
+| `id`, `name`, `desc` | Id, name shown, one-line description |
+| `era_min` | First era index the job is offered in |
+| `quota` | Resources owed to the village each month (`{"makanan": 12}`) |
+| `pay` | What the village pays when the quota is met |
+| `skill` | `{"resource", "source"}`: what the job trains (`source` is `pungut` or `buru`) |
+
+`settings` holds: `min_relation` (village relation needed to be hired),
+`misses_to_dismiss`, `relation_paid`, `relation_quit`, `relation_dismissed`,
+`skill_months_per_level`, `skill_bonus_per_level` and `skill_levels` (titles per level).
 
 ## text/<lang>.json
 
