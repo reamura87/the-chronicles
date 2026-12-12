@@ -339,6 +339,73 @@ func interact_hint() -> String:
 ## (design/vision/NPC_SYSTEM.md 1.2 and 11.4). The first rule that applies wins: crawling
 ## wounded, a fight, flight, pain, how they feel about the player, grief, then friendliness.
 func mood_expression() -> String:
+	return mood_label_by_rule()
+
+
+## This villager's affect now, [valence, arousal, dominance] (NpcAffect), from what they
+## are going through. A label is never an input: mood_expression() is derived from it.
+func affect() -> Array:
+	var max_hp: float = float(MAX_HP)
+	var cond: Dictionary = {
+		"bond": (float(relationship) - 50.0) / 50.0,
+		"hurt": clampf(1.0 - float(hp) / max_hp, 0.0, 1.0),
+		"crippled": 1.0 if _crippled else 0.0,
+		"fighting": 1.0 if is_fighting_player() else 0.0,
+		"avenging": 1.0 if _avenging else 0.0,
+		"fleeing": 1.0 if _fleeing else 0.0,
+		"grudge": 1.0 if GameManager.affection.has_grudge(self) else 0.0,
+		"refuses": 1.0 if refuses_player() else 0.0,
+		"grieving": 1.0 if is_grieving() else 0.0,
+		"dismay": clampf(1.0 - morale / 100.0, 0.0, 1.0),
+		"strike": 1.0 if is_on_strike() else 0.0,
+	}
+	return NpcAffect.from_conditions(cond, _person_key())
+
+
+## The face to draw now (a portrait expression name): the affect, or [param felt] (a
+## named expression the moment calls for, e.g. a reaction in dialogue), shown through the
+## display rules of this villager's culture. A bad feeling is held back less in front of
+## someone they are close to. The occasion changes with the day, so the same mood is
+## never quite the same face.
+func face_expression(felt: String = "") -> String:
+	var culture: Dictionary = Rulesets.culture(str(info.get("culture", _home_culture())))
+	var disp: Dictionary = NpcAffect.display_rules(culture)
+	disp["mask_negative"] = float(disp.get("mask_negative", 0.0)) * (1.0 - clampf((float(relationship) - 50.0) / 50.0, 0.0, 1.0))
+	var cycle: int = maxi(int((FaceExpressionModel.data().get("person", {}) as Dictionary).get("moment_cycle", 5)), 1)
+	var moment: int = posmod(GameManager.game_day(), cycle) + 1
+	return FaceExpressionModel.shown_name(felt, affect() if felt == "" else [], disp, moment, pain())
+
+
+## How much the body hurts, 0..1 (drawn over the face whatever is felt): lost HP, worst
+## when down or crippled.
+func pain() -> float:
+	if _crippled or is_wounded:
+		return 1.0
+	return clampf((1.0 - float(hp) / float(MAX_HP)) * PAIN_PER_HP_LOST, 0.0, 1.0)
+
+
+## Pain per share of HP lost (pain()): half the HP gone hurts at 0.9.
+const PAIN_PER_HP_LOST: float = 1.8
+
+
+## Stable key of this person for temperament (the population id when known).
+func _person_key() -> String:
+	return str(info.get("character_id", "%s|%d" % [name, appearance.hash()]))
+
+
+## The player's home village's culture id (villagers without their own culture info).
+static func _home_culture() -> String:
+	var pop: WorldPopulation = GameManager.population
+	if pop == null:
+		return ""
+	return str(pop.villages.get(pop.home_village, {}).get("culture_def", ""))
+
+
+## The mood as a word, for choosing what is said (greetings, the response chooser): the
+## first condition that applies names it, so a "berduka" greeting always has someone to
+## grieve and a "sinis" one a grudge. Faces do not use it: they come from affect()
+## (face_expression).
+func mood_label_by_rule() -> String:
 	if _crippled or is_wounded:
 		return "kesakitan"
 	if is_fighting_player():
@@ -559,9 +626,7 @@ func _request_portrait_prebuild() -> void:
 	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
 	if gen != null and gen.has_method("request_prebuild"):
 		gen.call_deferred("request_prebuild", self)
-		var mood: String = mood_expression()
-		if mood != "netral":
-			gen.call_deferred("request_prebuild", self, mood)
+		gen.call_deferred("request_prebuild", self, face_expression())
 
 func is_fighting() -> bool:
 	return is_instance_valid(_fight_target)

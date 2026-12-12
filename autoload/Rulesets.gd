@@ -454,7 +454,8 @@ const SCHEMA: Dictionary = {
 		"skin": "o[]", "hair": "o[]", "hair_styles": "o[]", "faces": "o[]", "outfits": "o[]",
 		"names": "o", "traits": "S"},
 	"cultures": {"id": "s", "name": "s", "desc": "s?", "type": "s", "biomes": "S", "hearths": "i",
-		"expansionism": "n", "races": "S?", "religions": "o[]", "names": "o", "village_names": "o"},
+		"expansionism": "n", "races": "S?", "religions": "o[]", "names": "o", "village_names": "o",
+		"display": "o?"},
 	"religions": {"id": "s", "name": "s", "desc": "s?", "type": "s", "form": "s", "spirit": "s",
 		"deities": "S", "tenets": "S", "expansionism": "n"},
 	"tenets": {"id": "s", "name": "s", "desc": "s?", "opposes": "s?"},
@@ -512,6 +513,12 @@ func validate(d: Dictionary) -> Array[String]:
 		else:
 			errs.append("social.json: must be a JSON object")
 	errs.append_array(FaceExpressionModel.validate(FaceExpressionModel.data()))
+	errs.append_array(NpcAffect.validate(NpcAffect.data()))
+	for c in cultures():
+		var disp: Variant = c.get("display", {})
+		for k in (disp as Dictionary if disp is Dictionary else {}):
+			if not k in ["expressiveness", "mask_negative", "leak"] or not (disp[k] is int or disp[k] is float) or float(disp[k]) < 0.0 or float(disp[k]) > 2.0:
+				errs.append("cultures.json: %s.display.%s: expressiveness, mask_negative or leak, a number 0..2" % [c.get("id", "?"), k])
 	if d.has("speech"):
 		if d["speech"] is Dictionary:
 			errs.append_array(Realizer.validate(d["speech"]))

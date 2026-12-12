@@ -268,4 +268,5 @@ func request_variant_prebuilds(npc: Node, expression: String) -> void:
 ## through the pre-build queue, one build per frame. Call it when a dialogue opens.
 func request_expression_prebuilds(npc: Node) -> void:
 	for expr in DIALOGUE_PREBUILD_EXPRESSIONS:
-		request_prebuild(npc, expr)
+		# a villager shows each expression through their culture's display rules
+		request_prebuild(npc, str(npc.call("face_expression", expr)) if npc.has_method("face_expression") else expr)

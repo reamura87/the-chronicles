@@ -1,9 +1,10 @@
 {
  "person": {
-  "style_weight": 0.65, "moment_style_weight": 0.3,
+  "style_weight": 0.65, "moment_style_weight": 0.3, "moment_cycle": 5,
   "side_jitter": 8
  },
- "coupling": {
+ "affect_blend": {"note": "affect -> face: distance in valence/arousal/dominance, weighted per axis; the two nearest expressions are mixed by exp(-d^2/width^2); a held-back bad feeling breaks through as arousal passes mask_break_from", "axis_weight": [1.0, 0.8, 0.6], "width": 0.18, "mix": 2, "mask_break_from": 0.5, "mask_break": 1.2, "mask_break_max": 0.6},
+  "coupling": {
   "smile_cheek_from": 30,
   "smile_to_cheek": 0.6,
   "smile_to_lid": 0.3,
@@ -16,7 +17,7 @@
   "teeth_open_from": 25
  },
  "expressions": {
-  "netral": {
+  "netral": {"vad": [0, 0.2, 0.5], 
    "brow_inner": [
     -8,
     8
@@ -46,7 +47,7 @@
     8
    ]
   },
-  "senang": {
+  "senang": {"vad": [0.5, 0.35, 0.6], 
    "note": "smile, eyes soft",
    "corner": [
     50,
@@ -77,8 +78,8 @@
     12
    ]
   },
-  "bahagia": {"note": "laughing: corners high, jaw open, teeth; eyes from squeezed to shut, some glance away or up", "corner": [70, 98], "open": [40, 95], "lid": [-100, 0], "cheek": [40, 90], "brow_inner": [-5, 40], "brow_outer": [5, 45], "width": [10, 50], "teeth": [50, 100], "flush": [5, 45], "gaze_x": [-35, 35], "gaze_y": [-30, 10]},
-  "ragu": {
+  "bahagia": {"vad": [0.9, 0.75, 0.65], "note": "laughing: corners high, jaw open, teeth; eyes from squeezed to shut, some glance away or up", "corner": [70, 98], "open": [40, 95], "lid": [-100, 0], "cheek": [40, 90], "brow_inner": [-5, 40], "brow_outer": [5, 45], "width": [10, 50], "teeth": [50, 100], "flush": [5, 45], "gaze_x": [-35, 35], "gaze_y": [-30, 10]},
+  "ragu": {"vad": [-0.1, 0.3, 0.3], 
    "note": "one brow up, mouth pulled to one side",
    "mirror": true,
    "brow_inner_l": [
@@ -118,7 +119,7 @@
     8
    ]
   },
-  "bangga": {
+  "bangga": {"vad": [0.5, 0.45, 0.9], 
    "note": "chin up, lids lowered, one-sided smile",
    "mirror": true,
    "brow_inner": [
@@ -150,7 +151,7 @@
     -5
    ]
   },
-  "menangis": {
+  "menangis": {"vad": [-0.8, 0.6, 0.15], 
    "note": "inner brows high, corners pulled down hard, tears",
    "brow_inner": [
     70,
@@ -197,7 +198,7 @@
     45
    ]
   },
-  "trauma": {
+  "trauma": {"vad": [-0.85, 0.85, 0.05], 
    "note": "wide fixed stare, drained",
    "brow_inner": [
     50,
@@ -244,7 +245,7 @@
     10
    ]
   },
-  "marah": {
+  "marah": {"vad": [-0.6, 0.7, 0.75], 
    "note": "brows crushed down and in, glaring, lips pressed",
    "brow_inner": [
     -95,
@@ -283,7 +284,7 @@
     0
    ]
   },
-  "lelah": {
+  "lelah": {"vad": [-0.2, 0.05, 0.35], 
    "note": "heavy lids, slack mouth, shadows",
    "lid": [
     -62,
@@ -318,7 +319,7 @@
     38
    ]
   },
-  "kesakitan": {
+  "kesakitan": {"vad": [-0.7, 0.75, 0.25], 
    "note": "squeezed eyes, frown, lip lifted off clenched teeth",
    "brow_inner": [
     38,
@@ -373,7 +374,7 @@
     26
    ]
   },
-  "takut": {
+  "takut": {"vad": [-0.7, 0.85, 0.1], 
    "note": "brows up and together, eyes wide, mouth stretched",
    "brow_inner": [
     75,
@@ -420,7 +421,7 @@
     58
    ]
   },
-  "terkejut": {
+  "terkejut": {"vad": [0.0, 0.9, 0.4], 
    "note": "brows high and level, eyes wide, round dropped jaw",
    "brow_inner": [
     75,
@@ -455,7 +456,7 @@
     -5
    ]
   },
-  "curiga": {
+  "curiga": {"vad": [-0.3, 0.4, 0.6], 
    "note": "narrowed eyes looking aside, one brow up",
    "mirror": true,
    "brow_inner": [
@@ -495,7 +496,7 @@
     78
    ]
   },
-  "sinis": {
+  "sinis": {"vad": [-0.35, 0.3, 0.8], 
    "note": "one corner up, heavy lids, looking down the nose",
    "mirror": true,
    "lid": [
@@ -531,7 +532,7 @@
     28
    ]
   },
-  "jijik": {
+  "jijik": {"vad": [-0.6, 0.5, 0.65], 
    "note": "nose wrinkled and upper lip raised are the sign; brows are personal",
    "brow_inner": [
     -70,
@@ -570,7 +571,7 @@
     22
    ]
   },
-  "malu": {
+  "malu": {"vad": [-0.25, 0.55, 0.2], 
    "note": "looks down and away, small pressed smile, flushed",
    "corner": [
     22,
@@ -605,7 +606,7 @@
     82
    ]
   },
-  "berduka": {
+  "berduka": {"vad": [-0.75, 0.2, 0.2], 
    "note": "inner brows up, lids low, eyes down, corners down",
    "brow_inner": [
     55,
@@ -640,7 +641,7 @@
     22
    ]
   },
-  "cemas": {
+  "cemas": {"vad": [-0.45, 0.65, 0.25], 
    "note": "worried brows, lips pressed thin, glancing aside",
    "brow_inner": [
     55,
@@ -679,7 +680,7 @@
     -5
    ]
   },
-  "murka": {
+  "murka": {"vad": [-0.9, 0.95, 0.9], 
    "note": "rage: brows crushed, nose wrinkled, teeth bared",
    "brow_inner": [
     -100,
@@ -734,7 +735,7 @@
     -25
    ]
   },
-  "termenung": {
+  "termenung": {"vad": [-0.05, 0.1, 0.45], 
    "note": "eyes up and aside, mouth slack",
    "mirror": true,
    "gaze_x": [

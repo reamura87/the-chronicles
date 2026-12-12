@@ -1258,7 +1258,7 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 	_nav_stack.clear()
 	_social_turn = 0
 	_current_node_id = "hub"
-	_current_expression = "netral"
+	_current_expression = _shown_face("netral")
 	_root.visible = true
 
 	_apply_era_theme(_detect_era())
@@ -1278,12 +1278,13 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 	var expr: String = _greeting_expression(rel)
 	_show_node({"pages": _get_greeting_pages(), "expr": expr, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
 
-## Greeting face: the villager's own mood (VillagerNPC.mood_expression: pain, grief,
-## suspicion, a grudge...); other NPCs smile at a friend.
+## Greeting face: the villager's own affect shown through their culture
+## (VillagerNPC.face_expression: pain, grief, suspicion, a grudge...); other NPCs smile
+## at a friend.
 func _greeting_expression(rel: int) -> String:
 	var npc: Node = _current_npc
-	if is_instance_valid(npc) and npc.has_method("mood_expression"):
-		return str(npc.call("mood_expression"))
+	if is_instance_valid(npc) and npc.has_method("face_expression"):
+		return str(npc.call("face_expression"))
 	if is_instance_valid(npc) and (npc.get("is_wounded") == true or int(npc.get("hp")) < int(npc.get("MAX_HP"))):
 		return "kesakitan"
 	return "senang" if rel >= 50 else "netral"
@@ -1394,6 +1395,14 @@ func _scan_and_hide_old_dialog(node: Node) -> void:
 			return
 	for child in node.get_children():
 		_scan_and_hide_old_dialog(child)
+
+## The face a dialogue node's expression [param expr] is drawn with: for a villager, that
+## expression shown through their culture's display rules (VillagerNPC.face_expression);
+## a face already shown that way, or another NPC's, is kept as it is.
+func _shown_face(expr: String) -> String:
+	if expr.begins_with(FaceExpressionModel.SHOWN_PREFIX) or not is_instance_valid(_current_npc) or not _current_npc.has_method("face_expression"):
+		return expr
+	return str(_current_npc.call("face_expression", expr))
 
 # ==============================================================================
 # HEADER & POTRET
@@ -2329,7 +2338,7 @@ func _show_node(node: Dictionary) -> void:
 	_page_idx = 0
 	_pending_choices = node.get("choices", [])
 	_menu_text = str(node.get("menu", ""))
-	_current_expression = str(node.get("expr", _current_expression))
+	_current_expression = _shown_face(str(node.get("expr", _current_expression)))
 	_clear_choices()
 	_apply_node_effects(node)
 	_refresh_npc_header_and_portrait()

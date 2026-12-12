@@ -1,7 +1,7 @@
 {
 	"cultures": [
 		{
-			"id": "ombak_biru",
+			"id": "ombak_biru", "display": {"expressiveness": 1.15, "mask_negative": 0.15, "leak": 0.5},
 			"name": "Kaum Ombak Biru",
 			"desc": "Pelaut dan penangkap ikan di pesisir dan pulau-pulau. Laut adalah jalan, bukan batas.",
 			"type": "naval",
@@ -20,7 +20,7 @@
 			}
 		},
 		{
-			"id": "akar_rimba",
+			"id": "akar_rimba", "display": {"expressiveness": 0.95, "mask_negative": 0.3, "leak": 0.4},
 			"name": "Kaum Akar Rimba",
 			"desc": "Pemburu dan peramu hutan lebat. Mereka mengenal setiap jejak dan setiap roh pohon.",
 			"type": "hunting",
@@ -39,7 +39,7 @@
 			}
 		},
 		{
-			"id": "puncak_api",
+			"id": "puncak_api", "display": {"expressiveness": 0.8, "mask_negative": 0.45, "leak": 0.4},
 			"name": "Kaum Puncak Api",
 			"desc": "Penghuni lereng gunung berapi dan dataran tinggi. Keras, sabar, dan setia pada gunungnya.",
 			"type": "highland",
@@ -58,7 +58,7 @@
 			}
 		},
 		{
-			"id": "arus_sungai",
+			"id": "arus_sungai", "display": {"expressiveness": 0.9, "mask_negative": 0.45, "leak": 0.4},
 			"name": "Kaum Arus Sungai",
 			"desc": "Petani awal dan penambat perahu di tepi sungai besar. Banjir adalah berkah sekaligus ujian.",
 			"type": "river",
@@ -77,7 +77,7 @@
 			}
 		},
 		{
-			"id": "padang_angin",
+			"id": "padang_angin", "display": {"expressiveness": 1.2, "mask_negative": 0.1, "leak": 0.5},
 			"name": "Kaum Padang Angin",
 			"desc": "Pengembara padang rumput dan tanah kering. Mereka berpindah mengikuti hujan dan kawanan.",
 			"type": "nomadic",
@@ -96,7 +96,7 @@
 			}
 		},
 		{
-			"id": "kabut_utara",
+			"id": "kabut_utara", "display": {"expressiveness": 0.75, "mask_negative": 0.4, "leak": 0.45},
 			"name": "Kaum Kabut Utara",
 			"desc": "Penghuni hutan dingin dan tanah beku di utara dan selatan jauh. Bertahan adalah kebajikan tertinggi.",
 			"type": "generic",

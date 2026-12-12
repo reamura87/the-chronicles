@@ -1,0 +1,11 @@
+Reviewed-Content-Hash: scenes/world/npc_affect.gd 3850c57dae7df2c99b701733e64f31246930a8f3
+Reviewed-Content-Hash: scenes/ui/portrait/face_expression_model.gd 5b351cf9838ab723c233844946e5da3d35ff9882
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 074c4ee5df541aadd0047a073d3dc4ec539a2769
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd b7cb60b154033961795e3abc7f1ca25667025407
+Reviewed-Content-Hash: autoload/NPCPortraitGenerator.gd e4b25b1e58fecb8333a162ff43325ac06a0e9f3f
+Reviewed-Content-Hash: scenes/ui/NpcInfoCard.gd d6dd9bac62442d6d1b0d1522c9c222026a1ffe81
+Reviewed-Content-Hash: autoload/Rulesets.gd d1080ccdb4e5003a758a4076ec108b6d94cb0236
+Reviewed-Content-Hash: data/npc/affect.json a9cb3b2062ce2b6efe4574d8f5565761cdd43793
+Reviewed-Content-Hash: data/portrait/expressions.json 98bdd64a9b3fd450a9ec35d466ca9e6c58492d83
+Reviewed-Content-Hash: rulesets/nusantara_purba/cultures.json 4852a82220555b1be0ee95068aa72484b727166b
+Reviewed-Content-Hash: rulesets/hutan_elf/cultures.json 941b454222031d31f988611a1b975263bc770db7

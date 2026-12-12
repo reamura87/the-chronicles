@@ -1,0 +1,104 @@
+{
+  "note": "NPC affect (NPC_SYSTEM.md 5.1): valence -1..1, arousal 0..1, dominance (sense of control) 0..1. base + temperament + sum of condition * [dv, da, dd]. Conditions are 0..1 except bond (-1..1). Illustrative values, not calibrated.",
+  "base": [
+    0.0,
+    0.2,
+    0.5
+  ],
+  "temperament": {
+    "note": "each person's own resting offset, from their id",
+    "valence": 0.12,
+    "arousal": 0.1,
+    "dominance": 0.15
+  },
+  "terms": {
+    "bond": {
+      "note": "affection for the player, (relationship - 50) / 50",
+      "vad": [
+        0.5,
+        0.0,
+        0.05
+      ]
+    },
+    "hurt": {
+      "note": "1 - hp / max hp",
+      "vad": [
+        -0.6,
+        0.45,
+        -0.3
+      ]
+    },
+    "crippled": {
+      "vad": [
+        -0.3,
+        0.2,
+        -0.3
+      ]
+    },
+    "fighting": {
+      "note": "fighting the player",
+      "vad": [
+        -0.5,
+        0.6,
+        0.35
+      ]
+    },
+    "avenging": {
+      "vad": [
+        -0.3,
+        0.2,
+        0.2
+      ]
+    },
+    "fleeing": {
+      "vad": [
+        -0.4,
+        0.5,
+        -0.4
+      ]
+    },
+    "grudge": {
+      "vad": [
+        -0.3,
+        0.1,
+        0.15
+      ]
+    },
+    "refuses": {
+      "note": "will not talk with the player",
+      "vad": [
+        -0.35,
+        0.1,
+        0.1
+      ]
+    },
+    "grieving": {
+      "vad": [
+        -0.6,
+        -0.1,
+        -0.25
+      ]
+    },
+    "dismay": {
+      "note": "1 - morale / 100",
+      "vad": [
+        -0.3,
+        -0.15,
+        -0.1
+      ]
+    },
+    "strike": {
+      "vad": [
+        -0.1,
+        0.1,
+        0.2
+      ]
+    }
+  },
+  "display_default": {
+    "note": "culture display rules when a culture defines none",
+    "expressiveness": 1.0,
+    "mask_negative": 0.3,
+    "leak": 0.4
+  }
+}

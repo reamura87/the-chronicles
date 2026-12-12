@@ -156,7 +156,7 @@ func _update_portrait(npc: Node) -> void:
 		return
 	# the face follows the villager's mood; a face not built yet is queued and the card keeps
 	# the last one (or the neutral face) until it is ready, so a mood change never stalls a frame
-	var expr: String = str(npc.call("mood_expression")) if npc.has_method("mood_expression") else "netral"
+	var expr: String = str(npc.call("face_expression")) if npc.has_method("face_expression") else "netral"
 	var tex: ImageTexture = gen.get_cached_portrait(npc, expr)
 	if tex == null:
 		gen.request_prebuild(npc, expr)

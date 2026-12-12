@@ -1,13 +1,13 @@
 {
 	"cultures": [
-		{"id": "ombak_biru", "remove": true},
-		{"id": "akar_rimba", "remove": true},
-		{"id": "puncak_api", "remove": true},
-		{"id": "arus_sungai", "remove": true},
-		{"id": "padang_angin", "remove": true},
-		{"id": "kabut_utara", "remove": true},
+		{"id": "ombak_biru", "display": {"expressiveness": 1.15, "mask_negative": 0.15, "leak": 0.5}, "remove": true},
+		{"id": "akar_rimba", "display": {"expressiveness": 0.95, "mask_negative": 0.3, "leak": 0.4}, "remove": true},
+		{"id": "puncak_api", "display": {"expressiveness": 0.8, "mask_negative": 0.45, "leak": 0.4}, "remove": true},
+		{"id": "arus_sungai", "display": {"expressiveness": 0.9, "mask_negative": 0.45, "leak": 0.4}, "remove": true},
+		{"id": "padang_angin", "display": {"expressiveness": 1.2, "mask_negative": 0.1, "leak": 0.5}, "remove": true},
+		{"id": "kabut_utara", "display": {"expressiveness": 0.75, "mask_negative": 0.4, "leak": 0.45}, "remove": true},
 		{
-			"id": "cahaya_bulan",
+			"id": "cahaya_bulan", "display": {"expressiveness": 1.1, "mask_negative": 0.25, "leak": 0.45},
 			"name": "Kaum Cahaya Bulan",
 			"desc": "Elf penjaga danau dan pesisir yang bernyanyi saat bulan purnama.",
 			"type": "lake",
@@ -26,7 +26,7 @@
 			}
 		},
 		{
-			"id": "akar_tua",
+			"id": "akar_tua", "display": {"expressiveness": 0.75, "mask_negative": 0.5, "leak": 0.4},
 			"name": "Kaum Akar Tua",
 			"desc": "Elf hutan purba yang hidup di antara akar pohon raksasa dan jarang keluar dari rimbanya.",
 			"type": "hunting",
