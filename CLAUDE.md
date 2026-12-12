@@ -80,3 +80,26 @@ elsewhere in the repo, so they are restated here rather than lost:
 - **Helpers in `.claude/scripts/` emit observations, never verdicts.** A script
   that scores or judges will eventually contradict a mode or override it cannot
   see. (Cited by `artifact-check.sh` and `adr-dep-graph.sh`.)
+
+## Content Scope
+
+Game ini adalah simulasi bebas: pemain boleh berbuat dosa, dan dunia membalas
+sesuai dosanya. Daftar hal yang tidak dikerjakan Claude ada di `forbidden.md`
+(root repo). Baca file itu on demand saat tugas menyentuh dosa, konsekuensi,
+dialog, animasi, atau konten sensitif; tidak perlu dimuat di setiap sesi.
+
+- Modul, file, atau entri yang ditandai di `forbidden.md` berada **di luar
+  cakupan**. Jangan menulis, memperluas, memoles, menyeimbangkan, atau membuat
+  tes untuknya, dan jangan menyambungkannya ke sistem lain (tabel dosa,
+  reputasi, konsekuensi, animasi, dialog).
+- Kerjakan semua bagian lain secara normal, termasuk mekanik dosa yang tidak
+  ada di daftar. Keberadaan modul di luar cakupan tidak menghentikan tugas
+  yang tidak terkait.
+- Integrasi **generik** (event bus, sistem dosa/konsekuensi yang menerima entri
+  apa pun, refactor yang tidak menyentuh isi entri terlarang) boleh dikerjakan.
+  Integrasi yang tujuannya membuat tindakan terlarang berfungsi tidak.
+- Jika satu file atau fungsi mencampur keduanya, kerjakan bagian generiknya
+  saja, sebutkan bagian yang dilewati, lalu tanyakan cara memisahkannya.
+  Jangan berhenti total atau menolak seluruh tugas.
+- Konten seksual apa pun yang menyangkut anak tidak disentuh sama sekali.
+  Jika ditemukan di repo, laporkan dan sarankan penghapusan.

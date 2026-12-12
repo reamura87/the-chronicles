@@ -1,49 +1,28 @@
 ---
 name: Bug Report
-about: Something isn't working as expected
+about: Something in the game does not work as it should
 title: "[Bug] "
 labels: bug
 assignees: ''
 ---
 
-## Description
+## What happened
 
-A clear description of what the bug is.
+What you saw, and what you expected instead.
 
-## Steps to Reproduce
+## Steps to reproduce
 
-1. Open Claude Code in a project using this template
-2. Run `/<skill>` or trigger `<agent>`
-3. ...
-4. See error
+1. Start a new world (seed: ___, ruleset: ___) or load the attached save
+2. ...
+3. See the problem
 
-## Expected Behavior
+## Evidence
 
-What you expected to happen.
-
-## Actual Behavior
-
-What actually happened. Include any error messages or unexpected output.
+A screenshot, and the Godot output if there is an error. A world file from
+`--debug-world` helps a lot (see `docs/modding/world-file.md`, "Debug mode").
 
 ## Environment
 
-- **OS**: (e.g., Windows 10, macOS 14, Ubuntu 24.04)
-- **Shell**: (e.g., Git Bash, zsh, bash)
-- **Claude Code version**: (run `claude --version`)
-- **Node.js version**: (run `node --version`)
-- **jq installed?**: Yes / No
-- **Python installed?**: Yes / No
-
-## Affected Component
-
-- [ ] Agent (which one?):
-- [ ] Skill (which one?):
-- [ ] Hook (which one?):
-- [ ] Rule (which one?):
-- [ ] Template
-- [ ] Documentation
-- [ ] Other:
-
-## Additional Context
-
-Any other context — screenshots, terminal output, or the session log if relevant.
+- **OS**:
+- **Godot version**: (the game targets 4.5.1)
+- **Commit or release**:

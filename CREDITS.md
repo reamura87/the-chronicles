@@ -1,6 +1,6 @@
 # Credits
 
-Chronicle of Dynasties (Jejak Peradaban Purba) is free software under the GNU General Public
+The Chronicles is free software under the GNU General Public
 License v3.0 ([LICENSE](LICENSE)). Created by reamura87.
 
 ## Engine

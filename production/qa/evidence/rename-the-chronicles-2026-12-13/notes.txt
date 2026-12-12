@@ -1,0 +1,1 @@
+Main menu after the rename: title THE CHRONICLES, subtitle names the scenario from ruleset.json, window title 'The Chronicles'. application/config/name kept as geminigame so user:// (saves) stays put.

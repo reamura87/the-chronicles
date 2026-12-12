@@ -1,0 +1,3 @@
+Reviewed-Content-Hash: scenes/ui/MainMenu.gd 62089b8b685f92f058ed28452fcc5d050a7d9bde
+Reviewed-Content-Hash: scenes/ui/LoadingScreen.gd 302ed6efd39ff8468a9d0f38c5073a6cb38f6136
+Reviewed-Content-Hash: autoload/GameManager.gd dc793dc4eb42efa5dfba117b48c987f2658c2eed

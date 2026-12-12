@@ -1,7 +1,7 @@
 # Rulesets — Modding Design
 
 **Status:** accepted by the owner, 2026-12-09
-**Applies to:** Chronicle of Dynasties (Godot 4.5.1, GDScript, GPL-3.0)
+**Applies to:** The Chronicles (Godot 4.5.1, GDScript, GPL-3.0)
 
 A **ruleset** is a folder of JSON files that defines a game's races, world,
 rules and text. The game's code is the engine; a ruleset is the content.
@@ -20,7 +20,7 @@ origin of this game. Every other ruleset builds on or beside it.
 | Code language | Identifiers and comments in English, renamed file by file as each is tidied. Player-facing text stays Indonesian in `text/id.json`. |
 | What a ruleset may change | Everything: races & characters, world, game rules, text & dialogue. |
 | Art | Still drawn by code. A ruleset picks existing drawing recipes and sets their parameters (colours, sizes, proportions); it ships no image files. |
-| Credit | The game always shows "Berdasarkan Chronicle of Dynasties oleh [owner]" in the main menu and credits. The text lives in code, not in JSON, so no ruleset can remove it. |
+| Credit | The game always shows "Berdasarkan The Chronicles oleh [owner]" in the main menu and credits. The text lives in code, not in JSON, so no ruleset can remove it. |
 
 ## Folder layout
 

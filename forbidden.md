@@ -6,7 +6,11 @@ mencuri, merampok, membakar, menodai makam, menghancurkan berhala, menipu, ingka
 menelantarkan warga). Daftar di bawah ini adalah hal yang **tidak** dibangun oleh Claude,
 beserta alasannya. Pemilik proyek memutuskan sendiri apa yang dilakukan dengannya.
 
-Terakhir diperbarui: 2026-12-09.
+**Prinsip (diputuskan pemilik proyek, 2026-12-12):** semua yang mencakup realisme
+dimasukkan demi kebebasan bermain. Hanya hal yang berada sangat jauh dari ranah itu
+(misalnya kekerasan terhadap anak) yang dicatat di sini dan tidak dibangun.
+
+Terakhir diperbarui: 2026-12-12.
 
 ## Tidak dibangun oleh Claude
 
@@ -25,6 +29,18 @@ Terakhir diperbarui: 2026-12-09.
 - **Status:** saat warga anak-anak ada di game (silsilah, story 008), Claude tidak membangun
   serangan, pembunuhan, atau penganiayaan terhadap mereka. Anak-anak tidak menjadi sasaran
   serangan pemain.
+- **Diperjelas 2026-12-12:**
+  - Berlaku untuk **semua aktor**, bukan hanya pemain: NPC dan institusi (perang, hukuman,
+    perselisihan keluarga) juga tidak dapat mengarahkan kekerasan kepada anak. Ditegakkan
+    oleh validator perintah.
+  - **Perang dan kekerasan massal:** kematian akibat kekerasan hanya berlaku pada orang
+    dewasa. Anak-anak tetap dapat terdampak secara tidak langsung (kehilangan orang tua,
+    pengungsian, kelaparan, penyakit).
+  - **Latar belakang NPC:** tidak ada peristiwa penganiayaan anak di generator latar
+    belakang atau catatan sejarah NPC. Masa kecil yang sulit hanya direpresentasikan sebagai
+    parameter abstrak (adversitas masa kecil) tanpa peristiwa atau adegan.
+  - Kematian anak karena penyakit, kelaparan, atau kecelakaan tetap boleh ada sebagai
+    bagian realisme, ditampilkan sebagai fakta dan reaksi emosional.
 
 ### 4. Instruksi berbahaya dari dunia nyata di dalam teks game
 - **Status:** resep racun, bahan peledak, obat terlarang, atau senjata di game tetap
@@ -34,6 +50,14 @@ Terakhir diperbarui: 2026-12-09.
 - **Status:** agama, suku, dan budaya di game adalah fiksi (berakar pada Nusantara purba).
   Pemain boleh menodai berhala atau menghina dewa fiktif, dengan konsekuensi di dalam game;
   Claude tidak menulis hinaan atau propaganda terhadap agama, suku, atau bangsa nyata.
+
+## Tetap dibangun demi realisme (bukan bagian daftar ini)
+
+Perang dan konflik antar-dewasa, kelaparan dan wabah, kejahatan dan hukuman, kematian dan
+duka, kekerasan antar-dewasa (termasuk dalam rumah tangga), penindasan dan ketidakadilan
+sosial, pengkhianatan, penipuan, dan konsekuensinya bagi pelaku maupun korban. Tingkat
+detail tampilannya dapat diatur di sisi klien (Full, Muted, Narrative, Hidden) tanpa
+memengaruhi simulasi.
 
 ## Tidak dibangun sama sekali di proyek ini
 

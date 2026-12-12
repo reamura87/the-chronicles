@@ -1,40 +1,24 @@
 ---
-name: Feature Request
-about: Suggest a new agent, skill, hook, or improvement
-title: "[Feature] "
+name: Feature or scenario idea
+about: Propose a system, a scenario, a culture or another change to the world
+title: "[Idea] "
 labels: enhancement
 assignees: ''
 ---
 
-## Summary
+## What
 
-A brief description of what you'd like added or changed.
+What should exist in the world that does not yet?
 
-## Type
+## Why
 
-- [ ] New agent
-- [ ] New skill (slash command)
-- [ ] New hook
-- [ ] New rule
-- [ ] New template
-- [ ] Improvement to existing component
-- [ ] Other:
+What life or story does it make possible?
 
-## Problem / Motivation
+## Canon
 
-What problem does this solve? What workflow does it improve?
+Which laws in `CANON.md` does it touch? Does it need a decision on an item the vision
+documents mark **[Terbuka]**? Does it stay clear of everything in `forbidden.md`?
 
-## Proposed Solution
+## Data or code?
 
-How do you think this should work? Include details like:
-- For agents: what domain, what tier, what tools
-- For skills: what the workflow looks like, what it outputs
-- For hooks: what event triggers it, what it validates
-
-## Alternatives Considered
-
-Any other approaches you've thought about.
-
-## Additional Context
-
-Examples, references, or screenshots that help explain the request.
+Can it be done as ruleset data (`docs/modding/rulesets.md`), or does it need new code?
