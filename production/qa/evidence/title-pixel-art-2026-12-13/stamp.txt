@@ -1,0 +1,2 @@
+Reviewed-Content-Hash: scenes/ui/TitleArt.gd d3d171a3f7165e36754bcce8f38580509547938c
+Reviewed-Content-Hash: scenes/ui/TitleScene.gd 69dede4a8e78ecacf17c7d6a9f9be18240f8da46
