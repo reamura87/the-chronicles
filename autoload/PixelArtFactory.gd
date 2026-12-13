@@ -1769,14 +1769,23 @@ func _hm_gambar_lengan(img: Image, am: Dictionary, c: Dictionary) -> void:
 ## Base colours of an appearance exactly as the world sprite draws them: skin, hair, the
 ## two cloth tones and the trim, each as [dark, mid, hi]. NPCPortraitGenerator builds its
 ## portrait palettes from this, so the dialogue portrait and the sprite can never disagree
-## on skin, hair or clothes. Reads tampilan["gender"], ["kulit"], ["rambut"], ["baju"].
+## on skin, hair or clothes. Reads tampilan["gender"], ["kulit"], ["rambut"], ["baju"], and
+## ["kerja"]: a worker's job colours replace the outfit's, as on the sprite (_hm_kerja_palet;
+## "armor" is set for a soldier). [param era_idx] is the real era (0..6), not the clamped one.
 func get_appearance_colors(tampilan: Dictionary, era_idx: int, chief: bool = false) -> Dictionary:
 	var pal: Dictionary = _hm_palet(tampilan, clampi(era_idx, 0, 3), _hm_is_female(tampilan), chief)
-	return {
+	pal["kerja"] = str(tampilan.get("kerja", ""))
+	pal["era_real"] = era_idx
+	if pal["kerja"] != "":
+		_hm_kerja_palet(pal)
+	var out: Dictionary = {
 		"skin": pal["skin"], "hair": pal["hair"],
 		"cloth": pal["cloth"], "cloth2": pal["cloth2"], "trim": pal["trim"],
 		"ears": pal["ears"]
 	}
+	if pal.has("armor"):
+		out["armor"] = pal["armor"]
+	return out
 
 ## Builds the full color set (skin, hair, cloth, trim, each as dark/mid/hi materials) for an
 ## appearance, era and gender. Reads the race from Rulesets.race_of (Rulesets.gd, races.json).

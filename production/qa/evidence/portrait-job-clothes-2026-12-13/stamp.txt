@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: autoload/NPCPortraitGenerator.gd 68fce71228574c989b2e4f9c04046ec5cabc837a
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 1453f40347efb848f32bef5ee5d527f3ffa42194
+Reviewed-Content-Hash: scenes/ui/portrait/character_composer.gd ca574e2f78af8a832d1e55f2e1a71a266720c0b8
+Reviewed-Content-Hash: scenes/ui/portrait/clothing_renderer.gd a25af48c280752f6eee0506b3cbf28ce89ba8134
+Reviewed-Content-Hash: scenes/ui/portrait/hair_renderer.gd 375b4268a6440e14ca3076c4799a3ead338effdd

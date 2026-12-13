@@ -228,9 +228,9 @@ func draw_front(ctx: Dictionary) -> void:
 	var g: Dictionary = ctx["g"]
 	r.begin_crisp()
 	# style pieces drawn under the cap: spikes, top knot back part
-	if gaya == 2:
+	if gaya == 2 and not _head_covered(ctx):
 		_spikes(ctx)
-	if gaya == 1:
+	if gaya == 1 and not _head_covered(ctx):
 		_top_knot(ctx, true)
 	# cap over the skull, then the style-specific side pieces
 	_cap(ctx)
@@ -254,7 +254,7 @@ func draw_front(ctx: Dictionary) -> void:
 			_side_locks(ctx, float(g["eye_y"]) + 10.0, 8.0)
 	# bangs and the front part of the knot sit on top of everything
 	_bangs(ctx)
-	if gaya == 1:
+	if gaya == 1 and not _head_covered(ctx):
 		_top_knot(ctx, false)
 	# soft volume pass, then fine strands, sheen, grey streaks and accessory
 	r.begin_soft("hair", SOFT_RES)
@@ -263,7 +263,11 @@ func draw_front(ctx: Dictionary) -> void:
 	_crown_strands(ctx)
 	_sheen(ctx)
 	_gray_streaks(ctx)
-	_accessory(ctx)
+	# a worker wears the job's headwear, as on the sprite (PixelArtFactory._hm_topi)
+	if str(ctx.get("kerja", "")) != "":
+		_job_headwear(ctx)
+	else:
+		_accessory(ctx)
 
 
 ## x of the face contour [param pts] (ordered top to bottom) at height [param y].
@@ -696,6 +700,216 @@ func _accessory(ctx: Dictionary) -> void:
 		var bead: Vector2 = Vector2(CX, y - 1.0)
 		var trim: Dictionary = ctx["trim"]
 		r.ellipse(bead, 3.4, 3.0, r.radial(trim["hi"], trim["mid"], trim["deep"], bead + Vector2(-1, -1), 3.6))
+
+
+## True when the job's headwear covers the top of the head (all but the early scholar's
+## laurel), so a top knot or spikes are tucked under it.
+func _head_covered(ctx: Dictionary) -> bool:
+	var kerja: String = str(ctx.get("kerja", ""))
+	return kerja != "" and not (kerja == "cendekiawan" and int(ctx.get("era_real", 0)) < 6)
+
+
+## Headwear of a job, drawn over the hair: a soldier's crested helmet, a merchant's turban,
+## a scholar's laurel (a cap from era 6), a sculptor's head cloth.
+func _job_headwear(ctx: Dictionary) -> void:
+	match str(ctx["kerja"]):
+		"prajurit":
+			_helmet(ctx)
+		"pedagang":
+			_turban(ctx)
+		"cendekiawan":
+			if int(ctx.get("era_real", 0)) >= 6:
+				_scholar_cap(ctx)
+			else:
+				_laurel(ctx)
+		"pemahat":
+			_head_cloth(ctx)
+
+
+## Outline of a covering over the skull: a dome [param rise] above the crown, [param out]
+## wider than the hair, its lower edge at [param brow] (dipping [param dip] at the centre).
+func _dome(ctx: Dictionary, out: float, rise: float, brow: float, dip: float) -> PackedVector2Array:
+	var hg: Dictionary = ctx["hair_geo"]
+	var w: float = float(hg["sw"]) + out
+	var top: float = float(hg["crown"]) - rise
+	var pts: PackedVector2Array = []
+	for i in range(13):
+		var ang: float = PI * float(i) / 12.0
+		pts.append(Vector2(CX - cos(ang) * w, brow - sin(ang) * (brow - top)))
+	pts.append(Vector2(CX + w * 0.5, brow + dip * 0.8))
+	pts.append(Vector2(CX, brow + dip))
+	pts.append(Vector2(CX - w * 0.5, brow + dip * 0.8))
+	return pts
+
+
+## Soldier: a helmet (bronze, steel from era 6) with a brow band, cheek guards and a
+## transverse crest in the tunic's colour.
+func _helmet(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var ar: Dictionary = ctx["armor"]
+	var cr: Dictionary = ctx["cloth"]
+	var g: Dictionary = ctx["g"]
+	var hg: Dictionary = ctx["hair_geo"]
+	var brow: float = float(hg["hairline"]) + 6.0
+	var w: float = float(hg["sw"]) + 3.0
+	var top: float = float(hg["crown"]) - 4.0
+	# crest behind the dome: plumes fanned across the top
+	for i in range(15):
+		var a: float = deg_to_rad(-74.0 + float(i) * (148.0 / 14.0))
+		var base: Vector2 = Vector2(CX + sin(a) * w * 0.55, top + 10.0 - cos(a) * 6.0)
+		var tip: Vector2 = base + Vector2(sin(a) * 16.0, -cos(a) * 18.0 - 4.0)
+		var col: Color = cr["hi"] if i % 3 == 0 else (cr["mid"] if i % 3 == 1 else cr["sh"])
+		r.ribbon(PackedVector2Array([base, base.lerp(tip, 0.5) + Vector2(r.rand(-1.5, 1.5), 0.0), tip]), 4.6, 4.4, 0.6, OrganicPathRenderer.hex(col), 1.0, 0.45)
+	# cheek guards hanging from the brow band, outside the cheeks
+	for sd: float in [-1.0, 1.0]:
+		var cx_side: float = contour_x(g["right"] if sd > 0.0 else g["left"], brow + 10.0)
+		var guard: PackedVector2Array = r.jitter(PackedVector2Array([Vector2(cx_side - sd * 4.0, brow - 2.0), Vector2(cx_side + sd * 8.0, brow - 2.0),
+			Vector2(cx_side + sd * 7.0, float(g["eye_y"]) + 18.0), Vector2(cx_side - sd * 1.0, float(g["eye_y"]) + 22.0), Vector2(cx_side - sd * 3.0, brow + 12.0)]), 0.4)
+		r.fill(OrganicPathRenderer.smooth_closed(guard, [0, 1]), r.linear(ar["mid"] if sd < 0.0 else ar["sh"], ar["deep"], guard[0], guard[3]))
+		r.stroke(OrganicPathRenderer.smooth_open(PackedVector2Array([guard[4], guard[3]])), OrganicPathRenderer.hex(ar["hi"]), 0.7, 0.6)
+		var rv: Vector2 = guard[0].lerp(guard[2], 0.5)
+		r.ellipse(rv, 1.3, 1.3, r.radial(ar["hi"], ar["mid"], ar["deep"], rv + Vector2(-0.4, -0.4), 1.4))
+	# the dome, lit from the upper left
+	var dome: PackedVector2Array = r.jitter(_dome(ctx, 3.0, 4.0, brow, 3.0), 0.3)
+	var d: String = OrganicPathRenderer.smooth_closed(dome, [0, 12])
+	r.fill(d, r.radial(ar["hi"], ar["mid"], ar["deep"], Vector2(CX - w * 0.35, top + 12.0), w * 1.7))
+	r.begin_clip(d)
+	# a raised ridge over the top and a specular streak
+	r.ribbon(PackedVector2Array([Vector2(CX, top + 1.0), Vector2(CX + 0.5, (top + brow) * 0.5), Vector2(CX, brow)]), 1.0, 2.6, 1.0, OrganicPathRenderer.hex(ar["sh"]), 0.6, 0.5)
+	r.ribbon(PackedVector2Array([Vector2(CX - w * 0.55, brow - 6.0), Vector2(CX - w * 0.45, top + 16.0), Vector2(CX - w * 0.15, top + 6.0)]), 0.6, 2.4, 0.6, OrganicPathRenderer.hex(ar["hi"].lightened(0.3)), 0.55, 0.5)
+	r.end_clip()
+	# brow band with rivets
+	var band: PackedVector2Array = [dome[0] + Vector2(0, -1.0), Vector2(CX - w * 0.5, brow + 1.4), Vector2(CX, brow + 2.0), Vector2(CX + w * 0.5, brow + 1.4), dome[12] + Vector2(0, -1.0)]
+	r.ribbon(band, 3.0, 3.6, 3.0, r.linear(ar["mid"], ar["deep"], band[0], band[4]), 1.0, 0.5)
+	r.ribbon(OrganicPathRenderer.shifted(band, Vector2(0, -1.4)), 0.5, 0.9, 0.5, OrganicPathRenderer.hex(ar["hi"]), 0.8, 0.5)
+	for k in range(5):
+		var p: Vector2 = OrganicPathRenderer.sample_curve(band, 6)[k + 1]
+		r.ellipse(p, 1.1, 1.1, r.radial(ar["hi"], ar["mid"], ar["deep"], p + Vector2(-0.3, -0.3), 1.2))
+
+
+## Merchant: a wrapped turban in the second cloth colour with a jewel at the front.
+func _turban(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var c2: Dictionary = ctx["cloth2"]
+	var trim: Dictionary = ctx["trim"]
+	var hg: Dictionary = ctx["hair_geo"]
+	var brow: float = float(hg["hairline"]) + 5.0
+	var w: float = float(hg["sw"]) + 7.0
+	var top: float = float(hg["crown"]) - 9.0
+	var dome: PackedVector2Array = r.jitter(_dome(ctx, 7.0, 9.0, brow, 2.0), 1.0)
+	var d: String = OrganicPathRenderer.smooth_closed(dome, [0, 12])
+	r.fill(d, r.radial(c2["hi"], c2["mid"], c2["deep"], Vector2(CX - w * 0.3, top + 10.0), w * 1.6))
+	r.begin_clip(d)
+	# wraps: bands crossing from the lower sides up over the top, each lit on its upper edge
+	for k in range(5):
+		var y0: float = brow - 4.0 - float(k) * 7.0
+		var sd: float = 1.0 if k % 2 == 0 else -1.0
+		var wrap: PackedVector2Array = [Vector2(CX - sd * w, y0 + 4.0), Vector2(CX, y0 - 3.0 + r.rand(-1, 1)), Vector2(CX + sd * w, y0 - 10.0)]
+		r.ribbon(OrganicPathRenderer.shifted(wrap, Vector2(0, 2.2)), 1.2, 2.6, 1.2, OrganicPathRenderer.hex(c2["deep"]), 0.7, 0.5)
+		r.ribbon(OrganicPathRenderer.shifted(wrap, Vector2(0, -1.0)), 0.6, 1.6, 0.6, OrganicPathRenderer.hex(c2["hi"]), 0.55, 0.5)
+	r.end_clip()
+	# rolled lower edge, then the jewel with its gold setting
+	var edge: PackedVector2Array = [dome[0] + Vector2(1.0, -1.0), Vector2(CX - w * 0.5, brow + 2.0), Vector2(CX, brow + 2.6), Vector2(CX + w * 0.5, brow + 2.0), dome[12] + Vector2(-1.0, -1.0)]
+	r.ribbon(edge, 3.2, 4.4, 3.2, r.linear(c2["mid"], c2["deep"], edge[0], edge[4]), 1.0, 0.5)
+	r.ribbon(OrganicPathRenderer.shifted(edge, Vector2(0, -1.6)), 0.6, 1.2, 0.6, OrganicPathRenderer.hex(c2["hi"]), 0.7, 0.5)
+	var j: Vector2 = Vector2(CX, brow - 8.0)
+	r.ellipse(j, 5.0, 5.6, r.radial(trim["hi"], trim["mid"], trim["deep"], j + Vector2(-1.2, -1.2), 5.6))
+	r.ellipse(j, 2.6, 3.0, r.radial(Color("#f08a8a"), Color("#b0202c"), Color("#4a0a14"), j + Vector2(-0.8, -0.9), 3.0))
+	r.ellipse(j + Vector2(-0.9, -1.1), 0.8, 0.7, OrganicPathRenderer.hex(Color("#ffe8e0")), 0.9)
+
+
+## Early scholar: a laurel wreath round the head at the hairline.
+func _laurel(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var hg: Dictionary = ctx["hair_geo"]
+	var sw: float = hg["sw"]
+	var y: float = float(hg["hairline"]) - 2.0
+	var arc: PackedVector2Array = [Vector2(CX - sw - 1.0, y + 12.0), Vector2(CX - sw * 0.5, y + 1.0), Vector2(CX, y - 1.0), Vector2(CX + sw * 0.5, y + 1.0), Vector2(CX + sw + 1.0, y + 12.0)]
+	var leaf_d: Color = Color("#2f5a28")
+	var leaf_m: Color = Color("#4f8a36")
+	var leaf_h: Color = Color("#9cc962")
+	r.ribbon(OrganicPathRenderer.shifted(arc, Vector2(0, 2.0)), 2.0, 2.6, 2.0, OrganicPathRenderer.hex(ctx["hair"]["deep"]), 0.45, 0.5)
+	r.ribbon(arc, 1.0, 1.4, 1.0, OrganicPathRenderer.hex(Color("#6b4a22")), 1.0, 0.5)
+	var pts: PackedVector2Array = OrganicPathRenderer.sample_curve(arc, 16)
+	for k in range(1, pts.size() - 1):
+		var p: Vector2 = pts[k]
+		var dir: Vector2 = (pts[k + 1] - pts[k - 1]).normalized()
+		# leaves point toward the front centre from both sides
+		if p.x > CX:
+			dir = -dir
+		var nrm: Vector2 = Vector2(-dir.y, dir.x)
+		for sd: float in [-1.0, 1.0]:
+			var tip: Vector2 = p + dir * 8.0 + nrm * sd * 4.6
+			var col: Color = leaf_h if sd < 0.0 else leaf_m
+			r.ribbon(PackedVector2Array([p, p.lerp(tip, 0.5) + nrm * sd * 1.0, tip]), 0.4, 3.2, 0.2, r.linear(col, leaf_d, p, tip), 1.0, 0.5)
+	# the two branches meet at the front with a tied ribbon
+	r.ellipse(Vector2(CX, y - 1.0), 2.2, 1.8, OrganicPathRenderer.hex(ctx["trim"]["mid"]))
+
+
+## Late scholar: a soft round cap with a corded tassel on the right.
+func _scholar_cap(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var cl: Dictionary = ctx["cloth"]
+	var trim: Dictionary = ctx["trim"]
+	var hg: Dictionary = ctx["hair_geo"]
+	var brow: float = float(hg["hairline"]) + 3.0
+	var w: float = float(hg["sw"]) + 4.0
+	var top: float = float(hg["crown"]) - 6.0
+	var dome: PackedVector2Array = r.jitter(_dome(ctx, 4.0, 6.0, brow, 1.0), 0.8)
+	# a soft, slightly flattened crown that droops to the right
+	for i in range(1, 12):
+		var t: float = sin(PI * float(i) / 12.0)
+		dome[i] += Vector2(2.0 * t * t, 3.0 * t * t)
+	var d: String = OrganicPathRenderer.smooth_closed(dome, [0, 12])
+	r.fill(d, r.radial(cl["hi"], cl["mid"], cl["deep"], Vector2(CX - w * 0.3, top + 10.0), w * 1.6))
+	r.begin_clip(d)
+	for k in range(5):
+		var x: float = CX - w * 0.6 + float(k) * w * 0.3
+		r.ribbon(PackedVector2Array([Vector2(x, top + 2.0), Vector2(x + 2.0, (top + brow) * 0.5), Vector2(x + 1.0, brow)]), 0.4, 1.8, 0.6, OrganicPathRenderer.hex(cl["deep"]), 0.45, 0.5)
+	r.end_clip()
+	var edge: PackedVector2Array = [dome[0] + Vector2(1.0, -1.0), Vector2(CX - w * 0.5, brow + 1.0), Vector2(CX, brow + 1.6), Vector2(CX + w * 0.5, brow + 1.0), dome[12] + Vector2(-1.0, -1.0)]
+	r.ribbon(edge, 2.6, 3.2, 2.6, r.linear(trim["mid"], trim["deep"], edge[0], edge[4]), 1.0, 0.5)
+	r.ribbon(OrganicPathRenderer.shifted(edge, Vector2(0, -1.2)), 0.5, 0.8, 0.5, OrganicPathRenderer.hex(trim["hi"]), 0.7, 0.5)
+	# tassel: a cord from the top over the right side, ending in a bound bunch of threads
+	var cord: PackedVector2Array = [Vector2(CX + 4.0, top + 4.0), Vector2(CX + w * 0.7, top + 8.0), Vector2(CX + w + 3.0, brow + 6.0)]
+	r.ribbon(cord, 1.0, 1.2, 1.0, OrganicPathRenderer.hex(trim["mid"]), 1.0, 0.5)
+	r.ellipse(cord[0], 2.4, 2.0, r.radial(trim["hi"], trim["mid"], trim["deep"], cord[0] + Vector2(-0.6, -0.6), 2.6))
+	var tb: Vector2 = cord[2]
+	for k in range(6):
+		var x: float = tb.x - 2.4 + float(k) * 1.0
+		r.ribbon(PackedVector2Array([Vector2(x, tb.y), Vector2(x + r.rand(-0.5, 0.5), tb.y + 10.0 + r.rand(0, 2))]), 0.8, 0.7, 0.4, OrganicPathRenderer.hex(trim["mid"] if k % 2 == 0 else trim["sh"]), 1.0, 0.3)
+	r.ellipse(tb + Vector2(0.0, 1.0), 3.0, 1.6, r.linear(trim["hi"], trim["deep"], tb + Vector2(-3, 0), tb + Vector2(3, 2)))
+
+
+## Sculptor: a head cloth tied tight over the hair, knotted at the side with two short ends.
+func _head_cloth(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var c2: Dictionary = ctx["cloth2"]
+	var hg: Dictionary = ctx["hair_geo"]
+	var brow: float = float(hg["hairline"]) + 4.0
+	var w: float = float(hg["sw"]) + 2.0
+	var top: float = float(hg["crown"]) - 2.0
+	var dome: PackedVector2Array = r.jitter(_dome(ctx, 2.0, 2.0, brow, 1.5), 0.7)
+	var d: String = OrganicPathRenderer.smooth_closed(dome, [0, 12])
+	r.fill(d, r.radial(c2["hi"], c2["mid"], c2["deep"], Vector2(CX - w * 0.35, top + 10.0), w * 1.6))
+	r.begin_clip(d)
+	# folds pulled toward the knot on the left
+	var knot: Vector2 = Vector2(CX - w + 1.0, brow - 6.0)
+	for k in range(5):
+		var a: Vector2 = Vector2(CX + w * 0.8 - float(k) * w * 0.32, top + 4.0 + float(k) * 2.0)
+		r.ribbon(PackedVector2Array([a, a.lerp(knot, 0.5) + Vector2(0, 3.0), knot]), 0.4, 1.8, 0.4, OrganicPathRenderer.hex(c2["deep"]), 0.5, 0.5)
+		r.ribbon(OrganicPathRenderer.shifted(PackedVector2Array([a, a.lerp(knot, 0.5) + Vector2(0, 3.0), knot]), Vector2(0, -2.0)), 0.3, 1.0, 0.3, OrganicPathRenderer.hex(c2["hi"]), 0.4, 0.5)
+	# stone dust on the cloth
+	for k in range(10):
+		var q: Vector2 = Vector2(CX + r.rand(-w * 0.7, w * 0.7), r.rand(top + 6.0, brow - 2.0))
+		r.ellipse(q, r.rand(0.5, 1.0), r.rand(0.4, 0.8), OrganicPathRenderer.hex(c2["hi"].lightened(0.3)), 0.6)
+	r.end_clip()
+	var edge: PackedVector2Array = [dome[0], Vector2(CX - w * 0.5, brow + 1.2), Vector2(CX, brow + 1.6), Vector2(CX + w * 0.5, brow + 1.2), dome[12]]
+	r.ribbon(edge, 1.6, 2.4, 1.6, OrganicPathRenderer.hex(c2["deep"]), 0.9, 0.5)
+	for e in range(2):
+		var tail: PackedVector2Array = [knot, knot + Vector2(-4.0 - float(e) * 2.0, 6.0), knot + Vector2(-3.0 - float(e) * 4.0, 13.0 - float(e) * 2.0)]
+		r.ribbon(tail, 3.0, 3.4, 1.4, r.linear(c2["mid"], c2["deep"], tail[0], tail[2]), 1.0, 0.5)
+	r.ellipse(knot, 4.2, 3.6, r.radial(c2["hi"], c2["mid"], c2["deep"], knot + Vector2(-1.0, -1.0), 4.4))
 
 
 # ==============================================================================

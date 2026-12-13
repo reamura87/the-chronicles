@@ -14,6 +14,9 @@ extends RefCounted
 ##   era 2: an embroidered collar; a fringed shawl (woman) or a stitched bag strap (man);
 ##   era 3: a layered bodice with a jewelled pendant and sash (woman), or leather shoulder
 ##       plates with a buckled chest strap (man); the chief's cape from era 2.
+## A worker (appearance "kerja") wears the job's clothes over the tunic instead of the era's
+## extras, as the sprite does (PixelArtFactory._hm_kerja_badan): a soldier's cuirass, a
+## merchant's sash and purse strap, a scholar's stole, a sculptor's leather apron.
 ## Each surface is shaded by a soft pass cut by its own silhouette.
 ##
 ## Story 012 (design/game-brief.md Features item 10).
@@ -175,6 +178,10 @@ func draw_garment(ctx: Dictionary) -> void:
 			_fur_pelt(ctx)
 	else:
 		_tunic(ctx)
+	# -> the job's clothes over the garment (soldier, merchant, scholar, sculptor)
+	if str(ctx.get("kerja", "")) != "":
+		r.begin_crisp()
+		_job_clothes(ctx)
 	# the chief's cape front goes over the garment
 	if bool(ctx["chief"]) and era >= 2:
 		r.begin_crisp()
@@ -319,13 +326,16 @@ func _tunic(ctx: Dictionary) -> void:
 		Vector2(CX + 64.0 * sh, 256.0), Vector2(CX + 66.0 * sh, 280.0), Vector2(CX + 67.0 * sh, BOTTOM)]
 	var left: PackedVector2Array = r.jitter(OrganicPathRenderer.mirror(right, CX), 0.8)
 	right = r.jitter(right, 0.8)
+	var neck_curve: PackedVector2Array = [Vector2(CX + nw * 0.6, NECK_BASE_Y + 14.0), Vector2(CX + r.rand(-1.0, 1.0), neck_dip), Vector2(CX - nw * 0.6, NECK_BASE_Y + 14.0)]
+	# outline: up the left side, across the neckline, down the right side; the hem closes it
 	var tunic: PackedVector2Array = []
 	for i in range(left.size() - 1, -1, -1):
 		tunic.append(left[i])
+	tunic.append(neck_curve[2])
+	tunic.append(neck_curve[1])
+	tunic.append(neck_curve[0])
 	tunic.append_array(right)
-	var neck_curve: PackedVector2Array = [Vector2(CX + nw * 0.6, NECK_BASE_Y + 14.0), Vector2(CX + r.rand(-1.0, 1.0), neck_dip), Vector2(CX - nw * 0.6, NECK_BASE_Y + 14.0)]
-	tunic.append_array(neck_curve)
-	var td: String = OrganicPathRenderer.smooth_closed(tunic, [0, left.size() - 1, left.size(), tunic.size() - 4])
+	var td: String = OrganicPathRenderer.smooth_closed(tunic, [0, left.size() - 1, left.size() + 3, tunic.size() - 1])
 	r.fill_masked(td, r.linear(cl["hi"], cl["sh"], Vector2(CX - 60.0, 226.0), Vector2(CX + 60.0, BOTTOM)), "garment")
 	_contact_shadow(ctx, PackedVector2Array([left[0], neck_curve[2], neck_curve[1], neck_curve[0], right[0]]), Vector2(0.0, -2.5), 5.0, 0.34)
 	_contact_shadow(ctx, PackedVector2Array([right[2], right[3], right[4], right[5]]), Vector2(2.5, 0.0), 6.0, 0.36)
@@ -359,7 +369,9 @@ func _tunic(ctx: Dictionary) -> void:
 		_shell_pendant(ctx, Vector2(CX + 1.0, neck_dip + 10.0))
 	else:
 		_motif_band(ctx, hem, 6.4, trim, true)
-		if era == 2:
+		if str(ctx.get("kerja", "")) != "":
+			pass  # a worker wears the job's clothes instead (_job_clothes)
+		elif era == 2:
 			if female:
 				_shawl(ctx)
 			else:
@@ -373,6 +385,193 @@ func _tunic(ctx: Dictionary) -> void:
 	if bool(ctx["chief"]) and era >= 2:
 		var brooch: Vector2 = Vector2(CX + 30.0, 234.0)
 		r.ellipse(brooch, 3.6, 3.2, r.radial(trim["hi"], trim["mid"], trim["deep"], brooch + Vector2(-1, -1), 4.0))
+
+
+# ==============================================================================
+# JOB CLOTHES (appearance "kerja", from the Axial age on)
+# ==============================================================================
+## The job's clothes over the tunic, in the job colours from PixelArtFactory._hm_kerja_palet.
+func _job_clothes(ctx: Dictionary) -> void:
+	match str(ctx["kerja"]):
+		"prajurit":
+			_cuirass(ctx)
+		"pedagang":
+			_merchant_sash(ctx)
+		"cendekiawan":
+			_stole(ctx)
+		"pemahat":
+			_apron(ctx)
+
+
+## Soldier: a shaped cuirass (bronze, steel from era 6) with a trimmed rim, leather shoulder
+## straps over the red tunic and rivets; the late one is built of riveted lames.
+func _cuirass(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var s: PainterlyShadingRenderer = ctx["s"]
+	var ar: Dictionary = ctx["armor"]
+	var lt: Dictionary = ctx["leather"]
+	var trim: Dictionary = ctx["trim"]
+	var female: bool = ctx["female"]
+	var sh: float = SHOULDER_F if female else SHOULDER_M
+	var late: bool = int(ctx.get("era_real", 0)) >= 6
+	var right: PackedVector2Array = [Vector2(CX + 20.0, 226.0), Vector2(CX + 36.0 * sh, 232.0), Vector2(CX + 44.0 * sh, 250.0),
+		Vector2(CX + 50.0 * sh, 276.0), Vector2(CX + 54.0 * sh, BOTTOM + 2.0)]
+	var left: PackedVector2Array = r.jitter(OrganicPathRenderer.mirror(right, CX), 0.5)
+	right = r.jitter(right, 0.5)
+	# outline: up the left side, across the neckline, down the right side; the hem closes it
+	var plate: PackedVector2Array = []
+	for i in range(left.size() - 1, -1, -1):
+		plate.append(left[i])
+	plate.append_array(PackedVector2Array([Vector2(CX - 12.0, 233.0), Vector2(CX, 238.0), Vector2(CX + 12.0, 233.0)]))
+	plate.append_array(right)
+	var d: String = OrganicPathRenderer.smooth_closed(plate, [0, left.size() - 1, left.size() + 3, plate.size() - 1])
+	_contact_shadow(ctx, PackedVector2Array([right[1], right[2], right[3], right[4]]), Vector2(3.0, 1.0), 6.0, 0.4)
+	r.fill_masked(d, r.linear(ar["hi"], ar["sh"], Vector2(CX - 40.0, 230.0), Vector2(CX + 50.0, BOTTOM)), "garment")
+	r.begin_clip(d)
+	if late:
+		# steel lames: overlapping horizontal plates, each lit along its top edge
+		for k in range(5):
+			var y: float = 252.0 + float(k) * 12.0
+			var band: PackedVector2Array = [Vector2(CX - 80.0, y), Vector2(CX, y + 3.0), Vector2(CX + 80.0, y)]
+			r.ribbon(OrganicPathRenderer.shifted(band, Vector2(0, 1.8)), 2.2, 2.6, 2.2, OrganicPathRenderer.hex(ar["deep"]), 0.6, 0.5)
+			r.ribbon(OrganicPathRenderer.shifted(band, Vector2(0, -0.6)), 0.8, 1.1, 0.8, OrganicPathRenderer.hex(ar["hi"]), 0.7, 0.5)
+			for sd: float in [-1.0, 1.0]:
+				var rv: Vector2 = Vector2(CX + sd * 30.0 * sh, y + 5.5)
+				r.ellipse(rv, 1.5, 1.4, r.radial(ar["hi"], ar["mid"], ar["deep"], rv + Vector2(-0.5, -0.5), 1.6))
+	else:
+		# a muscled breastplate: pectoral curves and a ridge down the middle
+		for sd: float in [-1.0, 1.0]:
+			var pec: PackedVector2Array = [Vector2(CX + sd * 3.0, 262.0), Vector2(CX + sd * 18.0, 268.0), Vector2(CX + sd * 34.0 * sh, 258.0)]
+			r.ribbon(pec, 0.6, 2.6, 0.6, OrganicPathRenderer.hex(ar["sh"]), 0.75, 0.5)
+			r.ribbon(OrganicPathRenderer.shifted(pec, Vector2(0, -2.4)), 0.4, 1.2, 0.4, OrganicPathRenderer.hex(ar["hi"]), 0.5, 0.5)
+		r.ribbon(PackedVector2Array([Vector2(CX, 244.0), Vector2(CX + 0.5, 270.0), Vector2(CX, BOTTOM)]), 0.6, 1.6, 0.8, OrganicPathRenderer.hex(ar["sh"]), 0.55, 0.5)
+		r.ribbon(PackedVector2Array([Vector2(CX - 2.0, 246.0), Vector2(CX - 1.5, 270.0), Vector2(CX - 2.0, BOTTOM)]), 0.4, 1.0, 0.4, OrganicPathRenderer.hex(ar["hi"]), 0.45, 0.5)
+	r.end_clip()
+	r.begin_soft("garment", SOFT_RES)
+	s.specular(Vector2(CX - 24.0 * sh, 256.0), 9.0, 15.0, -18.0, 0.55)
+	s.glow(ar["deep"], Vector2(CX + 44.0 * sh, 286.0), 18.0, 34.0, 0.0, 0.5)
+	r.begin_crisp()
+	# rolled rim along the neck and the armholes, in the trim metal
+	var rim_n: PackedVector2Array = [left[0], Vector2(CX - 12.0, 233.0), Vector2(CX, 238.0), Vector2(CX + 12.0, 233.0), right[0]]
+	r.ribbon(rim_n, 2.4, 3.0, 2.4, r.linear(trim["hi"], trim["sh"], rim_n[0], rim_n[4]), 1.0, 0.5)
+	r.ribbon(OrganicPathRenderer.shifted(rim_n, Vector2(0, -1.0)), 0.5, 0.9, 0.5, OrganicPathRenderer.hex(trim["hi"]), 0.8, 0.5)
+	for side: Array in [left, right]:
+		var arm: PackedVector2Array = [side[0], side[1], side[2], side[3]]
+		r.ribbon(arm, 2.0, 2.6, 2.0, OrganicPathRenderer.hex(trim["sh"]), 1.0, 0.5)
+	# leather shoulder straps over the tunic, buckled to the plate
+	for sd: float in [-1.0, 1.0]:
+		var strap: PackedVector2Array = [Vector2(CX + sd * 26.0, 220.0), Vector2(CX + sd * 40.0 * sh, 226.0), Vector2(CX + sd * 40.0 * sh, 242.0)]
+		r.ribbon(OrganicPathRenderer.shifted(strap, Vector2(sd * 1.5, 2.0)), 6.0, 6.0, 5.0, OrganicPathRenderer.hex(ctx["cloth"]["deep"]), 0.35, 0.5)
+		r.ribbon(strap, 6.4, 6.8, 6.0, r.linear(lt["hi"], lt["sh"], strap[0], strap[2]), 1.0, 0.5)
+		_stitches(ctx, OrganicPathRenderer.shifted(strap, Vector2(-sd * 2.0, 0.0)), lt["hi"])
+		var bk: Vector2 = strap[2] + Vector2(0.0, -1.0)
+		r.ellipse(bk, 3.0, 2.6, r.radial(trim["hi"], trim["mid"], trim["deep"], bk + Vector2(-0.8, -0.8), 3.2))
+	# rivets down the sides
+	for sd: float in [-1.0, 1.0]:
+		for k in range(3):
+			var p: Vector2 = Vector2(CX + sd * (40.0 + float(k) * 3.0) * sh, 256.0 + float(k) * 16.0)
+			r.ellipse(p, 1.4, 1.3, r.radial(ar["hi"], ar["mid"], ar["deep"], p + Vector2(-0.4, -0.4), 1.5))
+
+
+## Merchant: a wide sash knotted at the hip with hanging ends, gold edges, and a leather
+## purse strap across the chest.
+func _merchant_sash(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var s: PainterlyShadingRenderer = ctx["s"]
+	var c2: Dictionary = ctx["cloth2"]
+	var trim: Dictionary = ctx["trim"]
+	var lt: Dictionary = ctx["leather"]
+	var sh: float = SHOULDER_F if bool(ctx["female"]) else SHOULDER_M
+	# purse strap from the left shoulder to the right hip
+	var strap: PackedVector2Array = [Vector2(CX - 50.0 * sh, 230.0), Vector2(CX - 4.0, 258.0), Vector2(CX + 50.0 * sh, 292.0)]
+	r.ribbon(OrganicPathRenderer.shifted(strap, Vector2(2.0, 3.0)), 4.0, 4.0, 4.0, OrganicPathRenderer.hex(ctx["cloth"]["deep"]), 0.35, 0.5)
+	r.ribbon_masked(strap, 4.6, 5.0, 4.6, r.linear(lt["hi"], lt["sh"], strap[0], strap[2]), "garment", 1.0, 0.5)
+	_stitches(ctx, OrganicPathRenderer.shifted(strap, Vector2(0, -1.4)), lt["hi"])
+	# the sash: a wide band low on the chest, curving with the body
+	var top: PackedVector2Array = r.jitter(PackedVector2Array([Vector2(CX - 76.0 * sh, 290.0), Vector2(CX, 293.0), Vector2(CX + 76.0 * sh, 289.0)]), 0.5)
+	var band: PackedVector2Array = [top[0], top[1], top[2], Vector2(CX + 78.0 * sh, BOTTOM + 4.0), Vector2(CX - 78.0 * sh, BOTTOM + 4.0)]
+	var d: String = OrganicPathRenderer.smooth_closed(band, [0, 2, 3, 4])
+	_contact_shadow(ctx, top, Vector2(0.0, -2.2), 5.0, 0.38)
+	r.fill_masked(d, r.linear(c2["hi"], c2["sh"], Vector2(CX - 50.0, 282.0), Vector2(CX + 60.0, BOTTOM)), "garment")
+	r.begin_clip(d)
+	for k in range(4):
+		var x: float = CX - 48.0 + float(k) * 30.0 + r.rand(-3.0, 3.0)
+		s.crease(PackedVector2Array([Vector2(x, 284.0), Vector2(x + 6.0, 296.0), Vector2(x + 9.0, BOTTOM + 2.0)]), c2["deep"], 2.6, 0.45)
+	r.end_clip()
+	r.ribbon(OrganicPathRenderer.shifted(top, Vector2(0, 1.4)), 1.6, 2.0, 1.6, OrganicPathRenderer.hex(trim["mid"]), 1.0, 0.5)
+	r.ribbon(OrganicPathRenderer.shifted(top, Vector2(0, 0.6)), 0.4, 0.7, 0.4, OrganicPathRenderer.hex(trim["hi"]), 0.8, 0.5)
+	# knot at the right hip with two hanging ends
+	var knot: Vector2 = Vector2(CX + 40.0 * sh, 297.0)
+	for e in range(2):
+		var end_p: PackedVector2Array = [knot, knot + Vector2(3.0 + float(e) * 5.0, 8.0), knot + Vector2(1.0 + float(e) * 8.0, 16.0)]
+		r.ribbon(end_p, 4.0, 4.6, 3.6, r.linear(c2["mid"], c2["deep"], end_p[0], end_p[2]), 1.0, 0.5)
+	r.ellipse(knot, 6.0, 5.0, r.radial(c2["hi"], c2["mid"], c2["deep"], knot + Vector2(-1.5, -1.5), 6.4))
+	r.stroke(OrganicPathRenderer.smooth_open(PackedVector2Array([knot + Vector2(-4.0, -1.0), knot + Vector2(0, 1.5), knot + Vector2(4.0, -0.5)])), OrganicPathRenderer.hex(c2["deep"]), 0.9, 0.7)
+
+
+## Scholar: a stole hanging from both sides of the neck, edged, with a woven motif and a fringe.
+func _stole(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var tr: Dictionary = ctx["trim"]
+	var fig: PackedVector2Array = ctx["figure"]
+	var nw: float = absf(fig[neck_index(fig)].x - CX)
+	for sd: float in [-1.0, 1.0]:
+		var band: PackedVector2Array = r.jitter(PackedVector2Array([Vector2(CX + sd * (nw + 2.0), NECK_BASE_Y + 2.0), Vector2(CX + sd * (nw + 4.0), 240.0),
+			Vector2(CX + sd * 24.0, 272.0), Vector2(CX + sd * 22.0, BOTTOM + 2.0)]), 0.4)
+		_contact_shadow(ctx, band, Vector2(sd * 3.0, 1.5), 9.0, 0.36)
+		r.ribbon_masked(band, 8.0, 10.0, 10.0, r.linear(tr["hi"] if sd < 0.0 else tr["mid"], tr["deep"], band[0], band[3]), "garment", 1.0, 0.4)
+		# edges and a stitched centre line
+		for off: float in [-4.2, 4.2]:
+			r.ribbon(OrganicPathRenderer.shifted(band, Vector2(off, 0.0)), 0.6, 0.8, 0.8, OrganicPathRenderer.hex(tr["deep"]), 0.8, 0.4)
+		_stitches(ctx, band, tr["hi"])
+		# a small woven cross every few px down the band
+		var pts: PackedVector2Array = OrganicPathRenderer.sample_curve(band, 7)
+		for k in range(2, pts.size() - 1, 2):
+			var p: Vector2 = pts[k]
+			r.ribbon(PackedVector2Array([p + Vector2(-2.6, -2.6), p + Vector2(2.6, 2.6)]), 0.6, 0.6, 0.6, OrganicPathRenderer.hex(tr["hi"]), 0.7, 0.3)
+			r.ribbon(PackedVector2Array([p + Vector2(2.6, -2.6), p + Vector2(-2.6, 2.6)]), 0.6, 0.6, 0.6, OrganicPathRenderer.hex(tr["hi"]), 0.7, 0.3)
+
+
+## Sculptor: a leather apron on neck straps over the tunic, scuffed and dusted with stone.
+func _apron(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var s: PainterlyShadingRenderer = ctx["s"]
+	var lt: Dictionary = ctx["leather"]
+	var dust: Dictionary = ctx["cloth2"]
+	var fig: PackedVector2Array = ctx["figure"]
+	var nw: float = absf(fig[neck_index(fig)].x - CX)
+	var bib: PackedVector2Array = r.jitter(PackedVector2Array([Vector2(CX - 28.0, 244.0), Vector2(CX, 242.0), Vector2(CX + 28.0, 244.0),
+		Vector2(CX + 34.0, 270.0), Vector2(CX + 44.0, BOTTOM + 4.0), Vector2(CX - 44.0, BOTTOM + 4.0), Vector2(CX - 34.0, 270.0)]), 0.7)
+	var d: String = OrganicPathRenderer.smooth_closed(bib, [0, 2, 4, 5])
+	# neck straps: from the bib's top corners up round the neck
+	for sd: float in [-1.0, 1.0]:
+		var st: PackedVector2Array = [Vector2(CX + sd * 25.0, 246.0), Vector2(CX + sd * (nw + 6.0), 230.0), Vector2(CX + sd * (nw + 1.0), NECK_BASE_Y - 2.0)]
+		r.ribbon(OrganicPathRenderer.shifted(st, Vector2(sd * 1.5, 1.5)), 2.6, 2.6, 2.4, OrganicPathRenderer.hex(ctx["cloth"]["deep"]), 0.35, 0.5)
+		r.ribbon(st, 2.8, 3.0, 2.6, OrganicPathRenderer.hex(lt["sh"]), 1.0, 0.5)
+	_contact_shadow(ctx, PackedVector2Array([bib[2], bib[3], bib[4]]), Vector2(3.0, 0.0), 6.0, 0.4)
+	_contact_shadow(ctx, PackedVector2Array([bib[0], bib[1], bib[2]]), Vector2(0.0, -2.0), 4.0, 0.3)
+	r.fill_masked(d, r.linear(lt["hi"], lt["sh"], Vector2(CX - 40.0, 244.0), Vector2(CX + 40.0, BOTTOM)), "garment")
+	r.begin_clip(d)
+	# scuffs: lighter worn patches and dark scratches
+	for k in range(7):
+		var p: Vector2 = Vector2(CX + r.rand(-30.0, 30.0), r.rand(254.0, 300.0))
+		r.ribbon(PackedVector2Array([p, p + Vector2(r.rand(3.0, 7.0), r.rand(-2.0, 2.0))]), 0.4, 0.7, 0.4, OrganicPathRenderer.hex(lt["deep"]), 0.5, 0.3)
+	# stone dust from the chisel work
+	for k in range(26):
+		var q: Vector2 = Vector2(CX + r.rand(-34.0, 34.0), r.rand(262.0, 304.0))
+		r.ellipse(q, r.rand(0.6, 1.4), r.rand(0.5, 1.1), OrganicPathRenderer.hex(dust["hi"]), r.rand(0.35, 0.75))
+	r.end_clip()
+	r.begin_soft("garment", SOFT_RES)
+	s.glow(lt["hi"], Vector2(CX - 14.0, 260.0), 16.0, 12.0, -10.0, 0.35)
+	s.glow(lt["deep"], Vector2(CX + 30.0, 290.0), 14.0, 24.0, 0.0, 0.45)
+	r.begin_crisp()
+	_stitches(ctx, PackedVector2Array([bib[0] + Vector2(2.0, 3.0), bib[1] + Vector2(0, 3.0), bib[2] + Vector2(-2.0, 3.0)]), lt["hi"])
+	# a hem stitched round the apron's edge and a pocket with a chisel in it
+	var pocket: PackedVector2Array = [Vector2(CX - 18.0, 280.0), Vector2(CX + 2.0, 279.0), Vector2(CX + 3.0, 298.0), Vector2(CX - 17.0, 299.0)]
+	r.fill(OrganicPathRenderer.smooth_closed(pocket, [0, 1, 2, 3], 0.3), r.linear(lt["mid"], lt["deep"], pocket[0], pocket[2]))
+	_stitches(ctx, PackedVector2Array([pocket[0] + Vector2(1.5, 2.0), pocket[1] + Vector2(-1.5, 2.0)]), lt["hi"])
+	r.ribbon(PackedVector2Array([Vector2(CX - 12.0, 270.0), Vector2(CX - 11.0, 284.0)]), 1.6, 1.8, 1.6, OrganicPathRenderer.hex(Color("#6b6e74")), 1.0, 0.3)
+	r.ribbon(PackedVector2Array([Vector2(CX - 12.6, 270.5), Vector2(CX - 11.8, 280.0)]), 0.4, 0.5, 0.4, OrganicPathRenderer.hex(Color("#c9ccd2")), 0.9, 0.3)
 
 
 ## Era 2 woman: a fringed shawl over the left shoulder, falling to the right hip.

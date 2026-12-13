@@ -92,6 +92,9 @@ func resolve_recipe(appearance: Dictionary, era: int, source: Object) -> Diction
 		"wajah": clampi(int(appearance.get("wajah", 0)), 0, 3),
 		"baju": clampi(int(appearance.get("baju", 0)), 0, 3),
 		"era": clampi(era, 0, ERA_MAX),
+		# the real era and the job: job clothes (clothing_renderer.gd) and headwear (hair_renderer.gd)
+		"era_real": maxi(era, 0),
+		"kerja": str(appearance.get("kerja", "")),
 		"f": f,
 	}
 
@@ -126,7 +129,7 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	# -> face_renderer.gd pick_traits: eye / lip / face-age type and pose
 	ctx["traits"] = FaceRenderer.pick_traits(appearance, int(rec["fitur"]), int(rec["wajah"]), seed_base)
 	# -> PixelArtFactory.get_appearance_colors: skin, hair and cloth colours as ramps
-	_palette(ctx, appearance, int(rec["era"]), chief, source)
+	_palette(ctx, appearance, int(rec["era_real"]), chief, source)
 	ctx["wounds"] = clampi(wounds, 0, 5)
 
 	# each layer reseeds, so an expression change never shifts another layer's wobble
@@ -218,6 +221,8 @@ func _palette(ctx: Dictionary, appearance: Dictionary, era: int, chief: bool, so
 	ctx["rope"] = PainterlyShadingRenderer.ramp(ROPE)
 	ctx["bone"] = PainterlyShadingRenderer.ramp(BONE)
 	ctx["cape"] = PainterlyShadingRenderer.ramp(CAPE_LATE if era >= 3 else CAPE_EARLY)
+	# a soldier's cuirass and helmet (bronze, steel from era 6)
+	ctx["armor"] = PainterlyShadingRenderer.ramp(_mid(cols, "armor", Color("#b5782c")))
 	ctx["ears"] = str(cols.get("ears", "round"))
 
 

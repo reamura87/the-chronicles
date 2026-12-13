@@ -35,8 +35,6 @@ const PREBUILD_EXPRESSION: String = "netral"
 ## Expressions queued (one per frame) when a dialogue opens, so a later change of
 ## expression does not stall the conversation. "netral" is built on open already.
 const DIALOGUE_PREBUILD_EXPRESSIONS: Array[String] = ["senang", "ragu", "bangga", "kesakitan", "termenung", "cemas", "malu", "terkejut"]
-## Era range drawn by the sprite renderer (PixelArtFactory._hm_render clamps to it).
-const ERA_MAX: int = 3
 
 ## Built portraits: cache key (see [method _cache_key]) -> ImageTexture.
 var _portrait_cache: Dictionary = {}
@@ -57,9 +55,11 @@ func _process(_delta: float) -> void:
 	var built: int = 0
 	while built < PREBUILD_PER_FRAME and not _prebuild_queue.is_empty():
 		var job: Dictionary = _prebuild_queue.pop_front()
-		var npc: Node = job.get("npc") as Node
-		if not is_instance_valid(npc):
+		# check before casting: casting a villager freed while queued is an engine error
+		var raw: Variant = job.get("npc")
+		if not is_instance_valid(raw):
 			continue
+		var npc: Node = raw as Node
 		var expr: String = str(job.get("expr", PREBUILD_EXPRESSION))
 		if _portrait_cache.has(_cache_key(_sprite_appearance(npc), _era(), expr, wound_stage(npc))):
 			continue
@@ -120,10 +120,11 @@ func _sprite_appearance(npc: Node) -> Dictionary:
 	return app
 
 
-## Era drawn by the world sprite (VillagerNPC passes GameManager.current_era).
+## Era drawn by the world sprite (VillagerNPC passes GameManager.current_era). The real era,
+## not clamped: job clothes change after era 3 (a late soldier's steel, a late scholar's cap).
 func _era() -> int:
 	# -> GameManager.gd: current_era
-	return clampi(GameManager.current_era, 0, ERA_MAX)
+	return maxi(GameManager.current_era, 0)
 
 
 ## Cache key of one portrait: appearance hash, era, expression (with frame), wound stage and renderer.
