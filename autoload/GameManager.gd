@@ -168,7 +168,7 @@ var defer_initial_chunks: bool = false
 ## True while the player is placing a building.
 var is_building_mode: bool = false
 ## Name of the current world (also names its save and debug folder).
-var world_name: String = "Nusantara Purba"
+var world_name: String = "Dunia Purba"
 ## Seed of the current world; the map, peoples and chief lifespans derive from it.
 var world_seed: int = 20260513
 ## Name of the player's chief.
@@ -949,11 +949,14 @@ func load_from_path(path: String) -> bool:
 	population = null
 	_saved_this_session = false
 
-	world_name = data.get("world_name", "Nusantara Purba")
+	world_name = data.get("world_name", "Dunia Purba")
 	world_seed = int(data.get("world_seed", 20260513))
 	# The world was made under its own ruleset; its peoples follow from that ruleset and the seed.
 	var saved_rs: String = str((data.get("ruleset", {}) as Dictionary).get("id", Rulesets.BASE_ID)) if data.get("ruleset") is Dictionary else Rulesets.BASE_ID
-	if saved_rs != "" and saved_rs != str(Rulesets.info.get("id", "")) and Rulesets.list_rulesets().has(saved_rs):
+	# A ruleset no longer shipped (e.g. the old "nusantara_purba") opens in the base ruleset.
+	if not Rulesets.list_rulesets().has(saved_rs):
+		saved_rs = Rulesets.BASE_ID
+	if saved_rs != str(Rulesets.info.get("id", "")):
 		Rulesets.activate(saved_rs)
 	Rulesets.prepare_world(world_seed)
 	player_name = data.get("player_name", "Kepala Desa")

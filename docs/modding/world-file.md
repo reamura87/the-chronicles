@@ -53,7 +53,7 @@ ancestor keeps its id, so history can still point at it.
 {
   "format": 1,
   "seed": 777,
-  "ruleset": {"id": "nusantara_purba", "version": "1.0.0"},
+  "ruleset": {"id": "dunia_purba", "version": "1.0.0"},
   "date": {"year": 0, "day": 14},
   "cultures": {
     "cul_0003": {"def": "pesisir", "name": "Pesisir", "era": 0, "tech": [],

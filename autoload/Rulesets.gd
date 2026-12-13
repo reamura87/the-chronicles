@@ -18,8 +18,9 @@ extends Node
 ##   - lists whose entries carry an "id" merge by id (new ids are appended);
 ##   - an entry or value of {"remove": true} deletes the inherited one.
 
-## Id of the ruleset loaded at startup (res://rulesets/nusantara_purba/).
-const BASE_ID: String = "nusantara_purba"
+## Id of the ruleset loaded at startup (res://rulesets/dunia_purba/): the real ancient world,
+## where each world seed makes its own peoples, languages and faiths.
+const BASE_ID: String = "dunia_purba"
 ## Folders searched for rulesets. The later one (user://) wins when an id exists in both.
 const DIRS: Array[String] = ["res://rulesets/", "user://rulesets/"]
 ## The JSON files a ruleset may hold, besides ruleset.json. Loaded as each step of

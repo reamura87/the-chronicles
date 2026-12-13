@@ -8,7 +8,7 @@ rules and text. The game's code is the engine; a ruleset is the content.
 Anyone can write a ruleset — an elven forest, a desert empire, another
 continent — without touching the code.
 
-The base ruleset, **Nusantara Purba**, is the owner's original work and the
+The base ruleset, **Dunia Purba**, is the owner's original work and the
 origin of this game. Every other ruleset builds on or beside it.
 
 ## Decisions
@@ -25,7 +25,7 @@ origin of this game. Every other ruleset builds on or beside it.
 ## Folder layout
 
 ```
-res://rulesets/nusantara_purba/   base ruleset, shipped with the game
+res://rulesets/dunia_purba/       base ruleset, shipped with the game
   ruleset.json   identity
   races.json     races and characters
   cultures.json  cultures: where they live, their faiths, their names
@@ -49,7 +49,7 @@ user://rulesets/<id>/             rulesets installed by players, same layout
   "version": "1.0.0",
   "authors": ["..."],
   "license": "GPL-3.0-or-later",
-  "base": "nusantara_purba",
+  "base": "dunia_purba",
   "game_version": ">=1.4.0",
   "description": "..."
 }
@@ -63,7 +63,7 @@ user://rulesets/<id>/             rulesets installed by players, same layout
 
 ## races.json
 
-One entry per race; the first is the default. Base values: `rulesets/nusantara_purba/races.json`.
+One entry per race; the first is the default. Base values: `rulesets/dunia_purba/races.json`.
 
 ```json
 {

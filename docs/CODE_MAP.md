@@ -27,8 +27,9 @@ shaders/               terrain and grass shaders
 a resource, a job, a culture or a dialogue line is usually a JSON edit, not code. Code is
 needed only when the new thing must *behave* differently or *look* new.
 
-`rulesets/dunia_purba/` inherits `rulesets/nusantara_purba/` (`"base"` in its
-`ruleset.json`) and overrides only what differs. `autoload/Rulesets.gd` loads, merges and
+`rulesets/dunia_purba/` is the base ruleset and holds every file. `rulesets/hutan_elf/` is an
+example mod: it inherits `dunia_purba` (`"base"` in its `ruleset.json`) and overrides only
+what differs. `autoload/Rulesets.gd` loads, merges and
 validates them; every script reads content through it (`Rulesets.rules()`, `.races()`,
 `.social()`, `.speech()` ...).
 

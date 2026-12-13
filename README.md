@@ -5,8 +5,8 @@ world and the people in it. Be a forager in the Stone Age, a farmer's child who 
 emperor, a soldier in a war of empires, or a student in a modern city. Lead, or just live.
 The world goes on without you, remembers what you did, and answers in kind.
 
-> **Status:** early development. The first scenario, *Nusantara Purba* (a Stone Age
-> archipelago), is playable as a 2D top-down game. Most of the design in
+> **Status:** early development. The first scenario, *Dunia Purba* (the real ancient
+> world, Stone Age to Middle Ages), is playable as a 2D top-down game. Most of the design in
 > [`design/vision/`](design/vision/) is not built yet.
 
 ## What makes it different

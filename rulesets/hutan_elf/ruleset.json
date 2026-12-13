@@ -4,6 +4,6 @@
 	"version": "0.1.0",
 	"authors": ["reamura87"],
 	"license": "GPL-3.0",
-	"base": "nusantara_purba",
-	"description": "Contoh ruleset: dunia Nusantara Purba yang dihuni bangsa elf bertelinga runcing. Semua aturan lain diwarisi dari ruleset asal."
+	"base": "dunia_purba",
+	"description": "Contoh ruleset: dunia purba yang dihuni bangsa elf bertelinga runcing, dengan suku dan kepercayaan yang sudah ditulis (tidak dibuat dari seed). Semua aturan lain diwarisi dari Dunia Purba."
 }

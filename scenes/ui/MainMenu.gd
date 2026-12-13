@@ -459,7 +459,7 @@ func _build_header() -> Control:
 	btn_back.pressed.connect(_show_front)
 	header.add_child(btn_back)
 
-	var scenario := UIStyle.make_label("Skenario: %s" % Rulesets.info.get("name", "Nusantara Purba"), 12, UIStyle.MUTED)
+	var scenario := UIStyle.make_label("Skenario: %s" % Rulesets.info.get("name", "Dunia Purba"), 12, UIStyle.MUTED)
 	scenario_header_lbl = scenario
 	scenario.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scenario.clip_text = true

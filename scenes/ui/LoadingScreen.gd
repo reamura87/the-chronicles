@@ -176,7 +176,7 @@ func _build_loading_ui() -> void:
 	title_lbl.add_theme_constant_override("outline_size", 6)
 	vbox.add_child(title_lbl)
 
-	var sub_lbl := UIStyle.make_label("Memasuki dunia %s..." % Rulesets.info.get("name", "Nusantara Purba"), 13, UIStyle.MUTED)
+	var sub_lbl := UIStyle.make_label("Memasuki dunia %s..." % Rulesets.info.get("name", "Dunia Purba"), 13, UIStyle.MUTED)
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(sub_lbl)
 

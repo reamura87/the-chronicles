@@ -19,8 +19,9 @@ for worlds and eras, and rules any community can extend. The 2D sprite game in t
 repository is the first client. A 3D client, a VR one, or something no one has built yet
 can come later on the same system.
 
-The first scenario is **Nusantara Purba** (`rulesets/nusantara_purba/`): an archipelago in
-the Stone Age.
+The first scenario is **Dunia Purba** (`rulesets/dunia_purba/`): the real ancient world, from
+the Stone Age to the Middle Ages. Each world seed makes its own peoples, languages and faiths.
+(It replaced the earlier archipelago-only scenario, Nusantara Purba, on 2026-12-13.)
 
 ## 2. Sources of truth, in order
 
