@@ -17,7 +17,10 @@ const SIZE_F: float = 32000.0
 const R: int = 128                     # resolusi raster makro (tiap sel = 250 tile)
 const CELL: float = 250.0
 const N: int = 16384                   # R * R
-const LAND_FRACTION: float = 0.38      # luas daratan (Bumi ~0.29; dibuat lebih luas)
+const LAND_FRACTION: float = 0.45      # luas daratan (Bumi ~0.29; dibuat lebih luas)
+## Land or sea patches smaller than this many cells (250 tiles each) are merged into what
+## surrounds them, so continents read as solid masses, not scattered specks.
+const MIN_PATCH_CELLS: int = 90
 const SD_SCALE: float = 4000.0         # tile per satuan "v" pada kurva pantai
 const COAST_DETAIL: float = 320.0      # amplitudo kelok pantai (tile)
 
@@ -232,7 +235,7 @@ func _mk(s: int, freq: float, octaves: int) -> FastNoiseLite:
 func _make_noises(s: int) -> void:
 	_nw1 = _mk(s + 11, 3.0 / SIZE_F, 2)
 	_nw2 = _mk(s + 12, 3.0 / SIZE_F, 2)
-	_na = _mk(s + 21, 3.0 / SIZE_F, 2)
+	_na = _mk(s + 21, 2.0 / SIZE_F, 2)
 	_nb = _mk(s + 22, 6.0 / SIZE_F, 3)
 	_nc = _mk(s + 23, 13.0 / SIZE_F, 3)
 	_nm = _mk(s + 31, 6.0 / SIZE_F, 3)
@@ -297,12 +300,15 @@ func _build_land() -> void:
 		var y: float = (float(j) + 0.5) * CELL
 		for i in range(R):
 			var x: float = (float(i) + 0.5) * CELL
-			var wx: float = x + 3600.0 * pn(_nw1, x, y)
-			var wy: float = y + 3600.0 * pn(_nw2, x + 7000.0, y + 3000.0)
-			h[j * R + i] = 0.60 * pn(_na, wx, wy) + 0.34 * pn(_nb, wx, wy) + 0.20 * pn(_nc, wx, wy)
+			var wx: float = x + 2600.0 * pn(_nw1, x, y)
+			var wy: float = y + 2600.0 * pn(_nw2, x + 7000.0, y + 3000.0)
+			# large continents first; the finer octaves only carve bays, gulfs and inner seas
+			h[j * R + i] = 0.72 * pn(_na, wx, wy) + 0.24 * pn(_nb, wx, wy) + 0.09 * pn(_nc, wx, wy)
 	var thr: float = _quantile(h, 1.0 - LAND_FRACTION)
 	for k in range(N):
 		landc[k] = 1 if h[k] > thr else 0
+	_merge_small_patches(1)   # specks of land become sea
+	_merge_small_patches(0)   # small enclosed seas become land
 
 	var dl: PackedFloat32Array = _chamfer(0)   # sel darat -> laut terdekat
 	_do = _chamfer(1)                          # sel laut -> daratan terdekat
@@ -311,6 +317,31 @@ func _build_land() -> void:
 			_sd_r[k2] = (dl[k2] - 0.5) * CELL
 		else:
 			_sd_r[k2] = -(_do[k2] - 0.5) * CELL
+
+
+## Flood-fills every patch of cells with value [param v] (4-neighbour, wrapping) and turns
+## the ones smaller than MIN_PATCH_CELLS into the other value.
+func _merge_small_patches(v: int) -> void:
+	var seen := PackedByteArray()
+	seen.resize(N)
+	for k0 in range(N):
+		if seen[k0] == 1 or landc[k0] != v:
+			continue
+		var patch: Array[int] = [k0]
+		seen[k0] = 1
+		var head: int = 0
+		while head < patch.size():
+			var k: int = patch[head]
+			head += 1
+			var i: int = k % R
+			var j: int = k / R
+			for nb in [j * R + (i + 1) % R, j * R + (i + R - 1) % R, ((j + 1) % R) * R + i, ((j + R - 1) % R) * R + i]:
+				if seen[nb] == 0 and landc[nb] == v:
+					seen[nb] = 1
+					patch.append(nb)
+		if patch.size() < MIN_PATCH_CELLS:
+			for k2 in patch:
+				landc[k2] = 1 - v
 
 
 # ---------- 2. Lintang, kelembapan, pegunungan ----------
@@ -372,7 +403,7 @@ func _archipelagos(rng: RandomNumberGenerator) -> void:
 		if landc[k] == 0 and _do[k] >= 4.0 and _do[k] <= 14.0 and _lat_r[k] < 0.8:
 			cand.append(k)
 	_shuffle(cand, rng)
-	var n_zones: int = 3 + (1 if rng.randf() < 0.5 else 0)
+	var n_zones: int = 2 + (1 if rng.randf() < 0.5 else 0)
 	var zones: Array[Vector3] = []
 	for k in cand:
 		if zones.size() >= n_zones:
@@ -538,25 +569,132 @@ func pick_spawn_candidate(rng: RandomNumberGenerator) -> Vector2i:
 	return Vector2i(0, 0)
 
 
-# Pratinjau menu: memakai fungsi elevasi & bioma yang sama dengan dunia asli (pantai, pulau, relief).
-func make_preview_image(res: int = 240) -> Image:
-	var img := Image.create_empty(res, res, false, Image.FORMAT_RGBA8)
+## Soft, map-like colours per land biome for the painted world map.
+const MAP_LAND: Dictionary = {
+	TUNDRA: Color("#b4b9a4"), TAIGA: Color("#4d6b47"), TEMPERATE: Color("#6c9446"),
+	GRASSLAND: Color("#a9b768"), DESERT: Color("#d8bf89"), BADLANDS: Color("#bf8a5c"),
+	TROPICAL: Color("#5e9a44"), RAINFOREST: Color("#3c7638"), MOUNTAIN: Color("#8c8676"),
+	POLAR: Color("#e9eff2"),
+}
+## Colour biome [param b] has on the painted world map (legend swatches match the map).
+static func map_color(b: int) -> Color:
+	match b:
+		OCEAN: return MAP_DEEP
+		SEA: return MAP_SEA
+		ARCHI: return MAP_SHALLOW
+	return MAP_LAND.get(b, biome_color(b))
+
+
+const MAP_DEEP: Color = Color("#0b2238")
+const MAP_SEA: Color = Color("#1c5b7a")
+const MAP_SHALLOW: Color = Color("#47b3bd")
+const MAP_BEACH: Color = Color("#e6d7a6")
+const MAP_ROCK: Color = Color("#9b9283")
+const MAP_SNOW: Color = Color("#f4f7f8")
+
+
+## The painted world map (main menu preview, in-game map): sea shaded by depth with a
+## glowing shelf along every coast, land in soft biome colours, mountains drawn as lit
+## ridges with snow on the high peaks, light from the upper left. [param res] pixels square.
+func make_preview_image(res: int = 320) -> Image:
 	var step: float = SIZE_F / float(res)
+	var n: int = res * res
+	var land := PackedByteArray()
+	land.resize(n)
+	var height := PackedFloat32Array()
+	height.resize(n)
+	var sea_d := PackedFloat32Array()
+	sea_d.resize(n)
+	var cols := PackedColorArray()
+	cols.resize(n)
+	var mts := PackedFloat32Array()
+	mts.resize(n)
 	for j in range(res):
 		var y: float = (float(j) + 0.5) * step
 		for i in range(res):
 			var x: float = (float(i) + 0.5) * step
+			var k: int = j * res + i
 			var e: float = elevation(x, y)
-			var c: Color
-			if e < -0.32:
-				c = biome_color(ARCHI) if s_arch > 0.35 else biome_color(OCEAN)
-			elif e < -0.17:
-				c = biome_color(ARCHI).lightened(0.12) if s_arch > 0.35 else biome_color(SEA)
-			elif e < -0.09:
-				c = biome_color(biome_here(x, y)).lerp(Color("#f0e2b0"), 0.6)
+			# inside a continent a dip of the fine relief noise is not sea (no pin-prick lakes)
+			var is_land: bool = e >= -0.12 or s_sd_eff > 120.0
+			land[k] = 1 if is_land else 0
+			mts[k] = s_mt
+			sea_d[k] = maxf(0.0, -s_sd_eff)
+			# a smooth "map height" for the hillshade: plains rise gently inland, ranges sharply
+			var ridge: float = 1.0 - absf(pn(_nr[1], x, y))
+			var hgt: float = clampf(s_sd_eff / 6000.0, 0.0, 1.0) * 0.25 + s_mt * (0.7 + 0.9 * ridge) \
+				+ 0.08 * pn(_nb, x, y)
+			height[k] = hgt if is_land else 0.0
+			if is_land:
+				var b: int = biome_here(x, y)
+				var c: Color = MAP_LAND.get(b, biome_color(b))
+				# slow colour drift so wide plains are not one flat tone
+				c = c.lightened(0.06 * pn(_nm, x * 3.0, y * 3.0)) if pn(_nm, x * 3.0, y * 3.0) > 0.0 \
+					else c.darkened(-0.06 * pn(_nm, x * 3.0, y * 3.0))
+				cols[k] = c
+	# soften biome borders: average each land pixel with its land neighbours
+	var soft := cols.duplicate()
+	for j2 in range(res):
+		for i2 in range(res):
+			var k2: int = j2 * res + i2
+			if land[k2] == 0:
+				continue
+			var acc := Color(0, 0, 0, 0)
+			var cnt: float = 0.0
+			for dj in range(-2, 3):
+				for di in range(-2, 3):
+					var kk: int = posmod(j2 + dj, res) * res + posmod(i2 + di, res)
+					if land[kk] == 1:
+						acc += cols[kk]
+						cnt += 1.0
+			soft[k2] = acc / cnt
+	# a lone land pixel at sea is a speck, not an island worth drawing
+	for k4 in range(n):
+		if land[k4] == 1:
+			var i4: int = k4 % res
+			var j4: int = k4 / res
+			var any: bool = false
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if land[posmod(j4 + o.y, res) * res + posmod(i4 + o.x, res)] == 1:
+					any = true
+			if not any:
+				land[k4] = 0
+	var img := Image.create_empty(res, res, false, Image.FORMAT_RGBA8)
+	for j3 in range(res):
+		for i3 in range(res):
+			var k3: int = j3 * res + i3
+			var c3: Color
+			if land[k3] == 0:
+				# depth: shelf near the coast, open ocean further out
+				var d: float = sea_d[k3]
+				c3 = MAP_SHALLOW.lerp(MAP_SEA, smoothstep(0.0, 700.0, d)).lerp(MAP_DEEP, smoothstep(600.0, 3800.0, d))
+				var wave: float = pn(_nc, float(i3) * step * 1.7, float(j3) * step * 1.7)
+				c3 = c3.lightened(0.04 * wave) if wave > 0.0 else c3.darkened(-0.05 * wave)
 			else:
-				c = biome_color(biome_here(x, y))
-				if e >= 0.44 and s_mt <= 0.42:
-					c = c.lerp(Color("#8a8d94"), 0.35)   # dataran tinggi / mesa
-			img.set_pixel(i, j, c)
+				c3 = soft[k3]
+				var mt: float = mts[k3]
+				c3 = c3.lerp(MAP_ROCK, smoothstep(0.25, 0.6, mt) * 0.75)
+				# hillshade, light from the upper left
+				var h_nw: float = height[posmod(j3 - 1, res) * res + posmod(i3 - 1, res)]
+				var h_se: float = height[posmod(j3 + 1, res) * res + posmod(i3 + 1, res)]
+				var slope: float = clampf((h_nw - h_se) * 2.6, -1.0, 1.0)
+				if slope > 0.0:
+					c3 = c3.darkened(slope * 0.55)
+				else:
+					c3 = c3.lightened(-slope * 0.35)
+				if mt > 0.55 and height[k3] > 1.0 and slope < 0.15:
+					c3 = c3.lerp(MAP_SNOW, smoothstep(1.0, 1.4, height[k3]) * 0.85)
+				# pale beach where land meets sea
+				var coast: bool = false
+				for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if land[posmod(j3 + o.y, res) * res + posmod(i3 + o.x, res)] == 0:
+						coast = true
+				if coast:
+					c3 = c3.lerp(MAP_BEACH, 0.45).darkened(0.08)
+			# soft vignette toward the frame
+			var vx: float = (float(i3) / float(res) - 0.5) * 2.0
+			var vy: float = (float(j3) / float(res) - 0.5) * 2.0
+			c3 = c3.darkened(0.22 * smoothstep(0.55, 1.45, vx * vx + vy * vy))
+			c3.a = 1.0
+			img.set_pixel(i3, j3, c3)
 	return img

@@ -1,7 +1,141 @@
 {
+	"terrain_edits": {"parit": {"label": "Gali Parit", "era_min": 0}, "gundukan": {"label": "Timbun Tanah", "era_min": 0}, "ladang": {"label": "Garap Ladang", "era_min": 2, "seed": {"makanan": 1}, "grow_days": 60, "yield": 8}, "bibit": {"label": "Tanam Pohon", "era_min": 0, "seed": {"makanan": 1}, "grow_days": 240}},
+	"settlement": {"min_followers": 4, "house_reach": 520.0, "follow_speed": 152.0, "follow_gap": 46.0, "catch_up": 1100.0, "name_first": ["Tanah", "Lembah", "Bukit", "Padang", "Tepian", "Rawa", "Hulu"], "name_second": ["Harapan", "Subur", "Damai", "Cahaya", "Baru", "Rindang", "Pertama"]},
+	"village_growth": {"every_days": 15, "people_base": 3, "people_per_era": 1, "income": {"farm": {"makanan": 1, "kayu": 2, "batu": 1}, "herd": {"makanan": 2, "kayu": 2, "batu": 1}, "forage": {"makanan": 2, "kayu": 2, "batu": 1}}, "start_stock": {"kayu": 20, "batu": 10, "makanan": 20}, "field_ring": [12, 18], "fields_per_person": 3, "fields_per_step": 5, "field_plan": 60, "field_water_pull": 1.0, "field_ring_pull": 0.15, "field_ragged": 1.5, "ditch_reach": 20, "ditch_per_step": 6, "road_len": 14, "road_per_step": 6, "pen_ring": 13, "pen_size": [7, 5], "pen_animals": 4, "house_ring": [9, 12], "people_per_house": 2, "max_houses": 6, "houses": {"0": "rumah_purba", "1": "gubuk_kayu", "2": "rumah_panggung", "3": "rumah_joglo", "4": "rumah_batu", "5": "rumah_kota", "6": "rumah_tingkat"}, "town_era": 4, "stone_road_era": 5, "town_road_len": 26, "town_max_houses": 10, "town_clear_radius": 420.0, "civic": {"4": ["patung", "pasar", "akademi"], "5": ["barak", "patung"], "6": ["universitas", "patung"]}, "civic_cost": {"patung": {"batu": 40}, "pasar": {"kayu": 50, "batu": 30}, "akademi": {"kayu": 60, "batu": 70}, "barak": {"kayu": 70, "batu": 60}, "universitas": {"kayu": 110, "batu": 80}}, "town_layout": {"4": [["patung", 0, -14], ["pasar", -150, 118], ["akademi", 175, 126]], "5": [["patung", 0, -14], ["pasar", -150, 118], ["akademi", 175, 126], ["barak", -190, -96]], "6": [["patung", 0, -14], ["pasar", -150, 118], ["universitas", 190, 150], ["barak", -190, -96]]}, "granary": "lumbung_desa", "granary_era": 1, "granary_fields": 8, "projects_per_step": 2, "gather_reach": 420.0, "gather_cap": {"kayu": 120, "batu": 80, "makanan": 80}},
+	"resources": [{"id": "kayu", "name": "Kayu"}, {"id": "makanan", "name": "Makanan"}, {"id": "batu", "name": "Batu"}, {"id": "serat", "name": "Serat", "desc": "Dari semak, dahan, dan pohon. Untuk tali, ikatan alat, dan atap."}, {"id": "kulit", "name": "Kulit", "desc": "Dari hewan buruan. Untuk tenda dan pakaian."}, {"id": "tulang", "name": "Tulang", "desc": "Dari hewan buruan. Untuk jarum dan perkakas."}, {"id": "batu_api", "name": "Batu Api", "desc": "Serpih tajam dari kerikil dan batu. Untuk mata tombak dan menyalakan api."}, {"id": "tanah_liat", "name": "Tanah Liat", "desc": "Dari menggali parit dan memecah batu. Untuk dinding dan lumbung."}, {"id": "getah", "name": "Getah", "desc": "Dari pohon. Perekat untuk busur dan rumah kayu."}, {"id": "koin", "name": "Koin", "desc": "Keping logam bercap. Didapat dengan menjual barang di pasar."}],
+	"inventory": {"bag_capacity": 40, "npc_bag_capacity": 25, "deposit_reach": 180.0, "storage_buildings": ["api_unggun", "tenda_purba", "lumbung_desa"], "dig_clay": 1, "kulit_per_food": 0.2, "tulang_per_food": 0.15, "porter_reach": 320.0},
+	"market": {
+		"lot": 10,
+		"reach": 240.0,
+		"values": {
+			"kayu": 1,
+			"makanan": 1,
+			"batu": 1,
+			"serat": 2,
+			"kulit": 3,
+			"tulang": 2,
+			"batu_api": 3,
+			"tanah_liat": 2,
+			"getah": 3,
+			"tembaga": 6,
+			"besi": 8
+		},
+		"sell_rate": 0.7,
+		"buy_rate": 1.3,
+		"specialty_discount": 0.25,
+		"merchant_bonus": 0.05,
+		"merchant_bonus_max": 3
+	},
+	"jobs": {
+		"prajurit": {
+			"name": "Prajurit",
+			"desc": "Berjaga dan bertarung untukmu. Lebih tangguh dan pukulannya lebih keras.",
+			"buildings": [
+				"barak"
+			],
+			"hp_bonus": 60,
+			"damage_mult": 1.6
+		},
+		"pedagang": {
+			"name": "Pedagang",
+			"desc": "Menawar di pasar: harga jual dan beli lebih baik untukmu.",
+			"buildings": [
+				"pasar"
+			]
+		},
+		"cendekiawan": {
+			"name": "Cendekiawan",
+			"desc": "Belajar dan mengajar: riset teknologi lebih murah.",
+			"buildings": [
+				"akademi",
+				"universitas"
+			],
+			"research_discount": 0.08,
+			"discount_max": 0.4
+		},
+		"pemahat": {
+			"name": "Pemahat",
+			"desc": "Memahat patung dari batu untuk desamu.",
+			"tech": "seni_pahat",
+			"statue_cost": {
+				"batu": 80
+			}
+		}
+	},
+	"jobs_era": 4,
+	"roles_by_era": [
+		[
+			"Peramu",
+			"Pemburu"
+		],
+		[
+			"Petani",
+			"Penebang",
+			"Penjaga"
+		],
+		[
+			"Pandai Perunggu",
+			"Pedagang",
+			"Prajurit",
+			"Petani"
+		],
+		[
+			"Pandai Besi",
+			"Ksatria",
+			"Saudagar",
+			"Tabib",
+			"Arsitek"
+		],
+		[
+			"Prajurit",
+			"Pedagang",
+			"Filsuf",
+			"Pemahat",
+			"Petani",
+			"Pandai Besi"
+		],
+		[
+			"Prajurit",
+			"Saudagar",
+			"Cendekiawan",
+			"Pemahat",
+			"Tukang Batu",
+			"Petani"
+		],
+		[
+			"Prajurit",
+			"Saudagar",
+			"Mahaguru",
+			"Pemahat",
+			"Tukang Kayu",
+			"Petani",
+			"Penjaga Kota"
+		]
+	],
+	"role_jobs": {
+		"Prajurit": "prajurit",
+		"Ksatria": "prajurit",
+		"Penjaga Kota": "prajurit",
+		"Pedagang": "pedagang",
+		"Saudagar": "pedagang",
+		"Filsuf": "cendekiawan",
+		"Cendekiawan": "cendekiawan",
+		"Mahaguru": "cendekiawan",
+		"Pemahat": "pemahat"
+	},
+	"chief_titles": [
+		"Tetua Suku",
+		"Kepala Kampung",
+		"Datuk Perunggu",
+		"Raja Muda",
+		"Raja",
+		"Gubernur",
+		"Wali Kota"
+	],
+	"agriculture": {"era_min": 2, "scan_tiles": 12, "water_reach": 6, "sea_credit": 0.4, "w_water": 0.55, "w_climate": 0.45, "arid_moisture": 0.15, "lush_moisture": 0.6, "farm_min": 0.35, "herd_min": 0.25, "pasture_dry_floor": 0.55, "biome": {"Gurun": 0.8, "Badlands": 0.6, "Tundra": 0.25, "Kutub Es": 0.0, "Pegunungan": 0.45, "Taiga": 0.6, "Padang Rumput": 1.0, "Hutan Beriklim Sedang": 1.0, "Hutan Tropis": 0.95, "Hutan Hujan Tropis": 0.8, "Pesisir Pantai": 0.5}, "pasture": {"Padang Rumput": 1.0, "Badlands": 0.6, "Gurun": 0.6, "Tundra": 0.55, "Pegunungan": 0.55, "Hutan Beriklim Sedang": 0.6, "Taiga": 0.4, "Hutan Tropis": 0.35, "Hutan Hujan Tropis": 0.2, "Kutub Es": 0.05, "Pesisir Pantai": 0.4}},
 	"affection": {
 		"family_start": 70,
-		"home_start": 28,
+		"home_start": 28, "home_collective": 30,
 		"home_spread": 14,
 		"family_friend_bonus": 8,
 		"foreign_base": 8,
@@ -22,11 +156,18 @@
 	"start_resources": {
 		"kayu": 0,
 		"makanan": 0,
-		"batu": 0
+		"batu": 0,
+		"serat": 0,
+		"kulit": 0,
+		"tulang": 0,
+		"batu_api": 0,
+		"tanah_liat": 0,
+		"getah": 0,
+		"koin": 0
 	},
 	"eras": [
 		{
-			"id": "batu_tua",
+			"id": "batu_tua", "collectivism": 1.0,
 			"settlement": "camp",
 			"name": "Zaman Batu Tua",
 			"desc": "Bertahan hidup dengan memungut dahan jatuh dan kerikil. Chief masih lemah.",
@@ -42,7 +183,7 @@
 			}
 		},
 		{
-			"id": "batu_muda",
+			"id": "batu_muda", "collectivism": 0.9,
 			"settlement": "village",
 			"name": "Zaman Batu Muda",
 			"desc": "Perkakas batu terasah, pembagian tugas teratur, dan rumah yang lebih layak.",
@@ -57,7 +198,7 @@
 			}
 		},
 		{
-			"id": "perunggu",
+			"id": "perunggu", "collectivism": 0.7,
 			"settlement": "town",
 			"name": "Zaman Perunggu",
 			"desc": "Pengolahan logam perunggu untuk menaklukkan hutan lebat.",
@@ -82,10 +223,53 @@
 			}
 		},
 		{
-			"id": "besi",
+			"id": "besi", "collectivism": 0.5,
 			"settlement": "city",
 			"name": "Zaman Besi",
 			"desc": "Peradaban maju dengan perkakas dan senjata besi terkuat.",
+			"req_techs": ["filsafat", "mata_uang"],
+			"upgrade_cost": {"kayu": 320, "makanan": 260, "batu": 300}
+		},
+		{
+			"id": "aksial",
+			"collectivism": 0.45,
+			"settlement": "city",
+			"name": "Zaman Aksial",
+			"desc": "Para pemikir bertanya tentang kebaikan dan dunia. Uang logam, pasar, patung, dan akademi lahir.",
+			"req_techs": [
+				"hukum_kota",
+				"tentara_tetap"
+			],
+			"upgrade_cost": {
+				"kayu": 400,
+				"makanan": 320,
+				"batu": 450,
+				"koin": 60
+			}
+		},
+		{
+			"id": "klasik",
+			"collectivism": 0.4,
+			"settlement": "city",
+			"name": "Zaman Klasik",
+			"desc": "Kota batu dengan jalan berlapis batu, rumah beratap genteng, dan tentara tetap.",
+			"req_techs": [
+				"universitas",
+				"arsitektur_tingkat"
+			],
+			"upgrade_cost": {
+				"kayu": 520,
+				"makanan": 400,
+				"batu": 600,
+				"koin": 120
+			}
+		},
+		{
+			"id": "abad_tengah",
+			"collectivism": 0.35,
+			"settlement": "city",
+			"name": "Abad Pertengahan",
+			"desc": "Kota padat dengan rumah bertingkat, gilda pedagang, dan universitas.",
 			"req_techs": []
 		}
 	],
@@ -333,6 +517,105 @@
 				"pondasi_batu",
 				"tempa_besi"
 			]
+		},
+		{
+			"id": "filsafat",
+			"era": 3,
+			"name": "Filsafat & Aksara",
+			"desc": "Para tetua menulis dan berdebat tentang kebaikan. Membuka Akademi.",
+			"cost": {
+				"kayu": 120,
+				"makanan": 120,
+				"batu": 60
+			},
+			"requires": [
+				"tempa_besi"
+			]
+		},
+		{
+			"id": "mata_uang",
+			"era": 3,
+			"name": "Mata Uang Logam",
+			"desc": "Keping logam bercap: dasar pasar dan perdagangan. Membuka Pasar.",
+			"cost": {
+				"kayu": 80,
+				"makanan": 80,
+				"batu": 140
+			},
+			"requires": [
+				"tempa_besi"
+			]
+		},
+		{
+			"id": "seni_pahat",
+			"era": 3,
+			"name": "Seni Pahat Batu",
+			"desc": "Memahat batu menjadi rupa manusia dan dewa. Membuka Patung dan pekerjaan Pemahat.",
+			"cost": {
+				"batu": 160,
+				"makanan": 60
+			},
+			"requires": [
+				"filsafat"
+			]
+		},
+		{
+			"id": "hukum_kota",
+			"era": 4,
+			"name": "Hukum & Tata Kota",
+			"desc": "Jalan berlapis batu dan rumah kota beratap genteng.",
+			"cost": {
+				"kayu": 160,
+				"batu": 220,
+				"koin": 30
+			},
+			"requires": [
+				"filsafat",
+				"mata_uang"
+			]
+		},
+		{
+			"id": "tentara_tetap",
+			"era": 4,
+			"name": "Tentara Tetap",
+			"desc": "Prajurit bergaji yang berlatih di barak.",
+			"cost": {
+				"kayu": 150,
+				"makanan": 200,
+				"koin": 40
+			},
+			"requires": [
+				"senjata_besi",
+				"mata_uang"
+			]
+		},
+		{
+			"id": "universitas",
+			"era": 5,
+			"name": "Universitas",
+			"desc": "Para cendekiawan berkumpul untuk belajar dan mengajar.",
+			"cost": {
+				"kayu": 260,
+				"batu": 300,
+				"koin": 80
+			},
+			"requires": [
+				"hukum_kota"
+			]
+		},
+		{
+			"id": "arsitektur_tingkat",
+			"era": 5,
+			"name": "Rumah Bertingkat",
+			"desc": "Rangka kayu di atas dasar batu: rumah dua-tiga lantai untuk kota yang padat.",
+			"cost": {
+				"kayu": 320,
+				"batu": 260,
+				"koin": 60
+			},
+			"requires": [
+				"hukum_kota"
+			]
 		}
 	],
 	"recipes": [
@@ -347,7 +630,8 @@
 			"req_era": 0,
 			"cost": {
 				"kayu": 3,
-				"batu": 2
+				"batu": 2,
+				"serat": 1
 			},
 			"desc": "Menebang pohon (lambat). Pohon besar butuh waktu lama."
 		},
@@ -362,7 +646,8 @@
 			"req_era": 0,
 			"cost": {
 				"kayu": 3,
-				"batu": 3
+				"batu": 3,
+				"serat": 1
 			},
 			"desc": "Memecah bongkahan batu besar."
 		},
@@ -481,7 +766,7 @@
 			"req_era": 0,
 			"cost": {
 				"kayu": 4,
-				"batu": 1
+				"batu_api": 1
 			},
 			"desc": "Ujung kayu yang dikeraskan dengan api."
 		},
@@ -496,7 +781,8 @@
 			"req_era": 0,
 			"cost": {
 				"kayu": 3,
-				"batu": 4
+				"batu": 4,
+				"serat": 1
 			},
 			"desc": "Berat dan menghancurkan, tapi cepat aus."
 		},
@@ -511,7 +797,9 @@
 			"req_era": 1,
 			"cost": {
 				"kayu": 6,
-				"batu": 8
+				"batu": 6,
+				"batu_api": 2,
+				"serat": 1
 			},
 			"desc": "Mata tombak batu terasah, tajam dan seimbang."
 		},
@@ -527,7 +815,8 @@
 			"req_era": 1,
 			"cost": {
 				"kayu": 10,
-				"batu": 2
+				"serat": 4,
+				"getah": 1
 			},
 			"desc": "Senjata jarak jauh untuk berburu dari kejauhan."
 		},
@@ -586,8 +875,9 @@
 			"req_tech": "senjata_primitif",
 			"req_era": 0,
 			"cost": {
-				"kayu": 4,
-				"makanan": 6
+				"kulit": 5,
+				"serat": 2,
+				"tulang": 1
 			},
 			"desc": "Mengurangi damage 15%. Aus saat terkena serangan."
 		},
@@ -627,16 +917,19 @@
 	"gather": {
 		"berry": {
 			"tool": "",
+			"extra": [{"resource": "serat", "chance": 0.5, "amount": 1}],
 			"resource": "makanan",
 			"yield": 2
 		},
 		"dahan": {
 			"tool": "",
+			"extra": [{"resource": "serat", "chance": 0.35, "amount": 1}],
 			"resource": "kayu",
 			"yield": 1
 		},
 		"kerikil": {
 			"tool": "",
+			"extra": [{"resource": "batu_api", "chance": 0.3, "amount": 1}],
 			"resource": "batu",
 			"yield": 1
 		},
@@ -644,6 +937,7 @@
 			"tool": "axe",
 			"min_power": 1,
 			"hardness": 3.0,
+			"extra": [{"resource": "getah", "chance": 0.5, "amount": 1}, {"resource": "serat", "chance": 0.4, "amount": 1}],
 			"resource": "kayu",
 			"yield": 3,
 			"need_msg": "Tanganmu terlalu lemah menebang pohon. Buat Kapak dulu [C]."
@@ -652,6 +946,7 @@
 			"tool": "axe",
 			"min_power": 2,
 			"hardness": 8.0,
+			"extra": [{"resource": "getah", "chance": 1.0, "amount": 2}],
 			"resource": "kayu",
 			"yield": 6,
 			"need_msg": "Pohon sebesar ini butuh kapak. Buat Kapak dulu [C]."
@@ -660,6 +955,7 @@
 			"tool": "pickaxe",
 			"min_power": 1,
 			"hardness": 3.0,
+			"extra": [{"resource": "batu_api", "chance": 0.5, "amount": 1}, {"resource": "tanah_liat", "chance": 0.3, "amount": 1}],
 			"resource": "batu",
 			"yield": 3,
 			"need_msg": "Batu besar tak bisa dipecah dengan tangan kosong. Buat Beliung dulu [C]."
@@ -668,6 +964,7 @@
 			"tool": "pickaxe",
 			"min_power": 5,
 			"hardness": 8.0,
+			"extra": [{"resource": "batu_api", "chance": 0.6, "amount": 2}],
 			"resource": "batu",
 			"yield": 6,
 			"need_msg": "Batu keras butuh beliung logam (Perunggu ke atas)."
@@ -675,26 +972,31 @@
 	},
 	"buildings": {
 		"api_unggun": {
+			"min_people": 1,
 			"nama": "Api Unggun",
 			"era": 0,
 			"kategori": "fasilitas",
 			"req_tech": "",
 			"cost": {
 				"kayu": 5,
-				"batu": 3
+				"batu": 2,
+				"batu_api": 1
 			}
 		},
 		"tenda_purba": {
+			"min_people": 1,
 			"nama": "Tenda Purba",
 			"era": 0,
 			"kategori": "rumah",
 			"req_tech": "",
 			"cost": {
-				"kayu": 12,
-				"batu": 4
+				"kayu": 10,
+				"kulit": 3,
+				"serat": 2
 			}
 		},
 		"ladang_berry": {
+			"min_people": 2,
 			"nama": "Ladang Berry",
 			"era": 0,
 			"kategori": "fasilitas",
@@ -705,6 +1007,7 @@
 			}
 		},
 		"rumah_purba": {
+			"min_people": 1,
 			"nama": "Rumah Purba",
 			"era": 0,
 			"kategori": "rumah",
@@ -715,46 +1018,61 @@
 			}
 		},
 		"gubuk_kayu": {
+			"min_people": 3,
 			"nama": "Gubuk Kayu",
 			"era": 0,
 			"kategori": "rumah",
 			"req_tech": "konstruksi_awal",
 			"cost": {
 				"kayu": 25,
-				"batu": 10
+				"batu": 6,
+				"serat": 6
 			}
 		},
 		"rumah_panggung": {
+			"min_people": 5,
+			"needs_village": true,
 			"nama": "Rumah Panggung",
 			"era": 1,
 			"kategori": "rumah",
 			"req_tech": "arsitektur_panggung",
 			"cost": {
 				"kayu": 40,
-				"batu": 12
+				"batu": 12,
+				"serat": 10,
+				"getah": 4
 			}
 		},
 		"rumah_batu": {
+			"min_people": 5,
+			"needs_village": true,
 			"nama": "Rumah Batu",
 			"era": 1,
 			"kategori": "rumah",
 			"req_tech": "pondasi_batu",
 			"cost": {
 				"kayu": 20,
-				"batu": 50
+				"batu": 50,
+				"tanah_liat": 12
 			}
 		},
 		"lumbung_desa": {
+			"min_people": 5,
+			"needs_village": true,
 			"nama": "Lumbung Desa",
 			"era": 1,
 			"kategori": "fasilitas",
 			"req_tech": "logistik_desa",
 			"cost": {
 				"kayu": 45,
-				"batu": 15
+				"batu": 15,
+				"tanah_liat": 10,
+				"serat": 8
 			}
 		},
 		"bengkel_perunggu": {
+			"min_people": 6,
+			"needs_village": true,
 			"nama": "Bengkel Perunggu",
 			"era": 2,
 			"kategori": "fasilitas",
@@ -767,6 +1085,8 @@
 			}
 		},
 		"bengkel_batu_hitam": {
+			"min_people": 6,
+			"needs_village": true,
 			"nama": "Bengkel Batu Hitam",
 			"era": 2,
 			"kategori": "fasilitas",
@@ -778,16 +1098,21 @@
 			}
 		},
 		"rumah_joglo": {
+			"min_people": 8,
+			"needs_village": true,
 			"nama": "Rumah Joglo",
 			"era": 2,
 			"kategori": "rumah",
 			"req_tech": "arsitektur_joglo",
 			"cost": {
 				"kayu": 90,
-				"batu": 40
+				"batu": 40,
+				"getah": 10
 			}
 		},
 		"rumah_bangsawan": {
+			"min_people": 10,
+			"needs_village": true,
 			"nama": "Rumah Kepala Suku",
 			"era": 3,
 			"kategori": "rumah",
@@ -798,6 +1123,8 @@
 			}
 		},
 		"benteng_desa": {
+			"min_people": 12,
+			"needs_village": true,
 			"nama": "Benteng Desa",
 			"era": 3,
 			"kategori": "fasilitas",
@@ -805,6 +1132,98 @@
 			"cost": {
 				"kayu": 150,
 				"batu": 160
+			}
+		},
+		"pasar": {
+			"min_people": 6,
+			"needs_village": true,
+			"nama": "Pasar",
+			"era": 4,
+			"kategori": "fasilitas",
+			"req_tech": "mata_uang",
+			"cost": {
+				"kayu": 90,
+				"batu": 60,
+				"serat": 20,
+				"kulit": 10
+			}
+		},
+		"patung": {
+			"min_people": 4,
+			"needs_village": true,
+			"nama": "Patung",
+			"era": 4,
+			"kategori": "fasilitas",
+			"req_tech": "seni_pahat",
+			"cost": {
+				"batu": 80
+			}
+		},
+		"akademi": {
+			"min_people": 8,
+			"needs_village": true,
+			"nama": "Akademi",
+			"era": 4,
+			"kategori": "fasilitas",
+			"req_tech": "filsafat",
+			"cost": {
+				"kayu": 120,
+				"batu": 160,
+				"tanah_liat": 20
+			}
+		},
+		"rumah_kota": {
+			"min_people": 8,
+			"needs_village": true,
+			"nama": "Rumah Kota",
+			"era": 5,
+			"kategori": "rumah",
+			"req_tech": "hukum_kota",
+			"cost": {
+				"kayu": 70,
+				"batu": 120,
+				"tanah_liat": 30
+			}
+		},
+		"barak": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Barak",
+			"era": 5,
+			"kategori": "fasilitas",
+			"req_tech": "tentara_tetap",
+			"cost": {
+				"kayu": 140,
+				"batu": 120,
+				"koin": 20
+			}
+		},
+		"universitas": {
+			"min_people": 14,
+			"needs_village": true,
+			"nama": "Universitas",
+			"era": 6,
+			"kategori": "fasilitas",
+			"req_tech": "universitas",
+			"cost": {
+				"kayu": 220,
+				"batu": 300,
+				"tanah_liat": 40,
+				"koin": 60
+			}
+		},
+		"rumah_tingkat": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Rumah Bertingkat",
+			"era": 6,
+			"kategori": "rumah",
+			"req_tech": "arsitektur_tingkat",
+			"cost": {
+				"kayu": 140,
+				"batu": 90,
+				"tanah_liat": 30,
+				"koin": 10
 			}
 		}
 	}

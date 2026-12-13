@@ -19,7 +19,12 @@
   "request": "Ajak Bergabung ke Desa",
   "apologize": "Minta Maaf",
   "insult": "Hina",
-  "farewell": "Pamit"
+  "farewell": "Pamit",
+  "seek_blessing": "Minta Restu",
+  "embrace": "Peluk",
+  "greet@parent": "Salim",
+  "small_talk@kin": "Bercerita",
+  "farewell@kin": "Pamit Dulu"
  },
  "acts": [
   {
@@ -32,19 +37,19 @@
    "power": 0,
    "affection": 1,
    "responses": [
-    "greet",
-    "deflect",
+	"greet",
+	"deflect",
     "refuse"
    ],
    "stance": {
-    "warm": 1.0,
-    "cold": 0.3
+	"warm": 1.0,
+	"cold": 0.3
    },
    "uptake": 1,
    "face": {
-    "warm": "senang",
-    "neutral": "netral",
-    "cold": "curiga"
+	"warm": "senang",
+	"neutral": "netral",
+	"cold": "curiga"
    }
   },
   {
@@ -56,19 +61,19 @@
    "power": 0,
    "affection": 2,
    "responses": [
-    "small_talk",
-    "deflect",
+	"small_talk",
+	"deflect",
     "refuse"
    ],
    "stance": {
-    "warm": 1.0,
-    "cold": 0.1
+	"warm": 1.0,
+	"cold": 0.1
    },
    "uptake": 1,
    "face": {
-    "warm": "senang",
-    "neutral": "netral",
-    "cold": "netral"
+	"warm": "senang",
+	"neutral": "netral",
+	"cold": "netral"
    },
    "when": "always"
   },
@@ -81,13 +86,13 @@
    "power": 0,
    "affection": 3,
    "responses": [
-    "thank",
-    "deflect",
+	"thank",
+	"deflect",
     "refuse"
    ],
    "stance": {
-    "warm": 0.6,
-    "cold": 0.2
+	"warm": 0.6,
+	"cold": 0.2
    },
    "uptake": 1,
    "face": "senang",
@@ -103,13 +108,13 @@
    "power": 0.1,
    "affection": 0,
    "responses": [
-    "tell",
-    "deflect",
+	"tell",
+	"deflect",
     "refuse"
    ],
    "stance": {
-    "warm": 0.4,
-    "cold": 0.3
+	"warm": 0.4,
+	"cold": 0.3
    },
    "uptake": 1,
    "face": "netral",
@@ -125,12 +130,12 @@
    "power": 0.1,
    "affection": 0,
    "responses": [
-    "thank",
-    "accept",
+	"thank",
+	"accept",
     "refuse"
    ],
    "stance": {
-    "warm": 0.6
+	"warm": 0.6
    },
    "uptake": 1,
    "face": "senang",
@@ -147,13 +152,13 @@
    "power": 0.2,
    "affection": 0,
    "responses": [
-    "accept",
-    "refuse",
+	"accept",
+	"refuse",
     "deflect"
    ],
    "stance": {
-    "warm": 0.3,
-    "cold": 0.3
+	"warm": 0.3,
+	"cold": 0.3
    },
    "uptake": 1,
    "face": "ragu"
@@ -168,12 +173,12 @@
    "power": 0,
    "affection": 4,
    "responses": [
-    "forgive",
-    "refuse",
+	"forgive",
+	"refuse",
     "deflect"
    ],
    "stance": {
-    "warm": 0.5
+	"warm": 0.5
    },
    "uptake": 1,
    "face": "ragu"
@@ -187,16 +192,67 @@
    "power": 0.4,
    "affection": 0,
    "responses": [
-    "insult",
-    "challenge",
-    "deflect",
+	"insult",
+	"challenge",
+	"deflect",
     "refuse"
    ],
    "stance": {
-    "hostile": 1.0
+	"hostile": 1.0
    },
    "uptake": 0,
    "face": "marah",
+   "when": "always"
+  },
+  {
+   "id": "seek_blessing",
+   "group": "keluarga",
+   "player": true,
+   "kin": [
+	"parent",
+    "elder_sibling"
+   ],
+   "face_threat": 0,
+   "intimacy": 0.5,
+   "power": -0.2,
+   "affection": 2,
+   "responses": [
+	"bless",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 0.5
+   },
+   "uptake": 1,
+   "face": "netral",
+   "when": "always"
+  },
+  {
+   "id": "embrace",
+   "group": "keluarga",
+   "player": true,
+   "kin": [
+	"parent",
+	"elder_sibling",
+	"younger_sibling",
+	"spouse",
+    "child"
+   ],
+   "face_threat": 0.05,
+   "intimacy": 0.8,
+   "power": 0,
+   "affection": 2,
+   "responses": [
+	"accept",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 0.6
+   },
+   "uptake": 1,
+   "face": "senang",
    "when": "always"
   },
   {
@@ -212,14 +268,14 @@
     "farewell"
    ],
    "stance": {
-    "warm": 0.5,
-    "cold": 0.5
+	"warm": 0.5,
+	"cold": 0.5
    },
    "uptake": 1,
    "face": {
-    "warm": "senang",
-    "neutral": "netral",
-    "cold": "sinis"
+	"warm": "senang",
+	"neutral": "netral",
+	"cold": "sinis"
    },
    "when": "always"
   },
@@ -231,8 +287,8 @@
    "intimacy": 0.2,
    "power": 0.1,
    "stance": {
-    "warm": 0.7,
-    "cold": 0.3
+	"warm": 0.7,
+	"cold": 0.3
    },
    "uptake": 1,
    "face": "netral"
@@ -245,13 +301,13 @@
    "intimacy": 0.2,
    "power": 0,
    "stance": {
-    "warm": 1.0
+	"warm": 1.0
    },
    "uptake": 1.2,
    "face": {
-    "warm": "malu",
-    "neutral": "senang",
-    "cold": "senang"
+	"warm": "malu",
+	"neutral": "senang",
+	"cold": "senang"
    }
   },
   {
@@ -262,8 +318,8 @@
    "intimacy": 0.3,
    "power": 0,
    "stance": {
-    "warm": 0.8,
-    "cold": 0.3
+	"warm": 0.8,
+	"cold": 0.3
    },
    "uptake": 1,
    "face": "senang"
@@ -276,14 +332,14 @@
    "intimacy": 0,
    "power": 0.2,
    "stance": {
-    "cold": 1.0,
-    "hostile": 0.3
+	"cold": 1.0,
+	"hostile": 0.3
    },
    "uptake": 0,
    "face": {
-    "warm": "ragu",
-    "neutral": "curiga",
-    "cold": "sinis"
+	"warm": "ragu",
+	"neutral": "curiga",
+	"cold": "sinis"
    }
   },
   {
@@ -294,14 +350,14 @@
    "intimacy": 0,
    "power": 0,
    "stance": {
-    "avoid": 1.0,
-    "cold": 0.4
+	"avoid": 1.0,
+	"cold": 0.4
    },
    "uptake": 0.3,
    "face": {
-    "warm": "malu",
-    "neutral": "ragu",
-    "cold": "curiga"
+	"warm": "malu",
+	"neutral": "ragu",
+	"cold": "curiga"
    }
   },
   {
@@ -312,7 +368,7 @@
    "intimacy": 0.4,
    "power": 0.2,
    "stance": {
-    "warm": 1.0
+	"warm": 1.0
    },
    "uptake": 1.5,
    "face": "senang"
@@ -325,37 +381,54 @@
    "intimacy": 0,
    "power": 0.8,
    "stance": {
-    "hostile": 0.5,
-    "dominance": 1.0
+	"hostile": 0.5,
+	"dominance": 1.0
    },
    "uptake": 0,
    "face": "murka"
+  },
+  {
+   "id": "bless",
+   "group": "respons",
+   "player": false,
+   "face_threat": 0,
+   "intimacy": 0.4,
+   "power": 0.1,
+   "stance": {
+	"warm": 1.2
+   },
+   "uptake": 1,
+   "face": {
+	"warm": "bangga",
+	"neutral": "senang",
+	"cold": "ragu"
+   }
   }
  ],
  "lines": {
   "greet>greet:warm": [
    [
-    "[i]{name} tersenyum lebar dan mengangkat tangan.[/i]",
+	"[i]{name} tersenyum lebar dan mengangkat tangan.[/i]",
     "“Hei! Senang melihatmu lagi.”"
    ],
    [
-    "[i]{name} menepuk bahumu.[/i]",
+	"[i]{name} menepuk bahumu.[/i]",
     "“Kau datang juga. Duduklah.”"
    ]
   ],
   "greet>greet": [
    [
-    "[i]{name} mengangguk.[/i]",
+	"[i]{name} mengangguk.[/i]",
     "“Salam.”"
    ],
    [
-    "[i]{name} membalas sapaanmu dengan singkat.[/i]",
+	"[i]{name} membalas sapaanmu dengan singkat.[/i]",
     "“Ya, salam juga.”"
    ]
   ],
   "greet>greet:cold": [
    [
-    "[i]{name} mengangguk kaku tanpa senyum.[/i]",
+	"[i]{name} mengangguk kaku tanpa senyum.[/i]",
     "“...Salam.”"
    ]
   ],
@@ -372,39 +445,39 @@
     "[i]{name} tidak membalas. Ia menatapmu dingin.[/i]"
    ],
    [
-    "[i]{name} memunggungimu.[/i]",
+	"[i]{name} memunggungimu.[/i]",
     "“Aku tak punya urusan denganmu.”"
    ]
   ],
   "small_talk>small_talk:warm": [
    [
-    "[i]{name} tertawa kecil.[/i]",
+	"[i]{name} tertawa kecil.[/i]",
     "“Ha! Kemarin aku hampir terpeleset di tepi sungai. Untung tak ada yang melihat... selain kau, sekarang.”"
    ],
    [
-    "[i]{name} bersandar santai.[/i]",
+	"[i]{name} bersandar santai.[/i]",
     "“Cuaca sedang baik. Buah-buahan di hutan mulai matang.”"
    ]
   ],
   "small_talk>small_talk": [
    [
-    "[i]{name} mengangguk-angguk.[/i]",
+	"[i]{name} mengangguk-angguk.[/i]",
     "“Ya, ya. Hari ini biasa saja. Kerja, makan, tidur.”"
    ],
    [
-    "[i]{name} menatap langit.[/i]",
+	"[i]{name} menatap langit.[/i]",
     "“Angin dari utara. Mungkin nanti hujan.”"
    ]
   ],
   "small_talk>small_talk:cold": [
    [
-    "[i]{name} menjawab seperlunya.[/i]",
+	"[i]{name} menjawab seperlunya.[/i]",
     "“Hm. Begitulah.”"
    ]
   ],
   "small_talk>deflect": [
    [
-    "[i]{name} tersenyum tipis tapi matanya ke tempat lain.[/i]",
+	"[i]{name} tersenyum tipis tapi matanya ke tempat lain.[/i]",
     "“Nanti saja, ya. Aku sedang banyak pikiran.”"
    ],
    [
@@ -413,29 +486,29 @@
   ],
   "small_talk>refuse": [
    [
-    "[i]{name} memotong ucapanmu.[/i]",
+	"[i]{name} memotong ucapanmu.[/i]",
     "“Aku tak ada waktu untuk obrolan kosong.”"
    ]
   ],
   "compliment>thank:warm": [
    [
-    "[i]Pipi {name} memerah.[/i]",
+	"[i]Pipi {name} memerah.[/i]",
     "“Ah... kau ini. Terima kasih.”"
    ],
    [
-    "[i]{name} menunduk malu, tapi senyumnya lebar.[/i]",
+	"[i]{name} menunduk malu, tapi senyumnya lebar.[/i]",
     "“Jarang ada yang bilang begitu padaku.”"
    ]
   ],
   "compliment>thank": [
    [
-    "[i]{name} tersenyum.[/i]",
+	"[i]{name} tersenyum.[/i]",
     "“Terima kasih. Kata-katamu baik.”"
    ]
   ],
   "compliment>deflect": [
    [
-    "[i]{name} mengibaskan tangan.[/i]",
+	"[i]{name} mengibaskan tangan.[/i]",
     "“Ah, biasa saja. Yang lain lebih hebat.”"
    ],
    [
@@ -444,57 +517,57 @@
   ],
   "compliment>refuse": [
    [
-    "[i]{name} menyipitkan mata.[/i]",
+	"[i]{name} menyipitkan mata.[/i]",
     "“Pujian dari mulutmu? Apa maumu sebenarnya?”"
    ]
   ],
   "ask>tell": [
    [
-    "[i]{name} mengangguk, memberi isyarat agar kau bertanya.[/i]",
+	"[i]{name} mengangguk, memberi isyarat agar kau bertanya.[/i]",
     "“Silakan. Mau tahu soal apa?”"
    ],
    [
-    "[i]{name} duduk di dekatmu.[/i]",
+	"[i]{name} duduk di dekatmu.[/i]",
     "“Tanyalah. Kalau aku tahu, kujawab.”"
    ]
   ],
   "ask>tell:cold": [
    [
-    "[i]{name} menghela napas.[/i]",
+	"[i]{name} menghela napas.[/i]",
     "“Cepat saja. Apa yang mau kau tahu?”"
    ]
   ],
   "ask>deflect": [
    [
-    "[i]{name} mengangkat bahu.[/i]",
+	"[i]{name} mengangkat bahu.[/i]",
     "“Entahlah. Tanya orang lain saja.”"
    ]
   ],
   "ask>refuse": [
    [
-    "[i]{name} menggeleng tegas.[/i]",
+	"[i]{name} menggeleng tegas.[/i]",
     "“Bukan urusanmu.”"
    ]
   ],
   "offer>thank": [
    [
-    "[i]{name} menatap pemberianmu dengan mata berbinar.[/i]",
+	"[i]{name} menatap pemberianmu dengan mata berbinar.[/i]",
     "“Untukku? Apa yang mau kau berikan?”"
    ]
   ],
   "offer>accept": [
    [
-    "[i]{name} mengulurkan tangan.[/i]",
+	"[i]{name} mengulurkan tangan.[/i]",
     "“Baiklah. Apa yang kau bawa?”"
    ]
   ],
   "offer>refuse": [
    [
-    "[i]{name} menepis tanganmu.[/i]",
+	"[i]{name} menepis tanganmu.[/i]",
     "“Simpan saja. Aku tak mau berutang padamu.”"
    ],
    [
-    "[i]{name} bahkan tak melihat apa yang kau bawa.[/i]",
+	"[i]{name} bahkan tak melihat apa yang kau bawa.[/i]",
     "“Tidak.”"
    ]
   ],
@@ -505,33 +578,33 @@
   ],
   "request>refuse": [
    [
-    "[i]{name} menggeleng.[/i]",
+	"[i]{name} menggeleng.[/i]",
     "“Tempatku di sini. Aku tak akan ikut.”"
    ],
    [
-    "[i]{name} tertawa pendek.[/i]",
+	"[i]{name} tertawa pendek.[/i]",
     "“Ikut denganmu? Belum saatnya.”"
    ]
   ],
   "request>deflect": [
    [
-    "[i]{name} menggaruk kepala, ragu.[/i]",
+	"[i]{name} menggaruk kepala, ragu.[/i]",
     "“Aku... harus memikirkannya dulu.”"
    ]
   ],
   "apologize>forgive": [
    [
-    "[i]{name} lama menatapmu, lalu bahunya melunak.[/i]",
+	"[i]{name} lama menatapmu, lalu bahunya melunak.[/i]",
     "“Baiklah. Aku terima maafmu. Jangan ulangi.”"
    ]
   ],
   "apologize>refuse": [
    [
-    "[i]{name} membuang muka.[/i]",
+	"[i]{name} membuang muka.[/i]",
     "“Kata maaf tak mengubah apa-apa.”"
    ],
    [
-    "[i]{name} mendengus.[/i]",
+	"[i]{name} mendengus.[/i]",
     "“Maaf? Kau kira semudah itu?”"
    ]
   ],
@@ -542,21 +615,21 @@
   ],
   "insult>insult": [
    [
-    "[i]{name} meludah ke tanah.[/i]",
+	"[i]{name} meludah ke tanah.[/i]",
     "“Lihat dirimu sendiri dulu, pengecut!”"
    ],
    [
-    "[i]{name} tertawa mengejek.[/i]",
+	"[i]{name} tertawa mengejek.[/i]",
     "“Mulutmu lebih busuk dari daging basi.”"
    ]
   ],
   "insult>challenge": [
    [
-    "[i]{name} melangkah maju, dadanya membusung.[/i]",
+	"[i]{name} melangkah maju, dadanya membusung.[/i]",
     "“Ulangi kata-katamu kalau berani!”"
    ],
    [
-    "[i]{name} mengepalkan tangan.[/i]",
+	"[i]{name} mengepalkan tangan.[/i]",
     "“Hati-hati bicara. Aku tak akan diam kedua kalinya.”"
    ]
   ],
@@ -570,19 +643,19 @@
   ],
   "insult>refuse": [
    [
-    "[i]{name} menatapmu jijik.[/i]",
+	"[i]{name} menatapmu jijik.[/i]",
     "“Pergi dari hadapanku.”"
    ]
   ],
   "farewell>farewell:warm": [
    [
-    "[i]{name} melambai.[/i]",
+	"[i]{name} melambai.[/i]",
     "“Hati-hati di jalan. Datang lagi, ya.”"
    ]
   ],
   "farewell>farewell": [
    [
-    "[i]{name} mengangguk.[/i]",
+	"[i]{name} mengangguk.[/i]",
     "“Ya. Sampai jumpa.”"
    ]
   ],
@@ -590,6 +663,175 @@
    [
     "[i]{name} tak menoleh sedikit pun.[/i]"
    ]
+  ],
+  "open>parent": [
+   [
+	"[i]{name} menoleh, lalu wajahnya melunak begitu melihatmu.[/i]",
+    "“Kau pulang, Nak. Sudah makan?”"
+   ],
+   [
+	"[i]{name} meletakkan pekerjaannya dan menghampirimu.[/i]",
+    "“Anakku. Lama tak kulihat kau duduk di rumah.”"
+   ]
+  ],
+  "open>elder_sibling": [
+   [
+	"[i]{name} menyikutmu pelan sambil tertawa kecil.[/i]",
+    "“Hei, Dik. Ke mana saja kau seharian?”"
+   ],
+   [
+	"[i]{name} mengacak rambutmu seperti dulu.[/i]",
+    "“Adikku sudah besar rupanya. Ada apa?”"
+   ]
+  ],
+  "open>younger_sibling": [
+   [
+	"[i]{name} berlari kecil menghampirimu.[/i]",
+    "“Kak! Akhirnya Kakak datang.”"
+   ],
+   [
+	"[i]{name} menarik lenganmu.[/i]",
+    "“Kak, ada yang mau kuceritakan.”"
+   ]
+  ],
+  "open>spouse": [
+   [
+	"[i]{name} tersenyum dan merapikan bajumu.[/i]",
+    "“Kau sudah kembali. Aku menunggumu.”"
+   ],
+   [
+	"[i]{name} menyentuh tanganmu sebentar.[/i]",
+    "“Hari ini berat? Duduklah dekatku.”"
+   ]
+  ],
+  "open>child": [
+   [
+	"[i]{name} memeluk kakimu.[/i]",
+    "“Lihat, aku sudah bisa membantu di ladang!”"
+   ],
+   [
+	"[i]{name} berlari menghampirimu dengan mata berbinar.[/i]",
+    "“Kau pulang!”"
+   ]
+  ],
+  "seek_blessing>bless": [
+   [
+	"[i]{name} meletakkan tangan di kepalamu, lama, lalu mengangguk.[/i]",
+    "“Pergilah. Restuku menyertaimu.”"
+   ]
+  ],
+  "seek_blessing>bless:parent": [
+   [
+	"[i]{name} mengusap kepalamu dan menatapmu dalam-dalam.[/i]",
+    "“Doa ibu-bapakmu ikut ke mana pun kau pergi, Nak.”"
+   ]
+  ],
+  "seek_blessing>deflect": [
+   [
+	"[i]{name} menghela napas, menatap ke arah lain.[/i]",
+    "“Restu bukan hal yang diminta sambil lalu. Pikirkan dulu baik-baik.”"
+   ]
+  ],
+  "seek_blessing>refuse": [
+   [
+	"[i]{name} menarik tangannya dan menggeleng.[/i]",
+    "“Tidak. Tidak untuk jalan yang kau pilih sekarang.”"
+   ]
+  ],
+  "embrace>accept": [
+   [
+	"[i]{name} membalas pelukanmu erat-erat.[/i]",
+    "“Sudah, sudah. Aku di sini.”"
+   ]
+  ],
+  "embrace>accept:parent": [
+   [
+	"[i]{name} memelukmu dan menepuk punggungmu pelan.[/i]",
+    "“Kau tetap anak kecilku, sebesar apa pun kau sekarang.”"
+   ]
+  ],
+  "embrace>accept:child": [
+   [
+	"[i]{name} memelukmu erat dan tertawa.[/i]",
+    "“Lagi! Peluk lagi!”"
+   ]
+  ],
+  "embrace>deflect": [
+   [
+	"[i]{name} tertawa canggung dan menepuk bahumu saja.[/i]",
+    "“Nanti saja, banyak yang melihat.”"
+   ]
+  ],
+  "embrace>refuse": [
+   [
+	"[i]{name} mundur selangkah, wajahnya kaku.[/i]",
+    "“Jangan sekarang. Aku belum bisa.”"
+   ]
   ]
- }
+ },
+ "tones": [
+  {
+   "id": "biasa",
+   "label": "Biasa",
+   "register": 0.4,
+   "warmth": 0,
+   "dominance": 0,
+   "humor": 0,
+   "intensity": 0
+  },
+  {
+   "id": "lembut",
+   "label": "Lembut",
+   "register": 0.45,
+   "warmth": 0.6,
+   "dominance": -0.2,
+   "humor": 0,
+   "intensity": -0.3
+  },
+  {
+   "id": "hormat",
+   "label": "Hormat",
+   "register": 0.85,
+   "warmth": 0.2,
+   "dominance": -0.5,
+   "humor": 0,
+   "intensity": 0
+  },
+  {
+   "id": "akrab",
+   "label": "Akrab",
+   "register": 0.15,
+   "warmth": 0.5,
+   "dominance": 0.1,
+   "humor": 0.2,
+   "intensity": 0
+  },
+  {
+   "id": "bercanda",
+   "label": "Bercanda",
+   "register": 0.2,
+   "warmth": 0.3,
+   "dominance": 0.2,
+   "humor": 0.8,
+   "intensity": 0
+  },
+  {
+   "id": "tegas",
+   "label": "Tegas",
+   "register": 0.4,
+   "warmth": -0.1,
+   "dominance": 0.6,
+   "humor": 0,
+   "intensity": 0.3
+  },
+  {
+   "id": "menusuk",
+   "label": "Menusuk",
+   "register": 0.15,
+   "warmth": -0.7,
+   "dominance": 0.5,
+   "humor": 0,
+   "intensity": 0.6
+  }
+ ]
 }

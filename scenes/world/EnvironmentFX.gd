@@ -23,12 +23,12 @@ const TUFT_PALETTES: Array = [
 const GRASS_RULES: Dictionary = {
 	3: [0.10, 0.10, 3],    # tundra
 	4: [0.14, 0.14, 3],    # taiga
-	5: [0.32, 0.20, 0],    # beriklim sedang
-	6: [0.42, 0.25, 0],    # padang rumput (palet 1 jika lintang rendah)
+	5: [0.14, 0.18, 0],    # beriklim sedang
+	6: [0.16, 0.22, 0],    # padang rumput (palet 1 jika lintang rendah)
 	7: [0.012, 0.0, 4],    # gurun
 	8: [0.03, 0.0, 4],     # badlands
-	9: [0.26, 0.20, 2],    # hutan tropis
-	10: [0.30, 0.26, 2],   # hutan hujan
+	9: [0.14, 0.20, 2],    # hutan tropis
+	10: [0.20, 0.26, 2],   # hutan hujan
 	11: [0.03, 0.03, 3],   # pegunungan
 	12: [0.0, 0.0, 3]      # kutub
 }
@@ -119,7 +119,9 @@ static func apply_tree_sway(sprite: Sprite2D) -> void:
 
 
 # Overlay per chunk. elev = grid 18x23 (x -1..16, y -5..17), codes = grid 18x18 (x,y -1..16).
-static func build_terrain_overlay(chunk_node: Node2D, elev: PackedFloat32Array, codes: PackedByteArray, biome_id: int) -> void:
+## [param mounds]: 1 where earth is heaped by hand (same grid as [param elev]); such high
+## ground gets a low earth bank instead of a rock cliff.
+static func build_terrain_overlay(chunk_node: Node2D, elev: PackedFloat32Array, codes: PackedByteArray, biome_id: int, mounds: PackedByteArray = PackedByteArray()) -> void:
 	_ensure_resources()
 
 	var elev_img := Image.create_empty(18, 22, false, Image.FORMAT_RH)
@@ -132,10 +134,17 @@ static func build_terrain_overlay(chunk_node: Node2D, elev: PackedFloat32Array, 
 		for ix in range(18):
 			mask_img.set_pixel(ix, iy, Color(float(codes[iy * 18 + ix]) / 255.0, 0.0, 0.0, 1.0))
 
+	var mound_img := Image.create_empty(18, 22, false, Image.FORMAT_R8)
+	if mounds.size() >= 18 * 22:
+		for iy in range(22):
+			for ix in range(18):
+				mound_img.set_pixel(ix, iy, Color(float(mounds[iy * 18 + ix]), 0.0, 0.0, 1.0))
+
 	var mat := ShaderMaterial.new()
 	mat.shader = CLIFF_SHADER
 	mat.set_shader_parameter("elev_tex", ImageTexture.create_from_image(elev_img))
 	mat.set_shader_parameter("mask_tex", ImageTexture.create_from_image(mask_img))
+	mat.set_shader_parameter("mound_tex", ImageTexture.create_from_image(mound_img))
 	mat.set_shader_parameter("chunk_origin", chunk_node.position)
 
 	if ROCK_STYLE.has(biome_id):

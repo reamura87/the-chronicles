@@ -1,0 +1,10 @@
+Reviewed-Content-Hash: sim/world/terrain_edits.gd 2b8423cfc34712d94312a16fa43f4712cb1676c0
+Reviewed-Content-Hash: sim/world/fertility.gd 905cb83c98c27cfab8bf9c4231f5bb4fc14eea62
+Reviewed-Content-Hash: sim/world/village_growth.gd 30b7d9ae29fa92c174507819e4e03439da9273e0
+Reviewed-Content-Hash: scenes/world/TerrainEditArt.gd 760ac06e5ed7b451b4090d4b97f78d18bd9d4104
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd 26e9f5f62c649e3a327986d60282aa353a324abe
+Reviewed-Content-Hash: scenes/world/Fauna.gd aba5f080443709997688fb6594dfe938fa57ce43
+Reviewed-Content-Hash: scenes/player/Chief.gd 38f09ad08077c8c08c0b8cf45dff04da14540e5e
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd fab130b3d0799d55dc83c9349a27273c28c818ae
+Reviewed-Content-Hash: autoload/Rulesets.gd 7ebf8237d88265b6e746944d3a1276b4417c6d27
+Reviewed-Content-Hash: rulesets/nusantara_purba/rules.json c2f7e1f028a0cf8b2809acaf6046f21f9ddc2d73

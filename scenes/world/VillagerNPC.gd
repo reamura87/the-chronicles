@@ -128,6 +128,9 @@ var interact_lbl: Label
 var arah_hadap: String = "bawah"
 var fase_langkah: int = 0
 var sedang_aksi: bool = false
+## Where this villager's work (VillagerWorker of a world village) wants it to walk;
+## zero when it is not on its way to work.
+var _work_vel: Vector2 = Vector2.ZERO
 var _anim_timer: float = 0.0
 var _ai_timer: float = 0.0
 var _wander_dir: Vector2 = Vector2.ZERO
@@ -144,6 +147,9 @@ var hp_bg: ColorRect
 var hp_fill: ColorRect
 var _is_dead: bool = false
 var _fight_target: Node2D = null
+## True while running down a beast the player struck (join_hunt): a longer leash.
+var _hunting: bool = false
+const HUNT_LEASH: float = 620.0
 var _search_timer: float = 0.0
 var _attack_cd: float = 0.0
 var _hurt_timer: float = 0.0
@@ -358,6 +364,7 @@ func affect() -> Array:
 		"grieving": 1.0 if is_grieving() else 0.0,
 		"dismay": clampf(1.0 - morale / 100.0, 0.0, 1.0),
 		"strike": 1.0 if is_on_strike() else 0.0,
+		"affronted": 1.0 if int(get_meta("affronted_until", -1)) >= GameManager.game_day() else 0.0,
 	}
 	return NpcAffect.from_conditions(cond, _person_key())
 
@@ -455,7 +462,7 @@ func status_text() -> String:
 	if is_grieving():
 		return "Berduka"
 	if is_recruited:
-		return "Warga desamu"
+		return "Warga desamu" if GameManager.settled else "Pengikutmu"
 	return ""
 
 
@@ -478,7 +485,7 @@ func _refresh_nameplate() -> void:
 		name_lbl.text = "%s (Berduka)" % [npc_name]
 		name_lbl.add_theme_color_override("font_color", GRIEF_NAME_COLOR)
 	elif is_recruited:
-		name_lbl.text = "%s (Warga)" % [npc_name]
+		name_lbl.text = "%s (%s)" % [npc_name, "Warga" if GameManager.settled else "Pengikut"]
 		name_lbl.add_theme_color_override("font_color", Color("#86efac"))
 	else:
 		name_lbl.text = "%s [Rel:%d]" % [npc_name, relationship]
@@ -584,6 +591,10 @@ func _physics_process(delta: float) -> void:
 		velocity = _heal_velocity() + separation_vel + _knockback_vel
 	elif _is_player_near or sedang_aksi:
 		velocity = separation_vel + _knockback_vel
+	elif is_following():
+		velocity = _follow_velocity(delta) + separation_vel + _knockback_vel
+	elif _work_vel != Vector2.ZERO:
+		velocity = _work_vel + separation_vel + _knockback_vel
 	else:
 		_ai_timer -= delta
 		if _ai_timer <= 0.0:
@@ -648,6 +659,8 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 	GameManager.conversation_interrupted.emit(self)
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	var by_player: bool = is_instance_valid(player) and source_pos.distance_to(player.global_position) < 4.0
+	# a soldier's armour takes part of every blow
+	amount = maxi(1, int(round(float(amount) * GameManager.job_toughness(self))))
 	var dealt: int = amount if hp > 0 else int(round(float(amount) * DOWN_HIT_SCALE))
 	var hit_dir: Vector2 = (global_position - source_pos).normalized()
 	var hit_center: Vector2 = global_position + Vector2(0, -8)
@@ -980,13 +993,36 @@ func _update_hp_bar() -> void:
 
 ## Timer-driven beast search (random phase): never scans the group every frame. Drops the
 ## target when it is dying, too far, or the villager is beyond the leash from home.
+## Where this person's fighting leash is tied: the player for a follower on the road,
+## home otherwise.
+func _leash_anchor() -> Vector2:
+	if is_following():
+		var player := get_tree().get_first_node_in_group("player") as Node2D
+		if is_instance_valid(player):
+			return player.global_position
+	return home_anchor_pos
+
+
+## Joins the player's hunt of [param beast]: runs at it and fights until it dies or flees
+## far (HUNT_LEASH). Called by Fauna when the player strikes a beast nearby.
+func join_hunt(beast: Node2D) -> void:
+	if is_wounded or _is_dead or not _is_valid_beast(beast):
+		return
+	_fight_target = beast
+	_hunting = true
+
+
 func _update_fight_target(delta: float) -> void:
 	_search_timer -= delta
 	if _fight_target != null:
+		var leash: float = HUNT_LEASH if _hunting else LEASH_DISTANCE
+		var lose: float = HUNT_LEASH if _hunting else SIGHT_RADIUS * LOSE_TARGET_FACTOR
 		if not _is_valid_beast(_fight_target) \
-				or global_position.distance_to(home_anchor_pos) > LEASH_DISTANCE \
-				or global_position.distance_to(_fight_target.global_position) > SIGHT_RADIUS * LOSE_TARGET_FACTOR:
+				or global_position.distance_to(_leash_anchor()) > leash \
+				or global_position.distance_to(_fight_target.global_position) > lose:
 			_fight_target = null
+	if _fight_target == null:
+		_hunting = false
 	if _search_timer <= 0.0:
 		_search_timer = SEARCH_INTERVAL * randf_range(1.0 - SEARCH_JITTER, 1.0 + SEARCH_JITTER)
 		var found: Node2D = _find_nearest_beast()
@@ -1000,7 +1036,10 @@ func _is_valid_beast(beast: Variant) -> bool:
 
 ## Nearest living hostile beast within SIGHT_RADIUS of the villager and within the leash of home.
 func _find_nearest_beast() -> Node2D:
-	if global_position.distance_to(home_anchor_pos) > LEASH_DISTANCE:
+	if _hunting and _is_valid_beast(_fight_target):
+		return _fight_target   # stay on the hunted beast
+	var anchor: Vector2 = _leash_anchor()
+	if global_position.distance_to(anchor) > LEASH_DISTANCE:
 		return null
 	var best: Node2D = null
 	var best_dist: float = SIGHT_RADIUS
@@ -1008,7 +1047,7 @@ func _find_nearest_beast() -> Node2D:
 		if not (node is Node2D) or not _is_valid_beast(node):
 			continue
 		var beast := node as Node2D
-		if beast.global_position.distance_to(home_anchor_pos) > LEASH_DISTANCE:
+		if beast.global_position.distance_to(anchor) > LEASH_DISTANCE:
 			continue
 		var d: float = global_position.distance_to(beast.global_position)
 		if d <= best_dist:
@@ -1024,7 +1063,7 @@ func _process_fight() -> Vector2:
 		return to_beast.normalized() * FIGHT_SPEED
 	if _attack_cd <= 0.0:
 		_attack_cd = ATTACK_COOLDOWN
-		_fight_target.call("take_damage", ATTACK_DAMAGE, global_position)
+		_fight_target.call("take_damage", int(round(float(ATTACK_DAMAGE) * GameManager.job_damage_mult(self))), global_position)
 	return Vector2.ZERO
 
 # ==============================================================================
@@ -1286,10 +1325,10 @@ func interact_chat() -> String:
 	return pool[randi() % pool.size()] % npc_name
 
 func interact_gift(res_key: String, cost: int = 3) -> Dictionary:
-	if int(GameManager.resources.get(res_key, 0)) < cost:
+	if GameManager.get_resource(res_key) < cost:
 		return { "ok": false, "msg": "Stok %s tidak cukup (butuh %d)." % [res_key.capitalize(), cost] }
 
-	GameManager.resources[res_key] = int(GameManager.resources[res_key]) - cost
+	GameManager.spend_resource(res_key, cost)
 	GameManager.resources_changed.emit()
 
 	var gain: int = 18 if res_key == "makanan" else 15
@@ -1300,22 +1339,88 @@ func interact_gift(res_key: String, cost: int = 3) -> Dictionary:
 		"msg": "%s menerima %s dengan gembira! (+%d Hubungan)" % [npc_name, item_label, gain]
 	}
 
+## True while this person walks with the player's wandering band (recruited, no village yet).
+func is_following() -> bool:
+	if not is_recruited or is_wounded or _is_dead:
+		return false
+	var order: String = str(info.get("band_order", ""))
+	return order == "follow" or (order == "" and not GameManager.settled)
+
+
+## Takes up the band order in info ("wait": stay at wait_pos; "" or "follow": back to the
+## house, or to where it stood, once not following). Called by GameManager.order_band.
+func apply_band_order() -> void:
+	var order: String = str(info.get("band_order", ""))
+	if order == "wait" and info.get("wait_pos") is Vector2:
+		home_anchor_pos = info["wait_pos"]
+	elif info.get("house_pos") is Vector2 and GameManager.settled:
+		home_anchor_pos = (info["house_pos"] as Vector2) + Vector2(0.0, 40.0)
+	elif order != "wait":
+		home_anchor_pos = global_position
+
+
+## Leaves any fight it is in (the player called the band back).
+func stand_down() -> void:
+	_fight_target = null
+	_hunting = false
+
+
+## Walks after the player, each follower to its own place in a loose ring behind them; one
+## left far behind (the player travelled) catches up at once.
+func _follow_velocity(_delta: float) -> Vector2:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if not is_instance_valid(player):
+		return Vector2.ZERO
+	var s: Dictionary = GameManager.settlement_rules()
+	var folk: Array[Node2D] = GameManager.followers()
+	var slot: int = maxi(0, folk.find(self))
+	var gap: float = float(s["follow_gap"])
+	var ang: float = PI * 0.5 + (float(slot % 6) - 2.5) * 0.55
+	var spot: Vector2 = player.global_position + Vector2.from_angle(ang) * (gap + 22.0 * float(slot / 6))
+	var to_spot: Vector2 = spot - global_position
+	if to_spot.length() > float(s["catch_up"]):
+		global_position = spot
+		return Vector2.ZERO
+	if to_spot.length() < 14.0:
+		return Vector2.ZERO
+	var speed: float = float(s["follow_speed"]) * (1.0 if to_spot.length() > 90.0 else 0.6)
+	return to_spot.normalized() * speed
+
+
+## Leaves the village this person was born to and walks with the player: out of that
+## village's entities (its respawn no longer frees or duplicates them), off its work.
+func _join_band() -> void:
+	for gname in get_groups():
+		if str(gname).begins_with("village_entity_"):
+			remove_from_group(gname)
+	for c in get_children():
+		if c.get("village_id") != null and str(c.get("village_id")) != "":
+			c.queue_free()   # the old village's worker
+	var scene_root: Node = get_tree().current_scene
+	if scene_root != null and get_parent() != scene_root:
+		reparent(scene_root)   # chunks unload; the band goes on
+
+
 func attempt_recruit() -> Dictionary:
 	if is_recruited:
-		return { "success": true, "msg": "%s sudah menjadi bagian dari warga desamu!" % npc_name }
+		return { "success": true, "msg": "%s sudah bersamamu!" % npc_name }
+	if bool(info.get("is_village_chief", false)):
+		return { "success": false, "msg": "%s: \"Aku kepala desa ini. Aku tidak bisa meninggalkan orang-orangku.\"" % npc_name }
 
 	var chance: int = get_recruit_chance_percent()
 	var roll: int = randi_range(1, 100)
 	if roll <= chance:
 		is_recruited = true
 		relationship = maxi(relationship, 60)
+		_join_band()
 		_refresh_nameplate()
-		_spawn_floating_text("Bergabung ke Desa!", Color("#facc15"))
+		var joined: String = "Bergabung ke Desa!" if GameManager.settled else "Menjadi Pengikut!"
+		_spawn_floating_text(joined, Color("#facc15"))
 		GameManager.villagers_changed.emit()
-		return {
-			"success": true,
-			"msg": "Berhasil! %s resmi bergabung sebagai warga desa dan siap membantu membangun peradaban!" % npc_name
-		}
+		var msg: String = ("Berhasil! %s pindah ke Desa %s dan siap membantu." % [npc_name, GameManager.settlement_name]) \
+			if GameManager.settled else \
+			("Berhasil! %s kini menjadi pengikutmu dan akan berjalan bersamamu ke mana pun." % npc_name)
+		return {"success": true, "msg": msg}
 	else:
 		change_relationship(3)
 		return {

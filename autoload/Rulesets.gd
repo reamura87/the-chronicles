@@ -62,9 +62,55 @@ func activate(id: String) -> bool:
 	info = found["info"]
 	data = found["data"]
 	errors = []
+	_authored = {"cultures": (data.get("cultures", {}) as Dictionary).duplicate(true),
+		"religions": (data.get("religions", {}) as Dictionary).duplicate(true),
+		"races": (data.get("races", {}) as Dictionary).duplicate(true)}
+	_world_seed = -1
 	_social = null
 	_speech = null
 	return true
+
+
+## The authored cultures, religions and races files of the active ruleset, before
+## [method prepare_world] replaced them with a world's own.
+var _authored: Dictionary = {}
+## The seed [method prepare_world] last made cultures for; -1 when the authored ones are active.
+var _world_seed: int = -1
+
+
+## Makes the active ruleset's cultures and faiths for the world with [param world_seed]. A
+## ruleset whose rules.json has "world_cultures" gets new peoples with languages of their own
+## (CultureForge); any other keeps its authored ones. Call before a world's villages are built.
+func prepare_world(world_seed: int) -> void:
+	if _authored.is_empty() or world_seed == _world_seed:
+		return
+	data["cultures"] = (_authored["cultures"] as Dictionary).duplicate(true)
+	data["religions"] = (_authored["religions"] as Dictionary).duplicate(true)
+	data["races"] = (_authored["races"] as Dictionary).duplicate(true)
+	_world_seed = world_seed
+	var cfg: Variant = rules().get("world_cultures", null)
+	if not cfg is Dictionary or cultures().is_empty():
+		return
+	var made: Dictionary = CultureForge.forge(world_seed, cultures(), religions(), rules().get("name_generation", {}), cfg)
+	(data["cultures"] as Dictionary)["cultures"] = made["cultures"]
+	(data["religions"] as Dictionary)["religions"] = made["religions"]
+	# People made outside any village (heirs, wanderers) take names from every people.
+	var mixed: Dictionary = CultureForge.mixed_names(dicts(made["cultures"]))
+	for r in dicts((data["races"] as Dictionary).get("races", [])):
+		r["names"] = mixed.duplicate(true)
+	_social = null
+	_speech = null
+
+
+## A personal name for a [param female] or male person of [param culture] (a culture
+## definition), drawn with [param rng]: made from the culture's language when it has one, else
+## picked from its name list, else from [param race]'s.
+static func person_name(culture: Dictionary, race: Dictionary, female: bool, rng: RandomNumberGenerator) -> String:
+	if culture.get("language") is Dictionary:
+		return NameLanguage.from_dict(culture["language"]).person_name(rng, female)
+	var src: Dictionary = culture if not culture.is_empty() else race
+	var pool: Array[String] = strings((src["names"] as Dictionary)["female" if female else "male"])
+	return pool[rng.randi() % pool.size()]
 
 
 ## Every ruleset found in [constant DIRS]: id -> {"info": manifest, "dir": folder path}.
@@ -264,6 +310,17 @@ func affection() -> Dictionary:
 			out[k] = float(own[k])
 	return out
 
+## How much people of era [param era] trust those of their own village (0 = each for
+## themselves, 1 = one household): the era's "collectivism", else the last era that names
+## one, else 1. Small early villages know and rely on everyone; later eras individualise.
+func collectivism(era: int) -> float:
+	var list: Array = dicts(rules().get("eras", []))
+	var v: float = 1.0
+	for i in range(mini(era + 1, list.size())):
+		if list[i].has("collectivism"):
+			v = float(list[i]["collectivism"])
+	return clampf(v, 0.0, 1.0)
+
 ## Social acts of the active ruleset (social.json; design/vision/DIALOGUE_SYSTEM.md 4).
 ## Built once per activation; an empty registry when the ruleset has no social.json.
 func social() -> ActRegistry:
@@ -440,28 +497,28 @@ func _has_ids(arr: Array) -> bool:
 ## "c" cost (object of resource -> int). A trailing "?" marks an optional field.
 const SCHEMA: Dictionary = {
 	"eras": {"id": "s", "name": "s", "desc": "s", "req_techs": "S",
-		"upgrade_cost": "c?", "alt_upgrade": "o?", "settlement": "s?"},
+		"upgrade_cost": "c?", "alt_upgrade": "o?", "settlement": "s?", "collectivism": "n?"},
 	"techs": {"id": "s", "era": "i", "name": "s", "desc": "s", "cost": "c", "requires": "S",
 		"accepts_alt": "b?", "satisfies": "s?", "path": "s?", "path_slot": "s?"},
 	"recipes": {"id": "s", "name": "s", "category": "s", "material": "s", "max_durability": "i",
 		"req_tech": "s", "req_era": "i", "cost": "c", "desc": "s",
 		"power": "i?", "damage": "i?", "ranged": "b?", "reduction": "n?"},
 	"gather": {"tool": "s", "resource": "s", "yield": "i",
-		"min_power": "i?", "hardness": "n?", "need_msg": "s?"},
+		"min_power": "i?", "hardness": "n?", "need_msg": "s?", "extra": "o[]?"},
 	"buildings": {"nama": "s", "era": "i", "kategori": "s", "req_tech": "s", "cost": "c",
-		"path": "s?"},
+		"path": "s?", "min_people": "i?", "needs_village": "b?"},
 	"races": {"id": "s", "name": "s", "desc": "s?", "ears": "s", "npc_weight": "i?",
 		"skin": "o[]", "hair": "o[]", "hair_styles": "o[]", "faces": "o[]", "outfits": "o[]",
 		"names": "o", "traits": "S"},
 	"cultures": {"id": "s", "name": "s", "desc": "s?", "type": "s", "biomes": "S", "hearths": "i",
 		"expansionism": "n", "races": "S?", "religions": "o[]", "names": "o", "village_names": "o",
-		"display": "o?"},
+		"display": "o?", "speech": "o?", "language": "o?"},
 	"religions": {"id": "s", "name": "s", "desc": "s?", "type": "s", "form": "s", "spirit": "s",
 		"deities": "S", "tenets": "S", "expansionism": "n"},
 	"tenets": {"id": "s", "name": "s", "desc": "s?", "opposes": "s?"},
 	"jobs": {"id": "s", "name": "s", "desc": "s?", "era_min": "i", "quota": "c", "pay": "c",
 		"skill": "o"},
-	"affection": {"family_start": "n?", "home_start": "n?", "home_spread": "n?",
+	"affection": {"family_start": "n?", "home_start": "n?", "home_spread": "n?", "home_collective": "n?",
 		"family_friend_bonus": "n?", "foreign_base": "n?", "foreign_from_village": "n?",
 		"hit_victim": "n?", "hit_witness": "n?", "kill_witness": "n?", "kill_per_bond": "n?",
 		"kill_village_relation": "n?", "heal_patient": "n?", "heal_close": "n?",
@@ -514,11 +571,22 @@ func validate(d: Dictionary) -> Array[String]:
 			errs.append("social.json: must be a JSON object")
 	errs.append_array(FaceExpressionModel.validate(FaceExpressionModel.data()))
 	errs.append_array(NpcAffect.validate(NpcAffect.data()))
+	errs.append_array(TerrainEdits.validate((d.get("rules", {}) as Dictionary).get("terrain_edits", null) if d.get("rules") is Dictionary else null))
+	errs.append_array(Fertility.validate((d.get("rules", {}) as Dictionary).get("agriculture", null) if d.get("rules") is Dictionary else null))
+	if rd.has("name_generation"):
+		errs.append_array(NameLanguage.validate(rd["name_generation"], "rules.json: name_generation"))
+	if rd.has("world_cultures") and not rd["world_cultures"] is Dictionary:
+		errs.append("rules.json: world_cultures: must be an object")
+	for c in dicts((d.get("cultures", {}) as Dictionary).get("cultures", []) if d.get("cultures") is Dictionary else []):
+		if c.has("language"):
+			errs.append_array(NameLanguage.validate(c["language"], "cultures.json: cultures.%s.language" % c.get("id", "?")))
+	errs.append_array(VillageGrowth.validate((d.get("rules", {}) as Dictionary).get("village_growth", null) if d.get("rules") is Dictionary else null))
 	for c in cultures():
 		var disp: Variant = c.get("display", {})
 		for k in (disp as Dictionary if disp is Dictionary else {}):
 			if not k in ["expressiveness", "mask_negative", "leak"] or not (disp[k] is int or disp[k] is float) or float(disp[k]) < 0.0 or float(disp[k]) > 2.0:
 				errs.append("cultures.json: %s.display.%s: expressiveness, mask_negative or leak, a number 0..2" % [c.get("id", "?"), k])
+	errs.append_array(DictionJudge.validate((d["social"] as Dictionary).get("tones", null) if d.get("social") is Dictionary else null, cultures()))
 	if d.has("speech"):
 		if d["speech"] is Dictionary:
 			errs.append_array(Realizer.validate(d["speech"]))

@@ -1,0 +1,13 @@
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 2efb5efd40636c5f4377d6089e08273ad149aedc
+Reviewed-Content-Hash: sim/dialogue/diction_judge.gd 1bbded8ca2de4d405e7b7b41b25ee3952f0ad57b
+Reviewed-Content-Hash: sim/dialogue/act_registry.gd 6987170f6e6fdd5711a132545fac20120ea01768
+Reviewed-Content-Hash: sim/dialogue/response_chooser.gd d5bb000e9078a0bbd5e46c9ebbfcc540b34ea329
+Reviewed-Content-Hash: sim/dialogue/realizer.gd b8567000c447b4d213803239350f3fffb77f519a
+Reviewed-Content-Hash: scenes/world/WorldPopulation.gd 4e82d1d0a78bbeb1126862461a31f44364c9b6dc
+Reviewed-Content-Hash: scenes/world/PlayerAffection.gd 88faf4b6800c60b2a92f761ef6f27465c477a4c8
+Reviewed-Content-Hash: sim/world/fertility.gd 905cb83c98c27cfab8bf9c4231f5bb4fc14eea62
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd 3bdc5fa88cc118aa8a196bdcd55a7e0544c28387
+Reviewed-Content-Hash: rulesets/nusantara_purba/social.json 3df77598e45713fc24cd28879c1ec89ab9d59e7f
+Reviewed-Content-Hash: rulesets/nusantara_purba/speech.json 63e141f0ec1e41040fec80fe0e1b010db331afc5
+Reviewed-Content-Hash: rulesets/nusantara_purba/cultures.json 0f1bcd16d2a65c465f6d1863c9b751b05d2ca6ab
+Reviewed-Content-Hash: rulesets/nusantara_purba/rules.json 479b3e21fc0881ab83cb31f6b7cdc4afd2086894

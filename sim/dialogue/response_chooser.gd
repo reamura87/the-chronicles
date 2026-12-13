@@ -28,6 +28,8 @@ const DEFAULTS: Dictionary = {
 	"avoid_hurt": 0.5,
 	"avoid_intimacy": 0.6,
 	"face_cost_liking": 0.5,
+	"kin_warm": 0.5,
+	"kin_intimacy": 1.0,
 }
 
 
@@ -49,17 +51,19 @@ static func band(liking: float, s: Dictionary) -> String:
 
 
 ## Drives (0..1+) of a responder in [param state] facing [param act]:
-## state = {"liking": 0..1, "grudge": 0/1, "hurt": 0/1, "bold": 0..1}.
+## state = {"liking": 0..1, "grudge": 0/1, "hurt": 0/1, "bold": 0..1, "kin": 0/1}.
+## Family lean warm and do not shy from closeness.
 static func drives(act: Dictionary, state: Dictionary, s: Dictionary) -> Dictionary:
 	var l: float = clampf(float(state.get("liking", 0.3)), 0.0, 1.0)
 	var g: float = float(state.get("grudge", 0.0))
+	var kin: float = float(state.get("kin", 0.0))
 	var ft: float = float(act.get("face_threat", 0.0))
 	var hostile: float = ft * (1.0 - l) + float(s["hostile_grudge"]) * g + float(s["hostile_power"]) * float(act.get("power", 0.0)) * (1.0 - l)
 	return {
-		"warm": (float(s["warm_base"]) + l) * (1.0 - float(s["warm_grudge"]) * g),
+		"warm": (float(s["warm_base"]) + l + float(s["kin_warm"]) * kin) * (1.0 - float(s["warm_grudge"]) * g),
 		"cold": float(s["cold_base"]) * (1.0 - l) + float(s["cold_grudge"]) * g,
 		"hostile": hostile,
-		"avoid": float(s["avoid_hurt"]) * float(state.get("hurt", 0.0)) + float(s["avoid_intimacy"]) * float(act.get("intimacy", 0.0)) * (1.0 - l),
+		"avoid": float(s["avoid_hurt"]) * float(state.get("hurt", 0.0)) + float(s["avoid_intimacy"]) * float(act.get("intimacy", 0.0)) * (1.0 - l) * (1.0 - float(s["kin_intimacy"]) * kin),
 		"dominance": hostile * float(state.get("bold", 0.5)),
 	}
 
@@ -67,10 +71,15 @@ static func drives(act: Dictionary, state: Dictionary, s: Dictionary) -> Diction
 ## The response to [param act_id]: {"id", "p": {response: probability}, "drives"}.
 ## [param exclude] removes responses (a request whose outcome the game already decided).
 ## "id" is "" when the act is unregistered or nothing is left to pick.
-static func choose(reg: ActRegistry, act_id: String, state: Dictionary, rng: KeyedRng, exclude: Array = []) -> Dictionary:
+## [param judged] (DictionJudge.judge) replaces the act's face threat with the one the
+## listener read from how it was said.
+static func choose(reg: ActRegistry, act_id: String, state: Dictionary, rng: KeyedRng, exclude: Array = [], judged: Dictionary = {}) -> Dictionary:
 	var act: Dictionary = reg.def(act_id)
 	if act.is_empty():
 		return {"id": "", "p": {}, "drives": {}}
+	if judged.has("face_threat"):
+		act = act.duplicate()
+		act["face_threat"] = float(judged["face_threat"])
 	var s: Dictionary = settings_of(reg)
 	var dr: Dictionary = drives(act, state, s)
 	var ids: Array[String] = []
@@ -105,10 +114,13 @@ static func choose(reg: ActRegistry, act_id: String, state: Dictionary, rng: Key
 ## the act's warmth taken up by the reply (skipped when [param gain_allowed] is false, so
 ## the same kindness counts once per "gain_every_days"), minus the face it threatened
 ## beyond what everyday talk carries ("face_tolerance").
-static func affection_delta(reg: ActRegistry, act_id: String, response: String, liking: float, gain_allowed: bool) -> int:
+## [param judged] (DictionJudge.judge) sets the face threat and scales the gain by the tone.
+static func affection_delta(reg: ActRegistry, act_id: String, response: String, liking: float, gain_allowed: bool, judged: Dictionary = {}) -> int:
 	var s: Dictionary = settings_of(reg)
-	var act: Dictionary = reg.def(act_id)
-	var gain: float = float(act.get("affection", 0.0)) * float(reg.def(response).get("uptake", 1.0))
+	var act: Dictionary = reg.def(act_id).duplicate()
+	if judged.has("face_threat"):
+		act["face_threat"] = float(judged["face_threat"])
+	var gain: float = float(act.get("affection", 0.0)) * float(reg.def(response).get("uptake", 1.0)) * float(judged.get("gain", 1.0))
 	if gain > 0.0 and not gain_allowed:
 		gain = 0.0
 	var cost: float = maxf(float(act.get("face_threat", 0.0)) - float(s["face_tolerance"]), 0.0) * float(s["face_cost"]) * (1.0 - float(s["face_cost_liking"]) * clampf(liking, 0.0, 1.0))

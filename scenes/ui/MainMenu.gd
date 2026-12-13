@@ -47,6 +47,14 @@ var tab_new_world: Control
 var tab_load_game: Control
 var load_list_container: VBoxContainer
 var start_btn: Button
+## Scenario (ruleset) picker on the world page, and the header line that names it.
+var scenario_value_lbl: Label
+var scenario_desc_lbl: Label
+var scenario_header_lbl: Label
+## Ruleset ids the picker cycles through; the worldwide one first.
+var _scenario_ids: Array[String] = []
+## The scenario a new world starts in when the player does not pick another.
+const DEFAULT_SCENARIO: String = "dunia_purba"
 
 # Pratinjau peta dunia dibuat di thread terpisah (generator benua butuh ~1 detik)
 ## The title screen (painted backdrop, menu, credit) and the world-creation and load pages
@@ -387,6 +395,7 @@ func _build_header() -> Control:
 	header.add_child(btn_back)
 
 	var scenario := UIStyle.make_label("Skenario: %s" % Rulesets.info.get("name", "Nusantara Purba"), 12, UIStyle.MUTED)
+	scenario_header_lbl = scenario
 	scenario.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scenario.clip_text = true
 	header.add_child(scenario)
@@ -532,9 +541,15 @@ func _build_new_world_tab() -> Control:
 	world_panel.add_child(world_vbox)
 	world_vbox.add_child(UIStyle.section_header("② Pembuatan Dunia", "Setiap seed melahirkan benua berbeda"))
 
+	scenario_value_lbl = _add_cycle_selector(world_vbox, "Skenario", "skenario")
+	scenario_desc_lbl = UIStyle.make_label("", 10, UIStyle.MUTED)
+	scenario_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scenario_desc_lbl.custom_minimum_size = Vector2(0, 28)
+	world_vbox.add_child(scenario_desc_lbl)
+
 	var wname_row := _form_row(world_vbox, "Nama Dunia")
 	world_name_edit = LineEdit.new()
-	world_name_edit.text = "Nusantara Purba"
+	world_name_edit.text = str(Rulesets.info.get("name", "Dunia Purba"))
 	world_name_edit.max_length = 32
 	world_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyle.style_line_edit(world_name_edit, 13)
@@ -588,11 +603,19 @@ func _build_new_world_tab() -> Control:
 	map_vbox.add_child(legend)
 	for b in range(WorldGen.BIOME_COUNT):
 		var sw := ColorRect.new()
-		sw.color = WorldGen.biome_color(b)
+		sw.color = WorldGen.map_color(b)
 		sw.custom_minimum_size = Vector2(15, 11)
 		sw.tooltip_text = WorldGen.BIOME_NAMES[b]
 		sw.mouse_filter = Control.MOUSE_FILTER_STOP
 		legend.add_child(sw)
+
+	var found: Dictionary = Rulesets.list_rulesets()
+	_scenario_ids.assign(found.keys())
+	_scenario_ids.sort()
+	if DEFAULT_SCENARIO in _scenario_ids:
+		_scenario_ids.erase(DEFAULT_SCENARIO)
+		_scenario_ids.push_front(DEFAULT_SCENARIO)
+	_apply_scenario(_scenario_ids[0] if not _scenario_ids.is_empty() else str(Rulesets.info.get("id", "")))
 
 	start_btn = Button.new()
 	start_btn.text = "▶  MULAI PETUALANGAN"
@@ -638,6 +661,28 @@ func _form_row(parent: Control, label_txt: String) -> HBoxContainer:
 	lbl.clip_text = true
 	row.add_child(lbl)
 	return row
+
+
+## Makes ruleset [param id] the active scenario and shows it; a world name still equal to the
+## old scenario's name follows the new one. A ruleset that fails to load keeps the old one.
+func _apply_scenario(id: String) -> void:
+	var old_name: String = str(Rulesets.info.get("name", ""))
+	if id != str(Rulesets.info.get("id", "")) and not Rulesets.activate(id):
+		push_warning("Scenario %s not loaded: %s" % [id, "; ".join(Rulesets.errors)])
+	var nm: String = str(Rulesets.info.get("name", id))
+	if scenario_value_lbl != null:
+		scenario_value_lbl.text = nm
+	if scenario_desc_lbl != null:
+		scenario_desc_lbl.text = str(Rulesets.info.get("description", ""))
+	if scenario_header_lbl != null:
+		scenario_header_lbl.text = "Skenario: %s" % nm
+	if world_name_edit != null and (world_name_edit.text == old_name or world_name_edit.text.strip_edges() == ""):
+		world_name_edit.text = nm
+	if not Rulesets.races().is_empty():
+		race_idx = clampi(race_idx, 0, Rulesets.races().size() - 1)
+	if skin_row != null and hair_row != null:
+		_apply_race()
+		_update_character_preview()
 
 
 ## The race picked in the menu (a races.json entry).
@@ -749,6 +794,11 @@ func _add_cycle_selector(parent: Control, label_txt: String, key: String) -> Lab
 
 
 func _cycle_option(key: String, step: int) -> void:
+	if key == "skenario":
+		if _scenario_ids.size() > 1:
+			var at: int = maxi(0, _scenario_ids.find(str(Rulesets.info.get("id", ""))))
+			_apply_scenario(_scenario_ids[posmod(at + step, _scenario_ids.size())])
+		return
 	if key == "ras":
 		race_idx = posmod(race_idx + step, Rulesets.races().size())
 		_apply_race()

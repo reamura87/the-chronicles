@@ -1,6 +1,8 @@
 extends Area2D
 
 var food_amount: int = 1
+## Other parts of the kill carried with this cut: resource -> amount (Fauna sets it).
+var extra: Dictionary = {}
 var _spawn_origin: Vector2 = Vector2.ZERO
 var _landing_pos: Vector2 = Vector2.ZERO
 var _hop_timer: float = 0.0
@@ -97,8 +99,12 @@ func _finish_collect() -> void:
 	_collected_done = true
 	# A hunter's skill brings home more meat (design/social-ladder.md §2).
 	food_amount = GameManager.skilled_yield("makanan", food_amount, "buru")
-	GameManager.add_resource("makanan", food_amount)
-	_spawn_pickup_popup("+%d Makanan" % food_amount)
+	var kept: int = GameManager.pick_up("makanan", food_amount)
+	var parts: Array[String] = ["+%d Makanan" % kept]
+	for k in extra:
+		if int(extra[k]) > 0:
+			parts.append("+%d %s" % [GameManager.pick_up(str(k), int(extra[k])), GameManager.resource_name(str(k))])
+	_spawn_pickup_popup("  ".join(parts))
 	queue_free()
 
 func _spawn_pickup_popup(text_msg: String) -> void:

@@ -409,6 +409,8 @@ var _lore_idx: int = -1
 var _nav_stack: Array = []
 ## Turn counter of the social acts made in this conversation (keys the reply RNG).
 var _social_turn: int = 0
+## Index into social.json "tones" the player speaks in; it stays between conversations.
+var _tone: int = 0
 ## How the last social act was answered: act, response, probabilities, drives, affection
 ## change. For probes and a developer debug panel; never shown to the player.
 var last_social_trace: Dictionary = {}
@@ -1171,8 +1173,21 @@ func _npc_trait() -> String:
 	var v: Variant = _current_npc.get("trait_name")
 	return str(v) if v != null else "Ramah"
 
+## A villager who belongs to a village of the world rather than to the player. The
+## player's own family is never foreign, though they live in a village (social-ladder.md 1).
 func _is_foreign() -> bool:
-	return is_instance_valid(_current_npc) and _current_npc.has_meta("village_id")
+	# One who joined the player's band or village is no longer a stranger, wherever they came from.
+	return is_instance_valid(_current_npc) and _current_npc.has_meta("village_id") and _kin_role() == "" and not _is_recruited()
+
+## What the current villager is to the player (ActRegistry.KIN_ROLES), "" for anyone else.
+func _kin_role() -> String:
+	if not is_instance_valid(_current_npc) or GameManager.population == null:
+		return ""
+	return GameManager.population.kin_role(PlayerAffection.key_of(_current_npc))
+
+## The player's gender ("laki" / "perempuan"), for words said to them.
+func _player_gender() -> String:
+	return str(GameManager.player_appearance.get("gender", "laki"))
 
 func _is_recruited() -> bool:
 	return is_instance_valid(_current_npc) and _current_npc.get("is_recruited") == true
@@ -1208,7 +1223,7 @@ func _rel_value() -> int:
 	return _village_relation() if _is_foreign() else _relationship()
 
 func _res(key: String) -> int:
-	return int(GameManager.resources.get(key, 0))
+	return GameManager.get_resource(key)
 
 func _ctx() -> Dictionary:
 	return {
@@ -1434,7 +1449,7 @@ func _refresh_npc_header_and_portrait() -> void:
 	else:
 		rel_shown = _relationship()
 		var rel_title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Kenalan"
-		_name_lbl.text = "%s%s" % [nm, " • Warga Desa" if _is_recruited() else ""]
+		_name_lbl.text = "%s%s" % [nm, (" • Warga Desa" if GameManager.settled else " • Pengikut") if _is_recruited() else ""]
 		_rel_lbl.text = "Relasi %d · %s" % [rel_shown, rel_title]
 
 	var tw := create_tween()
@@ -1474,6 +1489,12 @@ func _get_greeting_pages() -> Array:
 	var mood_pages: Array = _mood_greeting()
 	if not mood_pages.is_empty():
 		return _fmt_pages(mood_pages)
+	# family greet the player as family, never as a stranger (social.json "open:<role>")
+	var kin: String = _kin_role()
+	if kin != "":
+		var kin_lines: Array = Rulesets.social().lines_for("open", kin, "")
+		if not kin_lines.is_empty():
+			return _fmt_pages((kin_lines[randi() % kin_lines.size()] as Array).duplicate())
 	var db: Dictionary = GREETINGS[_era]
 	var pages: Array = []
 	if _is_foreign():
@@ -1522,16 +1543,64 @@ func _hub_choices() -> Array:
 	var last: Array = []
 	for id in acts:
 		var d: Dictionary = reg.def(id)
-		if not _act_offered(d):
+		if not _act_offered(d) or not reg.offered_to(id, _kin_role()):
 			continue
-		var ch: Dictionary = _act(reg.label(id), "social|" + id)
+		var ch: Dictionary = _act(reg.label(id, _kin_role()), "social|" + id)
 		if bool(d.get("ends", false)):
 			last.append(ch)
 		else:
 			c.append(ch)
-	c.append(_go("Urusan Lain", "services"))
+	if not reg.tones.is_empty():
+		c.append(_act("Nada: %s  ▸" % str(_tone_def().get("label", "")), "tone"))
+	c.append(_go("Perintah & Urusan" if _is_recruited() else "Urusan Lain", "services"))
 	c.append_array(last)
 	return c
+
+## The tone the player speaks in now (social.json "tones"); {} when the ruleset has none.
+func _tone_def() -> Dictionary:
+	var tones: Array = Rulesets.social().tones
+	return tones[_tone % tones.size()] if not tones.is_empty() else {}
+
+## How the current villager reads act [param id] said in the player's tone
+## (DictionJudge.judge): their culture's norms, where the player stands to them, how close
+## they are, and who is listening. {} when the ruleset has no tones.
+func _judge_words(id: String, liking: float) -> Dictionary:
+	var reg: ActRegistry = Rulesets.social()
+	var tone: Dictionary = _tone_def()
+	var npc: Node = _current_npc
+	if tone.is_empty() or not is_instance_valid(npc):
+		return {}
+	var s: Dictionary = DictionJudge.DEFAULTS.duplicate()
+	for k in reg.settings:
+		s[k] = reg.settings[k]
+	var info: Dictionary = npc.get("info") if npc.get("info") is Dictionary else {}
+	var pop: WorldPopulation = GameManager.population
+	var home_culture: String = str(pop.villages.get(pop.home_village, {}).get("culture_def", "")) if pop != null else ""
+	var culture: Dictionary = Rulesets.culture(str(info.get("culture", home_culture)))
+	var kin: String = _kin_role()
+	var elder: bool = NpcInfoCard.npc_age(npc) >= int(s["elder_age"])
+	var gap: float = 0.0
+	if kin != "":
+		gap = float(s.get("status_" + kin, 0.0)) if kin != "spouse" else 0.0
+	elif _is_chief():
+		gap = float(s["status_chief"])
+	elif _is_recruited():
+		gap = float(s["status_follower"])
+	if elder and kin == "":
+		gap += float(s["status_elder"])
+	var heard: int = GameManager._onlookers((npc as Node2D).global_position, npc, float(s["audience_radius"])).size() if npc is Node2D else 0
+	var ctx: Dictionary = {
+		"status_gap": clampf(gap, -1.0, 1.0),
+		"intimacy": maxf(liking, float(s["intimacy_kin"]) if kin != "" else 0.0),
+		"audience": clampf(float(heard) * float(s["audience_per_onlooker"]), 0.0, 1.0),
+		"grieving": npc.has_method("is_grieving") and bool(npc.call("is_grieving")),
+		"elder": elder,
+		"kin": kin != "",
+	}
+	var j: Dictionary = DictionJudge.judge(reg.def(id), id, tone, ctx, DictionJudge.norm_of(culture), s)
+	j["ctx"] = ctx
+	j["tone"] = str(tone.get("id", ""))
+	return j
 
 ## Whether a player act is offered now, by its "when" (ActRegistry.WHEN).
 func _act_offered(d: Dictionary) -> bool:
@@ -1539,7 +1608,8 @@ func _act_offered(d: Dictionary) -> bool:
 		"first_turn":
 			return _social_turn == 0
 		"not_recruited":
-			return not _is_foreign() and not _is_recruited()
+			# family are asked as family, not recruited like strangers
+			return not _is_foreign() and not _is_recruited() and _kin_role() == ""
 		"wronged":
 			var npc: Node = _current_npc
 			var s: Dictionary = ResponseChooser.settings_of(Rulesets.social())
@@ -1555,11 +1625,15 @@ func _node_services() -> Dictionary:
 		c.append(_go("Tentang Desa & Diplomasi", "fv_village"))
 		if _is_chief():
 			c.append(_go("Pekerjaan", "pjob"))
+		# a town's merchant trades with anyone at peace with the village
+		if GameManager.job_of(_current_npc) == "pedagang" or GameManager.market_near((_current_npc as Node2D).global_position) != null:
+			c.append(_act("Berdagang", "band|trade"))
 	elif _is_recruited():
+		c.append_array(_band_choices())
 		c.append(_go("Tentang Desa", "village"))
 	c.append(_go("Konflik", "conflict"))
 	c.append(_back_choice())
-	return {"pages": _fmt_pages(["[i]Urusan apa yang ingin kau bicarakan?[/i]"]), "expr": _current_expression, "choices": c, "menu": "Urusan Lain", "menu_only": true}
+	return {"pages": _fmt_pages(["[i]Urusan apa yang ingin kau bicarakan?[/i]"]), "expr": _current_expression, "choices": c, "menu": "Perintah & Urusan" if _is_recruited() else "Urusan Lain", "menu_only": true}
 
 ## The villager's state as the response chooser reads it (ResponseChooser.drives).
 func _social_state(npc: Node) -> Dictionary:
@@ -1569,6 +1643,7 @@ func _social_state(npc: Node) -> Dictionary:
 		"grudge": 1.0 if GameManager.affection.has_grudge(npc) else 0.0,
 		"hurt": 1.0 if mood in ["kesakitan", "berduka", "takut"] else 0.0,
 		"bold": {"fierce": 1.0, "calm": 0.5, "meek": 0.0}[_trait_kind()],
+		"kin": 1.0 if _kin_role() != "" else 0.0,
 	}
 
 ## The player makes social act [param id]: the villager picks a reply, affection moves,
@@ -1596,14 +1671,21 @@ func _do_social(id: String) -> void:
 			exclude = (d.get("responses", []) as Array).filter(func(r): return r != "accept")
 		else:
 			exclude = ["accept"]
-	var pick: Dictionary = ResponseChooser.choose(reg, id, state, rng, exclude)
+	var judged: Dictionary = _judge_words(id, liking)
+	var pick: Dictionary = ResponseChooser.choose(reg, id, state, rng, exclude, judged)
 	var resp: String = str(pick["id"])
 	if resp == "":
 		return
 	var day: int = GameManager.game_day()
 	var last: int = GameManager.affection.act_day(key, id)
 	var gain_ok: bool = last < 0 or day - last >= int(ResponseChooser.settings_of(reg)["gain_every_days"])
-	var delta: int = ResponseChooser.affection_delta(reg, id, resp, liking, gain_ok)
+	var delta: int = ResponseChooser.affection_delta(reg, id, resp, liking, gain_ok, judged)
+	var js: Dictionary = DictionJudge.DEFAULTS.duplicate()
+	for k in reg.settings:
+		js[k] = reg.settings[k]
+	if float(judged.get("face_threat", 0.0)) >= float(js["affront_from"]):
+		# the words stung: it shows on their face for a few days
+		npc.set_meta("affronted_until", GameManager.game_day() + int(js["affront_days"]))
 	GameManager.affection.mark_act(key, id, day)
 	if resp == "forgive":
 		# forgiven: the insult no longer needs an apology
@@ -1611,12 +1693,18 @@ func _do_social(id: String) -> void:
 	if delta != 0 and npc.has_method("shift_affection"):
 		npc.call("shift_affection", delta)
 	var band: String = ResponseChooser.band(liking, ResponseChooser.settings_of(reg))
-	var options: Array = reg.lines_for(id, resp, band)
+	var options: Array = reg.lines_for(id, resp, band, _kin_role())
 	var chosen: Array = (options[rng.pick_weighted(options.map(func(_o): return 1.0))] as Array).duplicate() if not options.is_empty() else []
 	_voice_lines(chosen, npc, key, id, resp, band, state, act.turn)
 	var pages: Array = _fmt_pages(chosen)
 	var face: String = reg.face_for(resp, band)
-	last_social_trace = {"act": id, "response": resp, "p": pick["p"], "drives": pick["drives"], "affection": delta, "band": band, "turn": act.turn}
+	if str(judged.get("taboo_note", "")) != "":
+		pages.insert(0, "[i]Wajah %s menegang: %s.[/i]" % [str(npc.get("npc_name")), str(judged["taboo_note"])])
+	elif float(judged.get("ft_words", 0.0)) + float(judged.get("ft_manner", 0.0)) >= float(js["affront_from"]) * 0.5:
+		pages.insert(0, "[i]%s mengernyit mendengar caramu bicara.[/i]" % str(npc.get("npc_name")))
+	elif float(judged.get("flattery", 0.0)) >= 0.4:
+		pages.insert(0, "[i]%s menatapmu ragu, seolah menimbang ketulusanmu.[/i]" % str(npc.get("npc_name")))
+	last_social_trace = {"act": id, "response": resp, "p": pick["p"], "drives": pick["drives"], "affection": delta, "band": band, "turn": act.turn, "judged": judged}
 
 	if bool(d.get("ends", false)):
 		_show_node({"pages": pages, "expr": face, "choices": [_act("Tinggalkan Percakapan", "close")], "menu": ""})
@@ -1640,10 +1728,12 @@ func _do_social(id: String) -> void:
 ## (DIALOGUE_SYSTEM.md 9, 10). No pattern for the reply keeps the authored words.
 func _voice_lines(pages: Array, npc: Node, key: String, act_id: String, resp: String, band: String, state: Dictionary, turn: int) -> void:
 	var rz: Realizer = Rulesets.speech()
-	if not rz.has_grammar(act_id, resp, band):
+	var kin: String = _kin_role()
+	if not rz.has_grammar(act_id, resp, band, kin):
 		return
 	var idio: Idiolect = _idiolect_of(npc, key)
-	var mood: Dictionary = {"band": band, "hostile": resp in ["insult", "challenge"] or (resp == "refuse" and act_id == "insult"), "hurt": float(state.get("hurt", 0.0)) > 0.0}
+	var mood: Dictionary = {"band": band, "hostile": resp in ["insult", "challenge"] or (resp == "refuse" and act_id == "insult"), "hurt": float(state.get("hurt", 0.0)) > 0.0,
+		"kin": kin, "to": _player_gender()}
 	var rng: KeyedRng = KeyedRng.for_keys([GameManager.world_seed, key, GameManager.game_day(), turn, act_id, "words"])
 	if not _recent_words.has(key):
 		_recent_words[key] = []
@@ -1678,6 +1768,95 @@ func _open_with(node_id: String, pages: Array, face: String) -> void:
 	node["menu_only"] = false
 	_show_node(node)
 
+## Orders the player gives one of their own people: a house, and whether to follow or wait.
+func _band_choices() -> Array:
+	var c: Array = []
+	if not _is_recruited() or not is_instance_valid(_current_npc):
+		return c
+	if GameManager.house_of(_current_npc) == null:
+		c.append(_act("Beri Rumah", "band|house"))
+	else:
+		c.append(_act("Pindahkan ke Rumah Lain", "band|rehouse"))
+	if _current_npc.call("is_following") == true:
+		c.append(_act("Tunggu di Sini", "band|wait"))
+	else:
+		c.append(_act("Ikuti Aku", "band|follow"))
+	if GameManager.current_era >= int(Rulesets.rules().get("jobs_era", 99)):
+		c.append(_go("Beri Pekerjaan", "jobs"))
+		if GameManager.job_of(_current_npc) == "pemahat":
+			c.append(_go("Pahat Patung", "statue"))
+	return c
+
+## Jobs the player can give a follower: each says what it needs when it cannot be given yet.
+func _node_jobs() -> Dictionary:
+	var c: Array = []
+	var now: String = GameManager.job_of(_current_npc)
+	for id in GameManager.jobs():
+		var jd: Dictionary = GameManager.jobs()[id]
+		var chk: Dictionary = GameManager.job_check(str(id))
+		var label: String = str(jd.get("name", id))
+		if str(id) == now:
+			label += " (sekarang)"
+		c.append(_act(label, "band|job:%s" % id, bool(chk["ok"]) and str(id) != now, str(chk["msg"])))
+	if now != "":
+		c.append(_act("Lepas Pekerjaan", "band|job:"))
+	c.append(_back_choice())
+	var lines: Array[String] = []
+	for id in GameManager.jobs():
+		lines.append("[b]%s[/b]: %s" % [str(GameManager.jobs()[id].get("name", id)), str(GameManager.jobs()[id].get("desc", ""))])
+	return {"pages": _fmt_pages(["\n".join(lines)]), "expr": _current_expression, "choices": c, "menu": "Beri Pekerjaan", "menu_only": true}
+
+## What a sculptor can carve.
+func _node_statue() -> Dictionary:
+	var c: Array = []
+	for sid in GameManager.STATUE_SUBJECTS:
+		c.append(_act(str(GameManager.STATUE_SUBJECTS[sid][0]), "band|statue:%s" % sid))
+	c.append(_back_choice())
+	var cost: Dictionary = (GameManager.jobs().get("pemahat", {}) as Dictionary).get("statue_cost", {})
+	return {"pages": _fmt_pages(["“Batu yang bagus bisa kujadikan rupa apa saja. Aku butuh %d batu.”" % int(cost.get("batu", 0))]), "expr": "senang", "choices": c, "menu": "Pahat Patung", "menu_only": true}
+
+func _do_band(what: String) -> void:
+	var nm: String = _npc_name()
+	var info: Dictionary = _current_npc.get("info")
+	var msg: String = ""
+	var expr: String = "netral"
+	match what:
+		"house", "rehouse":
+			if what == "rehouse":
+				GameManager.release_house(_current_npc)
+			var r: Dictionary = GameManager.assign_house(_current_npc)
+			msg = str(r["msg"])
+			expr = "senang" if bool(r["ok"]) else "ragu"
+		"wait":
+			info["band_order"] = "wait"
+			info["wait_pos"] = (_current_npc as Node2D).global_position
+			_current_npc.call("apply_band_order")
+			msg = "%s: “Baik, aku tunggu di sini.”" % nm
+		"follow":
+			info["band_order"] = "follow" if GameManager.settled else ""
+			_current_npc.call("apply_band_order")
+			msg = "%s: “Aku ikut denganmu.”" % nm
+			expr = "senang"
+		"trade":
+			var hud: Node = get_tree().get_first_node_in_group("hud")
+			var market: Node = GameManager.market_near((_current_npc as Node2D).global_position)
+			close_dialogue()
+			if hud != null and hud.has_method("open_market"):
+				hud.open_market(market if market != null else _current_npc)
+			return
+		_:
+			if what.begins_with("job:"):
+				var r2: Dictionary = GameManager.assign_job(_current_npc, what.substr(4))
+				msg = str(r2["msg"])
+				expr = "senang" if bool(r2["ok"]) else "ragu"
+			elif what.begins_with("statue:"):
+				var r3: Dictionary = GameManager.carve_statue(_current_npc as Node2D, what.substr(7))
+				msg = str(r3["msg"])
+				expr = "bangga" if bool(r3["ok"]) else "ragu"
+	GameManager.band_changed.emit()
+	var nd: Dictionary = _node_services()
+	_show_node({"pages": _fmt_pages([msg]), "expr": expr, "choices": nd["choices"], "menu": nd["menu"]})
+
 func _legacy_hub_choices() -> Array:
 	var c: Array = []
 	if _is_foreign():
@@ -1689,6 +1868,7 @@ func _legacy_hub_choices() -> Array:
 		c.append(_go("Konflik", "conflict"))
 	elif _is_recruited():
 		c.append(_go("Berbicara Santai", "casual"))
+		c.append_array(_band_choices())
 		c.append(_go("Memberi Hadiah", "gift"))
 		c.append(_go("Tentang Desa", "village"))
 		c.append(_go("Konflik", "conflict"))
@@ -1696,7 +1876,7 @@ func _legacy_hub_choices() -> Array:
 		var chance: int = int(_current_npc.call("get_recruit_chance_percent")) if _current_npc.has_method("get_recruit_chance_percent") else 25
 		c.append(_go("Berbicara Santai", "casual"))
 		c.append(_go("Memberi Hadiah", "gift"))
-		c.append(_act("Ajak Bergabung ke Desa (%d%%)" % chance, "recruit"))
+		c.append(_act(("Ajak Pindah ke Desaku (%d%%)" if GameManager.settled else "Ajak Ikut Rombonganku (%d%%)") % chance, "recruit"))
 		c.append(_go("Konflik", "conflict"))
 	c.append(_act("Keluar", "close"))
 	return c
@@ -2039,7 +2219,7 @@ func _do_gift(res_key: String, amt: int) -> Dictionary:
 		if rv is Dictionary:
 			r = rv
 	if r.is_empty():
-		GameManager.resources[res_key] = _res(res_key) - amt
+		GameManager.spend_resource(res_key, amt)
 		GameManager.resources_changed.emit()
 		_change_rel(maxi(1, int(ceil(float(amt) / 3.0))), false)
 		r = {"ok": true, "msg": "{name} menerima %d %s dengan senang hati." % [amt, res_key]}
@@ -2062,7 +2242,7 @@ func _gift_face(ok: bool, amt: int, rel_before: int) -> String:
 	return "senang"
 
 func _do_tribute(res_key: String, amt: int, gain: int) -> Dictionary:
-	GameManager.resources[res_key] = _res(res_key) - amt
+	GameManager.spend_resource(res_key, amt)
 	GameManager.resources_changed.emit()
 	var vm: Node = _vmgr()
 	var vid: String = _village_id()
@@ -2117,7 +2297,7 @@ func _do_conflict(kind: String) -> Dictionary:
 		match kind:
 			"demand":
 				if _village_relation() >= 50:
-					GameManager.resources["makanan"] = _res("makanan") + 5
+					GameManager.add_resource("makanan", 5)
 					GameManager.resources_changed.emit()
 					_change_rel(-8, false)
 					msg = vr["demand_ok"]
@@ -2163,6 +2343,8 @@ func _get_node(id: String) -> Dictionary:
 		"pjob": return _node_player_job()
 		"gift": return _node_gift()
 		"services": return _node_services()
+		"jobs": return _node_jobs()
+		"statue": return _node_statue()
 		"task": return _node_task()
 		"transfer": return _node_transfer()
 		"duty": return _node_duty()
@@ -2573,6 +2755,14 @@ func _run_action(action: String) -> void:
 			return
 		"social":
 			_do_social(str(p[1]))
+			return
+		"band":
+			_do_band(str(p[1]))
+			return
+		"tone":
+			var n: int = maxi(Rulesets.social().tones.size(), 1)
+			_tone = (_tone + 1) % n
+			_show_node({"pages": _fmt_pages(["[i]Kau akan bicara dengan nada %s.[/i]" % _tone_def().get("label", "biasa").to_lower()]), "expr": _current_expression, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
 			return
 		"expel":
 			_expel_flow()

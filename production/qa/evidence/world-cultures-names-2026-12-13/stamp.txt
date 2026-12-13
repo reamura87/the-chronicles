@@ -1,0 +1,9 @@
+Reviewed-Content-Hash: sim/world/name_language.gd 97b6ce1dc6565377ec985619614dd4f3632b241b
+Reviewed-Content-Hash: sim/world/culture_forge.gd bea0049751320b9437d3a04ea93af27b69ec0b46
+Reviewed-Content-Hash: autoload/Rulesets.gd cb7517e1061c56b8d0c5528996af0a30217be514
+Reviewed-Content-Hash: autoload/GameManager.gd 9dd3f857b2935f2f02ed2ed016236269c4934c7d
+Reviewed-Content-Hash: scenes/world/WorldPopulation.gd 4ad44bc805d93499b326da609372283ee0ed1fc5
+Reviewed-Content-Hash: scenes/ui/MainMenu.gd 0169f06ab721fcd8f6179414bee7e95b14188567
+Reviewed-Content-Hash: rulesets/dunia_purba/ruleset.json 5d57d15769d47a931caccab60c811c1bb14913e2
+Reviewed-Content-Hash: rulesets/dunia_purba/rules.json b28d0c2c71e1d8f505a7d464825c5ecc45ec0039
+Reviewed-Content-Hash: rulesets/dunia_purba/races.json 8dc1cc0f2f97ba94b022fbc1d8a9adbc5aa23f2a

@@ -16,13 +16,19 @@ const OPENS: Array[String] = ["", "topics", "gift", "recruit"]
 const STANCE_KEYS: Array[String] = ["warm", "cold", "hostile", "avoid", "dominance"]
 ## Relationship bands a line or face may be written for.
 const BANDS: Array[String] = ["warm", "neutral", "cold"]
+## What the speaker is to the player, for acts and lines meant for family ("kin"): the
+## villager is the player's parent, elder or younger sibling, spouse or child.
+const KIN_ROLES: Array[String] = ["parent", "elder_sibling", "younger_sibling", "spouse", "child"]
 ## Field types, in the Rulesets schema notation.
 const ACT_SCHEMA: Dictionary = {"id": "s", "group": "s", "player": "b", "when": "s?", "opens": "s?",
 	"ends": "b?", "face_threat": "n", "intimacy": "n", "power": "n", "affection": "n?",
-	"responses": "S?", "stance": "o", "uptake": "n?", "face": "?"}
+	"responses": "S?", "stance": "o", "uptake": "n?", "face": "?", "kin": "S?"}
 
 var settings: Dictionary = {}
 var labels: Dictionary = {}
+## Tones the player can speak in (DictionJudge.TONE_SCHEMA), in menu order; the first is
+## the everyday one.
+var tones: Array = []
 var lines: Dictionary = {}
 var _acts: Dictionary = {}
 var _order: Array[String] = []
@@ -34,6 +40,7 @@ static func from_data(d: Dictionary) -> ActRegistry:
 	r.settings = d.get("settings", {})
 	r.labels = d.get("labels", {})
 	r.lines = d.get("lines", {})
+	r.tones = d.get("tones", [])
 	for a in d.get("acts", []):
 		r._acts[str(a["id"])] = a
 		r._order.append(str(a["id"]))
@@ -58,15 +65,31 @@ func player_acts() -> Array[String]:
 	return out
 
 
-func label(id: String) -> String:
+## [param kin] (KIN_ROLES, "" for anyone else) picks a family wording when there is one:
+## "id@<role>", then "id@kin".
+func label(id: String, kin: String = "") -> String:
+	if kin != "":
+		for k in ["%s@%s" % [id, kin], "%s@kin" % id]:
+			if labels.has(k):
+				return str(labels[k])
 	return str(labels.get(id, id))
 
 
+## Whether a player act is meant for a speaker who is [param kin] to the player: an act
+## with "kin" is offered only to those roles; others to anyone.
+func offered_to(id: String, kin: String) -> bool:
+	var only: Variant = def(id).get("kin", null)
+	return not only is Array or (only as Array).has(kin)
+
+
 ## The line choices for [param response] to [param act] in relationship [param band]: the
-## most specific key that exists of "act>response:band", "act>response", "response:band",
-## "response". [] when none.
-func lines_for(act: String, response: String, band: String) -> Array:
-	for k in ["%s>%s:%s" % [act, response, band], "%s>%s" % [act, response], "%s:%s" % [response, band], response]:
+## most specific key that exists of "act>response:kin" (when the speaker is [param kin] to
+## the player), "act>response:band", "act>response", "response:band", "response". [] when
+## none.
+func lines_for(act: String, response: String, band: String, kin: String = "") -> Array:
+	var keys: Array = ["%s>%s:%s" % [act, response, kin]] if kin != "" else []
+	keys.append_array(["%s>%s:%s" % [act, response, band], "%s>%s" % [act, response], "%s:%s" % [response, band], response])
+	for k in keys:
 		if lines.has(k):
 			return lines[k]
 	return []
@@ -93,7 +116,7 @@ static func validate(d: Dictionary, expressions: Array) -> Array[String]:
 		errs.append("social.json: settings: must be an object")
 	else:
 		for k in st:
-			if not ResponseChooser.DEFAULTS.has(k):
+			if not ResponseChooser.DEFAULTS.has(k) and not DictionJudge.DEFAULTS.has(k):
 				errs.append("social.json: settings.%s: unknown setting" % k)
 			elif not (st[k] is int or st[k] is float):
 				errs.append("social.json: settings.%s: must be a number" % k)
@@ -136,6 +159,9 @@ static func validate(d: Dictionary, expressions: Array) -> Array[String]:
 				errs.append(where + ": unknown key \"%s\"" % k)
 		if str(a.get("when", "always")) not in WHEN:
 			errs.append(where + ".when: one of %s" % ", ".join(WHEN))
+		for role in (a.get("kin", []) if a.get("kin", []) is Array else []):
+			if str(role) not in KIN_ROLES:
+				errs.append(where + ".kin: one of %s" % ", ".join(KIN_ROLES))
 		if str(a.get("opens", "")) not in OPENS:
 			errs.append(where + ".opens: one of %s" % ", ".join(OPENS))
 		for k in (a.get("stance", {}) as Dictionary if a.get("stance", {}) is Dictionary else {}):

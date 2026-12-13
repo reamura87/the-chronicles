@@ -1203,7 +1203,10 @@ func gambar_pemain(arah: String, fase: int, sedang_aksi: bool, era_idx: int, tam
 	return _hm_buat(arah, fase, -1.0, sedang_aksi, era_idx, tampilan, _hm_is_female(tampilan), true, SKALA_DUNIA, Rect2i(0, 0, KW, KH), held)
 
 func gambar_npc(arah: String, fase: int, sedang_aksi: bool, era_idx: int, tampilan: Dictionary) -> ImageTexture:
-	return _hm_buat(arah, fase, -1.0, sedang_aksi, era_idx, tampilan, _hm_is_female(tampilan), false, SKALA_DUNIA, Rect2i(0, 0, KW, KH))
+	return _hm_buat(arah, fase, -1.0, sedang_aksi, era_idx, tampilan, _hm_is_female(tampilan), false, SKALA_DUNIA, Rect2i(0, 0, KW, KH), str(HM_KERJA_ALAT.get(str(tampilan.get("kerja", "")), "")))
+
+## What a worker carries, by job (tampilan["kerja"]): "<kind>:<material>" for _hm_gambar_item.
+const HM_KERJA_ALAT: Dictionary = {"prajurit": "spear:besi", "cendekiawan": "scroll", "pemahat": "mallet:kayu"}
 
 # phi 0..1 = satu siklus langkah. Contoh 8 frame: phi = i / 8.0
 func gambar_manusia_siklus(arah: String, phi: float, sedang_aksi: bool, era_idx: int, tampilan: Dictionary, chief: bool = false) -> ImageTexture:
@@ -1628,6 +1631,10 @@ func _hm_render(arah: String, pose: Dictionary, era_in: int, tampilan: Dictionar
 	}
 	for k in pal.keys():
 		c[k] = pal[k]
+	c["era_real"] = era_in
+	c["kerja"] = str(tampilan.get("kerja", ""))
+	if c["kerja"] != "":
+		_hm_kerja_palet(c)
 
 	var legs: Array = [
 		_hm_kaki(-leg_x, sa, float(pose["la"]), bob, cx, pc, ps),
@@ -1678,6 +1685,8 @@ func _hm_render(arah: String, pose: Dictionary, era_in: int, tampilan: Dictionar
 		_hm_rambut_belakang(img, c)
 	_hm_wajah(img, c)
 	_hm_rambut_depan(img, c)
+	if c["kerja"] != "":
+		_hm_topi(img, c)
 
 	var out: Image = _hm_turunkan(img, ow, oh)
 	if _detail:
@@ -1828,6 +1837,16 @@ func _hm_pakaian(img: Image, c: Dictionary) -> void:
 			hem = [0.0, 43.5, 45.0, 46.8][era]
 			fh = [0.0, 1.0, 1.4, 1.8][era]
 			fd = [0.0, 0.8, 1.1, 1.4][era]
+		var kerja: String = c.get("kerja", "")
+		if kerja == "pedagang" or kerja == "cendekiawan":
+			# a robe to the ankles
+			hem = 55.5
+			fh = 4.0 if not female else 5.0
+			fd = 3.2 if not female else 3.8
+		elif kerja == "prajurit":
+			hem = 44.0
+			fh = 1.2
+			fd = 1.0
 		var keys: Array = _hm_keys_rok(body, bob, hem, fh, fd, 0.55, gait)
 		var wave: float = 0.7 if female else 0.0
 		var o_main: Dictionary = _hm_merge(base_o, {"clip0": 18.9 + bob, "hem_wave": wave, "hem_ph": ps * 2.0})
@@ -1865,10 +1884,137 @@ func _hm_pakaian(img: Image, c: Dictionary) -> void:
 			if chief and era >= 2:
 				_hm_ellipse(img, Vector2(nx0 + 3.2 * ps, 20.6 + bob), 1.0, 0.9, trim)
 
-		if era == 3 and not female:
+		if era == 3 and not female and kerja == "":
 			for sd in [-1.0, 1.0]:
 				var mp: Vector2 = _hm_proj(float(sd) * sh_hw * 0.85, 21.0 + bob, 0.0, cx + lean, pc, ps)
 				_hm_ellipse(img, mp, 3.3, 2.3, leather, 0.0, 0.1)
+		_hm_kerja_badan(img, c, keys, base_o)
+
+## Work clothes (tampilan["kerja"]): the colours of each job's outfit, from the Axial age on.
+func _hm_kerja_palet(c: Dictionary) -> void:
+	var kerja: String = c["kerja"]
+	var late: bool = int(c["era_real"]) >= 6
+	match kerja:
+		"prajurit":
+			c["cloth"] = _hm_mat(Color("#4a1020"), Color("#8f1f2c"), Color("#cc4a3e"))
+			c["trim"] = _hm_mat(Color("#6b3d12"), Color("#c48a2c"), Color("#f4d06b"))
+			c["armor"] = _hm_mat(Color("#2f3442"), Color("#7c8798"), Color("#d6dee8")) if late else _hm_mat(Color("#5a3212"), Color("#b5782c"), Color("#f2c66a"))
+			c["sleeve"] = 0.3
+		"pedagang":
+			c["cloth"] = _hm_mat(Color("#103634"), Color("#1d6a64"), Color("#4fb0a0"))
+			c["cloth2"] = _hm_mat(Color("#6b2c10"), Color("#c2621f"), Color("#f2a24a"))
+			c["trim"] = _hm_mat(Color("#7a5214"), Color("#d6a330"), Color("#fbe27a"))
+			c["sleeve"] = 1.0
+		"cendekiawan":
+			if late:
+				c["cloth"] = _hm_mat(Color("#131838"), Color("#263568"), Color("#4c66a8"))
+				c["trim"] = _hm_mat(Color("#5a1020"), Color("#a52a34"), Color("#e06a5a"))
+			else:
+				c["cloth"] = _hm_mat(Color("#8a7d68"), Color("#d9ccb0"), Color("#fbf4e0"))
+				c["trim"] = _hm_mat(Color("#1d2f6a"), Color("#3557a8"), Color("#7aa0e0"))
+			c["sleeve"] = 1.0
+		"pemahat":
+			c["cloth"] = _hm_mat(Color("#4a3a2c"), Color("#8a7254"), Color("#bea07a"))
+			c["cloth2"] = _hm_mat(Color("#6a6460"), Color("#a8a29c"), Color("#dedad2"))
+			c["sleeve"] = 0.35
+
+
+## Work clothes over the body: a soldier's cuirass and leather strips, a merchant's sash and
+## purse, a scholar's stole, a sculptor's leather apron.
+func _hm_kerja_badan(img: Image, c: Dictionary, keys: Array, base_o: Dictionary) -> void:
+	var kerja: String = c.get("kerja", "")
+	var bob: float = c["bob"]
+	var psi: float = c["psi"]
+	var pc: float = c["pc"]
+	var ps: float = c["ps"]
+	var cx: float = c["cx"]
+	var lean: float = c["lean"]
+	var leather: Array[Color] = c["leather"]
+	var trim: Array[Color] = c["trim"]
+	match kerja:
+		"prajurit":
+			var armor: Array[Color] = c["armor"]
+			_hm_lathe(img, keys, cx, psi, leather, _hm_merge(base_o, {"clip0": 30.0 + bob, "clip1": 38.5 + bob, "w_add": 0.3, "fold_amp": 0.0, "tex": 0.1}))
+			if pc > -0.2:
+				for i in range(-3, 4):
+					var a: Vector2 = _hm_proj(float(i) * 1.6, 31.0 + bob, 3.6 - absf(float(i)) * 0.35, cx + lean * 0.5, pc, ps)
+					_hm_capsule(img, a, a + Vector2(0.0, 7.0), 0.18, 0.18, _hm_flat(leather[0]))
+			_hm_lathe(img, c["body"], cx, psi, armor, {"lean": lean, "clip0": 19.6 + bob, "clip1": 30.6 + bob, "w_add": 0.45, "tex": 0.04, "ao": 0.12})
+			_hm_lathe(img, keys, cx, psi, trim, _hm_merge(base_o, {"clip0": 29.6 + bob, "clip1": 31.0 + bob, "w_add": 0.5, "fold_amp": 0.0, "tex": 0.05}))
+			if pc > 0.25:
+				_hm_ellipse(img, Vector2(cx + lean * 0.4, 24.0 + bob), 1.2, 2.4, _hm_flat(armor[2]), 0.0, 0.0)
+		"pedagang":
+			var sash: Array[Color] = c["cloth2"]
+			_hm_lathe(img, keys, cx, psi, sash, _hm_merge(base_o, {"clip0": 28.2 + bob, "clip1": 31.8 + bob, "w_add": 0.22, "fold_amp": 0.04, "tex": 0.06}))
+			var side: float = 1.0 if ps >= 0.0 else -1.0
+			var pp: Vector2 = _hm_proj(side * 5.4, 33.6 + bob, 1.6, cx + lean * 0.4, pc, ps)
+			_hm_ellipse(img, pp, 1.9, 2.3, leather, 0.0, 0.1)
+			_hm_ellipse(img, pp + Vector2(0.0, -1.6), 1.4, 0.6, trim)
+		"cendekiawan":
+			if pc > -0.1:
+				for sd in [-1.0, 1.0]:
+					var a2: Vector2 = _hm_proj(sd * 2.6, 20.6 + bob, 2.4, cx + lean, pc, ps)
+					var b2: Vector2 = _hm_proj(sd * 2.8, 47.0 + bob, 4.2, cx, pc, ps)
+					_hm_capsule(img, a2, b2, 0.75, 0.85, trim)
+		"pemahat":
+			if pc > -0.1:
+				var a3: Vector2 = _hm_proj(0.0, 24.5 + bob, 3.4, cx + lean * 0.7, pc, ps)
+				var b3: Vector2 = _hm_proj(0.0, 41.5 + bob, 4.4, cx, pc, ps)
+				_hm_capsule(img, a3, b3, 3.3, 4.2, leather, 0.1)
+				_hm_capsule(img, a3 + Vector2(-3.0, -2.6), a3 + Vector2(-1.0, 0.0), 0.25, 0.25, _hm_flat(leather[0]))
+				_hm_capsule(img, a3 + Vector2(3.0, -2.6), a3 + Vector2(1.0, 0.0), 0.25, 0.25, _hm_flat(leather[0]))
+				var dust: Array[Color] = c["cloth2"]
+				for i in 5:
+					_hm_ellipse(img, a3.lerp(b3, 0.3 + float(i) * 0.12) + Vector2(float(i % 3) - 1.0, 0.0), 0.5, 0.4, _hm_flat(dust[2]))
+
+
+## Headwear of a job: a soldier's crested helmet, a merchant's turban, a late scholar's cap,
+## a sculptor's head cloth. Drawn over the hair.
+func _hm_topi(img: Image, c: Dictionary) -> void:
+	var kerja: String = c["kerja"]
+	var cxh: float = c["cxh"]
+	var yh: float = c["yh"]
+	var ps: float = c["ps"]
+	var pc: float = c["pc"]
+	var cap := Vector2(cxh - ps * 1.2, yh - 1.6)
+	match kerja:
+		"prajurit":
+			var armor: Array[Color] = c["armor"]
+			var clip: float = (yh - 0.9) if pc > -0.15 else 9999.0
+			_hm_ellipse(img, cap, 5.7, 5.9, armor, 0.0, 0.1, clip)
+			_hm_ellipse(img, Vector2(cap.x, yh - 1.1), 5.9, 1.0, _hm_mat(armor[0], armor[1], armor[1]))
+			if pc > 0.3:
+				_hm_capsule(img, Vector2(cxh, yh - 1.0), Vector2(cxh, yh + 2.0), 0.45, 0.35, armor)
+			var crest: Array[Color] = c["cloth"]
+			for i in range(7):
+				var a: float = deg_to_rad(-70.0 + float(i) * 23.0)
+				var p: Vector2 = cap + Vector2(-ps * sin(a) * 5.2, -cos(a) * 6.2 - 1.4)
+				_hm_ellipse(img, p, 1.3, 1.5, crest)
+		"pedagang":
+			var tur: Array[Color] = c["cloth2"]
+			_hm_ellipse(img, cap + Vector2(0.0, -2.0), 5.9, 4.2, tur, 0.0, 0.1)
+			for i in range(3):
+				_hm_ellipse(img, cap + Vector2(0.0, -3.6 + float(i) * 1.5), 5.4 - float(i) * 0.3, 0.35, _hm_flat(tur[0]))
+			if pc > 0.2:
+				_hm_ellipse(img, cap + Vector2(0.0, -1.0), 0.9, 0.9, c["trim"])
+		"cendekiawan":
+			if int(c["era_real"]) >= 6:
+				var capm: Array[Color] = c["cloth"]
+				_hm_ellipse(img, cap + Vector2(0.0, -3.8), 5.8, 2.8, capm, 0.0, 0.1)
+				_hm_capsule(img, cap + Vector2(3.6, -4.2), cap + Vector2(4.6, 1.0), 0.3, 0.3, c["trim"])
+				_hm_ellipse(img, cap + Vector2(4.6, 1.4), 0.7, 0.9, c["trim"])
+			else:
+				# a laurel round the head
+				for i in range(9):
+					var a2: float = deg_to_rad(-80.0 + float(i) * 20.0)
+					var p2: Vector2 = cap + Vector2(sin(a2) * 5.2, -cos(a2) * 1.6 + 0.6)
+					_hm_ellipse(img, p2, 1.0, 0.6, _hm_mat(Color("#2f5a28"), Color("#4f8a36"), Color("#8fbf5a")), a2)
+		"pemahat":
+			var cl: Array[Color] = c["cloth2"]
+			var clip2: float = (yh - 1.2) if pc > -0.15 else 9999.0
+			_hm_ellipse(img, cap + Vector2(0.0, -0.4), 5.5, 5.4, cl, 0.0, 0.12, clip2)
+			_hm_ellipse(img, cap + Vector2(-ps * 4.8, 1.4), 1.3, 1.1, cl)
+
 
 func _hm_jubah(img: Image, c: Dictionary) -> void:
 	var bob: float = c["bob"]
@@ -2939,6 +3085,20 @@ func _get_sprite_lama(sprite_name: String) -> ImageTexture:
 			tex = _buat_ikon_batang(Color("#9aa6b4"), Color("#566170"), Color("#2f3742"), Color("#dfe7f0"), Color("#a0462a"))
 		"icon_emas": # batangan emas mengilap
 			tex = _buat_ikon_batang(Color("#ffe27a"), Color("#e0a912"), Color("#9a6a08"), Color("#fff8c8"), Color("#fff1a0"))
+		"icon_serat":
+			tex = _buat_ikon_serat()
+		"icon_kulit":
+			tex = _buat_ikon_kulit()
+		"icon_tulang":
+			tex = _buat_ikon_tulang()
+		"icon_batu_api":
+			tex = _buat_ikon_batu_api()
+		"icon_tanah_liat":
+			tex = _buat_ikon_tanah_liat()
+		"icon_getah":
+			tex = _buat_ikon_getah()
+		"icon_tas":
+			tex = _buat_ikon_tas()
 
 		"bijih_tembaga": # batu berlumut dengan urat tembaga oranye-hijau (40x32)
 			tex = _buat_bijih([Color("#d9772b"), Color("#8a3f14"), Color("#f4b25c")], Color("#3fbf8a"), Color("#9af0c8"))
@@ -2971,6 +3131,22 @@ func _get_sprite_lama(sprite_name: String) -> ImageTexture:
 			tex = _buat_fauna_serigala(0)
 		"fauna_serigala_2":
 			tex = _buat_fauna_serigala(1)
+		"fauna_mamut_1":
+			tex = _buat_fauna_mamut(0)
+		"fauna_mamut_2":
+			tex = _buat_fauna_mamut(1)
+		"fauna_singa_gua_1":
+			tex = _buat_fauna_singa_gua(0)
+		"fauna_singa_gua_2":
+			tex = _buat_fauna_singa_gua(1)
+		"fauna_beruang_gua_1":
+			tex = _buat_fauna_beruang_gua(0)
+		"fauna_beruang_gua_2":
+			tex = _buat_fauna_beruang_gua(1)
+		"fauna_badak_berbulu_1":
+			tex = _buat_fauna_badak_berbulu(0)
+		"fauna_badak_berbulu_2":
+			tex = _buat_fauna_badak_berbulu(1)
 		"fauna_harimau_1":
 			tex = _buat_fauna_harimau(0)
 		"fauna_harimau_2":
@@ -4814,6 +4990,126 @@ func _buat_ikon_kayu() -> ImageTexture:
 	_apply_selout(img)
 	return ImageTexture.create_from_image(img)
 
+# ---------- IKON BAHAN BARU (16x16, cahaya dari kiri atas) ----------
+## A sheaf of plant fibre tied in the middle.
+func _buat_ikon_serat() -> ImageTexture:
+	var img: Image = _buat_kanvas(16, 16)["img"]
+	# A sheaf of dried stalks: narrow at the tie, fanned at both ends, lit from the left.
+	var tones: Array[Color] = [Color("#e6dc8f"), Color("#cfc266"), Color("#b3a748"), Color("#a39a3a"), Color("#8a8530"), Color("#6d6a22"), Color("#5b5a1c")]
+	for i in 7:
+		var off: float = float(i) - 3.0
+		var mid := Vector2(8.0 + off * 0.55, 8.5)
+		var top := Vector2(8.0 + off * 1.25 + 1.0, 1.0 + absf(off) * 0.5)
+		var bot := Vector2(8.0 + off * 1.05 - 0.5, 15.0 - absf(off) * 0.3)
+		for t in 9:
+			var u: float = float(t) / 8.0
+			var q1: Vector2 = mid.lerp(top, u)
+			var q2: Vector2 = mid.lerp(bot, u)
+			_set_px(img, int(round(q1.x)), int(round(q1.y)), tones[i])
+			_set_px(img, int(round(q2.x)), int(round(q2.y)), tones[mini(6, i + 1)])
+	for x in range(5, 12):                       # the tie
+		_set_px(img, x, 8, Color("#8c5a2c"))
+		_set_px(img, x, 9, Color("#5a3218"))
+	_set_px(img, 5, 8, Color("#b07a40"))
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+## A pelt laid flat, fur side up.
+func _buat_ikon_kulit() -> ImageTexture:
+	var img: Image = _buat_kanvas(16, 16)["img"]
+	# A pelt laid flat: body with four leg flaps and a short tail, fur side up.
+	var outline: Array[Vector2] = [Vector2(6, 1), Vector2(10, 1), Vector2(11, 3), Vector2(14, 2), Vector2(13, 6),
+		Vector2(12, 8), Vector2(14, 12), Vector2(11, 12), Vector2(9, 15), Vector2(7, 15), Vector2(5, 12),
+		Vector2(2, 12), Vector2(4, 8), Vector2(3, 6), Vector2(2, 2), Vector2(5, 3)]
+	_poly(img, outline, Color("#4e2a12"))
+	var inner: Array[Vector2] = [Vector2(6, 2), Vector2(10, 2), Vector2(10, 4), Vector2(13, 3), Vector2(12, 6),
+		Vector2(11, 8), Vector2(13, 11), Vector2(10, 11), Vector2(9, 14), Vector2(7, 14), Vector2(6, 11),
+		Vector2(3, 11), Vector2(5, 8), Vector2(4, 6), Vector2(3, 3), Vector2(6, 4)]
+	_poly(img, inner, Color("#9a5c2c"))
+	_oval(img, 7.4, 6.6, 2.4, 3.0, Color("#c4864a"))
+	_oval(img, 6.8, 5.6, 1.1, 1.4, Color("#e3b27a"))
+	for p in [Vector2i(9, 9), Vector2i(10, 6), Vector2i(7, 11), Vector2i(5, 8)]:
+		_set_px(img, p.x, p.y, Color("#6e3b1a"))
+	_set_px(img, 8, 3, Color("#6e3b1a"))       # the spine line
+	_set_px(img, 8, 12, Color("#6e3b1a"))
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+## A long bone with knobbed ends, lying diagonally.
+func _buat_ikon_tulang() -> ImageTexture:
+	var img: Image = _buat_kanvas(16, 16)["img"]
+	var dark := Color("#8f8468")
+	var mid := Color("#d9d0b4")
+	var hi := Color("#f8f4e6")
+	_tapered_limb(img, Vector2(4.5, 11.5), Vector2(11.5, 4.5), 1.6, 1.6, mid, dark, hi)
+	for c in [Vector2(3.2, 11.0), Vector2(5.0, 12.8), Vector2(11.0, 3.2), Vector2(12.8, 5.0)]:
+		_oval(img, c.x, c.y + 0.3, 1.9, 1.8, dark)
+		_oval(img, c.x, c.y, 1.6, 1.5, mid)
+	_set_px(img, 10, 2, hi)
+	_set_px(img, 2, 10, hi)
+	_set_px(img, 7, 7, hi)
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+## A knapped flint shard: dark glassy faces and a bright edge.
+func _buat_ikon_batu_api() -> ImageTexture:
+	var img: Image = _buat_kanvas(16, 16)["img"]
+	_poly(img, [Vector2(8, 1), Vector2(13, 7), Vector2(11, 14), Vector2(5, 14), Vector2(3, 8)], Color("#1c1f2b"))
+	_poly(img, [Vector2(8, 2), Vector2(12, 7), Vector2(8, 8), Vector2(4, 8)], Color("#4b5470"))
+	_poly(img, [Vector2(4, 9), Vector2(8, 9), Vector2(7, 13), Vector2(5, 13)], Color("#353b52"))
+	_poly(img, [Vector2(9, 9), Vector2(12, 8), Vector2(10, 13), Vector2(8, 13)], Color("#262a3b"))
+	for p in [Vector2i(7, 3), Vector2i(6, 4), Vector2i(5, 6), Vector2i(8, 4)]:
+		_set_px(img, p.x, p.y, Color("#9aa6c8"))
+	_set_px(img, 7, 2, Color("#e6ecff"))
+	_set_px(img, 11, 7, Color("#6e7a9e"))
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+## A lump of wet clay with finger marks.
+func _buat_ikon_tanah_liat() -> ImageTexture:
+	var img: Image = _buat_kanvas(16, 16)["img"]
+	_oval(img, 8.0, 10.6, 6.4, 4.0, Color("#5b2a17"))
+	_oval(img, 8.0, 9.8, 6.0, 3.8, Color("#9b4a29"))
+	_oval(img, 7.6, 8.6, 4.6, 2.8, Color("#c2683c"))
+	_oval(img, 6.4, 7.6, 2.2, 1.2, Color("#e0915f"))
+	_set_px(img, 5, 7, Color("#f4bf94"))
+	for x in range(8, 12):                       # finger groove
+		_set_px(img, x, 10, Color("#7d3a20"))
+	_set_px(img, 9, 9, Color("#d27c4b"))
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+## A drop of amber resin with a glint.
+func _buat_ikon_getah() -> ImageTexture:
+	var img: Image = _buat_kanvas(16, 16)["img"]
+	_oval(img, 8.0, 10.2, 4.8, 4.4, Color("#7a3a06"))
+	_poly(img, [Vector2(8, 2), Vector2(11, 8), Vector2(5, 8)], Color("#7a3a06"))
+	_oval(img, 8.0, 10.0, 4.2, 3.9, Color("#c26a0c"))
+	_poly(img, [Vector2(8, 3), Vector2(10, 8), Vector2(6, 8)], Color("#c26a0c"))
+	_oval(img, 7.4, 9.4, 2.8, 2.6, Color("#f0a01e"))
+	_oval(img, 6.6, 8.6, 1.2, 1.4, Color("#ffd772"))
+	_set_px(img, 6, 8, Color("#fff6cf"))
+	_set_px(img, 10, 12, Color("#9c4f08"))
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+## A leather shoulder bag with a flap and strap.
+func _buat_ikon_tas() -> ImageTexture:
+	var img: Image = _buat_kanvas(16, 16)["img"]
+	for i in 25:                                 # strap arc, unbroken
+		var a: float = PI + float(i) * PI / 24.0
+		_set_px(img, int(round(8.0 + cos(a) * 4.5)), int(round(7.0 + sin(a) * 5.0)), Color("#5a3218"))
+	_oval(img, 8.0, 10.8, 5.8, 4.2, Color("#4a2810"))
+	_oval(img, 8.0, 10.2, 5.4, 3.8, Color("#8c5226"))
+	_oval(img, 6.8, 9.2, 3.0, 1.8, Color("#b5763d"))
+	_poly(img, [Vector2(3, 7), Vector2(13, 7), Vector2(12, 11), Vector2(4, 11)], Color("#6b3d1b"))
+	_poly(img, [Vector2(4, 7), Vector2(12, 7), Vector2(11, 10), Vector2(5, 10)], Color("#a5672f"))
+	_set_px(img, 5, 8, Color("#d39a5c"))
+	_set_px(img, 8, 11, Color("#e7c06a"))         # bone toggle
+	_set_px(img, 8, 12, Color("#a9873e"))
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
 func _buat_ikon_batu() -> ImageTexture:
 	var k := _buat_kanvas(16, 16)
 	var img: Image = k["img"]
@@ -5208,6 +5504,180 @@ func _buat_fauna_harimau(frame: int) -> ImageTexture:
 	_apply_selout(img)
 	return ImageTexture.create_from_image(img)
 
+# ---------- MEGAFAUNA ZAMAN ES (zaman batu tua & muda) ----------
+## Shaggy hair hanging from the lower edge of a body oval (cx, cy, rx, ry): [param n] strands,
+## long and tapering, in the ramp [param pal] (dark, mid, light); [param seed_val] keeps it fixed.
+func _fur_fringe(img: Image, cx: float, cy: float, rx: float, ry: float, n: int, length: float,
+		pal: Array[Color], seed_val: int) -> void:
+	for i in n:
+		var t: float = (float(i) + 0.5) / float(n)
+		var ang: float = PI * (0.08 + 0.84 * t)
+		var root := Vector2(cx + cos(ang) * rx * -1.0 + 0.0, cy + sin(ang) * ry * 0.92)
+		root.x = cx - rx + 2.0 * rx * t
+		var l: float = length * (0.6 + 0.6 * _hash2d(i, seed_val, 7))
+		var sway: float = (_hash2d(i, seed_val, 9) - 0.5) * 3.0
+		var c: Color = pal[i % 3]
+		_tapered_limb(img, root, root + Vector2(sway, l), 1.5, 0.5, c, pal[0], pal[2])
+
+
+## Light hair streaks over a body oval: short strokes running back and down.
+func _fur_streaks(img: Image, cx: float, cy: float, rx: float, ry: float, n: int, col: Color, seed_val: int) -> void:
+	for i in n:
+		var x: float = cx + (_hash2d(i, seed_val, 1) - 0.5) * rx * 1.6
+		var y: float = cy + (_hash2d(i, seed_val, 2) - 0.75) * ry * 1.2
+		var dx: float = (x - cx) / rx
+		var dy: float = (y - cy) / ry
+		if dx * dx + dy * dy > 0.8:
+			continue
+		var c: Color = col if _hash2d(i, seed_val, 3) < 0.5 else col.darkened(0.45)
+		_tapered_limb(img, Vector2(x, y), Vector2(x - 1.0, y + 2.6), 0.6, 0.3, c, c, c)
+
+
+# MAMUT BERBULU (104x84): kawanan raksasa, tenang sampai diganggu.
+func _buat_fauna_mamut(frame: int) -> ImageTexture:
+	var k := _buat_kanvas(104, 84)
+	var img: Image = k["img"]
+	var st: float = 3.0 if frame == 1 else -2.4
+	var pal: Array[Color] = [Color("#2e1a10"), Color("#5c3820"), Color("#8f5f36")]
+	var hi := Color("#b98652")
+	var tusk := Color("#ede2c4")
+	var tusk_d := Color("#a8956c")
+	_oval(img, 52.0, 79.0, 38.0, 4.5, Color(0.05, 0.06, 0.03, 0.32))   # contact shadow
+	# far legs, darker
+	_tapered_limb(img, Vector2(30, 52), Vector2(29 - st, 77), 6.5, 5.4, pal[0], pal[0], pal[1])
+	_tapered_limb(img, Vector2(66, 50), Vector2(67 + st, 77), 6.8, 5.6, pal[0], pal[0], pal[1])
+	# body: sloping back, high domed shoulder
+	_oval(img, 46.0, 46.0, 31.0, 21.0, pal[0])
+	_oval(img, 46.0, 44.5, 29.5, 19.5, pal[1])
+	_oval(img, 62.0, 35.0, 19.0, 17.0, pal[1])          # shoulder hump, one mass with the body
+	_oval(img, 44.0, 34.0, 22.0, 7.0, pal[2])           # lit back
+	_oval(img, 60.0, 25.0, 11.0, 5.0, pal[2])           # sun on the hump
+	# head: dome forward of the hump
+	_oval(img, 80.0, 36.0, 12.0, 13.0, pal[1])
+	_oval(img, 78.0, 28.0, 8.0, 6.0, pal[2])
+	_oval(img, 72.0, 38.0, 5.0, 7.0, pal[0])            # small ear
+	# trunk curling down
+	_tapered_limb(img, Vector2(88, 42), Vector2(91, 58), 4.6, 3.4, pal[1], pal[0], pal[2])
+	_tapered_limb(img, Vector2(91, 58), Vector2(88, 72), 3.4, 2.0, pal[1], pal[0], pal[2])
+	_tapered_limb(img, Vector2(88, 72), Vector2(85, 74), 2.0, 1.4, pal[0], pal[0], pal[1])
+	# near legs
+	_tapered_limb(img, Vector2(36, 54), Vector2(35 + st, 78), 7.0, 5.8, pal[1], pal[0], pal[2])
+	_tapered_limb(img, Vector2(72, 52), Vector2(73 - st, 78), 7.2, 6.0, pal[1], pal[0], pal[2])
+	_oval(img, 35.0 + st, 78.0, 6.0, 1.8, Color("#3a3530"))   # toenails
+	_oval(img, 73.0 - st, 78.0, 6.2, 1.8, Color("#3a3530"))
+	# long shaggy coat hanging off the belly and flanks
+	_fur_fringe(img, 46.0, 50.0, 30.0, 14.0, 22, 14.0, pal, 11)
+	_fur_fringe(img, 72.0, 44.0, 10.0, 10.0, 7, 12.0, pal, 12)
+	_fur_streaks(img, 46.0, 42.0, 28.0, 17.0, 24, hi, 13)
+	_fur_streaks(img, 62.0, 32.0, 15.0, 14.0, 9, hi, 14)
+	# great curved tusks, sweeping out and up
+	_tapered_limb(img, Vector2(86, 47), Vector2(94, 56), 2.6, 2.2, tusk, tusk_d, Color.WHITE)
+	_tapered_limb(img, Vector2(94, 56), Vector2(101, 50), 2.2, 1.5, tusk, tusk_d, Color.WHITE)
+	_tapered_limb(img, Vector2(101, 50), Vector2(100, 42), 1.5, 0.6, tusk, tusk_d, Color.WHITE)
+	_set_px(img, 82, 31, Color("#120a06"))              # eye
+	_set_px(img, 83, 30, Color("#e8d6b0"))
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+
+# SINGA GUA (68x44): pemburu tenang berbulu pucat, nyaris tanpa surai.
+func _buat_fauna_singa_gua(frame: int) -> ImageTexture:
+	var k := _buat_kanvas(68, 44)
+	var img: Image = k["img"]
+	var st: float = 3.4 if frame == 1 else -2.6
+	var d := Color("#7a5a32")
+	var m := Color("#c19a62")
+	var h := Color("#e4c690")
+	var belly := Color("#efdcb6")
+	_oval(img, 34.0, 41.5, 24.0, 2.6, Color(0.05, 0.06, 0.03, 0.30))
+	_tapered_limb(img, Vector2(14, 22), Vector2(3, 17 if frame == 1 else 21), 2.2, 1.2, m, d, h)
+	_oval(img, 3.0, 17.0 if frame == 1 else 21.0, 2.0, 2.0, Color("#3b2a18"))   # tail tuft
+	_tapered_limb(img, Vector2(19, 28), Vector2(17 - st, 41), 3.6, 2.4, d, d, m)
+	_tapered_limb(img, Vector2(46, 28), Vector2(48 + st, 41), 3.8, 2.6, d, d, m)
+	_oval(img, 32.0, 24.0, 17.0, 8.6, d)
+	_oval(img, 32.0, 23.0, 16.0, 7.8, m)
+	_oval(img, 30.0, 19.5, 12.0, 3.2, h)
+	_oval(img, 32.0, 28.5, 12.0, 2.6, belly)
+	_oval(img, 45.0, 21.0, 6.5, 7.5, m)                # shoulders
+	_tapered_limb(img, Vector2(24, 29), Vector2(25 + st, 41), 3.8, 2.6, m, d, h)
+	_tapered_limb(img, Vector2(50, 28), Vector2(51 - st, 41), 4.0, 2.6, m, d, h)
+	_oval(img, 54.0, 17.5, 7.0, 6.0, m)                # head
+	_oval(img, 53.0, 15.5, 5.0, 3.6, h)
+	_oval(img, 59.5, 20.0, 3.6, 2.8, belly)            # muzzle
+	_oval(img, 50.5, 11.5, 2.0, 2.0, d)                # round ear
+	_oval(img, 47.0, 19.0, 3.0, 5.0, Color("#a88452")) # faint ruff
+	_set_px(img, 56, 16, Color("#2a1a08"))
+	_set_px(img, 57, 16, Color("#f6d36a"))
+	_set_px(img, 62, 19, Color("#2a1a12"))
+	_fur_streaks(img, 32.0, 22.0, 15.0, 7.0, 8, h, 21)
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+
+# BERUANG GUA (70x54): raksasa berpunuk, menjaga gua dan wilayahnya.
+func _buat_fauna_beruang_gua(frame: int) -> ImageTexture:
+	var k := _buat_kanvas(70, 54)
+	var img: Image = k["img"]
+	var st: float = 2.4 if frame == 1 else -2.0
+	var pal: Array[Color] = [Color("#24160e"), Color("#4a3020"), Color("#73503a")]
+	var hi := Color("#94704f")
+	_oval(img, 35.0, 51.0, 26.0, 3.0, Color(0.05, 0.06, 0.03, 0.32))
+	_tapered_limb(img, Vector2(20, 34), Vector2(19 - st, 50), 5.4, 4.4, pal[0], pal[0], pal[1])
+	_tapered_limb(img, Vector2(48, 33), Vector2(49 + st, 50), 5.6, 4.6, pal[0], pal[0], pal[1])
+	_oval(img, 32.0, 31.0, 20.0, 13.0, pal[0])
+	_oval(img, 32.0, 30.0, 19.0, 12.0, pal[1])
+	_oval(img, 44.0, 23.0, 11.0, 10.0, pal[1])         # shoulder hump
+	_oval(img, 30.0, 23.5, 13.0, 4.6, pal[2])
+	_oval(img, 43.0, 16.5, 7.0, 3.6, hi)
+	_tapered_limb(img, Vector2(25, 36), Vector2(26 + st, 51), 5.8, 4.6, pal[1], pal[0], pal[2])
+	_tapered_limb(img, Vector2(52, 34), Vector2(53 - st, 51), 6.0, 4.8, pal[1], pal[0], pal[2])
+	_oval(img, 26.0 + st, 51.0, 4.6, 1.4, Color("#cfc2a8"))   # claws
+	_oval(img, 53.0 - st, 51.0, 4.8, 1.4, Color("#cfc2a8"))
+	_oval(img, 57.0, 25.0, 8.5, 7.5, pal[1])           # big head
+	_oval(img, 56.0, 22.0, 6.0, 4.0, pal[2])
+	_oval(img, 64.0, 28.0, 4.0, 3.2, Color("#6b4c36")) # muzzle
+	_oval(img, 51.5, 17.5, 2.4, 2.4, pal[0])           # ears
+	_oval(img, 55.5, 16.5, 2.2, 2.2, pal[1])
+	_set_px(img, 59, 23, Color("#0e0804"))
+	_set_px(img, 67, 27, Color("#0e0804"))
+	_fur_fringe(img, 32.0, 36.0, 18.0, 8.0, 12, 6.0, pal, 31)
+	_fur_streaks(img, 32.0, 28.0, 18.0, 11.0, 14, hi, 32)
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+
+# BADAK BERBULU (84x56): cula panjang melengkung, bulu kusut abu-cokelat.
+func _buat_fauna_badak_berbulu(frame: int) -> ImageTexture:
+	var k := _buat_kanvas(84, 56)
+	var img: Image = k["img"]
+	var st: float = 2.6 if frame == 1 else -2.0
+	var pal: Array[Color] = [Color("#2f2a22"), Color("#5e5444"), Color("#8c7f68")]
+	var hi := Color("#b3a68a")
+	var horn := Color("#d9cdb0")
+	var horn_d := Color("#8a7b5c")
+	_oval(img, 40.0, 53.0, 30.0, 3.0, Color(0.05, 0.06, 0.03, 0.32))
+	_tapered_limb(img, Vector2(22, 36), Vector2(21 - st, 52), 5.0, 4.2, pal[0], pal[0], pal[1])
+	_tapered_limb(img, Vector2(54, 36), Vector2(55 + st, 52), 5.2, 4.4, pal[0], pal[0], pal[1])
+	_oval(img, 38.0, 32.0, 25.0, 13.0, pal[0])
+	_oval(img, 38.0, 31.0, 24.0, 12.0, pal[1])
+	_oval(img, 50.0, 24.0, 11.0, 9.0, pal[1])          # neck hump
+	_oval(img, 34.0, 24.5, 17.0, 4.6, pal[2])
+	_tapered_limb(img, Vector2(28, 38), Vector2(29 + st, 53), 5.4, 4.4, pal[1], pal[0], pal[2])
+	_tapered_limb(img, Vector2(58, 37), Vector2(59 - st, 53), 5.6, 4.6, pal[1], pal[0], pal[2])
+	_oval(img, 66.0, 34.0, 10.0, 7.0, pal[1])          # long low head
+	_oval(img, 64.0, 31.0, 7.0, 3.6, pal[2])
+	_oval(img, 58.0, 25.0, 2.0, 3.0, pal[0])           # ear
+	_set_px(img, 66, 32, Color("#0e0b06"))
+	# two horns: the great front one sweeps forward and up
+	_tapered_limb(img, Vector2(73, 33), Vector2(79, 22), 3.0, 1.6, horn, horn_d, Color.WHITE)
+	_tapered_limb(img, Vector2(79, 22), Vector2(82, 15), 1.6, 0.5, horn, horn_d, Color.WHITE)
+	_tapered_limb(img, Vector2(68, 30), Vector2(70, 25), 1.8, 0.8, horn, horn_d, Color.WHITE)
+	_fur_fringe(img, 38.0, 38.0, 23.0, 8.0, 16, 9.0, pal, 41)
+	_fur_streaks(img, 38.0, 29.0, 23.0, 11.0, 16, hi, 42)
+	_apply_selout(img)
+	return ImageTexture.create_from_image(img)
+
+
 # ---------- IKON WARGA & RELATIONSHIP HEART (16x16) ----------
 func _buat_ikon_warga() -> ImageTexture:
 	var k := _buat_kanvas(16, 16)
@@ -5328,6 +5798,18 @@ func _hm_gambar_item(img: Image, held: String, am: Dictionary, c: Dictionary, ak
 			_hm_capsule(img, base, guard, 0.85, 0.85, shaft)
 			_hm_capsule(img, guard - perp * 2.0, guard + perp * 2.0, 0.6, 0.6, shaft)
 			_hm_capsule(img, guard, guard + dir * 14.0, 1.1, 0.45, head)
+		"scroll":
+			var mid2: Vector2 = ha + Vector2(0.0, -0.5)
+			_hm_capsule(img, mid2 - perp * 2.6, mid2 + perp * 2.6, 1.3, 1.3, _hm_mat(Color("#a89878"), Color("#e8dcc0"), Color("#fff8e8")))
+			_hm_ellipse(img, mid2 - perp * 3.0, 0.7, 0.7, _hm_mat(Color("#4a2a12"), Color("#7a4a26"), Color("#a8693a")))
+			_hm_ellipse(img, mid2 + perp * 3.0, 0.7, 0.7, _hm_mat(Color("#4a2a12"), Color("#7a4a26"), Color("#a8693a")))
+		"mallet":
+			var tip5: Vector2 = base + dir * 9.0
+			_hm_capsule(img, base, tip5, 0.75, 0.75, shaft)
+			# a pale hardwood head, bound in iron, so it reads against a leather apron
+			var mh: Array[Color] = _hm_mat(Color("#8a6a3a"), Color("#d8b47a"), Color("#f6e0b0"))
+			_hm_capsule(img, tip5 - perp * 2.6, tip5 + perp * 2.6, 2.0, 2.0, mh)
+			_hm_capsule(img, tip5 - perp * 1.2, tip5 - perp * 0.6, 2.1, 2.1, _hm_mat(Color("#2a2c34"), Color("#5a606c"), Color("#a0a8b4")))
 		"bow":
 			var top: Vector2 = ha + Vector2(0.0, -8.5)
 			var bot: Vector2 = ha + Vector2(0.0, 7.5)
@@ -5482,6 +5964,9 @@ func _build_sprite(sprite_name: String) -> ImageTexture:
 		"rumah_bangsawan_atap": tex = _buat_rumah_bangsawan(1)
 		"benteng_desa": tex = _buat_benteng_desa(0)
 		"benteng_desa_atap": tex = _buat_benteng_desa(1)
+		"icon_koin": tex = CityArt.coin_icon()
+	if tex == null and sprite_name in CityArt.IDS:
+		tex = CityArt.building(sprite_name, 0)
 	if tex == null:
 		tex = _get_sprite_lama(sprite_name)
 	return tex
@@ -5490,7 +5975,9 @@ func _build_sprite(sprite_name: String) -> ImageTexture:
 const HD_SPRITES: Array[String] = [
 	"kayu", "kayu_0", "kayu_1", "kayu_2", "kayu_3", "kayu_4", "kayu_5",
 	"makanan", "makanan_0", "makanan_1", "batu", "tunggul", "kayu_tumbang",
-	"pakis_hutan", "bunga_liar", "bijih_tembaga", "bijih_besi", "bijih_emas"
+	"pakis_hutan", "bunga_liar", "bijih_tembaga", "bijih_besi", "bijih_emas",
+	"fauna_mamut_1", "fauna_mamut_2", "fauna_singa_gua_1", "fauna_singa_gua_2",
+	"fauna_beruang_gua_1", "fauna_beruang_gua_2", "fauna_badak_berbulu_1", "fauna_badak_berbulu_2"
 ]
 ## Buildings drawn at ART_SCALE (bodies, roof layers and campfire frames).
 const HD_BUILDINGS: Array[String] = [

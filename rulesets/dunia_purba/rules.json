@@ -1,0 +1,19 @@
+{
+	"name_generation": {
+		"length_distribution": [{"min": 1, "max": 3, "weight": 25}, {"min": 4, "max": 6, "weight": 50}, {"min": 7, "max": 10, "weight": 25}],
+		"patterns": [{"pattern": "VKVK", "weight": 25}, {"pattern": "KVKV", "weight": 25}, {"pattern": "VKKV", "weight": 25}, {"pattern": "KVVK", "weight": 25}],
+		"vowels": ["a", "i", "u", "e", "o"],
+		"consonants": ["b", "c", "d", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "w", "y", "z"],
+		"extra_vowels": ["ae", "ou", "y", "ai", "au"],
+		"extra_consonants": ["sh", "th", "kh", "ng", "v", "f", "q", "x", "ch"],
+		"pattern_pool": ["KV", "KVK", "VKV", "KVKV", "VKVK", "VKKV", "KVVK", "KVKK"]
+	},
+	"world_cultures": {
+		"count_min": 8, "count_max": 12, "hearths_min": 2, "hearths_max": 3,
+		"culture_label": "Suku",
+		"faith_label": "Ajaran",
+		"faith_labels": {"animism": "Jalan Roh", "ancestor_worship": "Ajaran Leluhur", "nature_worship": "Pemuja", "polytheism": "Para Dewa"},
+		"shared_faith": "pemuja_leluhur", "shared_weight": 1,
+		"names_per_gender": 24, "village_parts": 8
+	}
+}

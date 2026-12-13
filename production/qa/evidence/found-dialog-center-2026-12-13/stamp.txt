@@ -1,0 +1,1 @@
+Reviewed-Content-Hash: scenes/ui/HUD.gd 2f62cff6fa9b5cf2700ef02808daee70f459c374

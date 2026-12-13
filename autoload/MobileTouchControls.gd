@@ -58,7 +58,7 @@ func _process(_delta: float) -> void:
 
 	# Perbarui jumlah stok makanan pada tombol Makan [H]
 	if is_instance_valid(_eat_stock_lbl):
-		var food_count: int = int(GameManager.resources.get("makanan", 0))
+		var food_count: int = GameManager.get_resource("makanan")
 		_eat_stock_lbl.text = str(food_count)
 		_btn_eat.modulate = Color(1.0, 1.0, 1.0, 1.0) if food_count > 0 else Color(0.65, 0.65, 0.65, 0.78)
 

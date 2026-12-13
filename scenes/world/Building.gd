@@ -123,6 +123,9 @@ func _setup_building_visuals() -> void:
 		return
 
 	sprite.texture = PixelArtFactory.get_sprite(building_id)
+	if building_id == "patung":
+		# each statue has its own subject: pose and stone come from its variant
+		sprite.texture = CityArt.building("patung", int(get_meta("variant", absi(int(global_position.x) * 7 + int(global_position.y) * 13))))
 	if sprite.texture:
 		var bottom_pad: float = 16.0 if building_id == "tenda_purba" else 8.0
 		_fit_art(sprite, Vector2(0, bottom_pad), true)
@@ -138,7 +141,7 @@ func _setup_building_visuals() -> void:
 		z_index = -2
 		set_process(false)
 	else:
-		var sz: Vector2 = BUILDING_SHAPES.get(building_id, Vector2(40, 22))
+		var sz: Vector2 = BUILDING_SHAPES.get(building_id, CityArt.SHAPE.get(building_id, Vector2(40, 22)))
 		shape.size = sz
 		collision.position = Vector2(0, -sz.y * 0.3)
 		# Bangunan besar: x-ray agar Chief tetap terlihat saat berjalan di belakangnya
@@ -338,6 +341,20 @@ func _process(delta: float) -> void:
 			else:
 				mat.set_shader_parameter("active", 0.0)
 
+	# a market: [E] to trade when the player stands at its stalls
+	if building_id == "pasar" and is_instance_valid(_cached_player):
+		var near_market: bool = global_position.distance_to(_cached_player.global_position) <= 130.0
+		if near_market and claim_prompt_lbl == null:
+			claim_prompt_lbl = Label.new()
+			claim_prompt_lbl.text = "[E] Berdagang"
+			claim_prompt_lbl.position = Vector2(-40, -158)
+			claim_prompt_lbl.add_theme_font_size_override("font_size", 11)
+			claim_prompt_lbl.add_theme_color_override("font_color", Color("#fde047"))
+			add_child(claim_prompt_lbl)
+		if claim_prompt_lbl:
+			claim_prompt_lbl.visible = near_market
+		_is_player_near_tent = near_market
+
 	# 4. Klaim tenda sebagai tempat tinggal
 	if building_id == "tenda_purba" and is_instance_valid(_cached_player):
 		var dist_tent: float = global_position.distance_to(_cached_player.global_position)
@@ -349,6 +366,12 @@ func _process(delta: float) -> void:
 			claim_prompt_lbl.visible = (_is_player_near_tent and not is_claimed)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if building_id == "pasar" and _is_player_near_tent and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
+		var hud: Node = get_tree().get_first_node_in_group("hud")
+		if hud != null and hud.has_method("open_market"):
+			hud.open_market(self)
+			get_viewport().set_input_as_handled()
+		return
 	if building_id != "tenda_purba" or not _is_player_near_tent:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:

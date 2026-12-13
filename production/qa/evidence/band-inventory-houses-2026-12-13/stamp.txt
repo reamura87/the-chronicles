@@ -1,0 +1,14 @@
+Reviewed-Content-Hash: autoload/GameManager.gd 3b9804febaab89081ec4feb791ab2cca6f4aa604
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd a6052bdb45609b3e3ea9010c3e99e9dc4411ff99
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd cc1101213cc47420dc0d1277498512dda9e78543
+Reviewed-Content-Hash: autoload/Rulesets.gd 3811e244b4e08876baec0e7dc5a07f8fe91547db
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd b66c71c3b5ede5448c2a390b7efd9389002bbfcf
+Reviewed-Content-Hash: autoload/MobileTouchControls.gd b9d4b174a4b454db4f14fe3f682abdf7a1371642
+Reviewed-Content-Hash: scenes/ui/HUD.gd e2a1e5ac6e66d37e03ce52335981388777716dec
+Reviewed-Content-Hash: scenes/ui/NpcInfoCard.gd b6ede19373867bafa078faf1b514ad8f6dc6767d
+Reviewed-Content-Hash: scenes/player/Chief.gd 3891bfb8afe7d2e6d53bc692297a6ed58c6dd3d6
+Reviewed-Content-Hash: scenes/world/ResourceNode.gd 80e76b726d3c2ac3adc3280ef0f0127e6dc2b109
+Reviewed-Content-Hash: scenes/world/MeatDrop.gd 502e0878fc39a646938b01f7abb3f336c1b7b252
+Reviewed-Content-Hash: scenes/world/Fauna.gd bca771d60b005f3991b6f1c929d863d3bad66a7d
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 2c770d40030818c4da7375f0ba4e52a26f8089f3
+Reviewed-Content-Hash: rulesets/nusantara_purba/rules.json 1c48b666dcb950d83d614e458e3c29adcbee850d

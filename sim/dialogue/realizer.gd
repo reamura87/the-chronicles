@@ -11,7 +11,9 @@ extends RefCounted
 ##
 ## No Node or scene tree here (sim/ boundary).
 
-const LEXEME_SCHEMA: Dictionary = {"id": "s", "concept": "s", "surface": "s", "register": "n", "warmth": "n?", "era_min": "i?"}
+## "kin": the speaker roles (ActRegistry.KIN_ROLES, comma-separated) a family word is for,
+## "to": the gender of the player it is said to ("laki" / "perempuan"), when it matters.
+const LEXEME_SCHEMA: Dictionary = {"id": "s", "concept": "s", "surface": "s", "register": "n", "warmth": "n?", "era_min": "i?", "kin": "s?", "to": "s?"}
 const DEFAULTS: Dictionary = {
 	"register_neutral": 0.4,
 	"register_close": -0.15,
@@ -60,30 +62,34 @@ func ids_of(concept: String) -> Array:
 
 
 ## True when there is a pattern for [param act] answered with [param reply].
-func has_grammar(act: String, reply: String, band: String) -> bool:
-	return not _grammar_for(act, reply, band).is_empty()
+func has_grammar(act: String, reply: String, band: String, kin: String = "") -> bool:
+	return not _grammar_for(act, reply, band, kin).is_empty()
 
 
-func _grammar_for(act: String, reply: String, band: String) -> Dictionary:
-	for k in ["%s>%s:%s" % [act, reply, band], "%s>%s" % [act, reply], "%s:%s" % [reply, band], reply]:
+func _grammar_for(act: String, reply: String, band: String, kin: String = "") -> Dictionary:
+	var keys: Array = ["%s>%s:%s" % [act, reply, kin]] if kin != "" else []
+	keys.append_array(["%s>%s:%s" % [act, reply, band], "%s>%s" % [act, reply], "%s:%s" % [reply, band], reply])
+	for k in keys:
 		if _grammar.has(k):
 			return _grammar[k]
 	return {}
 
 
 ## The spoken line for [param reply] to [param act], or "" when no pattern fits.
-## mood = {"band": warm/neutral/cold, "hostile": bool, "hurt": bool, "era": int};
+## mood = {"band": warm/neutral/cold, "hostile": bool, "hurt": bool, "era": int,
+## "kin": the speaker's role to the player ("" for none), "to": the player's gender};
 ## [param recent] is the speaker's recently used lexeme ids, updated in place.
 func realize(act: String, reply: String, mood: Dictionary, idio: Idiolect, rng: KeyedRng, recent: Array) -> String:
 	var band: String = str(mood.get("band", "neutral"))
-	var g: Dictionary = _grammar_for(act, reply, band)
+	var kin: String = str(mood.get("kin", ""))
+	var g: Dictionary = _grammar_for(act, reply, band, kin)
 	if g.is_empty():
 		return ""
 	var s: Dictionary = settings
 	var hostile: bool = bool(mood.get("hostile", false))
 	var hurt: bool = bool(mood.get("hurt", false))
 	var r_star: float = float(s["register_neutral"]) + idio.formality_bias
-	r_star += float(s["register_close"]) if band == "warm" else (float(s["register_cold"]) if band == "cold" else 0.0)
+	r_star += float(s["register_close"]) if band == "warm" or kin != "" else (float(s["register_cold"]) if band == "cold" else 0.0)
 	if hostile:
 		r_star += float(s["register_hostile"])
 	if hurt:
@@ -107,12 +113,12 @@ func realize(act: String, reply: String, mood: Dictionary, idio: Idiolect, rng: 
 		slot = slot.trim_suffix("?")
 		if optional and rng.next_float() >= p_optional:
 			continue
-		var word: String = _word(slot, r_star, w_target, idio, rng, recent, int(mood.get("era", 0)), optional)
+		var word: String = _word(slot, r_star, w_target, idio, rng, recent, int(mood.get("era", 0)), optional, kin, str(mood.get("to", "")))
 		out += word
 	return _finish(out, hostile, hurt)
 
 
-func _word(concept: String, r_star: float, w_target: float, idio: Idiolect, rng: KeyedRng, recent: Array, era: int, optional: bool) -> String:
+func _word(concept: String, r_star: float, w_target: float, idio: Idiolect, rng: KeyedRng, recent: Array, era: int, optional: bool, kin: String = "", to: String = "") -> String:
 	var s: Dictionary = settings
 	var cands: Array = []
 	if concept == "pengisi":
@@ -124,9 +130,18 @@ func _word(concept: String, r_star: float, w_target: float, idio: Idiolect, rng:
 		if idio.saying != "" and _by_id.has(idio.saying) and not idio.saying in recent and rng.next_float() < float(s["saying_chance"]) * 2.0:
 			cands.append(_by_id[idio.saying])
 	else:
+		# family words ("Nak", "Kak", "Ibu") are said only by that kin, and in their place
+		var family: Array = []
 		for l in _by_concept.get(concept, []):
-			if int(l.get("era_min", 0)) <= era:
+			if int(l.get("era_min", 0)) > era:
+				continue
+			if l.has("kin"):
+				if kin != "" and kin in str(l["kin"]).split(",") and (str(l.get("to", "")) == "" or str(l["to"]) == to):
+					family.append(l)
+			else:
 				cands.append(l)
+		if not family.is_empty():
+			cands = family
 	if cands.is_empty():
 		return ""
 	var weights: Array = []

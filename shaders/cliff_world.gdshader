@@ -13,6 +13,12 @@ uniform vec3 rock_dark = vec3(0.34, 0.22, 0.14);
 uniform float moss_amount = 0.85;                   // lumut di bibir tebing (0 = gurun/gunung)
 uniform float snow_amount = 0.0;                    // salju di bibir tebing (taiga/tundra/kutub)
 uniform float strata_amount = 0.28;                 // kontras lapisan batu (badlands tinggi)
+// Heaped earth (terrain edit "gundukan"): 1 per tile on the elev grid; its bank is a low
+// slope of soil instead of a rock cliff.
+uniform sampler2D mound_tex : filter_nearest, repeat_disable;
+uniform float mound_height = 14.0;                  // height of a heap's earth bank (px)
+uniform vec3 soil_light = vec3(0.62, 0.45, 0.28);   // sunlit top of the bank
+uniform vec3 soil_dark = vec3(0.30, 0.20, 0.13);    // shaded foot of the bank
 
 const float TEX_W = 18.0;
 const float ELEV_H = 22.0;
@@ -55,6 +61,12 @@ float plateau(vec2 lp) {
 	return step(plateau_threshold, elev(lp) + wob);
 }
 
+// 1.0 where the tile holding lp is heaped earth.
+float mound_at(vec2 lp) {
+	vec2 t = floor(lp / 16.0 + 0.5);
+	return texture(mound_tex, vec2((t.x + 1.5) / TEX_W, (t.y + ELEV_TOP + 0.5) / ELEV_H)).r;
+}
+
 int code_at(vec2 lp) {
 	vec2 t = floor(lp / 16.0 + 0.5);
 	return int(texture(mask_tex, vec2((t.x + 1.5) / TEX_W, (t.y + 1.5) / TEX_W)).r * 255.0 + 0.5);
@@ -85,7 +97,24 @@ void fragment() {
 		}
 	}
 
-	if (depth > 0.0 && !special) {
+	// a heap's bank: short and earthen (one sample, after the search)
+	bool heap = depth > 0.0 && mound_at(lp - vec2(0.0, depth)) > 0.5;
+	if (heap && !special) {
+		if (depth <= mound_height) {
+			float t = depth / mound_height;
+			vec3 base = mix(soil_light, soil_dark, smoothstep(0.0, 1.0, t));
+			// clods and roots: soft noise, darker streaks running down the slope
+			base *= 0.86 + 0.28 * vnoise(wp * 0.45);
+			base *= 1.0 - 0.15 * step(0.78, vnoise(vec2(wp.x * 0.7, depth * 0.15)));
+			// grass overhanging the lip
+			float tuft = step(0.45, vnoise(vec2(wp.x * 0.3, 3.0))) * (1.0 - smoothstep(1.0, 4.0, depth));
+			base = mix(base, vec3(0.30, 0.50, 0.19), tuft);
+			col = vec4(base, 1.0);
+		} else if (depth <= mound_height + SHADOW_LEN * 0.6 && !water) {
+			float a = 0.3 * (1.0 - (depth - mound_height) / (SHADOW_LEN * 0.6));
+			col = vec4(0.03, 0.05, 0.02, a);
+		}
+	} else if (depth > 0.0 && !special) {
 		if (depth <= cliff_height) {
 			float t = depth / cliff_height;
 			vec3 base = mix(rock_light, rock_dark, smoothstep(0.0, 1.0, t));
@@ -121,7 +150,11 @@ void fragment() {
 		bool edge_e = plateau(lp + vec2(4.0, 0.0)) < 0.5;
 		bool outline = plateau(lp + vec2(0.0, 1.0)) < 0.5 || plateau(lp - vec2(0.0, 1.0)) < 0.5
 				|| plateau(lp - vec2(1.0, 0.0)) < 0.5 || plateau(lp + vec2(1.0, 0.0)) < 0.5;
-		if (outline) {
+		bool on_heap = mound_at(lp) > 0.5;
+		if (on_heap) {
+			// the top of a heap is grass; only its rim darkens a little
+			col = outline ? vec4(soil_dark * 0.9, 0.55) : (edge_s ? vec4(1.0, 0.95, 0.7, 0.12) : vec4(1.0, 1.0, 0.85, 0.05));
+		} else if (outline) {
 			col = vec4(rock_dark * 0.72, 1.0);
 		} else if (edge_s) {
 			col = vec4(mix(mix(rock_light * 1.12, vec3(0.95, 0.97, 1.0), snow_amount * 0.7), rock_light * 0.92, hash(floor(wp / 2.0))), 1.0);

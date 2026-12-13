@@ -617,6 +617,15 @@ Contoh tabu fiktif yang aman: **menyebut nama ayah si gadis secara langsung**, *
 
 ---
 
+### 8.6 Catatan implementasi (2026-12-13)
+
+- `sim/dialogue/diction_judge.gd` menjalankan 8.1 dan 8.2 apa adanya, ditambah tabu 8.3 dan sanjungan 8.5. Hasilnya menggantikan `face_threat` aksi dan mengalikan afeksi yang didapat.
+- Pemain memilih nada dari `social.json` "tones" lewat pilihan "Nada" di menu (5.3, preset saja; belum ada slider).
+- Setiap budaya memuat `base_register`, `deference`, `conservatism` dan `taboos` di `cultures.json` "speech".
+- Kata yang terlalu menyakitkan membuat NPC "tersinggung" (istilah afek `affronted`) selama beberapa hari.
+- Keluarga pemain (orang tua, kakak/adik, pasangan, anak) punya sapaan pembuka, aksi, label, kalimat dan kata panggilan sendiri. Mereka tidak pernah diperlakukan sebagai orang asing.
+- Belum dibuat: akomodasi dan pemahaman (8.4), penonton sebagai saksi yang membentuk reputasi, serta komposer 5.4.
+
 ## 9. Idiolek: bahasa pribadi tiap NPC
 
 ### 9.1 Skema **[Usulan]**

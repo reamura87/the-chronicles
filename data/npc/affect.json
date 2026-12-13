@@ -93,6 +93,14 @@
         0.1,
         0.2
       ]
+    },
+    "affronted": {
+      "note": "the player's words lately offended them (DictionJudge face threat over affront_from), for affront_days",
+      "vad": [
+        -0.45,
+        0.4,
+        0.15
+      ]
     }
   },
   "display_default": {

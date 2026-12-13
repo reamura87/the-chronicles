@@ -1,6 +1,8 @@
 extends Node
 
 signal resources_changed
+## The player's band settled down: [param pos] is the village centre, [param name] its name.
+signal settlement_founded(pos: Vector2, name: String)
 signal era_upgraded
 signal autosave_triggered(message: String)
 signal health_changed(current_hp: int, max_hp: int)
@@ -51,9 +53,18 @@ var last_death_cause: String = ""
 var has_home_tent: bool = false
 var home_tent_pos: Vector2 = Vector2.ZERO
 
+## The player starts as the leader of a wandering band: recruited people follow them. Once
+## they find good land they may found a village there (found_village), and the band settles.
+var settled: bool = false
+var settlement_pos: Vector2 = Vector2.ZERO
+var settlement_name: String = ""
+
+const SETTLEMENT_DEFAULTS: Dictionary = {"min_followers": 4, "house_reach": 520.0,
+	"follow_speed": 152.0, "follow_gap": 46.0, "catch_up": 1100.0}
+
 # Versi generator dunia. Save lama (versi < 2) berasal dari dunia tak terbatas lama:
 # era & resource dipertahankan, tetapi dunia dibuat ulang dengan titik awal baru.
-const WORLD_GEN_VERSION: int = 2
+const WORLD_GEN_VERSION: int = 3
 
 # Titik awal pemain (acak tiap dunia baru) = lokasi Desa Utama & titik respawn bila belum klaim tenda.
 var spawn_pos: Vector2 = Vector2.ZERO
@@ -193,8 +204,9 @@ func _tech() -> Node:
 func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_seed: int) -> void:
 	player_name = p_name.strip_edges() if p_name.strip_edges() != "" else "Kepala Desa"
 	player_appearance = appearance.duplicate(true)
-	world_name = w_name.strip_edges() if w_name.strip_edges() != "" else "Nusantara Purba"
+	world_name = w_name.strip_edges() if w_name.strip_edges() != "" else str(Rulesets.info.get("name", "Dunia Purba"))
 	world_seed = w_seed
+	Rulesets.prepare_world(world_seed)
 	villagers_data.clear()
 	_npc_spawn_counter = 0
 
@@ -204,7 +216,13 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	is_dead = false
 	has_home_tent = false
 	home_tent_pos = Vector2.ZERO
+	settled = false
+	settlement_pos = Vector2.ZERO
+	settlement_name = ""
 	resources = _default_resources()
+	bag = {}
+	friendly_fire = true
+	band_target_mode = false
 	unique_seen = {}
 	path_choices = {}
 	villager_bonds = VillagerBonds.new()
@@ -231,14 +249,33 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	init_chief_line()
 
 # ---------- EKONOMI ----------
+## What the player can use of [param res_type]: the village stock plus their own bag.
 func get_resource(res_type: String) -> int:
-	return int(resources.get(res_type, 0))
+	return int(resources.get(res_type, 0)) + int(bag.get(res_type, 0))
 
 func has_resources(cost: Dictionary) -> bool:
 	for k in cost.keys():
-		if int(resources.get(k, 0)) < int(cost[k]):
+		if get_resource(str(k)) < int(cost[k]):
 			return false
 	return true
+
+## Pays [param cost] from the village stock first, then from the bag. False (and nothing
+## taken) when the two together are short.
+func pay(cost: Dictionary) -> bool:
+	if not has_resources(cost):
+		return false
+	for k in cost.keys():
+		_take(str(k), int(cost[k]))
+	resources_changed.emit()
+	return true
+
+func _take(res_type: String, amount: int) -> void:
+	var from_stock: int = mini(amount, int(resources.get(res_type, 0)))
+	resources[res_type] = int(resources.get(res_type, 0)) - from_stock
+	if amount > from_stock:
+		bag[res_type] = int(bag.get(res_type, 0)) - (amount - from_stock)
+		if int(bag[res_type]) <= 0:
+			bag.erase(res_type)
 
 ## Fresh resource table: the base resources plus every unique resource, all at 0.
 func _default_resources() -> Dictionary:
@@ -280,11 +317,187 @@ func add_resource(res_type: String, amount: int) -> void:
 	resources_changed.emit()
 
 func spend_resource(res_type: String, amount: int) -> bool:
-	if int(resources.get(res_type, 0)) < amount:
-		return false
-	resources[res_type] = int(resources[res_type]) - amount
+	return pay({res_type: amount})
+
+
+# ---------- TAS PRIBADI & STOK DESA ----------
+# [member resources] is the village stock (the band's camp before a village stands); [member bag]
+# is what the player carries. Gathering fills the bag; standing near one of the player's
+# storage buildings (rules.json inventory.storage_buildings) or the village puts it in stock.
+# Costs are paid from both (pay). Followers carry what does not fit in the player's bag.
+
+## What the player carries: resource -> amount.
+var bag: Dictionary = {}
+## False: the player's swings pass over their own followers and villagers.
+var friendly_fire: bool = true
+## True while the player picks a beast for the band to attack (next click).
+var band_target_mode: bool = false
+signal band_changed
+
+const INVENTORY_DEFAULTS: Dictionary = {"bag_capacity": 40, "npc_bag_capacity": 25, "deposit_reach": 180.0,
+	"storage_buildings": ["api_unggun", "tenda_purba", "lumbung_desa"], "dig_clay": 1,
+	"kulit_per_food": 0.2, "tulang_per_food": 0.15, "porter_reach": 320.0}
+
+## rules.json "inventory" over INVENTORY_DEFAULTS.
+func inventory_rules() -> Dictionary:
+	var d: Dictionary = INVENTORY_DEFAULTS.duplicate(true)
+	d.merge(Rulesets.rules().get("inventory", {}), true)
+	return d
+
+## Resource display name from rules.json "resources" (or the unique-resource table).
+func resource_name(res_type: String) -> String:
+	for r in Rulesets.rules().get("resources", []):
+		if str(r.get("id", "")) == res_type:
+			return str(r.get("name", res_type))
+	if UniqueResources.DATA.has(res_type):
+		return str(UniqueResources.DATA[res_type]["name"])
+	return res_type.capitalize()
+
+## Every resource id the game knows, in display order.
+func resource_ids() -> Array[String]:
+	var out: Array[String] = []
+	for r in Rulesets.rules().get("resources", []):
+		out.append(str(r.get("id", "")))
+	for k in resources.keys():
+		if not str(k) in out:
+			out.append(str(k))
+	return out
+
+static func load_of(b: Dictionary) -> int:
+	var n: int = 0
+	for k in b:
+		n += int(b[k])
+	return n
+
+func bag_capacity() -> int:
+	return int(inventory_rules()["bag_capacity"])
+
+## Puts [param amount] of [param res_type] the player gathered into their bag; what does not
+## fit goes to the bags of followers walking near, and the rest is left behind. Returns how
+## much the player's band kept.
+func pick_up(res_type: String, amount: int) -> int:
+	if amount <= 0:
+		return 0
+	if UniqueResources.is_unique(res_type):
+		unique_seen[res_type] = true
+	var room: int = maxi(0, bag_capacity() - load_of(bag))
+	var into_bag: int = mini(room, amount)
+	if into_bag > 0:
+		bag[res_type] = int(bag.get(res_type, 0)) + into_bag
+	var left: int = amount - into_bag
+	if left > 0:
+		left -= _give_to_porters(res_type, left)
 	resources_changed.emit()
-	return true
+	if left > 0:
+		bag_full.emit(res_type, left)
+	return amount - left
+
+signal bag_full(res_type: String, lost: int)
+
+func _give_to_porters(res_type: String, amount: int) -> int:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if player == null:
+		return 0
+	var reach: float = float(inventory_rules()["porter_reach"])
+	var cap: int = int(inventory_rules()["npc_bag_capacity"])
+	var given: int = 0
+	for n in followers():
+		if given >= amount or n.get("is_wounded") == true or n.global_position.distance_to(player.global_position) > reach:
+			continue
+		var nb: Dictionary = npc_bag(n)
+		var put: int = mini(amount - given, maxi(0, cap - load_of(nb)))
+		if put > 0:
+			nb[res_type] = int(nb.get(res_type, 0)) + put
+			given += put
+	return given
+
+## The bag of villager [param npc] (kept in its info, so it is saved with it).
+func npc_bag(npc: Node) -> Dictionary:
+	var info: Dictionary = npc.get("info")
+	if not info.get("bag") is Dictionary:
+		info["bag"] = {}
+	return info["bag"]
+
+## A storage place of the player's within reach of [param at]: one of their storage
+## buildings, or their village. Null when there is none.
+func storage_near(at: Vector2) -> Variant:
+	var inv: Dictionary = inventory_rules()
+	var reach: float = float(inv["deposit_reach"])
+	if settled and at.distance_to(settlement_pos) <= float(settlement_rules()["house_reach"]):
+		return settlement_pos
+	var kinds: Array = inv["storage_buildings"]
+	for b in get_tree().get_nodes_in_group("buildings"):
+		if not is_instance_valid(b) or not (b is Node2D) or not str(b.get("building_id")) in kinds or _village_owned(b):
+			continue
+		if (b as Node2D).global_position.distance_to(at) <= reach:
+			return (b as Node2D).global_position
+	return null
+
+## Moves the player's bag, and the bags of followers near, into the village stock. Returns
+## what was stored (resource -> amount).
+func deposit_bags(at: Vector2) -> Dictionary:
+	var moved: Dictionary = {}
+	for k in bag:
+		moved[k] = int(moved.get(k, 0)) + int(bag[k])
+	bag.clear()
+	var reach: float = float(inventory_rules()["porter_reach"])
+	for n in followers():
+		if n.global_position.distance_to(at) > reach * 1.5:
+			continue
+		var nb: Dictionary = npc_bag(n)
+		for k in nb:
+			moved[k] = int(moved.get(k, 0)) + int(nb[k])
+		nb.clear()
+	for k in moved:
+		resources[k] = int(resources.get(k, 0)) + int(moved[k])
+	if not moved.is_empty():
+		resources_changed.emit()
+	return moved
+
+
+# ---------- ROMBONGAN: PERINTAH ----------
+## Order of follower [param npc]: "" (follow while the band wanders, stay home once
+## settled), "wait" (stay where told) or "follow" (follow even from the village).
+func band_order(npc: Node) -> String:
+	return str((npc.get("info") as Dictionary).get("band_order", ""))
+
+## Gives every follower the order [param order] ("", "wait" or "follow"); a waiting one
+## stays where it stands now.
+func order_band(order: String) -> void:
+	for n in followers():
+		var info: Dictionary = n.get("info")
+		info["band_order"] = order
+		if order == "wait":
+			info["wait_pos"] = n.global_position
+		if n.has_method("apply_band_order"):
+			n.apply_band_order()
+	band_changed.emit()
+
+## Sends every able follower within reach at [param beast]. Returns how many went.
+func order_attack(beast: Node2D) -> int:
+	var count: int = 0
+	for n in followers():
+		if n.get("is_wounded") == true or n.global_position.distance_to(beast.global_position) > 1100.0:
+			continue
+		if n.has_method("join_hunt"):
+			n.join_hunt(beast)
+			count += 1
+	return count
+
+## Calls every follower back from a fight.
+func order_stand_down() -> void:
+	for n in followers():
+		if n.has_method("stand_down"):
+			n.stand_down()
+
+## Whether a swing of the player's may hurt [param npc]: always with friendly fire on; with
+## it off, never their own followers and villagers.
+func may_strike(npc: Node) -> bool:
+	return friendly_fire or npc.get("is_recruited") != true
+
+## The number of people in the player's band or village, the player included.
+func band_size() -> int:
+	return 1 + followers().size()
 
 # ---------- BANGUNAN (era + teknologi) ----------
 # Mengembalikan "" jika terbuka, selain itu alasan terkunci.
@@ -300,6 +513,12 @@ func get_building_lock_reason(b_id: String) -> String:
 		var tech: Node = _tech()
 		if tech != null and not tech.is_tech_unlocked(req_tech):
 			return "Riset: %s" % tech.get_tech_name(req_tech)
+	# Big buildings take many hands: a lone wanderer raises only a fire and small shelters.
+	if bool(b.get("needs_village", false)) and not settled:
+		return "Perlu desa"
+	var need_people: int = int(b.get("min_people", 1))
+	if band_size() < need_people:
+		return "Perlu %d orang" % need_people
 	return ""
 
 func is_building_unlocked(b_id: String) -> bool:
@@ -315,11 +534,8 @@ func can_afford_building(b_id: String) -> bool:
 func purchase_building(b_id: String, cell: Vector2i) -> bool:
 	if not can_afford_building(b_id):
 		return false
-	var cost: Dictionary = buildings[b_id].get("cost", {})
-	for k in cost.keys():
-		resources[k] = int(resources[k]) - int(cost[k])
+	pay(buildings[b_id].get("cost", {}))
 	occupied_cells[cell] = b_id
-	resources_changed.emit()
 	return true
 
 # ---------- ERA ----------
@@ -357,9 +573,7 @@ func can_upgrade_era(path: String = PATH_LOGAM) -> bool:
 func upgrade_era(path: String = PATH_LOGAM) -> bool:
 	if not can_upgrade_era(path):
 		return false
-	var cost: Dictionary = get_era_cost(path)
-	for k in cost.keys():
-		resources[k] = int(resources[k]) - int(cost[k])
+	pay(get_era_cost(path))
 	current_era += 1
 	resources_changed.emit()
 	era_upgraded.emit()
@@ -526,6 +740,9 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"max_health": max_health,
 		"has_home_tent": has_home_tent,
 		"home_tent_pos": WorldGen.wrap_pos(home_tent_pos),
+		"settled": settled,
+		"settlement_pos": WorldGen.wrap_pos(settlement_pos),
+		"settlement_name": settlement_name,
 		"save_label": save_label,
 		"is_autosave": is_auto,
 		"timestamp": timestamp_str,
@@ -538,6 +755,8 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"player_pos": p_pos,
 		"current_era": current_era,
 		"resources": resources.duplicate(true),
+		"bag": bag.duplicate(true),
+		"friendly_fire": friendly_fire,
 		"unique_seen": unique_seen.duplicate(true),
 		"path_choices": path_choices.duplicate(true),
 		"occupied_cells": occupied_cells.duplicate(true),
@@ -632,6 +851,11 @@ func load_from_path(path: String) -> bool:
 
 	world_name = data.get("world_name", "Nusantara Purba")
 	world_seed = int(data.get("world_seed", 20260513))
+	# The world was made under its own ruleset; its peoples follow from that ruleset and the seed.
+	var saved_rs: String = str((data.get("ruleset", {}) as Dictionary).get("id", Rulesets.BASE_ID)) if data.get("ruleset") is Dictionary else Rulesets.BASE_ID
+	if saved_rs != "" and saved_rs != str(Rulesets.info.get("id", "")) and Rulesets.list_rulesets().has(saved_rs):
+		Rulesets.activate(saved_rs)
+	Rulesets.prepare_world(world_seed)
 	player_name = data.get("player_name", "Kepala Desa")
 	player_appearance = Rulesets.look_from_ids(data.get("player_appearance", { "kulit": 1, "rambut": 0, "gaya": 2, "wajah": 0, "baju": 0 }))
 	current_era = int(data.get("current_era", 0))
@@ -640,6 +864,10 @@ func load_from_path(path: String) -> bool:
 	var loaded_res: Dictionary = data.get("resources", {})
 	for k in loaded_res.keys():
 		resources[k] = int(loaded_res[k])
+	bag = {}
+	for k in (data.get("bag", {}) as Dictionary):
+		bag[str(k)] = int(data["bag"][k])
+	friendly_fire = bool(data.get("friendly_fire", true))
 	unique_seen = (data.get("unique_seen", {}) as Dictionary).duplicate(true)
 	path_choices = (data.get("path_choices", {}) as Dictionary).duplicate(true)
 	playtime_seconds = float(data.get("playtime", 0.0))
@@ -672,6 +900,10 @@ func load_from_path(path: String) -> bool:
 		has_home_tent = bool(data.get("has_home_tent", false))
 		var raw_tent: Variant = data.get("home_tent_pos", Vector2.ZERO)
 		home_tent_pos = raw_tent if raw_tent is Vector2 else Vector2.ZERO
+		settled = bool(data.get("settled", false))
+		var raw_set: Variant = data.get("settlement_pos", Vector2.ZERO)
+		settlement_pos = raw_set if raw_set is Vector2 else Vector2.ZERO
+		settlement_name = str(data.get("settlement_name", ""))
 		for v in _looks_in_profiles(Rulesets.dicts(data.get("villagers_data", [])), false):
 			villagers_data.append(v)
 		_npc_spawn_counter = int(data.get("npc_spawn_counter", villagers_data.size()))
@@ -779,9 +1011,14 @@ func heal_player(amount: int) -> void:
 func eat_food_to_heal() -> bool:
 	if is_dead or health >= max_health:
 		return false
-	if int(resources.get("makanan", 0)) < 2:
+	# The player eats from their own bag first, then from the village stock.
+	if get_resource("makanan") < 2:
 		return false
-	resources["makanan"] = int(resources["makanan"]) - 2
+	var from_bag: int = mini(2, int(bag.get("makanan", 0)))
+	bag["makanan"] = int(bag.get("makanan", 0)) - from_bag
+	if int(bag["makanan"]) <= 0:
+		bag.erase("makanan")
+	resources["makanan"] = int(resources.get("makanan", 0)) - (2 - from_bag)
 	resources_changed.emit()
 	heal_player(25)
 	return true
@@ -1052,6 +1289,7 @@ func affection_ctx() -> Dictionary:
 	return {
 		"cfg": Rulesets.affection(),
 		"pop": population,
+		"collectivism": Rulesets.collectivism(current_era),
 		"home_village": home_village_id(),
 		"village_relation": func(vid: String) -> int:
 			if vdm != null and vdm.villages.has(vid):
@@ -1166,6 +1404,396 @@ static func random_look(race: Dictionary, gender: String) -> Dictionary:
 	}
 	Rulesets.tag_race(look, race)
 	return look
+
+## Settlement rules (rules.json "settlement") over SETTLEMENT_DEFAULTS.
+func settlement_rules() -> Dictionary:
+	var s: Dictionary = SETTLEMENT_DEFAULTS.duplicate()
+	s.merge(Rulesets.rules().get("settlement", {}), true)
+	return s
+
+
+## The people who joined the player (living, not queued for deletion).
+func followers() -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc) and not npc.is_queued_for_deletion() and npc.get("is_recruited") == true \
+				and npc.get("_is_dead") != true:
+			out.append(npc)
+	return out
+
+
+## True when a recruited person with id [param npc_id] is alive in the world (their old
+## village must not spawn them a second time).
+func is_follower_id(npc_id: String) -> bool:
+	for f in followers():
+		if str(f.get("npc_id")) == npc_id:
+			return true
+	return false
+
+
+## Houses the player built within the settlement reach of [param at] (not a village's own).
+func player_houses_near(at: Vector2) -> Array[Node2D]:
+	var reach: float = float(settlement_rules()["house_reach"])
+	var out: Array[Node2D] = []
+	for b in get_tree().get_nodes_in_group("buildings"):
+		if not is_instance_valid(b) or b.is_queued_for_deletion() or not (b is Node2D):
+			continue
+		var bid: String = str(b.get("building_id"))
+		if bid != "tenda_purba" and str(buildings.get(bid, {}).get("kategori", "")) != "rumah":
+			continue
+		if _village_owned(b) or (b as Node2D).global_position.distance_to(at) > reach:
+			continue
+		out.append(b)
+	return out
+
+
+## True when [param b] belongs to an NPC village rather than to the player.
+# ============================== MARKET, JOBS, STATUES (town eras) ==============================
+## rules.json "market": lot size, base values in coins, rates.
+func market_rules() -> Dictionary:
+	return Rulesets.rules().get("market", {})
+
+
+## The market ("pasar") within the market's reach of [param at], or null.
+func market_near(at: Vector2) -> Node2D:
+	var reach: float = float(market_rules().get("reach", 240.0))
+	var best: Node2D = null
+	for b in get_tree().get_nodes_in_group("buildings"):
+		if b is Node2D and is_instance_valid(b) and str(b.get("building_id")) == "pasar":
+			var d: float = (b as Node2D).global_position.distance_to(at)
+			if d <= reach and (best == null or d < best.global_position.distance_to(at)):
+				best = b
+	return best
+
+
+## Resources a market deals in (those with a coin value).
+func market_goods() -> Array[String]:
+	var out: Array[String] = []
+	var vals: Dictionary = market_rules().get("values", {})
+	for rid in resource_ids():
+		if vals.has(rid):
+			out.append(rid)
+	return out
+
+
+## How much better the player's merchants make every deal (0 .. bonus x max).
+func merchant_bonus() -> float:
+	var m: Dictionary = market_rules()
+	var n: int = mini(people_with_job("pedagang").size(), int(m.get("merchant_bonus_max", 3)))
+	return float(n) * float(m.get("merchant_bonus", 0.05))
+
+
+## The village whose market [param market] is ("" for the player's own).
+func _market_village(market: Node) -> String:
+	if market == null:
+		return ""
+	return str(market.get_meta("owner_village_id", market.get_meta("village_id", "")))
+
+
+## Coins one lot of [param res] fetches (selling) or costs (buying) at [param market]. A
+## village market sells its own specialty cheaper.
+func market_price(res: String, selling: bool, market: Node) -> int:
+	var m: Dictionary = market_rules()
+	var value: float = float((m.get("values", {}) as Dictionary).get(res, 0)) * float(m.get("lot", 10))
+	if selling:
+		return maxi(1, int(floor(value * (float(m.get("sell_rate", 0.7)) + merchant_bonus()))))
+	var rate: float = float(m.get("buy_rate", 1.3)) - merchant_bonus()
+	var vid: String = _market_village(market)
+	if vid != "" and str((VillageDiplomacyManager.villages.get(vid, {}) as Dictionary).get("specialty", "")) == res:
+		rate *= 1.0 - float(m.get("specialty_discount", 0.25))
+	return maxi(1, int(ceil(value * rate)))
+
+
+## Sells (or buys) one lot of [param res] at [param market]. Goods come from the village stock
+## first, then the bag (pay); bought goods and coins go to the village stock. {ok, msg}.
+func market_trade(res: String, selling: bool, market: Node) -> Dictionary:
+	var lot: int = int(market_rules().get("lot", 10))
+	var price: int = market_price(res, selling, market)
+	if selling:
+		if get_resource(res) < lot:
+			return {"ok": false, "msg": "%s kurang: perlu %d." % [resource_name(res), lot]}
+		pay({res: lot})
+		add_resource("koin", price)
+		return {"ok": true, "msg": "Terjual %d %s: +%d koin." % [lot, resource_name(res), price]}
+	if get_resource("koin") < price:
+		return {"ok": false, "msg": "Koin kurang: perlu %d." % price}
+	pay({"koin": price})
+	add_resource(res, lot)
+	return {"ok": true, "msg": "Dibeli %d %s: -%d koin." % [lot, resource_name(res), price]}
+
+
+## rules.json "jobs": id -> {name, desc, buildings?, tech?, ...}.
+func jobs() -> Dictionary:
+	return Rulesets.rules().get("jobs", {})
+
+
+## The job [param npc] works ("" none): shown in what they wear.
+func job_of(npc: Node) -> String:
+	var app: Variant = npc.get("appearance")
+	return str((app as Dictionary).get("kerja", "")) if app is Dictionary else ""
+
+
+## The player's people (recruited, alive) who work [param job].
+func people_with_job(job: String) -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	for n in followers():
+		if job_of(n) == job:
+			out.append(n)
+	return out
+
+
+## True when the player owns a standing building with an id in [param ids].
+func owns_building(ids: Array) -> bool:
+	for b in get_tree().get_nodes_in_group("buildings"):
+		if is_instance_valid(b) and str(b.get("building_id")) in ids and not _village_owned(b):
+			return true
+	return false
+
+
+## Whether the player can give out [param job] now: {ok, msg}.
+func job_check(job: String) -> Dictionary:
+	var jd: Dictionary = jobs().get(job, {})
+	if jd.is_empty():
+		return {"ok": false, "msg": "Pekerjaan tidak dikenal."}
+	var era_min: int = int(Rulesets.rules().get("jobs_era", 0))
+	if current_era < era_min:
+		return {"ok": false, "msg": "Belum ada sebelum %s." % era_names[clampi(era_min, 0, era_names.size() - 1)]}
+	var need: Array = jd.get("buildings", [])
+	if not need.is_empty() and not owns_building(need):
+		var names: Array[String] = []
+		for id in need:
+			names.append(str((buildings.get(str(id), {}) as Dictionary).get("nama", id)))
+		return {"ok": false, "msg": "Butuh %s milikmu." % " atau ".join(names)}
+	var tech_id: String = str(jd.get("tech", ""))
+	var tech: Node = _tech()
+	if tech_id != "" and tech != null and not tech.is_tech_unlocked(tech_id):
+		return {"ok": false, "msg": "Butuh riset %s." % tech_id.capitalize()}
+	return {"ok": true, "msg": ""}
+
+
+## Gives [param npc] [param job] ("" takes it away); their clothes change to show it. {ok, msg}.
+func assign_job(npc: Node, job: String) -> Dictionary:
+	var app: Dictionary = npc.get("appearance")
+	var name_s: String = str(npc.get("npc_name"))
+	if job == "":
+		app.erase("kerja")
+		npc.set("_last_tex_key", "")
+		band_changed.emit()
+		return {"ok": true, "msg": "%s kembali bekerja seperti biasa." % name_s}
+	var chk: Dictionary = job_check(job)
+	if not chk["ok"]:
+		return chk
+	app["kerja"] = job
+	npc.set("_last_tex_key", "")
+	band_changed.emit()
+	return {"ok": true, "msg": "%s kini menjadi %s." % [name_s, str((jobs()[job] as Dictionary).get("name", job))]}
+
+
+## How hard [param npc] hits, as a multiple of a villager's blow (soldiers hit harder).
+func job_damage_mult(npc: Node) -> float:
+	return float((jobs().get(job_of(npc), {}) as Dictionary).get("damage_mult", 1.0))
+
+
+## The share of a blow [param npc] takes (soldiers are tougher: hp_bonus on top of 100).
+func job_toughness(npc: Node) -> float:
+	var bonus: float = float((jobs().get(job_of(npc), {}) as Dictionary).get("hp_bonus", 0))
+	return 100.0 / (100.0 + bonus)
+
+
+## The share taken off research costs by the player's scholars (needs an academy or
+## university of the player's own).
+func research_discount() -> float:
+	var jd: Dictionary = jobs().get("cendekiawan", {})
+	if jd.is_empty() or not owns_building(jd.get("buildings", [])):
+		return 0.0
+	return minf(float(jd.get("discount_max", 0.4)), float(people_with_job("cendekiawan").size()) * float(jd.get("research_discount", 0.08)))
+
+
+## [param cost] with the scholars' discount applied.
+func discounted(cost: Dictionary) -> Dictionary:
+	var d: float = research_discount()
+	if d <= 0.0:
+		return cost
+	var out: Dictionary = {}
+	for k in cost:
+		out[k] = maxi(1, int(round(float(cost[k]) * (1.0 - d))))
+	return out
+
+
+## Subjects a sculptor can carve: id -> [label, statue pose].
+const STATUE_SUBJECTS: Dictionary = {
+	"pemimpin": ["Patung Dirimu", 0],
+	"pejuang": ["Patung Pejuang", 1],
+	"leluhur": ["Patung Leluhur", 2],
+}
+
+
+## Sculptor [param npc] carves a statue of [param subject] (STATUE_SUBJECTS) beside them,
+## paid in stone from the village stock and the bag. {ok, msg}.
+func carve_statue(npc: Node2D, subject: String) -> Dictionary:
+	if job_of(npc) != "pemahat":
+		return {"ok": false, "msg": "%s bukan pemahat." % str(npc.get("npc_name"))}
+	var cost: Dictionary = (jobs().get("pemahat", {}) as Dictionary).get("statue_cost", {"batu": 80})
+	if not has_resources(cost):
+		return {"ok": false, "msg": "Batu kurang: perlu %d." % int(cost.get("batu", 0))}
+	var wm: Node = get_tree().get_first_node_in_group("world_manager")
+	var foot: Rect2 = CityArt.FOOT["patung"]
+	var spot: Variant = null
+	for k in 24:
+		var a: float = float(k) * 0.9
+		var p: Vector2 = npc.global_position + Vector2(cos(a), sin(a) * 0.7) * (60.0 + float(k) * 8.0)
+		# room above too: a statue stands tall, and must not hide behind another
+		var rect := Rect2(p + foot.position, foot.size).grow_individual(14, 80, 14, 14)
+		var free: bool = true
+		if wm != null:
+			for o in wm.building_footprints(p, 120.0):
+				if o.intersects(rect):
+					free = false
+					break
+		if free:
+			spot = p
+			break
+	if spot == null:
+		return {"ok": false, "msg": "Tidak ada tempat lapang untuk patung di dekat %s." % str(npc.get("npc_name"))}
+	pay(cost)
+	var pose: int = int((STATUE_SUBJECTS.get(subject, ["", 0]) as Array)[1])
+	var variant: int = pose + (3 if current_era >= 5 else 0)
+	var b := StaticBody2D.new()
+	b.set_script(load("res://scenes/world/Building.gd"))
+	b.building_id = "patung"
+	b.set_meta("variant", variant)
+	b.global_position = spot
+	get_tree().current_scene.add_child(b)
+	if wm != null and wm.has_method("register_building"):
+		wm.register_building("patung", spot, Vector2i(int(spot.x / 16.0), int(spot.y / 16.0)), {"variant": variant})
+	var label: String = str((STATUE_SUBJECTS.get(subject, ["Patung"]) as Array)[0])
+	return {"ok": true, "msg": "%s selesai memahat %s." % [str(npc.get("npc_name")), label.to_lower()]}
+
+
+func _village_owned(b: Node) -> bool:
+	for gname in b.get_groups():
+		if str(gname).begins_with("village_entity_"):
+			return true
+	return false
+
+
+## The house position follower [param npc] was given; null when it has none.
+func house_of(npc: Node) -> Variant:
+	var hp: Variant = (npc.get("info") as Dictionary).get("house_pos", null)
+	return hp if hp is Vector2 else null
+
+
+## The follower living in [param house]; null when it is free.
+func house_owner(house: Node2D) -> Node:
+	for n in followers():
+		var hp: Variant = house_of(n)
+		if hp is Vector2 and (hp as Vector2).distance_to(house.global_position) < 8.0:
+			return n
+	return null
+
+
+## The player's houses within reach of [param at] that nobody lives in, nearest first.
+func free_houses_near(at: Vector2) -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	for h in player_houses_near(at):
+		if house_owner(h) == null:
+			out.append(h)
+	out.sort_custom(func(a: Node2D, b: Node2D) -> bool: return a.global_position.distance_to(at) < b.global_position.distance_to(at))
+	return out
+
+
+## Gives follower [param npc] the free house of the player's nearest to the player:
+## {ok, msg}. In a village they move in at once; a wandering band's follower moves in when
+## the village is founded there.
+func assign_house(npc: Node) -> Dictionary:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var at: Vector2 = player.global_position if player != null else (npc as Node2D).global_position
+	var free: Array[Node2D] = free_houses_near(at)
+	var nm: String = str(npc.get("npc_name"))
+	if free.is_empty():
+		return {"ok": false, "msg": "Tidak ada rumah kosong di dekatmu. Bangun Tenda Purba, Rumah Purba, atau Gubuk Kayu dulu [B]."}
+	var house: Node2D = free[0]
+	var info: Dictionary = npc.get("info")
+	info["house_pos"] = house.global_position
+	var bname: String = str(buildings.get(str(house.get("building_id")), {}).get("nama", "rumah"))
+	var msg: String
+	if settled or band_order(npc) == "wait":
+		npc.set("home_anchor_pos", house.global_position + Vector2(0.0, 40.0))
+		if band_order(npc) == "wait":
+			info["wait_pos"] = house.global_position + Vector2(0.0, 40.0)
+		msg = "%s kini tinggal di %s itu." % [nm, bname]
+	else:
+		msg = "%s mendapat %s itu. Ia akan menempatinya saat desa didirikan di sini." % [nm, bname]
+	villagers_changed.emit()
+	return {"ok": true, "msg": msg}
+
+
+## Takes follower [param npc]'s house back.
+func release_house(npc: Node) -> void:
+	(npc.get("info") as Dictionary).erase("house_pos")
+	villagers_changed.emit()
+
+
+## Followers whose house stands within reach of [param at].
+func _housed_near(at: Vector2) -> int:
+	var reach: float = float(settlement_rules()["house_reach"])
+	var n: int = 0
+	for f in followers():
+		var hp: Variant = house_of(f)
+		if hp is Vector2 and (hp as Vector2).distance_to(at) <= reach:
+			n += 1
+	return n
+
+
+## Whether the band may found a village at [param at]: {ok, msg, followers, houses, need}.
+## It takes [code]min_followers[/code] followers, and a house built here for each of them.
+func can_found_village(at: Vector2) -> Dictionary:
+	var need: int = int(settlement_rules()["min_followers"])
+	var nf: int = followers().size()
+	var nh: int = _housed_near(at) + free_houses_near(at).size()
+	var r := {"ok": false, "msg": "", "followers": nf, "houses": nh, "need": need}
+	if settled:
+		r["msg"] = "Kamu sudah menetap di Desa %s." % settlement_name
+	elif nf < need:
+		r["msg"] = "Butuh %d pengikut untuk mendirikan desa (sekarang %d). Ajak orang bergabung dulu." % [need, nf]
+	elif nh < nf:
+		r["msg"] = "Setiap pengikut butuh rumah di sini: %d rumah untuk %d pengikut. Bangun %d lagi di dekatmu." % [nh, nf, nf - nh]
+	else:
+		r["ok"] = true
+		r["msg"] = "Tanah ini siap: %d pengikut, %d rumah." % [nf, nh]
+	return r
+
+
+## The band settles at [param at] as village [param village_name]: every follower moves
+## into one of the houses built there and stops following. Returns can_found_village's
+## answer (unchanged when it is not ok).
+func found_village(at: Vector2, village_name: String) -> Dictionary:
+	var r: Dictionary = can_found_village(at)
+	if not bool(r["ok"]):
+		return r
+	# Each follower moves into the house they were given here, the rest into the free ones.
+	var reach: float = float(settlement_rules()["house_reach"])
+	var free: Array[Node2D] = free_houses_near(at)
+	var folk: Array[Node2D] = followers()
+	var centre := Vector2.ZERO
+	for f in folk:
+		var hp: Variant = house_of(f)
+		if not (hp is Vector2 and (hp as Vector2).distance_to(at) <= reach) and not free.is_empty():
+			hp = free.pop_front().global_position
+			(f.get("info") as Dictionary)["house_pos"] = hp
+		if hp is Vector2:
+			f.set("home_anchor_pos", (hp as Vector2) + Vector2(0.0, 40.0))
+			centre += hp
+		(f.get("info") as Dictionary)["band_order"] = ""
+	centre /= float(maxi(1, folk.size()))
+	settled = true
+	settlement_pos = centre
+	settlement_name = village_name.strip_edges() if village_name.strip_edges() != "" else "Desa Baru"
+	settlement_founded.emit(settlement_pos, settlement_name)
+	villagers_changed.emit()
+	r["msg"] = "Desa %s berdiri! %d keluarga kini menetap di rumah masing-masing." % [settlement_name, folk.size()]
+	return r
+
 
 func get_recruited_villager_count() -> int:
 	var count: int = 0

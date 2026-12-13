@@ -173,7 +173,7 @@ func refresh() -> void:
 	for t in _techs:
 		var id: String = str(t["id"])
 		var view: TechNodeView = _nodes[id]
-		view.set_visual_state(_state_of(t), GameManager.has_resources(t["cost"]))
+		view.set_visual_state(_state_of(t), GameManager.has_resources(_sys.tech_cost(t)))
 	for e in _edges:
 		var from_done: bool = _sys.is_tech_unlocked(str(e["from"]))
 		var to_done: bool = _sys.is_tech_unlocked(str(e["to"]))
@@ -482,7 +482,7 @@ func _explain_block(tech_id: String, base_reason: String) -> String:
 	if not missing_techs.is_empty():
 		parts.append("%s: %s" % [TXT_NEED_TECH, ", ".join(missing_techs)])
 	var missing_res: Array[String] = []
-	var cost: Dictionary = t["cost"]
+	var cost: Dictionary = _sys.tech_cost(t)
 	for k in cost.keys():
 		var lack: int = int(cost[k]) - GameManager.get_resource(str(k))
 		if lack > 0:
@@ -716,7 +716,7 @@ func _tech_tooltip_text(tech_id: String, allow_terms: bool) -> String:
 	lines.append("")
 
 	# Biaya (hijau = mampu, merah = kurang; tambahan teks "punya N" agar tidak hanya warna)
-	var cost: Dictionary = t["cost"]
+	var cost: Dictionary = _sys.tech_cost(t)
 	var cost_parts: Array[String] = []
 	for k in cost.keys():
 		var rid: String = str(k)

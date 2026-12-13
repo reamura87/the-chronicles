@@ -7,9 +7,15 @@ extends Node
 @export var base_work_interval: float = 1.35
 @export var base_work_damage: int = 3
 
+## Set for a villager of a village of the world (VillageDiplomacyManager): it works the
+## land round its own village, for its village's stores, and only while that village needs
+## more (VillageDiplomacyManager.village_wants). Empty = a worker of the player's village.
+var village_id: String = ""
+
 var _owner_body: Node2D
 var _target: Node2D
 var _work_timer: float = 0.0
+var _rethink: float = 0.0
 
 func _ready() -> void:
 	_owner_body = get_parent() as Node2D
@@ -27,6 +33,10 @@ func _physics_process(delta: float) -> void:
 	if _owner_body.has_method("is_on_strike") and _owner_body.call("is_on_strike") == true:
 		return
 	if _owner_body.has_method("is_healing") and _owner_body.call("is_healing") == true:
+		return
+
+	if village_id != "":
+		_work_for_village(delta)
 		return
 
 	var sys := _get_tech_system()
@@ -98,6 +108,60 @@ func _find_nearest_resource() -> Node2D:
 			best_dist = d
 			best = node
 	return best
+
+## A world village's worker: pick what the village lacks most near home, walk there (the
+## villager's own movement carries it: owner._work_vel), and work it for the village.
+func _work_for_village(delta: float) -> void:
+	var body := _owner_body
+	if body.get("_is_player_near") == true:
+		body.set("_work_vel", Vector2.ZERO)
+		return
+	_rethink -= delta
+	if not is_instance_valid(_target) or _target.get("is_depleted") == true or _rethink <= 0.0:
+		_rethink = 6.0
+		var want: String = VillageDiplomacyManager.village_wants(village_id)
+		_target = _nearest_for_village(want) if want != "" else null
+		if _target == null:
+			body.set("_work_vel", Vector2.ZERO)
+			return
+	var to_target: Vector2 = _target.global_position - body.global_position
+	if to_target.length() > work_range:
+		body.set("_work_vel", to_target.normalized() * move_speed)
+		return
+	body.set("_work_vel", Vector2.ZERO)
+	_work_timer -= delta
+	if _work_timer > 0.0:
+		return
+	_work_timer = base_work_interval
+	if body.has_method("_face_towards"):
+		body.call("_face_towards", _target.global_position)
+	body.set("sedang_aksi", true)
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(body):
+			body.set("sedang_aksi", false))
+	if _target.has_method("harvest_for"):
+		var vid: String = village_id
+		_target.harvest_for(base_work_damage, func(res: String, n: int) -> void:
+			VillageDiplomacyManager.village_gain(vid, res, n))
+
+
+func _nearest_for_village(want: String) -> Node2D:
+	var home: Vector2 = VillageDiplomacyManager.village_center(village_id)
+	var reach: float = VillageDiplomacyManager.gather_reach()
+	var best: Node2D = null
+	var best_d: float = INF
+	for node in get_tree().get_nodes_in_group("res_" + want):
+		if not is_instance_valid(node) or not (node is Node2D) or node.get("is_depleted") == true:
+			continue
+		var p: Vector2 = (node as Node2D).global_position
+		if p.distance_to(home) > reach:
+			continue
+		var d: float = _owner_body.global_position.distance_to(p)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best
+
 
 func _get_tech_system() -> Node:
 	if has_node("/root/SurvivalTechSystem"):

@@ -83,8 +83,34 @@ const SPECIES_CONFIG: Dictionary = {
 	"harimau": {
 		"nama": "Harimau Gigi Pedang", "hostile": true, "hp": 110, "speed": 48.0, "chase": 114.0,
 		"dmg": 22, "aggro": 148.0, "food_min": 7, "food_max": 10, "radius": 14.0
+	},
+	# Ice-age megafauna (eras up to "era_max"): far too strong for one hunter; a band hunts
+	# them together. "temper" defend = calm until hurt, then it and its herd charge.
+	"mamut": {
+		"nama": "Mamut Berbulu", "hostile": false, "temper": "defend", "mega": true, "era_max": 1,
+		"hp": 480, "speed": 24.0, "chase": 74.0, "dmg": 22, "aggro": 60.0,
+		"food_min": 28, "food_max": 36, "radius": 26.0, "herd": 2, "cry": "fauna_babi", "cry_pitch": 0.5
+	},
+	"badak_berbulu": {
+		"nama": "Badak Berbulu", "hostile": false, "temper": "defend", "mega": true, "era_max": 1,
+		"hp": 360, "speed": 26.0, "chase": 96.0, "dmg": 24, "aggro": 60.0,
+		"food_min": 18, "food_max": 24, "radius": 20.0, "herd": 0, "cry": "fauna_babi", "cry_pitch": 0.62
+	},
+	"beruang_gua": {
+		"nama": "Beruang Gua", "hostile": true, "mega": true, "era_max": 1,
+		"hp": 320, "speed": 30.0, "chase": 90.0, "dmg": 26, "aggro": 130.0,
+		"food_min": 14, "food_max": 20, "radius": 18.0, "herd": 0, "cry": "fauna_harimau", "cry_pitch": 0.6
+	},
+	"singa_gua": {
+		"nama": "Singa Gua", "hostile": true, "mega": true, "era_max": 1,
+		"hp": 220, "speed": 40.0, "chase": 116.0, "dmg": 22, "aggro": 150.0,
+		"food_min": 10, "food_max": 14, "radius": 14.0, "herd": 0, "cry": "fauna_harimau", "cry_pitch": 0.8
 	}
 }
+## How far the player's followers come running when the player strikes a beast.
+const HUNT_CALL_RADIUS: float = 600.0
+## Share of a hit's knockback a megafauna feels (they barely budge).
+const MEGA_KNOCKBACK: float = 0.15
 
 const VARIANT_TINTS: Array[Color] = [
 	Color(1.0, 1.0, 1.0, 1.0),
@@ -117,7 +143,8 @@ func _ready() -> void:
 	if not has_meta("spawn_rolled"):
 		set_meta("spawn_rolled", true)
 		var init_cfg: Dictionary = SPECIES_CONFIG.get(species_id, SPECIES_CONFIG["kelinci"])
-		if bool(init_cfg.get("hostile", false)) and randf() < HOSTILE_DOWNGRADE_CHANCE:
+		if bool(init_cfg.get("hostile", false)) and not bool(init_cfg.get("mega", false)) \
+				and randf() < HOSTILE_DOWNGRADE_CHANCE:
 			species_id = _pick_non_hostile_species()
 
 	add_to_group("fauna")
@@ -134,6 +161,11 @@ func _ready() -> void:
 	chase_speed = float(cfg["chase"])
 	attack_damage = int(cfg["dmg"])
 	aggro_range = float(cfg["aggro"])
+	# Livestock (meta "pen_center", "pen_radius"): kept by a village, tame, and stays in its pen.
+	if has_meta("pen_center"):
+		is_hostile = false
+		aggro_range = 28.0
+		species_name = "%s Ternak" % species_name.split(" ")[0]
 	if is_hostile:
 		# Small group so villagers can find beasts without scanning all of "fauna" (story-010).
 		add_to_group("fauna_hostile")
@@ -142,6 +174,9 @@ func _ready() -> void:
 	food_drop_max = int(cfg["food_max"])
 
 	var size_var: float = float(get_meta("size_var", randf_range(0.90, 1.15)))
+	if bool(cfg.get("mega", false)):
+		size_var = 0.92 + (size_var - 0.9) * 0.4   # giants vary little
+		add_to_group("megafauna")
 	var tint_idx: int = int(get_meta("tint_var", randi() % VARIANT_TINTS.size()))
 
 	sprite = Sprite2D.new()
@@ -165,6 +200,9 @@ func _ready() -> void:
 	hp_bg = ColorRect.new()
 	hp_bg.size = Vector2(28, 4)
 	hp_bg.position = Vector2(-14, bar_y)
+	if bool(cfg.get("mega", false)):
+		hp_bg.scale = Vector2(2.0, 1.0)
+		hp_bg.position.x = -28.0
 	hp_bg.color = Color(0.1, 0.1, 0.1, 0.85)
 	hp_bg.visible = false
 	add_child(hp_bg)
@@ -186,7 +224,8 @@ func _ready() -> void:
 	_ai_timer = randf_range(0.5, 2.5)
 
 	# Perbanyak kawanan hewan non-buas di sekitar titik spawn
-	if not is_hostile and not has_meta("is_herd_mate"):
+	if not is_hostile and not has_meta("is_herd_mate") and not has_meta("pen_center") \
+			and int(cfg.get("herd", 1)) > 0:
 		_spawn_herd_companions()
 
 func _refresh_wounds() -> void:
@@ -211,6 +250,9 @@ func _spawn_herd_companions() -> void:
 		return
 
 	var extra_count: int = 2 if (species_id in ["kelinci", "ayam"] and randf() < 0.65) else 1
+	var herd_cfg: Dictionary = SPECIES_CONFIG.get(species_id, {})
+	if bool(herd_cfg.get("mega", false)):
+		extra_count = randi_range(1, int(herd_cfg.get("herd", 1)))
 	var own_script: Script = get_script()
 	var packed: PackedScene = load(scene_file_path) as PackedScene if scene_file_path != "" else null
 
@@ -278,7 +320,11 @@ func _physics_process(delta: float) -> void:
 		else:
 			if _should_reset_aggro():
 				_was_aggro = false
+				if str(SPECIES_CONFIG.get(species_id, {}).get("temper", "")) == "defend":
+					_calm_down()
 			desired_vel = _process_wander(delta)
+	elif _is_calm_giant():
+		desired_vel = _process_wander(delta)   # a calm giant ignores people until hurt
 	elif is_instance_valid(_cached_player) and not GameManager.is_dead:
 		var to_player: Vector2 = _cached_player.global_position - global_position
 		var dist: float = to_player.length()
@@ -297,6 +343,12 @@ func _physics_process(delta: float) -> void:
 	if alert_lbl:
 		alert_lbl.visible = show_alert
 
+	if has_meta("pen_center"):
+		# the fence holds them: past the pen's edge they turn back in
+		var to_c: Vector2 = (get_meta("pen_center") as Vector2) - global_position
+		if to_c.length() > float(get_meta("pen_radius", 20.0)):
+			desired_vel = to_c.normalized() * move_speed
+			_wander_dir = Vector2.ZERO
 	velocity = desired_vel + _knockback_vel
 	_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO, 320.0 * delta)
 	move_and_slide()
@@ -350,7 +402,8 @@ func _choose_hostile_target(delta: float) -> Node2D:
 		var vd: float = global_position.distance_to(_villager_target.global_position)
 		if vd <= aggro_range:
 			if _villager_target.get("is_wounded") == true:
-				if best == null:
+				# a defending giant leaves the fallen alone; predators do not
+				if best == null and str(SPECIES_CONFIG.get(species_id, {}).get("temper", "")) != "defend":
 					best = _villager_target
 			elif vd < best_dist:
 				best = _villager_target
@@ -403,7 +456,48 @@ func _play_alert_cry(pitch_min: float, pitch_max: float, extra_db: float) -> voi
 func _play_fauna_sfx(pitch_min: float = 0.92, pitch_max: float = 1.10, extra_db: float = 0.0) -> void:
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
-		am.play_sfx_at("fauna_" + species_id, global_position, randf_range(pitch_min, pitch_max), AudioManager.FAUNA_DB + extra_db)
+		var cfg: Dictionary = SPECIES_CONFIG.get(species_id, {})
+		var cry: String = str(cfg.get("cry", "fauna_" + species_id))
+		var pm: float = float(cfg.get("cry_pitch", 1.0))
+		am.play_sfx_at(cry, global_position, randf_range(pitch_min, pitch_max) * pm, AudioManager.FAUNA_DB + extra_db)
+
+
+## True for a "defend" giant (mammoth, woolly rhino) that has not been provoked yet.
+func _is_calm_giant() -> bool:
+	return not is_hostile and str(SPECIES_CONFIG.get(species_id, {}).get("temper", "")) == "defend"
+
+
+## A provoked giant turns on whoever is near, and so does its herd close by.
+func _enrage(call_herd: bool = true) -> void:
+	if is_hostile or _is_dying:
+		return
+	is_hostile = true
+	aggro_range = 260.0
+	add_to_group("fauna_hostile")
+	if hp_fill:
+		hp_fill.color = Color("#ef4444")
+	_play_alert_cry(0.9, 1.0, 3.0)
+	if call_herd:
+		for other in get_tree().get_nodes_in_group("megafauna"):
+			if other != self and is_instance_valid(other) and other.get("species_id") == species_id \
+					and (other as Node2D).global_position.distance_to(global_position) < 320.0:
+				other.call("_enrage", false)
+
+
+## A defending giant with no one standing against it any more settles back to grazing.
+func _calm_down() -> void:
+	is_hostile = false
+	aggro_range = float(SPECIES_CONFIG[species_id]["aggro"])
+	remove_from_group("fauna_hostile")
+	if hp_fill:
+		hp_fill.color = Color("#4ade80")
+
+
+## The player struck this beast: their followers (and settled villagers) close by join in.
+func _call_the_hunt() -> void:
+	for f in GameManager.followers():
+		if f.global_position.distance_to(global_position) < HUNT_CALL_RADIUS and f.has_method("join_hunt"):
+			f.call("join_hunt", self)
 
 func _process_wander(delta: float) -> Vector2:
 	_ai_timer -= delta
@@ -433,7 +527,12 @@ func take_damage(amount: int, attacker_pos: Vector2) -> void:
 		return
 	hp = maxi(0, hp - amount)
 	_hurt_timer = 0.18
-	_knockback_vel = (global_position - attacker_pos).normalized() * 145.0
+	var mega: bool = bool(SPECIES_CONFIG.get(species_id, {}).get("mega", false))
+	_knockback_vel = (global_position - attacker_pos).normalized() * 145.0 * (MEGA_KNOCKBACK if mega else 1.0)
+	if _is_calm_giant():
+		_enrage()
+	if is_instance_valid(_cached_player) and attacker_pos.distance_to(_cached_player.global_position) < 48.0:
+		_call_the_hunt()
 	_play_fauna_sfx(1.12, 1.28, 1.5)
 	
 	var hit_dir: Vector2 = (global_position - attacker_pos).normalized()
@@ -442,7 +541,7 @@ func take_damage(amount: int, attacker_pos: Vector2) -> void:
 		BloodFX.decal(get_parent(), global_position + hit_dir * 10.0, 0.6)
 	_refresh_wounds()
 
-	if not is_hostile:
+	if not is_hostile and not mega:
 		_wander_dir = (global_position - attacker_pos).normalized()
 		_ai_timer = 3.0
 	else:
@@ -507,3 +606,8 @@ func _spawn_food_drops(total_food: int) -> void:
 		drop.position = death_pos
 		root_scene.add_child(drop)
 		drop.setup(death_pos, val, spread)
+		if i == 0:
+			# The first cut also carries the hide and bones (rules.json inventory).
+			var inv: Dictionary = GameManager.inventory_rules()
+			drop.set("extra", {"kulit": int(floor(float(total_food) * float(inv["kulit_per_food"]))),
+				"tulang": int(floor(float(total_food) * float(inv["tulang_per_food"])))})

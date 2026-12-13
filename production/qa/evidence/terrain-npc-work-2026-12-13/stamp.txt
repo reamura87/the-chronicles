@@ -1,0 +1,9 @@
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd 532e89a37aba6c35fc55535286ff572798992205
+Reviewed-Content-Hash: scenes/world/EnvironmentFX.gd 6205dcbfa8c7f35de0e8c8aefea3f816d008d87d
+Reviewed-Content-Hash: shaders/cliff_world.gdshader c21a81fd4907aa25e76e639920db0df061039895
+Reviewed-Content-Hash: scenes/world/VillagerWorker.gd 94b69390fd12d064d4e010c8f1e81d4844660a22
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 33d2be1ead26540e59d60f3632512efefb49c367
+Reviewed-Content-Hash: scenes/world/ResourceNode.gd fff6ee3c74a0e78e3703ff6fa1fbe9a54abadcd5
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd dbce4e4a01f5b71913012a9290558f99f2df5727
+Reviewed-Content-Hash: sim/world/village_growth.gd 3a388ec0cb8ed8dd50a60ec976e19eaaea3142dc
+Reviewed-Content-Hash: scenes/world/TerrainEditArt.gd 11e811c8e1c745720f4288a4a52e0bc9ec587349

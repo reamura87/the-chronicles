@@ -35,6 +35,11 @@ var _hurt_flash_timer: float = 0.0
 var _need_popup_cd: float = 0.0
 var _action_used_tool: bool = false   # ayunan terakhir = panen (tampilkan alat), bukan serangan
 var _factory_has_held: int = -1
+## The ground work the action key does now ("" = the usual swing): TerrainEdits.KINDS,
+## chosen with G (WORK_ORDER). Shown by a marker on the tile in front.
+var _work_kind: String = ""
+var _work_marker: Sprite2D = null
+const WORK_ORDER: Array[String] = ["", "parit", "gundukan", "ladang", "bibit"]
 
 static var _chief_tex_cache: Dictionary = {}
 
@@ -51,6 +56,7 @@ func _ready() -> void:
 
 	if GameManager.has_signal("player_respawned"):
 		GameManager.player_respawned.connect(_on_player_respawned)
+	GameManager.bag_full.connect(_on_bag_full)
 
 	var old_shadow := get_node_or_null("Shadow")
 	if old_shadow:
@@ -212,6 +218,66 @@ func _on_era_changed(_arg1 = null) -> void:
 	_last_tex_key = ""
 	_update_visual()
 
+var _deposit_timer: float = 0.0
+var _bag_full_cd: float = 0.0
+
+## Standing near one of the player's storage places (a campfire, a tent, the granary, or
+## the village) puts what they and the followers near carry into the village stock.
+func _auto_deposit(delta: float) -> void:
+	_bag_full_cd -= delta
+	_deposit_timer -= delta
+	if _deposit_timer > 0.0:
+		return
+	_deposit_timer = 0.8
+	if GameManager.bag.is_empty() and not _band_carries():
+		return
+	var spot: Variant = GameManager.storage_near(global_position)
+	if spot == null:
+		return
+	var moved: Dictionary = GameManager.deposit_bags(global_position)
+	if moved.is_empty():
+		return
+	var parts: Array[String] = []
+	for k in moved:
+		parts.append("%d %s" % [int(moved[k]), GameManager.resource_name(str(k))])
+	_spawn_gather_popup("Disimpan: " + ", ".join(parts), global_position + Vector2(0, -46), Color("#86efac"), true)
+
+
+func _band_carries() -> bool:
+	for n in GameManager.followers():
+		if not GameManager.npc_bag(n).is_empty():
+			return true
+	return false
+
+
+func _on_bag_full(_res_type: String, _lost: int) -> void:
+	if _bag_full_cd > 0.0:
+		return
+	_bag_full_cd = 4.0
+	_show_need_popup("Tas penuh! Simpan dulu di api unggun, tenda, atau desamu.")
+
+
+## Picks the beast nearest [param at] (within 80 px) for the band to attack.
+func _order_attack_at(at: Vector2) -> void:
+	GameManager.band_target_mode = false
+	var best: Node2D = null
+	var best_d: float = 80.0
+	for f in get_tree().get_nodes_in_group("fauna"):
+		if not is_instance_valid(f) or f.is_queued_for_deletion() or not f.has_method("is_alive") or f.call("is_alive") != true:
+			continue
+		var d: float = (f as Node2D).global_position.distance_to(at)
+		if d < best_d:
+			best_d = d
+			best = f
+	if best == null:
+		_show_need_popup("Tidak ada hewan di situ. Perintah dibatalkan.")
+		GameManager.band_changed.emit()
+		return
+	var n: int = GameManager.order_attack(best)
+	_spawn_gather_popup("%d pengikut menyerang!" % n if n > 0 else "Tak ada pengikut yang bisa menyerang.", best.global_position + Vector2(0, -40), Color("#fca5a5"))
+	GameManager.band_changed.emit()
+
+
 func _physics_process(delta: float) -> void:
 	if GameManager.is_dead:
 		velocity = Vector2.ZERO
@@ -219,6 +285,8 @@ func _physics_process(delta: float) -> void:
 
 	if _attack_cd > 0.0:
 		_attack_cd -= delta
+	_auto_deposit(delta)
+	_update_work_marker()
 	if _need_popup_cd > 0.0:
 		_need_popup_cd -= delta
 	if _invuln_timer > 0.0:
@@ -349,12 +417,30 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _is_tech_panel_open():
 		return   # panel Crafting/Teknologi terbuka: jangan menyerang
 
+	# Picking a target for the band: the next click names it; right click or Esc cancels.
+	if GameManager.band_target_mode:
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_order_attack_at(get_global_mouse_position())
+			else:
+				GameManager.band_target_mode = false
+				GameManager.band_changed.emit()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			GameManager.band_target_mode = false
+			GameManager.band_changed.emit()
+			get_viewport().set_input_as_handled()
+			return
+
 	var do_action: bool = false
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_SPACE, KEY_F]:
 			do_action = true
 		elif event.keycode == KEY_H:
 			GameManager.eat_food_to_heal()
+		elif event.keycode == KEY_G:
+			_cycle_work()
 		elif event.keycode == KEY_Q:
 			var tech_q: Node = _tech()
 			if tech_q != null and tech_q.has_method("cycle_weapon"):
@@ -372,7 +458,68 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_visual()
 		do_action = true
 	if do_action and _attack_cd <= 0.0:
-		_perform_action_in_front()
+		if _work_kind != "":
+			_work_ground_in_front()
+		else:
+			_perform_action_in_front()
+
+## G: the next kind of ground work (WORK_ORDER), back to the usual swing after the last.
+func _cycle_work() -> void:
+	_work_kind = WORK_ORDER[(WORK_ORDER.find(_work_kind) + 1) % WORK_ORDER.size()]
+	var own: Variant = Rulesets.rules().get("terrain_edits", {})
+	var msg: String = "Kembali ke aksi biasa." if _work_kind == "" else "Mode garap: %s  [G ganti, Spasi kerjakan]" % str(TerrainEdits.def(_work_kind, own).get("label", _work_kind))
+	GameManager.job_notice.emit(msg)
+	_update_work_marker()
+
+## The world tile centre in front of the player's feet.
+func _work_target() -> Vector2:
+	var p: Vector2 = global_position + _get_facing_vector() * 14.0
+	return Vector2(floor(p.x / 16.0) * 16.0 + 8.0, floor(p.y / 16.0) * 16.0 + 8.0)
+
+func _update_work_marker() -> void:
+	if _work_kind == "":
+		if _work_marker != null:
+			_work_marker.visible = false
+		return
+	if _work_marker == null:
+		_work_marker = Sprite2D.new()
+		_work_marker.texture = TerrainEditArt.marker()
+		_work_marker.scale = Vector2.ONE / float(TerrainEditArt.ART)
+		_work_marker.top_level = true
+		_work_marker.z_index = 5
+		_work_marker.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(_work_marker)
+	_work_marker.visible = true
+	_work_marker.global_position = _work_target()
+	_work_marker.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
+
+## Work the tile in front (WorldEnvironment.work_ground): dig, heap, till and sow, plant,
+## or harvest a ripe field.
+func _work_ground_in_front() -> void:
+	_attack_cd = 0.55
+	sedang_aksi = true
+	_action_used_tool = true
+	_update_visual()
+	var world: Node = get_tree().get_first_node_in_group("world_manager")
+	var target: Vector2 = _work_target()
+	if world != null and world.has_method("work_ground"):
+		var r: Dictionary = world.work_ground(target, _work_kind, GameManager.current_era)
+		if int(r.get("food", 0)) > 0:
+			GameManager.pick_up("makanan", int(r["food"]))
+		# Digging a ditch turns up clay.
+		if r.get("ok", false) and _work_kind == "parit":
+			var clay: int = int(GameManager.inventory_rules()["dig_clay"])
+			if clay > 0:
+				GameManager.pick_up("tanah_liat", clay)
+				r["msg"] = str(r.get("msg", "")) + "  +%d Tanah Liat" % clay
+		_spawn_gather_popup(str(r.get("msg", "")), target + Vector2(0, -14), Color("#fef08a") if r.get("ok", false) else Color("#fca5a5"))
+		var am := get_node_or_null("/root/AudioManager")
+		if am and r.get("ok", false):
+			am.play_sfx("swing", randf_range(0.8, 0.9), 0.8)
+	get_tree().create_timer(0.25).timeout.connect(func() -> void:
+		sedang_aksi = false
+		_update_visual()
+	)
 
 ## The villager whose click box holds world point [param p], or null. The NPC click box is
 ## a 32x54 rect centred 26 px above the villager's feet.
@@ -486,7 +633,7 @@ func _hit_villagers(damage: int, center: Vector2, radius: float, ranged: bool) -
 		if not (n is Node2D) or not is_instance_valid(n) or n.is_queued_for_deletion():
 			continue
 		var npc := n as Node2D
-		if npc.call("can_be_targeted") != true:
+		if npc.call("can_be_targeted") != true or not GameManager.may_strike(npc):
 			continue
 		var near_front: bool = npc.global_position.distance_to(center) <= radius
 		var near_self: bool = (not ranged) and npc.global_position.distance_to(global_position) <= 34.0
@@ -614,7 +761,7 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 	if kind == "" or chk.is_empty():
 		# Perilaku lama: hasil kecil tiap pukulan
 		var gain: int = GameManager.skilled_yield(res_key, maxi(1, int(round(float(power) / 20.0))), "pungut")
-		GameManager.add_resource(res_key, gain)
+		GameManager.pick_up(res_key, gain)
 		_spawn_gather_popup("+%d %s" % [gain, label_nama], pos)
 		var old_hp: int = int(res.get_meta("hp", 3)) - 1
 		if old_hp <= 0:
@@ -631,7 +778,7 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 	var hp: int = int(res.get_meta("hp")) - 1
 	if hp <= 0:
 		var amount: int = GameManager.skilled_yield(res_key, maxi(1, int(chk["amount"])), "pungut")
-		GameManager.add_resource(res_key, amount)
+		GameManager.pick_up(res_key, amount)
 		_spawn_gather_popup("+%d %s" % [amount, label_nama], pos)
 		res.queue_free()
 	else:

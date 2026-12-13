@@ -26,6 +26,7 @@ const WORLD_TILES: int = 32000
 const WORLD_HALF: int = 16000
 const EX_W: int = 18             # grid elevasi: x -1..16
 const EX_H: int = 23             # grid elevasi: y -5..17
+const MOUND_ELEV: float = 0.47   # heaped earth: just above the 0.44 cliff line
 const FORD_KX: float = TAU * 331.0 / 32000.0   # periodik tepat terhadap lebar dunia
 const FORD_KY: float = TAU * 277.0 / 32000.0
 
@@ -84,6 +85,10 @@ func _ready() -> void:
 			return
 
 	add_to_group("world_manager")
+	# a new era can change how worked ground looks (roads laid in stone): redraw it
+	GameManager.era_upgraded.connect(func() -> void:
+		for c in active_chunks.keys():
+			_build_edit_layer(active_chunks[c], saved_chunks.get(_canon_chunk(c), {}), c))
 	y_sort_enabled = true
 	GameManager.is_in_world = true
 
@@ -236,6 +241,7 @@ func import_chunks_data(new_chunks: Dictionary, new_seed: int) -> void:
 	_village_cache.clear()
 	_chunk_load_queue.clear()
 	saved_chunks = new_chunks.duplicate(true)
+	_reindex_edits()
 
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	var target_pos: Vector2 = GameManager.saved_player_pos
@@ -414,6 +420,7 @@ func _process(_delta: float) -> void:
 			_load_or_generate_chunk(next_c)
 			loaded_this_frame += 1
 
+	_tick_edits_daily()
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if player:
 		var pos: Vector2 = player.global_position
@@ -476,15 +483,15 @@ func _biome_tile(cx_i: int, cy_i: int) -> int:
 # Mengembalikan (tanah | kode << 8) untuk tile darat biasa pada bioma tertentu.
 func _base_land(b: int, pt: float, lat: float) -> int:
 	if b == WorldGen.TEMPERATE:
-		return G_MEADOW if pt > 0.45 else (G_FOREST | (1 << 8))
+		return G_MEADOW if pt > 0.0 else (G_FOREST | (1 << 8))
 	if b == WorldGen.GRASSLAND:
-		return (G_FOREST | (1 << 8)) if pt < -0.55 else G_MEADOW
+		return (G_FOREST | (1 << 8)) if pt < -0.72 else G_MEADOW
 	if b == WorldGen.TROPICAL:
-		return G_MEADOW if pt > 0.50 else (G_JUNGLE | (1 << 8))
+		return G_MEADOW if pt > 0.12 else (G_JUNGLE | (1 << 8))
 	if b == WorldGen.RAINFOREST:
-		return G_MEADOW if pt > 0.72 else (G_RAIN | (1 << 8))
+		return G_MEADOW if pt > 0.42 else (G_RAIN | (1 << 8))
 	if b == WorldGen.TAIGA:
-		return G_TUNDRA if pt > 0.45 else (G_TAIGA | (1 << 8))
+		return G_TUNDRA if pt > 0.15 else (G_TAIGA | (1 << 8))
 	if b == WorldGen.TUNDRA:
 		return G_SNOW if pt > 0.35 else G_TUNDRA
 	if b == WorldGen.POLAR:
@@ -511,6 +518,8 @@ func _chunk_fields(c_coord: Vector2i) -> Dictionary:
 	river.resize(n_e)
 	var biome_g := PackedByteArray()
 	biome_g.resize(n_e)
+	var mound := PackedByteArray()   # 1 where earth is heaped (grid as elev)
+	mound.resize(n_e)
 
 	# --- 1. elevasi + bioma + sungai pada grid x -1..16, y -5..17 ---
 	for iy in range(EX_H):
@@ -527,6 +536,21 @@ func _chunk_fields(c_coord: Vector2i) -> Dictionary:
 				var rn: float = absf(WorldGen.pn(noise_river, cx_f, cy_f))
 				if rn < 0.026 + 0.022 * gen.s_mois:
 					river[idx] = 1
+
+	# --- 1b. heaped earth (terrain edit "gundukan") stands as high ground: its tile rises
+	# above the cliff line, so the land around it gets a real cliff face and collider ---
+	if not _edit_chunks.is_empty():
+		var near_edit: bool = false
+		for oy in range(-1, 2):
+			for ox in range(-1, 2):
+				if _edit_chunks.has(_canon_chunk(c_coord + Vector2i(ox, oy))):
+					near_edit = true
+		if near_edit:
+			for iy in range(EX_H):
+				for ix in range(EX_W):
+					if str(edit_at_tile(base_tx + ix - 1, base_ty + iy - 5).get("k", "")) == "gundukan":
+						elev[iy * EX_W + ix] = maxf(elev[iy * EX_W + ix], MOUND_ELEV)
+						mound[iy * EX_W + ix] = 1
 
 	# --- 2. klasifikasi tile pada grid x,y -1..16 ---
 	var codes := PackedByteArray()
@@ -579,14 +603,16 @@ func _chunk_fields(c_coord: Vector2i) -> Dictionary:
 				elif n1 >= 0.44:
 					if river[idx - EX_W] == 1:
 						code = 11
+					elif mound[idx - EX_W] == 1:
+						code = 8   # a heap's earth bank is one tile high
 					else:
 						code = 10 if _is_ramp(cx_i, cy_i) else 8
-				elif n2 >= 0.44:
+				elif n2 >= 0.44 and mound[idx - 2 * EX_W] == 0:
 					if river[idx - 2 * EX_W] == 1:
 						code = 11
 					else:
 						code = 10 if _is_ramp(cx_i, cy_i) else 9
-				elif n3 >= 0.44:
+				elif n3 >= 0.44 and mound[idx - 3 * EX_W] == 0:
 					if river[idx - 3 * EX_W] == 1:
 						code = 11
 					else:
@@ -614,6 +640,7 @@ func _chunk_fields(c_coord: Vector2i) -> Dictionary:
 		"ground": grounds,
 		"biome": biomes,
 		"elev": elev,
+		"mound": mound,
 		"base_tx": WorldGen.wrap_tile(base_tx),
 		"base_ty": WorldGen.wrap_tile(base_ty)
 	}
@@ -696,6 +723,37 @@ func _update_chunks_around(world_pos: Vector2) -> void:
 		_unload_chunk(c_coord)
 
 
+## How fertile the ground at [param world_pos] is (Fertility): the distance to fresh water
+## (rivers) and to the sea within rules.json "agriculture".scan_tiles, the climate's
+## moisture and the biome. Returns {"fertility", "pasture", "fresh", "sea", "moisture",
+## "biome"}; a distance is -1 when no such water is in range.
+func fertility_at(world_pos: Vector2) -> Dictionary:
+	var s: Dictionary = Fertility.settings(Rulesets.rules().get("agriculture", {}))
+	var tx: int = int(floor(world_pos.x / float(TILE_PX)))
+	var ty: int = int(floor(world_pos.y / float(TILE_PX)))
+	var scan: int = int(s["scan_tiles"])
+	var fresh: float = -1.0
+	var sea: float = -1.0
+	for dy in range(-scan, scan + 1):
+		for dx in range(-scan, scan + 1):
+			var d: float = sqrt(float(dx * dx + dy * dy))
+			if d > float(scan):
+				continue
+			var code: int = _classify_tile(tx + dx, ty + dy)
+			if (code in [6, 11, 12, 13] or _wet_tiles.has(_canon_tile(tx + dx, ty + dy))) and (fresh < 0.0 or d < fresh):
+				fresh = d
+			elif code in [4, 5] and (sea < 0.0 or d < sea):
+				sea = d
+	gen.elevation(float(posmod(tx + WORLD_HALF, WORLD_TILES)), float(posmod(ty + WORLD_HALF, WORLD_TILES)))
+	var moisture: float = gen.s_mois
+	var biome: String = _get_biome_name_at(tx, ty)
+	return {
+		"fertility": Fertility.fertility(fresh, sea, moisture, biome, s),
+		"pasture": Fertility.pasture(fresh, sea, moisture, biome, s),
+		"fresh": fresh, "sea": sea, "moisture": moisture, "biome": biome,
+	}
+
+
 # ---------- VALIDASI CONSTRAINT MEDAN UNTUK BANGUNAN ----------
 func is_footprint_buildable(world_rect: Rect2) -> String:
 	var min_tx: int = int(floor(world_rect.position.x / float(TILE_PX)))
@@ -725,6 +783,7 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 		saved_chunks[cc] = _generate_chunk_data(cc, f)
 
 	var data: Dictionary = saved_chunks[cc]
+	_mature_saplings(cc, data, f)
 	var chunk_node := Node2D.new()
 	chunk_node.name = "Chunk_%d_%d" % [c_coord.x, c_coord.y]
 	chunk_node.position = Vector2(c_coord.x * CHUNK_SIZE * TILE_PX, c_coord.y * CHUNK_SIZE * TILE_PX)
@@ -871,10 +930,14 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 
 	# Bioma dominan chunk -> warna batuan tebing
 	var center_biome: int = biomes[9 * 18 + 9]
-	EnvironmentFX.build_terrain_overlay(chunk_node, elev, codes, center_biome)
-	EnvironmentFX.spawn_grass(chunk_node, can_wx, can_wy, codes, biomes, world_seed)
+	EnvironmentFX.build_terrain_overlay(chunk_node, elev, codes, center_biome, f["mound"])
+	EnvironmentFX.spawn_grass(chunk_node, can_wx, can_wy, _codes_without_edited(codes, data), biomes, world_seed)
 
+	var worked: Dictionary = data.get("edits", {})
 	for dec in data["decors"]:
+		# a worked tile has been cleared of wild plants
+		if not worked.is_empty() and worked.has(Vector2i(int(floor((dec["pos"] as Vector2).x / float(TILE_PX))), int(floor((dec["pos"] as Vector2).y / float(TILE_PX))))):
+			continue
 		var spr := Sprite2D.new()
 		spr.texture = BiomeArt.sprite(dec["kind"])
 		spr.position = dec["pos"]
@@ -884,6 +947,8 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 		if dec["kind"] in ["bunga_liar", "pakis_hutan", "semak_kering", "semak_tundra"]:
 			EnvironmentFX.apply_sway(spr)
 		chunk_node.add_child(spr)
+
+	_build_edit_layer(chunk_node, data, c_coord)
 
 	var res_scene := load("res://scenes/world/ResourceNode.tscn") as PackedScene
 	if res_scene:
@@ -903,6 +968,8 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 		if b_script:
 			b_node.set_script(b_script)
 			b_node.building_id = b_data["id"]
+		for mk in (b_data.get("meta", {}) as Dictionary):
+			b_node.set_meta(mk, b_data["meta"][mk])
 		b_node.position = b_data["pos"]
 		chunk_node.add_child(b_node)
 
@@ -963,10 +1030,27 @@ func _spawn_fauna(chunk_node: Node2D, cc: Vector2i, f: Dictionary) -> void:
 			chunk_node.add_child(f_node)
 
 
+## Megafauna (Fauna.SPECIES_CONFIG "mega") per biome, while the era is at most MEGAFAUNA_ERA_MAX.
+const MEGAFAUNA_BY_BIOME: Dictionary = {
+	WorldGen.TUNDRA: ["mamut", "badak_berbulu", "mamut"],
+	WorldGen.TAIGA: ["beruang_gua", "mamut", "badak_berbulu"],
+	WorldGen.GRASSLAND: ["mamut", "singa_gua", "badak_berbulu"],
+	WorldGen.TEMPERATE: ["beruang_gua", "singa_gua", "mamut"],
+}
+const MEGAFAUNA_ERA_MAX: int = 1
+## Share of fauna spawn rolls that bring a giant in those biomes.
+const MEGAFAUNA_CHANCE: float = 0.06
+
 # Fauna sesuai bioma (hanya spesies yang sudah ada).
 func _pick_species(b: int, code: int, roll: float, e: float) -> String:
 	if code == 2:
 		return "ayam" if (roll < 0.45 and b != WorldGen.POLAR) else ""
+	# ice-age giants roam the cold and open lands in the stone ages
+	if GameManager.current_era <= MEGAFAUNA_ERA_MAX and roll >= 1.0 - MEGAFAUNA_CHANCE and (code == 0 or code == 1):
+		var pool: Array = MEGAFAUNA_BY_BIOME.get(b, [])
+		if not pool.is_empty():
+			var sub: float = (roll - (1.0 - MEGAFAUNA_CHANCE)) / MEGAFAUNA_CHANCE
+			return str(pool[mini(int(sub * float(pool.size())), pool.size() - 1)])
 	if code != 0 and code != 1 and code != 3:
 		return ""
 	if b == WorldGen.TEMPERATE:
@@ -1276,6 +1360,9 @@ func _add_ground_forage(cc: Vector2i, codes: PackedByteArray, biomes: PackedByte
 			_add_resource(resources, cc, rtype, local_pos, 0, Vector2(s, s))
 
 
+## Share of the usual trees, bushes, rocks and flowers that open land (code 0) keeps.
+const OPEN_LAND_FILL: float = 0.35
+
 # Vegetasi & sumber daya menurut bioma. Varian pohon: 0 oak, 1 pinus, 2 beringin, 3 birch, 4 pakis/palem, 5 dedalu.
 func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: RandomNumberGenerator,
 		pos: Vector2, resources: Array[Dictionary], decors: Array[Dictionary], placed: Array[Vector2]) -> void:
@@ -1284,6 +1371,9 @@ func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: Ra
 	var rock_sc := Vector2(rng.randf_range(0.9, 1.15), rng.randf_range(0.9, 1.15))
 	var berry_var: int = rng.randi() % 2
 	var dsc: float = rng.randf_range(0.85, 1.25)
+	# open land stays open: every chance below is scaled down there (wide clear plains)
+	if code == 0:
+		roll /= OPEN_LAND_FILL
 
 	if code == 2:
 		# pantai: palem di daerah tropis
@@ -1477,7 +1567,9 @@ func record_resource_harvested(c_coord: Vector2i, resource_uid: String) -> void:
 			break
 
 
-func register_building(building_id: String, world_pos: Vector2, cell: Vector2i) -> void:
+## Saves a building the player put up; [param meta] (e.g. a statue's "variant") is set on it
+## again when its chunk loads.
+func register_building(building_id: String, world_pos: Vector2, cell: Vector2i, meta: Dictionary = {}) -> void:
 	var c_unw := Vector2i(
 		int(floor(world_pos.x / float(CHUNK_SIZE * TILE_PX))),
 		int(floor(world_pos.y / float(CHUNK_SIZE * TILE_PX)))
@@ -1489,7 +1581,8 @@ func register_building(building_id: String, world_pos: Vector2, cell: Vector2i) 
 	saved_chunks[cc]["buildings"].append({
 		"id": building_id,
 		"pos": local_pos,
-		"cell": cell
+		"cell": cell,
+		"meta": meta
 	})
 	_save_world_to_disk()
 
@@ -1515,6 +1608,7 @@ func _load_world_save() -> void:
 			saved_chunks = data.get("chunks", {})
 		else:
 			saved_chunks = {}
+	_reindex_edits()
 
 
 # ============================== DESA TETANGGA ==============================
@@ -1584,3 +1678,471 @@ func get_village_center_in_chunk(c_coord: Vector2i) -> Vector2i:
 	if cc == (info["chunk"] as Vector2i):
 		return info["tile"] as Vector2i
 	return none
+
+# ============================== GARAPAN TANAH (TerrainEdits) ==============================
+## Ditch tiles that hold water, by canonical tile -> true: fresh water to the crops around
+## them (fertility_at). They keep their ground code (walkable, drawn by TerrainEditArt);
+## rebuilt from the saved edits on load.
+var _wet_tiles: Dictionary = {}
+## Canonical chunks that hold edits.
+var _edit_chunks: Dictionary = {}
+var _edit_day: int = -1
+
+
+## The canonical chunk and local tile of world tile ([param tx], [param ty]).
+func _edit_slot(tx: int, ty: int) -> Array:
+	var c := Vector2i(int(floor(float(tx) / float(CHUNK_SIZE))), int(floor(float(ty) / float(CHUNK_SIZE))))
+	return [_canon_chunk(c), Vector2i(posmod(tx, CHUNK_SIZE), posmod(ty, CHUNK_SIZE))]
+
+
+func _canon_tile(tx: int, ty: int) -> Vector2i:
+	var s: Array = _edit_slot(tx, ty)
+	return (s[0] as Vector2i) * CHUNK_SIZE + (s[1] as Vector2i)
+
+
+## The edit on world tile ([param tx], [param ty]); {} when the ground is untouched.
+func edit_at_tile(tx: int, ty: int) -> Dictionary:
+	var s: Array = _edit_slot(tx, ty)
+	if not saved_chunks.has(s[0]):
+		return {}
+	return ((saved_chunks[s[0]] as Dictionary).get("edits", {}) as Dictionary).get(s[1], {})
+
+
+func _set_edit(tx: int, ty: int, e: Dictionary) -> void:
+	var s: Array = _edit_slot(tx, ty)
+	var cc: Vector2i = s[0]
+	if not saved_chunks.has(cc):
+		var c_unw := Vector2i(int(floor(float(tx) / float(CHUNK_SIZE))), int(floor(float(ty) / float(CHUNK_SIZE))))
+		saved_chunks[cc] = _generate_chunk_data(cc, _chunk_fields(c_unw))
+	var data: Dictionary = saved_chunks[cc]
+	if not data.has("edits"):
+		data["edits"] = {}
+	if e.is_empty():
+		(data["edits"] as Dictionary).erase(s[1])
+	else:
+		data["edits"][s[1]] = e
+	if (data["edits"] as Dictionary).is_empty():
+		_edit_chunks.erase(cc)
+	else:
+		_edit_chunks[cc] = true
+	var key: Vector2i = cc * CHUNK_SIZE + (s[1] as Vector2i)
+	if str(e.get("k", "")) == "parit" and bool(e.get("w", false)):
+		_wet_tiles[key] = true
+	else:
+		_wet_tiles.erase(key)
+
+
+## Rebuild the wet-ditch and edited-chunk indexes from the saved chunks.
+func _reindex_edits() -> void:
+	_wet_tiles.clear()
+	_edit_chunks.clear()
+	for cc in saved_chunks:
+		var ed: Dictionary = (saved_chunks[cc] as Dictionary).get("edits", {})
+		if ed.is_empty():
+			continue
+		_edit_chunks[cc] = true
+		for lt in ed:
+			if str(ed[lt].get("k", "")) == "parit" and bool(ed[lt].get("w", false)):
+				_wet_tiles[(cc as Vector2i) * CHUNK_SIZE + (lt as Vector2i)] = true
+
+
+## Terrain code of a tile as nature made it (edits never change it).
+func natural_code(tx: int, ty: int) -> int:
+	return _classify_tile(tx, ty)
+
+
+## Do [param kind] (TerrainEdits.KINDS) on the tile at [param world_pos] for someone of
+## era [param era]; [param pays] takes the seed from the player's stores. A ripe field
+## worked again is harvested and sown anew. With [param refresh] false the redraw waits for
+## flush_ground_refresh() (a village working many tiles at once).
+## Returns {"ok": bool, "msg": text, "food": int}.
+func work_ground(world_pos: Vector2, kind: String, era: int, pays: bool = true, refresh: bool = true) -> Dictionary:
+	var own: Variant = Rulesets.rules().get("terrain_edits", {})
+	var tx: int = int(floor(world_pos.x / float(TILE_PX)))
+	var ty: int = int(floor(world_pos.y / float(TILE_PX)))
+	var have: Dictionary = edit_at_tile(tx, ty)
+	var day: int = GameManager.game_day()
+	var d: Dictionary = TerrainEdits.def(kind, own)
+	if kind == "ladang" and str(have.get("k", "")) == "ladang":
+		if TerrainEdits.crop_stage(have, day, d) < TerrainEdits.STAGES.size() - 1:
+			return {"ok": false, "msg": "Tanamannya belum masak.", "food": 0}
+		var food: int = TerrainEdits.crop_yield(have, d)
+		var again: Dictionary = have.duplicate()
+		again["d"] = day
+		# sown anew: the soil is judged again, so a ditch dug since then counts
+		again["f"] = float(fertility_at(world_pos)["fertility"])
+		_set_edit(tx, ty, again)
+		_refresh_or_queue([Vector2i(tx, ty)], false, refresh)
+		return {"ok": true, "msg": "Panen! +%d makanan" % food, "food": food}
+	# a heap's own tile reads as raised ground; underneath it is the land it was heaped on
+	var under: int = 0 if str(have.get("k", "")) == "gundukan" else natural_code(tx, ty)
+	if under in [7, 8, 9]:
+		# a slope thrown down by a heap above is still the old ground: it can be heaped too
+		for oy in range(1, 5):
+			if str(edit_at_tile(tx, ty - oy).get("k", "")) == "gundukan":
+				under = 0
+	var why: String = TerrainEdits.refusal(kind, under, have, era, own)
+	if why == "" and have.is_empty() and _tile_occupied(tx, ty):
+		why = "Ada pohon, batu atau bangunan di sini. Singkirkan dulu."
+	if why == "" and kind == "gundukan" and have.is_empty():
+		why = _mound_blocked(tx, ty)
+	if why != "":
+		return {"ok": false, "msg": why, "food": 0}
+	var seed: Dictionary = d.get("seed", {})
+	if pays and not seed.is_empty():
+		if not GameManager.has_resources(seed):
+			return {"ok": false, "msg": "Butuh benih: %s." % ", ".join(seed.keys().map(func(k): return "%d %s" % [int(seed[k]), k])), "food": 0}
+		for k in seed:
+			GameManager.spend_resource(str(k), int(seed[k]))
+	var fert: float = float(fertility_at(world_pos)["fertility"]) if kind == "ladang" else 0.0
+	var e: Dictionary = TerrainEdits.apply(kind, have, day, fert)
+	_set_edit(tx, ty, e)
+	var changed: Array[Vector2i] = [Vector2i(tx, ty)]
+	if kind == "parit" or str(have.get("k", "")) == "parit":
+		changed.append_array(_rewet_around(tx, ty))
+	if kind == "gundukan" or str(have.get("k", "")) == "gundukan":
+		# the ground itself rose or fell: the land and its cliff face below are drawn anew
+		_code_cache.clear()
+		for oy in range(-1, 3):
+			for ox in range(-1, 2):
+				_refresh_or_queue([Vector2i(tx + ox, ty + oy)], true, false)
+		if refresh:
+			flush_ground_refresh()
+		return {"ok": true, "msg": str(d.get("label", kind)), "food": 0}
+	_refresh_or_queue(changed, have.is_empty(), refresh)
+	return {"ok": true, "msg": str(d.get("label", kind)), "food": 0}
+
+
+var _pending_refresh: Dictionary = {}
+
+func _refresh_or_queue(tiles: Array[Vector2i], reload: bool, now: bool) -> void:
+	if now:
+		_refresh_edited_tiles(tiles, reload)
+		return
+	for t in tiles:
+		var c := Vector2i(int(floor(float(t.x) / float(CHUNK_SIZE))), int(floor(float(t.y) / float(CHUNK_SIZE))))
+		_pending_refresh[c] = bool(_pending_refresh.get(c, false)) or reload
+
+
+## Redraw the loaded chunks that queued ground work changed: one reload each.
+func flush_ground_refresh() -> void:
+	for c in _pending_refresh:
+		if not active_chunks.has(c):
+			continue
+		if bool(_pending_refresh[c]):
+			_unload_chunk(c)
+			_load_or_generate_chunk(c)
+		else:
+			_build_edit_layer(active_chunks[c], saved_chunks.get(_canon_chunk(c), {}), c)
+	_pending_refresh.clear()
+
+
+## Clears the trees, rocks and bushes standing on world tile ([param tx], [param ty]) for
+## ground work, and returns what they gave (resource type -> count).
+func clear_tile(tx: int, ty: int) -> Dictionary:
+	var c := Vector2i(int(floor(float(tx) / float(CHUNK_SIZE))), int(floor(float(ty) / float(CHUNK_SIZE))))
+	var cc: Vector2i = _canon_chunk(c)
+	if not saved_chunks.has(cc):
+		saved_chunks[cc] = _generate_chunk_data(cc, _chunk_fields(c))
+	var origin := Vector2(c.x * CHUNK_SIZE * TILE_PX, c.y * CHUNK_SIZE * TILE_PX)
+	var rect := Rect2(Vector2(tx * TILE_PX - 4, ty * TILE_PX - 4), Vector2(TILE_PX + 8, TILE_PX + 8))
+	var got: Dictionary = {}
+	var gone: Dictionary = {}
+	var res_list: Array = saved_chunks[cc]["resources"]
+	for i in range(res_list.size() - 1, -1, -1):
+		if rect.has_point(origin + (res_list[i]["pos"] as Vector2)):
+			var t: String = str(res_list[i]["type"])
+			got[t] = int(got.get(t, 0)) + 1
+			gone[str(res_list[i]["uid"])] = true
+			res_list.remove_at(i)
+	if not gone.is_empty():
+		for n in get_tree().get_nodes_in_group("gatherable"):
+			if is_instance_valid(n) and gone.has(str(n.get_meta("resource_uid", ""))):
+				n.queue_free()
+	return got
+
+
+## Clears trees, rocks and bushes within [param radius] of [param center] (a village grown
+## into a town needs room for its plaza and halls). Returns how many were taken.
+func clear_area(center: Vector2, radius: float) -> int:
+	var span: int = int(ceil(radius / float(CHUNK_SIZE * TILE_PX))) + 1
+	var c0 := Vector2i(int(floor(center.x / float(CHUNK_SIZE * TILE_PX))), int(floor(center.y / float(CHUNK_SIZE * TILE_PX))))
+	var gone: Dictionary = {}
+	for cy in range(c0.y - span, c0.y + span + 1):
+		for cx in range(c0.x - span, c0.x + span + 1):
+			var c := Vector2i(cx, cy)
+			var cc: Vector2i = _canon_chunk(c)
+			if not saved_chunks.has(cc):
+				saved_chunks[cc] = _generate_chunk_data(cc, _chunk_fields(c))
+			var origin := Vector2(c.x * CHUNK_SIZE * TILE_PX, c.y * CHUNK_SIZE * TILE_PX)
+			var res_list: Array = saved_chunks[cc]["resources"]
+			for i in range(res_list.size() - 1, -1, -1):
+				if (origin + (res_list[i]["pos"] as Vector2)).distance_to(center) < radius:
+					gone[str(res_list[i]["uid"])] = true
+					res_list.remove_at(i)
+	if not gone.is_empty():
+		for n in get_tree().get_nodes_in_group("gatherable"):
+			if is_instance_valid(n) and gone.has(str(n.get_meta("resource_uid", ""))):
+				n.queue_free()
+	return gone.size()
+
+
+## The ground every building near [param at] (within [param radius]) covers: standing
+## buildings, the player's saved ones in chunks not loaded, and village buildings.
+func building_footprints(at: Vector2, radius: float) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for n in get_tree().get_nodes_in_group("buildings"):
+		if n is Node2D and is_instance_valid(n) and not n.is_queued_for_deletion() and "building_id" in n \
+				and (n as Node2D).global_position.distance_to(at) < radius + 300.0:
+			var fp: Rect2 = VillageDiplomacyManager.footprint(str(n.building_id))
+			out.append(Rect2((n as Node2D).global_position + fp.position, fp.size))
+	var span: int = int(ceil((radius + 300.0) / float(CHUNK_SIZE * TILE_PX)))
+	var c0 := Vector2i(int(floor(at.x / float(CHUNK_SIZE * TILE_PX))), int(floor(at.y / float(CHUNK_SIZE * TILE_PX))))
+	for cy in range(c0.y - span, c0.y + span + 1):
+		for cx in range(c0.x - span, c0.x + span + 1):
+			var c := Vector2i(cx, cy)
+			if active_chunks.has(c):
+				continue
+			var data: Dictionary = saved_chunks.get(_canon_chunk(c), {})
+			var origin := Vector2(c.x * CHUNK_SIZE * TILE_PX, c.y * CHUNK_SIZE * TILE_PX)
+			for b in data.get("buildings", []):
+				var fp2: Rect2 = VillageDiplomacyManager.footprint(str(b["id"]))
+				out.append(Rect2(origin + (b["pos"] as Vector2) + fp2.position, fp2.size))
+	return out
+
+
+## A village's own saved record (its stores, what it has built), kept with the chunk at
+## [param world_pos] so it is saved with the world. Created empty on first use.
+func village_store(world_pos: Vector2) -> Dictionary:
+	var c := Vector2i(int(floor(world_pos.x / float(CHUNK_SIZE * TILE_PX))), int(floor(world_pos.y / float(CHUNK_SIZE * TILE_PX))))
+	var cc: Vector2i = _canon_chunk(c)
+	if not saved_chunks.has(cc):
+		saved_chunks[cc] = _generate_chunk_data(cc, _chunk_fields(c))
+	if not saved_chunks[cc].has("growth"):
+		saved_chunks[cc]["growth"] = {}
+	return saved_chunks[cc]["growth"]
+
+
+## A copy of chunk [param codes] where worked tiles are not open ground, so no wild grass
+## is drawn growing out of a ditch or a field.
+func _codes_without_edited(codes: PackedByteArray, data: Dictionary) -> PackedByteArray:
+	var ed: Dictionary = data.get("edits", {})
+	if ed.is_empty():
+		return codes
+	var out: PackedByteArray = codes.duplicate()
+	for lt in ed:
+		if str((ed[lt] as Dictionary).get("k", "")) != "gundukan":   # grass grows on a heap
+			out[((lt as Vector2i).y + 1) * 18 + (lt as Vector2i).x + 1] = 99
+	return out
+
+
+## Why earth cannot be heaped on tile ([param tx], [param ty]); "" when it can. The heap
+## and the earth bank it throws over the tile below are solid: nobody may stand there, no
+## building, and it must not slide into water.
+func _mound_blocked(tx: int, ty: int) -> String:
+	var face := Rect2(Vector2(tx * TILE_PX, ty * TILE_PX), Vector2(TILE_PX, TILE_PX * 2))
+	for oy in range(1, 2):
+		if natural_code(tx, ty + oy) in TerrainEdits.WATER_CODES:
+			return "Timbunan akan longsor ke air di bawahnya."
+	for g in ["player", "npc", "fauna"]:
+		for n in get_tree().get_nodes_in_group(g):
+			if n is Node2D and face.grow(4).has_point((n as Node2D).global_position):
+				return "Mundur dulu: lereng timbunan akan menutup tempat berdiri." if g == "player" else "Ada yang berdiri di bawah timbunan."
+	for fp in building_footprints(face.get_center(), 200.0):
+		if fp.intersects(face):
+			return "Lereng timbunan akan menimpa bangunan."
+	return ""
+
+
+## True when a tree, rock, bush or building stands on world tile ([param tx], [param ty]):
+## standing nodes where the chunk is loaded, the chunk's saved resources where it is not.
+func _tile_occupied(tx: int, ty: int) -> bool:
+	var rect := Rect2(Vector2(tx * TILE_PX - 4, ty * TILE_PX - 4), Vector2(TILE_PX + 8, TILE_PX + 8))
+	for fp in building_footprints(rect.get_center(), 400.0):
+		if fp.intersects(rect):
+			return true
+	var c := Vector2i(int(floor(float(tx) / float(CHUNK_SIZE))), int(floor(float(ty) / float(CHUNK_SIZE))))
+	if active_chunks.has(c):
+		for n in get_tree().get_nodes_in_group("gatherable"):
+			if n is Node2D and is_instance_valid(n) and not n.is_queued_for_deletion() and rect.has_point((n as Node2D).global_position):
+				return true
+		return false
+	var data: Dictionary = saved_chunks.get(_canon_chunk(c), {})
+	var origin := Vector2(c.x * CHUNK_SIZE * TILE_PX, c.y * CHUNK_SIZE * TILE_PX)
+	for r in data.get("resources", []):
+		if rect.has_point(origin + (r["pos"] as Vector2)):
+			return true
+	return false
+
+
+## Work out again which ditches connected to ([param tx], [param ty]) hold water; returns
+## the tiles whose water changed.
+func _rewet_around(tx: int, ty: int) -> Array[Vector2i]:
+	var ditches: Dictionary = {}
+	var queue: Array[Vector2i] = []
+	for t in [Vector2i(tx, ty), Vector2i(tx + 1, ty), Vector2i(tx - 1, ty), Vector2i(tx, ty + 1), Vector2i(tx, ty - 1)]:
+		if str(edit_at_tile(t.x, t.y).get("k", "")) == "parit" and not ditches.has(t):
+			ditches[t] = true
+			queue.append(t)
+	while not queue.is_empty() and ditches.size() < 4096:
+		var t: Vector2i = queue.pop_back()
+		for n in [t + Vector2i.LEFT, t + Vector2i.RIGHT, t + Vector2i.UP, t + Vector2i.DOWN]:
+			if not ditches.has(n) and str(edit_at_tile(n.x, n.y).get("k", "")) == "parit":
+				ditches[n] = true
+				queue.append(n)
+	var wet: Dictionary = TerrainEdits.wet_ditches(ditches, func(t: Vector2i) -> bool:
+		return natural_code(t.x, t.y) in TerrainEdits.WATER_CODES)
+	var changed: Array[Vector2i] = []
+	for t in ditches:
+		var e: Dictionary = edit_at_tile(t.x, t.y).duplicate()
+		if bool(e.get("w", false)) != wet.has(t):
+			e["w"] = wet.has(t)
+			_set_edit(t.x, t.y, e)
+			changed.append(t)
+	return changed
+
+
+## Redraw the edits of the loaded chunks that hold or border [param tiles]. With
+## [param reload] the chunk of the first tile is loaded again (its wild grass goes).
+func _refresh_edited_tiles(tiles: Array[Vector2i], reload: bool = false) -> void:
+	var chunks: Dictionary = {}
+	for t in tiles:
+		for o in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var tt: Vector2i = t + o
+			chunks[Vector2i(int(floor(float(tt.x) / float(CHUNK_SIZE))), int(floor(float(tt.y) / float(CHUNK_SIZE))))] = true
+	var own_chunk := Vector2i(int(floor(float(tiles[0].x) / float(CHUNK_SIZE))), int(floor(float(tiles[0].y) / float(CHUNK_SIZE))))
+	for c in chunks:
+		if not active_chunks.has(c):
+			continue
+		if reload and c == own_chunk:
+			_unload_chunk(c)
+			_load_or_generate_chunk(c)
+		else:
+			_build_edit_layer(active_chunks[c], saved_chunks.get(_canon_chunk(c), {}), c)
+
+
+## Saplings old enough become trees (rules.json "terrain_edits".bibit.grow_days): the edit
+## goes and a tree resource takes its place in chunk [param cc]'s saved data.
+func _mature_saplings(cc: Vector2i, data: Dictionary, f: Dictionary) -> void:
+	var ed: Dictionary = data.get("edits", {})
+	if ed.is_empty():
+		return
+	var d: Dictionary = TerrainEdits.def("bibit", Rulesets.rules().get("terrain_edits", {}))
+	var day: int = GameManager.game_day()
+	var biomes: PackedByteArray = f["biome"]
+	for lt in ed.keys():
+		var e: Dictionary = ed[lt]
+		if str(e.get("k", "")) != "bibit" or not TerrainEdits.sapling_grown(e, day, d):
+			continue
+		var b: int = biomes[((lt as Vector2i).y + 1) * 18 + (lt as Vector2i).x + 1]
+		var variant: int = 2 if b in [WorldGen.TROPICAL, WorldGen.RAINFOREST] else (1 if b in [WorldGen.TAIGA, WorldGen.TUNDRA] else 0)
+		(data["resources"] as Array).append({
+			"uid": "tanam_%d_%d_%d_%d" % [cc.x, cc.y, (lt as Vector2i).x * 100 + (lt as Vector2i).y, int(e.get("d", 0))],
+			"type": "kayu",
+			"pos": Vector2(float((lt as Vector2i).x * TILE_PX) + 8.0, float((lt as Vector2i).y * TILE_PX) + 12.0),
+			"variant": variant,
+			"scale": Vector2(0.95, 1.0),
+		})
+		ed.erase(lt)
+	if ed.is_empty():
+		_edit_chunks.erase(cc)
+
+
+## Draw the edits of chunk data [param data] on [param chunk_node]: ground marks under
+## everything (ditches, mounds, tilled soil), crops and saplings y-sorted with the rest.
+func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) -> void:
+	var old: Node = chunk_node.get_node_or_null("EditLayer")
+	if old != null:
+		chunk_node.remove_child(old)
+		old.queue_free()
+	var ed: Dictionary = data.get("edits", {})
+	if ed.is_empty():
+		return
+	var layer := Node2D.new()
+	layer.name = "EditLayer"
+	layer.y_sort_enabled = true
+	chunk_node.add_child(layer)
+	var own: Variant = Rulesets.rules().get("terrain_edits", {})
+	var day: int = GameManager.game_day()
+	var base_wx: int = c_coord.x * CHUNK_SIZE
+	var base_wy: int = c_coord.y * CHUNK_SIZE
+	for lt in ed:
+		var e: Dictionary = ed[lt]
+		var kind: String = str(e.get("k", ""))
+		var tx: int = base_wx + (lt as Vector2i).x
+		var ty: int = base_wy + (lt as Vector2i).y
+		var mask: int = 0
+		for i in 4:
+			var n: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][i]
+			var nk: String = str(edit_at_tile(tx + n.x, ty + n.y).get("k", ""))
+			# mounds stay separate heaps: joined they read as a log
+			# a ditch runs on into water and into the field it waters
+			if (nk == kind and kind != "gundukan") or (kind == "parit" and (nk == "ladang" or natural_code(tx + n.x, ty + n.y) in TerrainEdits.WATER_CODES)):
+				mask |= 1 << i
+		# ditches and roads that meet in a block fill it: the corner between two joined
+		# sides is dug too when the diagonal tile is the same work (NE=16 SE=32 SW=64 NW=128)
+		if kind == "parit" or kind == "jalan":
+			for q in 4:
+				var a: int = 1 << q
+				var b: int = 1 << ((q + 1) % 4)
+				var dg: Vector2i = [Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)][q]
+				if (mask & a) and (mask & b) and str(edit_at_tile(tx + dg.x, ty + dg.y).get("k", "")) == kind:
+					mask |= 16 << q
+		var seed: int = int(PixelArtFactory._hash2d(tx, ty, world_seed + 77) * 4.0)
+		var centre := Vector2(float((lt as Vector2i).x * TILE_PX) + 8.0, float((lt as Vector2i).y * TILE_PX) + 8.0)
+		if kind == "gundukan":
+			continue   # the heap is the land itself now: drawn by the terrain and its cliff
+		var ground := Sprite2D.new()
+		var paint_kind: String = kind
+		# from the stone-road era every road is laid in stone
+		if kind == "jalan" and GameManager.current_era >= int(VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))["stone_road_era"]):
+			paint_kind = "jalan_batu"
+		ground.texture = TerrainEditArt.ground(paint_kind, mask, bool(e.get("w", false)), seed)
+		ground.scale = Vector2.ONE / float(TerrainEditArt.ART)
+		ground.position = centre
+		ground.z_index = -9
+		ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		layer.add_child(ground)
+		var stage: int = -1
+		if kind == "ladang":
+			stage = TerrainEdits.crop_stage(e, day, TerrainEdits.def("ladang", own))
+		elif kind == "bibit":
+			stage = 0
+		elif kind == "pagar":
+			stage = mask
+		if stage >= 0:
+			var plant := Sprite2D.new()
+			plant.texture = TerrainEditArt.plant(kind, stage, seed)
+			plant.centered = false
+			plant.scale = Vector2.ONE / float(TerrainEditArt.ART)
+			plant.offset = Vector2(-plant.texture.get_width() * 0.5, -plant.texture.get_height())
+			plant.position = centre + Vector2(0, 8)
+			plant.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			layer.add_child(plant)
+
+
+## As days pass, the edits of loaded chunks are redrawn so crops grow; a chunk where a
+## sapling has become a tree is loaded again so the tree stands there.
+func _tick_edits_daily() -> void:
+	var day: int = GameManager.game_day()
+	if day == _edit_day:
+		return
+	_edit_day = day
+	if _edit_chunks.is_empty() or posmod(day, 5) != 0:
+		return
+	var sap: Dictionary = TerrainEdits.def("bibit", Rulesets.rules().get("terrain_edits", {}))
+	for c in active_chunks.keys():
+		var cc: Vector2i = _canon_chunk(c)
+		if not _edit_chunks.has(cc):
+			continue
+		var data: Dictionary = saved_chunks[cc]
+		var grown: bool = false
+		for e in (data.get("edits", {}) as Dictionary).values():
+			if str(e.get("k", "")) == "bibit" and TerrainEdits.sapling_grown(e, day, sap):
+				grown = true
+				break
+		if grown:
+			_unload_chunk(c)
+			_load_or_generate_chunk(c)
+		else:
+			_build_edit_layer(active_chunks[c], data, c)

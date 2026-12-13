@@ -17,7 +17,7 @@ extends RefCounted
 
 ## Settings when a ruleset gives none; rules.json "affection" overrides any of them.
 const DEFAULTS: Dictionary = {
-	"family_start": 70.0, "home_start": 28.0, "home_spread": 14.0, "family_friend_bonus": 8.0,
+	"family_start": 70.0, "home_start": 28.0, "home_spread": 14.0, "home_collective": 0.0, "family_friend_bonus": 8.0,
 	"foreign_base": 8.0, "foreign_from_village": 0.4,
 	"hit_victim": 15.0, "hit_witness": 6.0,
 	"kill_witness": 25.0, "kill_per_bond": 0.8, "kill_village_relation": 20.0,
@@ -73,7 +73,8 @@ func value_for(npc: Node, ctx: Dictionary) -> int:
 ## Where [param npc] starts. [param ctx] holds: "cfg" (settings), "pop" (WorldPopulation or
 ## null), "home_village" (village_id of the player's home village, "" if none),
 ## "village_relation" (Callable village_id -> int, -100..100), "family_bond" (Callable
-## npc -> int, the strongest bond to a family member standing in the world).
+## npc -> int, the strongest bond to a family member standing in the world),
+## "collectivism" (0..1, how much the era's villagers trust their own; Rulesets.collectivism).
 func start_value(npc: Node, ctx: Dictionary) -> int:
 	var cfg: Dictionary = ctx["cfg"]
 	var k: String = key_of(npc)
@@ -84,7 +85,8 @@ func start_value(npc: Node, ctx: Dictionary) -> int:
 	var home: bool = npc.get("is_recruited") == true or (vid != "" and vid == str(ctx.get("home_village", "")))
 	if home:
 		var spread: int = absi(hash(k)) % (int(cfg["home_spread"]) + 1)
-		var v: int = int(cfg["home_start"]) + spread
+		# fellow villagers trust more where the era is collective ("collectivism", 0..1)
+		var v: int = int(cfg["home_start"]) + spread + int(round(float(cfg.get("home_collective", 0.0)) * float(ctx.get("collectivism", 0.0))))
 		var fb: Callable = ctx.get("family_bond", Callable())
 		if fb.is_valid() and int(fb.call(npc)) >= int(cfg["close_bond"]):
 			v += int(cfg["family_friend_bonus"])

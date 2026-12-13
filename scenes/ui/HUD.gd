@@ -24,6 +24,9 @@ var makanan_label: Label
 var batu_label: Label
 var upgrade_btn: Button
 var build_toggle_btn: Button
+## "Dirikan Desa": shown while the player's band still wanders (GameManager.settled false).
+var found_btn: Button
+var _found_dialog: Control
 var build_panel: PanelContainer
 var cards_container: HBoxContainer
 var grid_overlay: Control
@@ -76,6 +79,17 @@ var _cached_makanan: int = -1
 var _cached_batu: int = -1
 ## Unique resource chips (story-002): id -> value Label. A chip shows only once the player has ever owned the resource.
 var unique_labels: Dictionary = {}
+## Village-stock chips of the other materials (serat, kulit, ...): id -> Label; a chip shows
+## once the village holds some.
+var stock_labels: Dictionary = {}
+## The player's bag chip ("12/40") and the band panel (R).
+var bag_label: Label
+var band_btn: Button
+var _band_panel: Control
+## The market panel and the market (or merchant) it trades with.
+var _market_panel: Control
+var _market_node: Node
+const BASE_STOCK: Array[String] = ["kayu", "makanan", "batu"]
 ## id -> last shown count, or -1 while the chip is hidden (never owned); drives change detection.
 var _cached_unique: Dictionary = {}
 var _cached_era: int = -1
@@ -278,7 +292,19 @@ func _setup_hud_nodes() -> void:
 		unique_labels[uid] = u_lbl
 		_cached_unique[uid] = -1
 		(u_lbl.get_parent() as Control).visible = false   # shown by _refresh_ui once unique_seen has the id
+	for rid in GameManager.resource_ids():
+		if rid in BASE_STOCK or UniqueResources.IDS.has(rid):
+			continue
+		var s_lbl: Label = _buat_badge_resource(res_group, "icon_" + rid, "Stok desa: " + GameManager.resource_name(rid))
+		stock_labels[rid] = s_lbl
+		(s_lbl.get_parent() as Control).visible = false
 	warga_label = _buat_badge_resource(res_group, "icon_warga", "Populasi Warga Desa")
+	l_row.add_child(_vline())
+	bag_label = _buat_badge_resource(l_row, "icon_tas", "Isi tasmu (klik atau [R] untuk melihat)")
+	(bag_label.get_parent() as Control).mouse_filter = Control.MOUSE_FILTER_STOP
+	(bag_label.get_parent() as Control).gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_toggle_band_panel())
 
 	# 4. Klaster kanan-atas: tombol aksi
 	if is_instance_valid(right_cluster):
@@ -320,6 +346,26 @@ func _setup_hud_nodes() -> void:
 	build_toggle_btn.pressed.connect(_on_toggle_build_mode)
 	_reg_btn(build_toggle_btn)
 	r_row.add_child(build_toggle_btn)
+
+	band_btn = Button.new()
+	band_btn.text = "Rombongan"
+	band_btn.tooltip_text = "Perintah untuk pengikut, isi tas, friendly fire [R]"
+	band_btn.custom_minimum_size = Vector2(0, 28)
+	band_btn.add_theme_font_size_override("font_size", 12)
+	band_btn.pressed.connect(_toggle_band_panel)
+	_reg_btn(band_btn)
+	r_row.add_child(band_btn)
+
+	found_btn = Button.new()
+	found_btn.text = "Dirikan Desa"
+	found_btn.tooltip_text = "Menetap di sini: butuh pengikut yang cukup dan rumah untuk masing-masing"
+	found_btn.custom_minimum_size = Vector2(0, 28)
+	found_btn.add_theme_font_size_override("font_size", 12)
+	found_btn.pressed.connect(_on_found_pressed)
+	found_btn.visible = not GameManager.settled
+	_reg_btn(found_btn)
+	r_row.add_child(found_btn)
+	GameManager.settlement_founded.connect(func(_p: Vector2, _n: String) -> void: found_btn.visible = false)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Menu"
@@ -555,6 +601,9 @@ func _refresh_location_village() -> void:
 	if player != null and vdm != null:
 		v = vdm.village_at(player.global_position)
 	_loc_village_id = str(v.get("village_id", ""))
+	if v.is_empty() and GameManager.settled and player != null \
+			and player.global_position.distance_to(GameManager.settlement_pos) < float(GameManager.settlement_rules()["house_reach"]):
+		v = {"village_name": "%s (desamu)" % GameManager.settlement_name}
 	_loc_village.visible = not v.is_empty()
 	_loc_wild.visible = v.is_empty()
 	if not v.is_empty():
@@ -608,6 +657,17 @@ func _input(event: InputEvent) -> void:
 			return
 		elif event.keycode == KEY_F3:
 			_toggle_coord_detail()
+			return
+		elif event.keycode == KEY_R and not _typing():
+			_toggle_band_panel()
+			return
+		elif event.keycode == KEY_ESCAPE and is_instance_valid(_market_panel):
+			_market_panel.queue_free()
+			get_viewport().set_input_as_handled()
+			return
+		elif event.keycode == KEY_ESCAPE and is_instance_valid(_band_panel):
+			_band_panel.queue_free()
+			get_viewport().set_input_as_handled()
 			return
 		elif event.keycode == KEY_ESCAPE and dragging_building_id != "":
 			_cancel_drag()
@@ -888,7 +948,7 @@ func _update_cost_colors(card: Control) -> void:
 		var lbl: Label = e["lbl"]
 		if not is_instance_valid(lbl):
 			continue
-		var have: int = int(GameManager.resources.get(e["key"], 0))
+		var have: int = GameManager.get_resource(str(e["key"]))
 		lbl.add_theme_color_override("font_color", Color("#86efac") if have >= int(e["need"]) else Color("#fca5a5"))
 
 
@@ -962,6 +1022,23 @@ func _refresh_ui(_arg1 = null, _arg2 = null) -> void:
 		if u_prev >= 0 and u_now > u_prev:
 			_flash_label(u_lbl)
 		_cached_unique[uid] = u_now if seen else -1
+
+	for rid in stock_labels.keys():
+		var st_lbl: Label = stock_labels[rid]
+		if not is_instance_valid(st_lbl):
+			continue
+		var amt: int = int(GameManager.resources.get(rid, 0))
+		(st_lbl.get_parent() as Control).visible = amt > 0
+		st_lbl.text = str(amt)
+	if bag_label:
+		var load_now: int = GameManager.load_of(GameManager.bag)
+		var cap: int = GameManager.bag_capacity()
+		bag_label.text = "%d/%d" % [load_now, cap]
+		bag_label.add_theme_color_override("font_color", Color("#fca5a5") if load_now >= cap else _th["text"])
+	if is_instance_valid(_band_panel):
+		_fill_band_panel()
+	if is_instance_valid(_market_panel):
+		_fill_market_panel()
 
 	_cached_kayu = k_now
 	_cached_makanan = m_now
@@ -1430,7 +1507,7 @@ func _refresh_npc_dialog(custom_speech: String = "") -> void:
 		return
 	var is_fem: bool = (active_npc.gender == "perempuan")
 	var gender_txt: String = "Perempuan" if is_fem else "Laki-laki"
-	var status_txt: String = "Warga Desa" if active_npc.is_recruited else "Kandidat Warga"
+	var status_txt: String = ("Warga Desa" if GameManager.settled else "Pengikut") if active_npc.is_recruited else "Kandidat Warga"
 
 	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
 	if gen != null:
@@ -1446,8 +1523,9 @@ func _refresh_npc_dialog(custom_speech: String = "") -> void:
 
 	var chance: int = active_npc.get_recruit_chance_percent()
 	if active_npc.is_recruited:
-		npc_chance_lbl.text = "Sudah menetap di desamu & membantu mengumpulkan resource."
-		npc_recruit_btn.text = "Sudah Warga Desa"
+		npc_chance_lbl.text = "Sudah menetap di desamu & membantu mengumpulkan resource." if GameManager.settled \
+			else "Berjalan bersamamu & ikut mengumpulkan resource."
+		npc_recruit_btn.text = "Sudah Warga Desa" if GameManager.settled else "Sudah Pengikut"
 		npc_recruit_btn.disabled = true
 	else:
 		npc_chance_lbl.text = "Peluang diajak ke desa: %d%%" % chance
@@ -1557,7 +1635,10 @@ func _rebuild_building_cards() -> void:
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		card.mouse_default_cursor_shape = Control.CURSOR_DRAG if affordable else Control.CURSOR_FORBIDDEN
 		if locked:
-			card.tooltip_text = "Terkunci — %s\nBuka panel Teknologi dengan [T]" % lock_reason
+			if lock_reason.begins_with("Perlu"):
+				card.tooltip_text = "Terkunci — %s\nBangunan besar butuh banyak tangan (rombonganmu %d orang): ajak lebih banyak pengikut, atau dirikan desa." % [lock_reason, GameManager.band_size()]
+			else:
+				card.tooltip_text = "Terkunci — %s\nBuka panel Teknologi dengan [T]" % lock_reason
 		else:
 			card.tooltip_text = "%s • %s" % [("Rumah" if is_home else "Fasilitas"), str(info.get("nama", ""))]
 		card.set_meta("b_id", b_id)
@@ -1687,6 +1768,73 @@ func _update_upgrade_button(era_now: int) -> void:
 	else:
 		upgrade_btn.tooltip_text = "Naik ke %s\nBiaya: %s" % [GameManager.era_names[era_now + 1], cost_txt]
 
+## Checks the founding rules where the player stands; when they hold, asks for a name.
+func _on_found_pressed() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if player == null:
+		return
+	var r: Dictionary = GameManager.can_found_village(player.global_position)
+	if not bool(r["ok"]):
+		_show_toast_notification(str(r["msg"]))
+		return
+	_open_found_dialog(player.global_position)
+
+
+func _open_found_dialog(at: Vector2) -> void:
+	if is_instance_valid(_found_dialog):
+		_found_dialog.queue_free()
+	var s: Dictionary = GameManager.settlement_rules()
+	var first: Array = s.get("name_first", ["Tanah"])
+	var second: Array = s.get("name_second", ["Baru"])
+	# A full-screen layer keeps the dialog in the middle at any window size and blocks clicks
+	# on the world behind it while it is open.
+	_found_dialog = CenterContainer.new()
+	_found_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_found_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
+	var panel := PanelContainer.new()
+	_reg_panel(panel, 0.92, 14.0, 12.0, 2, 10)
+	panel.custom_minimum_size = Vector2(380, 0)
+	_found_dialog.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	box.add_child(_make_label("Dirikan Desa", 16, Color("#facc15")))
+	var f: Array[Node2D] = GameManager.followers()
+	box.add_child(_make_label("%d pengikut akan menetap di rumah yang kamu bangun di sini.\nBeri nama desamu:" % f.size(), 12, Color("#e7e5e4")))
+	var name_edit := LineEdit.new()
+	name_edit.text = "%s %s" % [str(first[randi() % first.size()]), str(second[randi() % second.size()])]
+	# A world with generated peoples names the village in the player's own people's words.
+	var pop: WorldPopulation = GameManager.population
+	if pop != null:
+		var home_c: Dictionary = Rulesets.culture(str(pop.villages.get(pop.home_village, {}).get("culture_def", "")))
+		if home_c.get("language") is Dictionary:
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			name_edit.text = WorldPopulation.village_name(home_c, rng)
+	name_edit.max_length = 28
+	box.add_child(name_edit)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	var cancel := Button.new()
+	cancel.text = "Batal"
+	_reg_btn(cancel)
+	cancel.pressed.connect(func() -> void: _found_dialog.queue_free())
+	row.add_child(cancel)
+	var ok := Button.new()
+	ok.text = "Dirikan"
+	_reg_btn(ok, true)
+	ok.pressed.connect(func() -> void:
+		var r: Dictionary = GameManager.found_village(at, name_edit.text)
+		_show_toast_notification(str(r["msg"]))
+		if bool(r["ok"]):
+			_found_dialog.queue_free())
+	row.add_child(ok)
+	add_child(_found_dialog)
+	name_edit.grab_focus()
+
+
 func _is_house(b_id: String) -> bool:
 	return b_id == "tenda_purba" or str(GameManager.buildings.get(b_id, {}).get("kategori", "")) == "rumah"
 
@@ -1703,3 +1851,220 @@ func _on_tech_changed() -> void:
 	if GameManager.is_building_mode:
 		_rebuild_building_cards()
 	_refresh_ui()
+
+
+# ============================== ROMBONGAN & TAS (R) ==============================
+## True while a text field has the keyboard (R then types a letter, not open the panel).
+func _typing() -> bool:
+	var f: Control = get_viewport().gui_get_focus_owner()
+	return f is LineEdit or f is TextEdit
+
+
+## Opens or closes the player's own panel: their bag, their followers, and the orders.
+func _toggle_band_panel() -> void:
+	if is_instance_valid(_band_panel):
+		_band_panel.queue_free()
+		return
+	_band_panel = CenterContainer.new()
+	_band_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_band_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_band_panel.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed:
+			_band_panel.queue_free())
+	add_child(_band_panel)
+	if not GameManager.band_changed.is_connected(_on_band_changed):
+		GameManager.band_changed.connect(_on_band_changed)
+	if not GameManager.villagers_changed.is_connected(_on_band_changed):
+		GameManager.villagers_changed.connect(_on_band_changed)
+	_fill_band_panel()
+
+
+func _on_band_changed() -> void:
+	if is_instance_valid(_band_panel):
+		_fill_band_panel()
+
+
+func _fill_band_panel() -> void:
+	for c in _band_panel.get_children():
+		c.queue_free()
+	var panel := PanelContainer.new()
+	_reg_panel(panel, 0.94, 16.0, 14.0, 2, 10)
+	panel.custom_minimum_size = Vector2(460, 0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_band_panel.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	panel.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var title := _make_label("%s · Rombongan" % GameManager.player_name, 16, Color("#facc15"))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close := Button.new()
+	close.text = "Tutup [R]"
+	_reg_btn(close)
+	close.pressed.connect(func() -> void: _band_panel.queue_free())
+	head.add_child(close)
+
+	# --- Bag ---
+	box.add_child(_make_label("Tasmu  %d/%d" % [GameManager.load_of(GameManager.bag), GameManager.bag_capacity()], 13, Color("#e7e5e4")))
+	box.add_child(_bag_grid(GameManager.bag, "Kosong. Hasil memungut, menebang, dan berburu masuk ke sini."))
+	var hint := _make_label("Isi tas tersimpan sendiri ke stok desa saat kamu berdiri di dekat api unggun, tenda, lumbung, atau desamu. Bahan dibayar dari stok desa dulu, lalu dari tas.", 10, Color("#a8a29e"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint)
+	box.add_child(HSeparator.new())
+
+	# --- Followers ---
+	var folk: Array[Node2D] = GameManager.followers()
+	box.add_child(_make_label("Pengikut  %d   ·   rombongan %d orang" % [folk.size(), GameManager.band_size()], 13, Color("#e7e5e4")))
+	if folk.is_empty():
+		box.add_child(_make_label("Belum ada. Ajak orang bergabung lewat percakapan [E].", 11, Color("#a8a29e")))
+	for n in folk:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		box.add_child(row)
+		var nm := _make_label(str(n.get("npc_name")), 12, Color("#fde68a"))
+		nm.custom_minimum_size = Vector2(110, 0)
+		row.add_child(nm)
+		var state: String = "Terluka" if n.get("is_wounded") == true else ("Mengikuti" if n.call("is_following") == true else ("Menunggu" if GameManager.band_order(n) == "wait" else "Di desa"))
+		var st := _make_label(state, 11, Color("#d6d3d1"))
+		st.custom_minimum_size = Vector2(70, 0)
+		row.add_child(st)
+		var home := _make_label("Punya rumah" if GameManager.house_of(n) != null else "Belum punya rumah", 11, Color("#86efac") if GameManager.house_of(n) != null else Color("#fca5a5"))
+		home.custom_minimum_size = Vector2(110, 0)
+		row.add_child(home)
+		row.add_child(_make_label("Bawaan %d/%d" % [GameManager.load_of(GameManager.npc_bag(n)), int(GameManager.inventory_rules()["npc_bag_capacity"])], 11, Color("#d6d3d1")))
+	box.add_child(HSeparator.new())
+
+	# --- Orders ---
+	box.add_child(_make_label("Perintah", 13, Color("#e7e5e4")))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(grid)
+	var has_folk: bool = not folk.is_empty()
+	_band_button(grid, "Ikuti Aku", has_folk, func() -> void:
+		GameManager.order_band("follow" if GameManager.settled else "")
+		_show_toast_notification("Pengikut mengikutimu."))
+	_band_button(grid, "Tunggu di Sini", has_folk, func() -> void:
+		GameManager.order_band("wait")
+		_show_toast_notification("Pengikut menunggu di tempat mereka berdiri."))
+	_band_button(grid, "Serang Sasaran…", has_folk, func() -> void:
+		GameManager.band_target_mode = true
+		_band_panel.queue_free()
+		_show_toast_notification("Klik hewan yang harus diserang pengikut. Klik kanan atau Esc untuk batal."))
+	_band_button(grid, "Hentikan Serangan", has_folk, func() -> void:
+		GameManager.order_stand_down()
+		_show_toast_notification("Pengikut berhenti bertarung."))
+	_band_button(grid, "Friendly Fire: %s" % ("NYALA" if GameManager.friendly_fire else "MATI"), true, func() -> void:
+		GameManager.friendly_fire = not GameManager.friendly_fire
+		_show_toast_notification("Friendly fire %s: %s" % ["nyala" if GameManager.friendly_fire else "mati",
+			"ayunanmu bisa melukai pengikut dan wargamu." if GameManager.friendly_fire else "ayunanmu tidak mengenai pengikut dan wargamu."])
+		_fill_band_panel())
+
+
+func _band_button(parent: Control, text: String, enabled: bool, on_press: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.disabled = not enabled
+	b.custom_minimum_size = Vector2(210, 30)
+	b.add_theme_font_size_override("font_size", 12)
+	_reg_btn(b)
+	b.pressed.connect(on_press)
+	parent.add_child(b)
+
+
+## Icon-and-count cells for [param items] (resource -> amount); [param empty_text] when none.
+func _bag_grid(items: Dictionary, empty_text: String) -> Control:
+	if items.is_empty():
+		return _make_label(empty_text, 11, Color("#a8a29e"))
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 12)
+	for rid in GameManager.resource_ids():
+		if int(items.get(rid, 0)) <= 0:
+			continue
+		var lbl: Label = _buat_badge_resource(flow, "icon_" + rid, GameManager.resource_name(rid))
+		lbl.text = "%d %s" % [int(items[rid]), GameManager.resource_name(rid)]
+	return flow
+
+
+# ============================== PASAR (market) ==============================
+## Opens the market panel for [param market] (a "pasar" building, or a merchant villager).
+func open_market(market: Node) -> void:
+	if is_instance_valid(_market_panel):
+		_market_panel.queue_free()
+	_market_node = market
+	_market_panel = CenterContainer.new()
+	_market_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_market_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_market_panel)
+	_fill_market_panel()
+
+
+func _fill_market_panel() -> void:
+	for c in _market_panel.get_children():
+		c.queue_free()
+	var panel := PanelContainer.new()
+	_reg_panel(panel, 0.95, 16.0, 14.0, 2, 10)
+	panel.custom_minimum_size = Vector2(520, 0)
+	_market_panel.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	panel.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var vid: String = GameManager._market_village(_market_node)
+	var where: String = "Pasar Desa %s" % str((VillageDiplomacyManager.villages.get(vid, {}) as Dictionary).get("village_name", "")) if vid != "" else "Pasar"
+	var title := _make_label(where, 16, Color("#facc15"))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var coin_lbl: Label = _buat_badge_resource(head, "icon_koin", "Koinmu")
+	coin_lbl.text = "%d koin" % GameManager.get_resource("koin")
+	var close := Button.new()
+	close.text = "Tutup [Esc]"
+	_reg_btn(close)
+	close.pressed.connect(func() -> void: _market_panel.queue_free())
+	head.add_child(close)
+	var lot: int = int(GameManager.market_rules().get("lot", 10))
+	var note: String = "Jual dan beli per %d. Barang diambil dari stok desa, lalu dari tas." % lot
+	var mb: float = GameManager.merchant_bonus()
+	if mb > 0.0:
+		note += "  Pedagangmu menawar %d%% lebih baik." % int(round(mb * 100.0))
+	var hint := _make_label(note, 10, Color("#a8a29e"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint)
+	box.add_child(HSeparator.new())
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 4)
+	box.add_child(grid)
+	for h in ["Barang", "Punya", "", "", ""]:
+		grid.add_child(_make_label(h, 11, Color("#a8a29e")))
+	var spec: String = str((VillageDiplomacyManager.villages.get(vid, {}) as Dictionary).get("specialty", "")) if vid != "" else ""
+	for rid in GameManager.market_goods():
+		var nm: Label = _buat_badge_resource(grid, "icon_" + rid, GameManager.resource_name(rid))
+		nm.text = GameManager.resource_name(rid)
+		nm.custom_minimum_size = Vector2(110, 0)
+		grid.add_child(_make_label(str(GameManager.get_resource(rid)), 12, Color("#e7e5e4")))
+		var sell_p: int = GameManager.market_price(rid, true, _market_node)
+		var buy_p: int = GameManager.market_price(rid, false, _market_node)
+		_market_button(grid, "Jual %d → +%d koin" % [lot, sell_p], GameManager.get_resource(rid) >= lot, rid, true)
+		_market_button(grid, "Beli %d ← %d koin" % [lot, buy_p], GameManager.get_resource("koin") >= buy_p, rid, false)
+		grid.add_child(_make_label("Khas desa ini: lebih murah" if rid == spec else "", 10, Color("#86efac")))
+
+
+func _market_button(parent: Control, text: String, enabled: bool, rid: String, selling: bool) -> void:
+	var b := Button.new()
+	b.text = text
+	b.disabled = not enabled
+	b.custom_minimum_size = Vector2(150, 24)
+	b.add_theme_font_size_override("font_size", 11)
+	_reg_btn(b)
+	b.pressed.connect(func() -> void:
+		var r: Dictionary = GameManager.market_trade(rid, selling, _market_node)
+		_show_toast_notification(str(r["msg"]))
+		_fill_market_panel())
+	parent.add_child(b)
+

@@ -146,6 +146,13 @@ func _fill(npc: Node, known: bool) -> void:
 	var rel: int = int(npc.get("relationship"))
 	var title: String = str(npc.call("get_relationship_title")) if npc.has_method("get_relationship_title") else ""
 	_add_row("Hubungan", "%d/100 · %s" % [rel, title] if title != "" else "%d/100" % rel)
+	if npc.get("is_recruited") == true:
+		_add_row("Rumah", "Punya" if GameManager.house_of(npc) != null else "Belum (Bicara → Beri Rumah)")
+		var nb: Dictionary = GameManager.npc_bag(npc)
+		var parts: Array[String] = []
+		for k in nb:
+			parts.append("%d %s" % [int(nb[k]), GameManager.resource_name(str(k))])
+		_add_row("Bawaan", ", ".join(parts) if not parts.is_empty() else "Kosong")
 
 
 ## The NPC's portrait at its current wound stage (a hurt villager looks beaten).

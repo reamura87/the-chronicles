@@ -278,7 +278,8 @@ static func _fresh_name(culture: Dictionary, race: Dictionary, female: bool, use
 	return nm
 
 
-## The player's parents and brothers and sisters, living or dead, oldest first.
+## The player's parents, brothers and sisters (oldest first), then spouse and children,
+## living or dead.
 func player_family() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var pc: Dictionary = character(player_character)
@@ -295,21 +296,50 @@ func player_family() -> Array[Dictionary]:
 				sibs.append(c)
 	sibs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["born"]) < int(b["born"]))
 	out.append_array(sibs)
+	# the player's own household: spouse, then children
+	var own: Array = ([pc["spouse"]] if pc.get("spouse") != null else []) + (pc.get("children", []) as Array)
+	for id in own:
+		var c: Dictionary = character(str(id))
+		if not c.is_empty() and not out.has(c):
+			out.append(c)
 	return out
 
 
 ## What character [param id] is to the player: "Ayah", "Ibu", "Kakak laki-laki",
 ## "Adik perempuan" and so on; "" for anyone else.
 func kin_to_player(id: String) -> String:
+	var c: Dictionary = character(id)
+	var female: bool = str(c.get("gender", "")) == "perempuan"
+	match kin_role(id):
+		"parent":
+			return "Ibu" if female else "Ayah"
+		"elder_sibling":
+			return "Kakak %s" % ("perempuan" if female else "laki-laki")
+		"younger_sibling":
+			return "Adik %s" % ("perempuan" if female else "laki-laki")
+		"spouse":
+			return "Istri" if female else "Suami"
+		"child":
+			return "Anak %s" % ("perempuan" if female else "laki-laki")
+	return ""
+
+
+## What character [param id] is to the player, as a role the dialogue reads (social.json
+## "kin"): "parent", "elder_sibling", "younger_sibling", "spouse", "child", or "" for
+## anyone else.
+func kin_role(id: String) -> String:
 	var pc: Dictionary = character(player_character)
 	var c: Dictionary = character(id)
 	if pc.is_empty() or c.is_empty() or id == player_character:
 		return ""
-	var female: bool = str(c["gender"]) == "perempuan"
 	if id == pc["father"] or id == pc["mother"]:
-		return "Ibu" if female else "Ayah"
+		return "parent"
+	if pc.get("spouse") != null and id == str(pc["spouse"]):
+		return "spouse"
+	if (pc.get("children", []) as Array).has(id) or c["father"] == player_character or c["mother"] == player_character:
+		return "child"
 	if c["father"] != null and (c["father"] == pc["father"] or c["mother"] == pc["mother"]):
-		return "%s %s" % ["Kakak" if int(c["born"]) < int(pc["born"]) else "Adik", "perempuan" if female else "laki-laki"]
+		return "elder_sibling" if int(c["born"]) < int(pc["born"]) else "younger_sibling"
 	return ""
 
 
@@ -519,12 +549,7 @@ static func _hairs_for_age(race: Dictionary, age: int) -> Array[int]:
 
 
 static func _pick_name(culture: Dictionary, race: Dictionary, female: bool, rng: RandomNumberGenerator) -> String:
-	var pool: Array[String] = []
-	if not culture.is_empty():
-		pool = Rulesets.strings((culture["names"] as Dictionary)["female" if female else "male"])
-	else:
-		pool = Rulesets.strings((race["names"] as Dictionary)["female" if female else "male"])
-	return pool[rng.randi() % pool.size()]
+	return Rulesets.person_name(culture, race, female, rng)
 
 
 func _rng(key: String) -> RandomNumberGenerator:

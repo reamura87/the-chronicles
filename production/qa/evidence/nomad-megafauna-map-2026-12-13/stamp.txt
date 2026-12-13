@@ -1,0 +1,12 @@
+Reviewed-Content-Hash: scenes/world/WorldGen.gd 4835dfeda26fc955dca914f5fc04c6b3e271534d
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd cf327a1504462c1685abfa51eeaa92d4227f5c5d
+Reviewed-Content-Hash: scenes/world/EnvironmentFX.gd 7a6472d050fad7fc500e4f3928a2ce7ec5a5afe4
+Reviewed-Content-Hash: autoload/GameManager.gd 804dd21c9440b14b359b3e48d0d67dc7c4ee3edb
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd d64c5a79bccc4071eb8b78602b9cb6ab0a5c8dc0
+Reviewed-Content-Hash: scenes/ui/HUD.gd 9d5ab8158c95ee555b35fe07588c29c8e6aec57e
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 8dc722461a3c70d4fbf649f254f420f1ba0c00fc
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd 8c839a07f7f92096687cb7cc33572bc61f63b5a6
+Reviewed-Content-Hash: scenes/world/Fauna.gd 3c781ef69828eaebf96b4759950ef53351455b8c
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 23cd9baa239cd9eb136c3d027ac0af15138ccd62
+Reviewed-Content-Hash: scenes/ui/MainMenu.gd cd30a915739eb7fdba0076b8c72a559c19e851fb
+Reviewed-Content-Hash: rulesets/nusantara_purba/rules.json c3d39be8fb7dc9e7c9229cb22aa8237fea5c0558

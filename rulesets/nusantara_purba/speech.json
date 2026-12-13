@@ -784,219 +784,370 @@
    "surface": "",
    "register": 0.6,
    "warmth": 0
+  },
+  {
+   "id": "sapaan.k1",
+   "concept": "sapaan",
+   "surface": "Nak",
+   "register": 0.3,
+   "warmth": 0.8,
+   "kin": "parent"
+  },
+  {
+   "id": "sapaan.k2",
+   "concept": "sapaan",
+   "surface": "anakku",
+   "register": 0.35,
+   "warmth": 0.9,
+   "kin": "parent"
+  },
+  {
+   "id": "sapaan.k3",
+   "concept": "sapaan",
+   "surface": "Dik",
+   "register": 0.3,
+   "warmth": 0.7,
+   "kin": "elder_sibling"
+  },
+  {
+   "id": "sapaan.k4",
+   "concept": "sapaan",
+   "surface": "adikku",
+   "register": 0.3,
+   "warmth": 0.8,
+   "kin": "elder_sibling"
+  },
+  {
+   "id": "sapaan.k5",
+   "concept": "sapaan",
+   "surface": "Kak",
+   "register": 0.45,
+   "warmth": 0.7,
+   "kin": "younger_sibling"
+  },
+  {
+   "id": "sapaan.k6",
+   "concept": "sapaan",
+   "surface": "sayang",
+   "register": 0.2,
+   "warmth": 0.95,
+   "kin": "spouse"
+  },
+  {
+   "id": "sapaan.k7",
+   "concept": "sapaan",
+   "surface": "belahan jiwaku",
+   "register": 0.4,
+   "warmth": 0.9,
+   "kin": "spouse"
+  },
+  {
+   "id": "sapaan.k8",
+   "concept": "sapaan",
+   "surface": "Ayah",
+   "register": 0.6,
+   "warmth": 0.8,
+   "kin": "child",
+   "to": "laki"
+  },
+  {
+   "id": "sapaan.k9",
+   "concept": "sapaan",
+   "surface": "Bapak",
+   "register": 0.7,
+   "warmth": 0.6,
+   "kin": "child",
+   "to": "laki"
+  },
+  {
+   "id": "sapaan.k10",
+   "concept": "sapaan",
+   "surface": "Ibu",
+   "register": 0.6,
+   "warmth": 0.8,
+   "kin": "child",
+   "to": "perempuan"
+  },
+  {
+   "id": "sapaan.k11",
+   "concept": "sapaan",
+   "surface": "Mak",
+   "register": 0.3,
+   "warmth": 0.9,
+   "kin": "child",
+   "to": "perempuan"
+  },
+  {
+   "id": "restu.1",
+   "concept": "restu",
+   "surface": "restuku menyertaimu",
+   "register": 0.5,
+   "warmth": 0.8
+  },
+  {
+   "id": "restu.2",
+   "concept": "restu",
+   "surface": "doaku bersamamu",
+   "register": 0.4,
+   "warmth": 0.8
+  },
+  {
+   "id": "restu.3",
+   "concept": "restu",
+   "surface": "pergilah dengan selamat",
+   "register": 0.6,
+   "warmth": 0.6
+  },
+  {
+   "id": "peluk.1",
+   "concept": "peluk",
+   "surface": "sini, sini",
+   "register": 0.2,
+   "warmth": 0.9
+  },
+  {
+   "id": "peluk.2",
+   "concept": "peluk",
+   "surface": "sudah, aku di sini",
+   "register": 0.3,
+   "warmth": 0.8
   }
  ],
  "grammar": {
   "greet>greet": {
    "patterns": [
-    {
-     "w": 3,
-     "tpl": "{pengisi?} {salam}, {sapaan}."
-    },
-    {
-     "w": 2,
-     "tpl": "{salam}. {senang_jumpa}."
-    },
-    {
-     "w": 1,
-     "tpl": "{salam}. {ungkapan?}"
-    }
+	{
+	 "w": 3,
+	 "tpl": "{pengisi?} {salam}, {sapaan}."
+	},
+	{
+	 "w": 2,
+	 "tpl": "{salam}. {senang_jumpa}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{salam}. {ungkapan?}"
+	}
    ]
   },
   "greet>greet:cold": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{salam_dingin}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{salam_dingin}."
+	}
    ]
   },
   "greet>refuse": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{tak_urusan}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{tak_urusan}."
+	}
    ]
   },
   "small_talk>small_talk": {
    "patterns": [
-    {
-     "w": 3,
-     "tpl": "{pengisi?} {basa_basi}."
-    },
-    {
-     "w": 1,
-     "tpl": "{basa_basi}. {ungkapan?}"
-    }
+	{
+	 "w": 3,
+	 "tpl": "{pengisi?} {basa_basi}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{basa_basi}. {ungkapan?}"
+	}
    ]
   },
   "small_talk>small_talk:cold": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{basa_basi_dingin}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{basa_basi_dingin}."
+	}
    ]
   },
   "small_talk>deflect": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{pengisi?} {nanti}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{pengisi?} {nanti}."
+	}
    ]
   },
   "small_talk>refuse": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{tak_urusan}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{tak_urusan}."
+	}
    ]
   },
   "compliment>thank": {
    "patterns": [
-    {
-     "w": 2,
-     "tpl": "{pengisi?} {terima_kasih}, {sapaan}."
-    },
-    {
-     "w": 1,
-     "tpl": "{terima_kasih}{partikel?}."
-    }
+	{
+	 "w": 2,
+	 "tpl": "{pengisi?} {terima_kasih}, {sapaan}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{terima_kasih}{partikel?}."
+	}
    ]
   },
   "compliment>deflect": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{pengisi?} {merendah}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{pengisi?} {merendah}."
+	}
    ]
   },
   "compliment>refuse": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{curiga_tanya}"
-    }
+	{
+	 "w": 1,
+	 "tpl": "{curiga_tanya}"
+	}
    ]
   },
   "ask>tell": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{pengisi?} {silakan_tanya}"
-    }
+	{
+	 "w": 1,
+	 "tpl": "{pengisi?} {silakan_tanya}"
+	}
    ]
   },
   "ask>deflect": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{tak_tahu}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{tak_tahu}."
+	}
    ]
   },
   "ask>refuse": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{bukan_urusan}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{bukan_urusan}."
+	}
    ]
   },
   "offer>thank": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{terima_tawaran}"
-    }
+	{
+	 "w": 1,
+	 "tpl": "{terima_tawaran}"
+	}
    ]
   },
   "offer>accept": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{terima_tawaran}"
-    }
+	{
+	 "w": 1,
+	 "tpl": "{terima_tawaran}"
+	}
    ]
   },
   "offer>refuse": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{tolak}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{tolak}."
+	}
    ]
   },
   "request>refuse": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{tolak_ikut}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{tolak_ikut}."
+	}
    ]
   },
   "request>deflect": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{pengisi?} {ragu}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{pengisi?} {ragu}."
+	}
    ]
   },
   "apologize>forgive": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{maafkan}. {jangan_ulangi}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{maafkan}. {jangan_ulangi}."
+	}
    ]
   },
   "apologize>refuse": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{tolak_maaf}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{tolak_maaf}."
+	}
    ]
   },
   "insult>insult": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{hina}!"
-    }
+	{
+	 "w": 1,
+	 "tpl": "{hina}!"
+	}
    ]
   },
   "insult>challenge": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{tantang}!"
-    }
+	{
+	 "w": 1,
+	 "tpl": "{tantang}!"
+	}
    ]
   },
   "insult>refuse": {
    "patterns": [
-    {
-     "w": 1,
-     "tpl": "{pergi}."
-    }
+	{
+	 "w": 1,
+	 "tpl": "{pergi}."
+	}
    ]
   },
   "farewell>farewell": {
    "patterns": [
-    {
-     "w": 2,
-     "tpl": "{pamit}{partikel?}."
-    },
-    {
-     "w": 1,
-     "tpl": "{pamit}. {ungkapan?}"
-    }
+	{
+	 "w": 2,
+	 "tpl": "{pamit}{partikel?}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{pamit}. {ungkapan?}"
+	}
+   ]
+  },
+  "seek_blessing>bless": {
+   "patterns": [
+	{
+	 "w": 2,
+	 "tpl": "{restu}, {sapaan}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{sapaan}, {restu}."
+	}
+   ]
+  },
+  "embrace>accept": {
+   "patterns": [
+	{
+	 "w": 2,
+	 "tpl": "{peluk}, {sapaan}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{sapaan}. {peluk}."
+	}
    ]
   }
  }

@@ -1,0 +1,14 @@
+Reviewed-Content-Hash: rulesets/nusantara_purba/rules.json 892bc6ea0790e7c87c9d8ff7b38b9ce4c17c1438
+Reviewed-Content-Hash: sim/world/village_growth.gd 953a85094019f7ff36a0a259487f4914643cb5f6
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd 4aa5bb0998a81f0b3b5cfe60e5e61317b9ffa2c2
+Reviewed-Content-Hash: scenes/world/CityArt.gd b3436ad6370487d4503180ae9d40b01c98821057
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 433ac5d12cc92c98eab0fa00c247e6784ab07368
+Reviewed-Content-Hash: scenes/world/Building.gd f944291f6a356c0535a04cbf14066b148207d330
+Reviewed-Content-Hash: scenes/world/TerrainEditArt.gd 9b0b5ec3261f9d1975c4c58baaa91b7255503ca6
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd 339c5debe7ac1c7927575b611ba15451e860c55e
+Reviewed-Content-Hash: autoload/GameManager.gd 8cbbfc3bb9a787202426d105b18ab7d5aac805a2
+Reviewed-Content-Hash: autoload/survival_tech_system.gd 6b834994fb8655f9a0ae6de8554bb0afa420cd51
+Reviewed-Content-Hash: scenes/ui/TechTreeScreen.gd d49636e7cb0d308c3ade26c68529d410c8a77b81
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd aab59ddd9dce992c10b23da1cc1840bf8fead79c
+Reviewed-Content-Hash: scenes/ui/HUD.gd f8517724455fb0ab00c9453c0fd0f39d6aa655a4
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd e7fbe7acbc22d3682ccce970faaea7fbc9c95159

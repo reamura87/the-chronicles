@@ -493,9 +493,14 @@ func can_research(tech_id: String) -> Dictionary:
 	for rid in tech.get("requires", []):
 		if not is_requirement_met(tech, str(rid)):
 			return {"ok": false, "reason": "Butuh: %s" % get_requirement_name(tech, str(rid))}
-	if not _has_costs(tech["cost"]):
+	if not _has_costs(tech_cost(tech)):
 		return {"ok": false, "reason": "Sumber daya kurang"}
 	return {"ok": true, "reason": "Bisa diteliti"}
+
+
+## What researching [param tech] costs now: its cost less the player's scholars' discount.
+func tech_cost(tech: Dictionary) -> Dictionary:
+	return GameManager.discounted(tech["cost"])
 
 func research_tech(tech_id: String) -> bool:
 	var check: Dictionary = can_research(tech_id)
@@ -503,7 +508,7 @@ func research_tech(tech_id: String) -> bool:
 		status_message.emit(str(check["reason"]), Color("#fbbf24"))
 		return false
 	var tech: Dictionary = _find_tech(tech_id)
-	_pay_costs(tech["cost"])
+	_pay_costs(tech_cost(tech))
 	unlocked_techs.append(tech_id)
 	if tech.has("path"):
 		GameManager.set_path_choice(str(tech.get("path_slot", "")), str(tech["path"]))

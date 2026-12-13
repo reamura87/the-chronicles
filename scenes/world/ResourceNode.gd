@@ -812,9 +812,17 @@ func _gather_kind() -> String:
 # ==============================================================================
 # PANEN OLEH PEMAIN (chief memanggil harvest(GATHER_BASE_POWER))
 # ==============================================================================
+## True while the player's own swing is being applied: the yield goes to their bag.
+var _by_player: bool = false
+
 func harvest(damage: int) -> void:
 	if is_depleted:
 		return
+	_by_player = true
+	_harvest_player(damage)
+	_by_player = false
+
+func _harvest_player(damage: int) -> void:
 
 	var sys := _get_tech_system()
 	var kind: String = _gather_kind()
@@ -849,6 +857,46 @@ func harvest(damage: int) -> void:
 # ==============================================================================
 # PANEN OLEH WARGA
 # ==============================================================================
+var _extras_given: bool = false
+
+## [param amount] of [param res] to whoever harvests: a village's sink, the player's bag, or
+## (the player's villagers working) the village stock.
+func _give(res: String, amount: int) -> void:
+	if _sink.is_valid():
+		_sink.call(res, amount)
+	elif _by_player:
+		GameManager.pick_up(res, amount)
+	else:
+		GameManager.add_resource(res, amount)
+
+## The by-products of this node once it is used up (rules.json gather.<kind>.extra).
+func _give_extras() -> void:
+	var g: Dictionary = (Rulesets.rules().get("gather", {}) as Dictionary).get(_gather_kind(), {})
+	var got: Array[String] = []
+	for e in g.get("extra", []):
+		if randf() < float(e.get("chance", 0.0)):
+			var n: int = int(e.get("amount", 1))
+			_give(str(e["resource"]), n)
+			got.append("+%d %s" % [n, GameManager.resource_name(str(e["resource"]))])
+	if not got.is_empty():
+		_spawn_floating_text("  ".join(got), Color("#a7f3d0"))
+
+## Where a harvest's yield goes instead of the player's stores (harvest_for).
+var _sink: Callable = Callable()
+
+
+## A villager of a village that keeps its own stores works this node: no player tech is
+## needed (that village knows its trade), and the yield goes to [param sink]
+## (resource name, amount) instead of the player. Ore is left alone.
+func harvest_for(damage: int, sink: Callable) -> void:
+	if is_depleted or UniqueResources.is_ore(resource_type):
+		return
+	var target_res: String = "kayu" if resource_type == "dahan" else ("batu" if resource_type == "kerikil" else resource_type)
+	_sink = sink
+	_apply_harvest(damage, target_res)
+	_sink = Callable()
+
+
 func harvest_by_villager(damage: int = 3) -> void:
 	if is_depleted:
 		return
@@ -883,9 +931,11 @@ func _apply_harvest(damage: int, target_res: String, yield_mult: float = 1.0) ->
 		gain = int(ceil(_yield_acc - 0.0001))   # sisa pecahan dibulatkan saat node habis
 	if gain > 0:
 		_yield_acc -= float(gain)
-		if GameManager != null and GameManager.has_method("add_resource"):
-			GameManager.add_resource(target_res, gain)
-		_spawn_floating_text("+%d %s" % [gain, target_res.capitalize()], Color("#fef08a"))
+		_give(target_res, gain)
+		_spawn_floating_text("+%d %s" % [gain, GameManager.resource_name(target_res)], Color("#fef08a"))
+	if current_hp <= 0 and not _extras_given:
+		_extras_given = true
+		_give_extras()
 	_update_hp_bar()
 
 	var am := get_tree().get_first_node_in_group("audio_manager")
