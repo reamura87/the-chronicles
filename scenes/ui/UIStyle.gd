@@ -1,18 +1,39 @@
 class_name UIStyle
 extends RefCounted
-# Helper gaya UI bersama untuk MainMenu & LoadingScreen (tema purba: cokelat tanah, emas, bara).
+## Shared UI styling helpers (prehistoric theme: earth brown, gold, ember) that build
+## StyleBoxes, labels, dividers, pills and styled buttons from code.
+##
+## Runs as: static helper class, never instanced (all functions are static).
+## Uses: nothing outside the engine (StyleBoxFlat, Label, Button, Tween).
+## Used by: MainMenu.gd, LoadingScreen.gd, hud.gd, NpcInfoCard.gd, VillageAlmanac.gd, era_roads_panel.gd.
+## Add here: new shared look-and-feel helpers or palette colours for code-built UI.
+## Not here: screen-specific layout -> the screen's own script; fonts/themes in .tscn files.
 
+## Palette: bright gold, used for titles and highlights.
 const GOLD: Color = Color("#fbbf24")
+## Palette: darker amber, used for primary buttons.
 const AMBER: Color = Color("#d97706")
+## Palette: orange ember, used for fire/danger accents.
 const EMBER: Color = Color("#f97316")
+## Palette: warm cream, the default text colour.
 const CREAM: Color = Color("#fef3c7")
+## Palette: muted tan, used for secondary text.
 const MUTED: Color = Color("#b8a58c")
+## Palette: dim brown, used for placeholders and disabled text.
 const DIM: Color = Color("#7c6a55")
+## Palette: moss green, used for positive/good values.
 const MOSS: Color = Color("#a3e635")
+## Palette: sky blue, used for informational accents.
 const SKY: Color = Color("#38bdf8")
+## Palette: border brown, the default panel/button edge.
 const EDGE: Color = Color("#6b4a2a")
 
 
+## Builds a rounded StyleBoxFlat.
+## [param bg] fill colour; [param border] / [param border_w] outline colour and width in px;
+## [param radius] corner radius in px; [param pad_x] / [param pad_y] content margins in px
+## (negative = leave the default); [param shadow] shadow size in px (0 = none) with [param shadow_col].
+## Returns the new style box.
 static func box(bg: Color, border: Color = Color(0, 0, 0, 0), border_w: int = 0, radius: int = 8,
 		pad_x: float = -1.0, pad_y: float = -1.0, shadow: int = 0,
 		shadow_col: Color = Color(0, 0, 0, 0.4)) -> StyleBoxFlat:
@@ -34,10 +55,12 @@ static func box(bg: Color, border: Color = Color(0, 0, 0, 0), border_w: int = 0,
 	return sb
 
 
+## A dark brown rounded panel style with an [param accent] border, [param alpha] background opacity and a drop shadow.
 static func panel(accent: Color = EDGE, alpha: float = 0.86, pad_x: float = 18.0, pad_y: float = 16.0) -> StyleBoxFlat:
 	return box(Color(0.09, 0.065, 0.045, alpha), accent, 2, 14, pad_x, pad_y, 18, Color(0, 0, 0, 0.55))
 
 
+## Creates a Label with [param text], [param font_size], [param color] and a soft drop shadow.
 static func make_label(text: String, font_size: int = 14, color: Color = CREAM) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -49,6 +72,7 @@ static func make_label(text: String, font_size: int = 14, color: Color = CREAM) 
 	return l
 
 
+## Creates a thin horizontal separator line in [param color].
 static func divider(color: Color = Color(0.42, 0.29, 0.16, 0.75)) -> HSeparator:
 	var s := HSeparator.new()
 	var line := StyleBoxLine.new()
@@ -58,6 +82,7 @@ static func divider(color: Color = Color(0.42, 0.29, 0.16, 0.75)) -> HSeparator:
 	return s
 
 
+## Creates a gold [param title] with an optional muted [param subtitle] and a divider line underneath; returns the VBoxContainer holding them.
 static func section_header(title: String, subtitle: String = "", title_size: int = 16) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
@@ -72,6 +97,7 @@ static func section_header(title: String, subtitle: String = "", title_size: int
 	return v
 
 
+## Creates a small rounded tag showing [param text] tinted with [param color]; returns the PanelContainer.
 static func pill(text: String, color: Color, font_size: int = 12) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel",
@@ -84,6 +110,10 @@ static func pill(text: String, color: Color, font_size: int = 12) -> PanelContai
 	return p
 
 
+## Applies the shared button look to [param btn]: styles for normal/hover/pressed/focus/disabled,
+## text colour, font size, pointer cursor and a hover grow effect.
+## [param kind] is "primary", "danger", "tab", "tab_active" or anything else for the default secondary look;
+## [param compact] uses smaller padding.
 static func style_button(btn: Button, kind: String = "secondary", font_size: int = 14, compact: bool = false) -> void:
 	var px: float = 8.0 if compact else 14.0
 	var py: float = 4.0 if compact else 8.0
@@ -94,6 +124,7 @@ static func style_button(btn: Button, kind: String = "secondary", font_size: int
 	var edge_h: Color = GOLD
 	var bg_p: Color = Color("#1d140e")
 	var glow: int = 0
+	# Pick the colours for this kind of button (defaults above are the secondary look).
 	match kind:
 		"primary":
 			bg = Color("#d97706"); edge = Color("#fbbf24"); txt = Color("#1c1008")
@@ -113,6 +144,7 @@ static func style_button(btn: Button, kind: String = "secondary", font_size: int
 	btn.add_theme_stylebox_override("pressed", box(bg_p, edge_h, 2, 9, px, py))
 	btn.add_theme_stylebox_override("focus", box(Color(0, 0, 0, 0), GOLD, 2, 9))
 	btn.add_theme_stylebox_override("disabled", box(Color(0.12, 0.1, 0.08, 0.6), Color(0.25, 0.2, 0.15), 1, 9, px, py))
+	# Same text colour in every button state.
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		btn.add_theme_color_override(c, txt)
 	btn.add_theme_font_size_override("font_size", font_size)
@@ -120,6 +152,7 @@ static func style_button(btn: Button, kind: String = "secondary", font_size: int
 	_attach_hover(btn)
 
 
+## Adds the hover grow/shrink animation to [param btn] once (a meta flag prevents connecting twice).
 static func _attach_hover(btn: Button) -> void:
 	if btn.has_meta("ui_hover"):
 		return
@@ -137,6 +170,7 @@ static func _attach_hover(btn: Button) -> void:
 	)
 
 
+## Styles [param le] as a dark LineEdit with a gold focus border, in [param font_size].
 static func style_line_edit(le: LineEdit, font_size: int = 14) -> void:
 	le.add_theme_stylebox_override("normal", box(Color("#1a120c"), Color("#5a3f26"), 2, 8, 10.0, 6.0))
 	le.add_theme_stylebox_override("focus", box(Color("#241810"), GOLD, 2, 8, 10.0, 6.0))

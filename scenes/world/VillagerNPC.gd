@@ -1,102 +1,161 @@
 extends CharacterBody2D
+## One village NPC (a villager of the player's village or of a neighbouring one): wanders, works, talks, gets hurt, fights, grieves and dies.
+##
+## Covers Story-010 (HP, wounds, death, fighting beasts; design/game-brief.md Features item 8), Story-011 (morale, grief, strike,
+## healing), Story-013 (the player can attack any villager: knockback, wound stages on sprite and portrait, retaliation, fleeing)
+## and Story-014 (HP runs 100 down to -100; below 0 the villager is down and may crawl, at or below CRAWL_HP it is crippled;
+## it bleeds to death unless healed; a blow on a downed body is DOWN_HIT_SCALE times as effective).
+##
+## Runs as: scene root script of the villager (CharacterBody2D built in code). Spawned by VillageDiplomacyManager.gd (world villages)
+##   and GameManager.gd (the player's village); configured with [method setup_from_profile].
+## Uses: GameManager (stock, affection, time, signals, save lists), VillagerBonds (morale, grief), PlayerAffection (liking of the
+##   player, via GameManager.affection), NpcAffect and FaceExpressionModel (mood and face), VillagerWorker (child node that works),
+##   NPCPortraitGenerator (portrait), BloodFX (wound visuals), PixelArtFactory (sprite), Rulesets (culture, affection rules).
+## Used by: GameManager.gd, VillageDiplomacyManager.gd, NPCDialogueUI.gd, hud.gd, Chief.gd, Fauna (beasts bite via take_damage).
+## Add here: anything one villager does or shows by itself (movement, combat, wounds, mood, face, drawing, recruiting).
+## Not here: village-wide rules and stock (VillageDiplomacyManager.gd), bond/morale numbers (VillagerBonds.gd), liking of the
+##   player (PlayerAffection.gd), the conversation UI (NPCDialogueUI.gd), the work routine (VillagerWorker.gd).
 
-## Warga / NPC desa (rumah sendiri dan desa tetangga).
-## Story-010 (design/game-brief.md, Features item 8): HP, luka, gugur, dan melawan hewan buas.
-## Story-013: the player can attack any villager. Damage pushes the body, sprays blood, and
-## every wound stage shows on the sprite, in the earth under it and in the portrait. A hurt
-## villager turns on the player instead of talking, fights back until either breaks away,
-## and flees home once badly hurt. The fight ends a conversation on its own.
-## Story-014: HP runs from 100 down to -100. Below 0 the villager goes down: it crawls for
-## the nearest living person (half the time it only wails where it lies), below -30 it is
-## the rest of the bar while down, so an untreated body dies on its own. A blow on a downed
-## body is DOWN_HIT_SCALE times as effective.
-
-## Story-010 tunables (this project has no data/config.json).
+# ---- Health, combat and wound tunables (Story-010; this project has no data/config.json) ----
+## Maximum HP of a healthy villager.
 const MAX_HP: int = 100
 ## The lowest bar value: at this HP the villager dies.
 const MIN_HP: int = -100
 ## At or below this HP the villager is crippled (limbless) instead of only crawling.
 const CRAWL_HP: int = -30
+## HP a villager takes off a beast per strike.
 const ATTACK_DAMAGE: int = 8
+## Seconds between two strikes of a fighting villager.
 const ATTACK_COOLDOWN: float = 1.1
+## Radius (px) in which a villager notices a hostile beast.
 const SIGHT_RADIUS: float = 150.0
+## Distance (px) from its leash anchor (home, or the player for a follower) beyond which it stops chasing.
 const LEASH_DISTANCE: float = 260.0
+## Seconds a downed villager has before the wound clock kills it (bleeding also drains HP).
 const WOUND_DEATH_TIME: float = 45.0
 ## Chance a downed villager crawls for help instead of wailing where it lies.
 const DOWN_MOVE_CHANCE: float = 0.5
+## Multiplier on damage dealt to an already downed body.
 const DOWN_HIT_SCALE: float = 1.5
+## Crawling speed (px/s) of a downed villager.
 const CRAWL_SPEED: float = 26.0
+## Dragging speed (px/s) of a crippled villager.
 const CRIPPLE_SPEED: float = 14.0
+## Radius (px) in which a downed villager looks for a living person to crawl to.
 const CRAWL_SEEK_RADIUS: float = 420.0
+## Average seconds between wails of a downed villager.
 const WAIL_INTERVAL: float = 4.5
+## Seconds between crawling sounds.
 const CRAWL_SFX_INTERVAL: float = 0.9
 ## Bleeding while down, HP per second (worse while still whole). The bar drains to MIN_HP.
 const HP_DRAIN_PER_SEC: float = 1.1
+## Seconds between searches for a beast or a patient.
 const SEARCH_INTERVAL: float = 0.5
+## Random spread (fraction of the interval) so villagers do not all search on the same frame.
 const SEARCH_JITTER: float = 0.2
+## Speed (px/s) while closing in on a beast or the player.
 const FIGHT_SPEED: float = 70.0
+## Distance (px) at which a strike on a beast lands.
 const MELEE_RANGE: float = 30.0
 ## A chased beast is dropped when farther than SIGHT_RADIUS * this factor.
 const LOSE_TARGET_FACTOR: float = 1.6
+## Seconds the sprite flashes red after a hit.
 const HURT_FLASH_TIME: float = 0.18
+## Seconds the sprite fades out on death.
 const DEATH_FADE_TIME: float = 0.35
 
-## Wounded look: sprite lying down (rotated), darkened tint, lowered labels. A crippled
-## villager is darker still and leaves a smear behind.
+## ---- Wounded look: sprite lying down (rotated), darkened tint, lowered labels. A crippled
+## villager is darker still and leaves a smear behind. ----
+## Sprite rotation (degrees) when lying wounded.
 const WOUNDED_ROTATION_DEG: float = 80.0
+## Sprite offset (px) when lying wounded.
 const WOUNDED_SPRITE_POS: Vector2 = Vector2(0, -8)
+## Sprite offset (texels at SKALA_DUNIA, y up) when standing.
 const HEALTHY_SPRITE_OFFSET: Vector2 = Vector2(0, -27)
+## Sprite colour when wounded.
 const WOUNDED_TINT: Color = Color(0.55, 0.5, 0.5, 1.0)
+## Sprite colour when crippled (darker).
 const CRIPPLED_TINT: Color = Color(0.42, 0.36, 0.36, 1.0)
+## Sprite offset (px) when crippled.
 const CRIPPLED_SPRITE_POS: Vector2 = Vector2(0, -3)
+## Sprite colour flashed on a hit.
 const HURT_TINT: Color = Color(1.0, 0.35, 0.35, 1.0)
+## Name label y (px) when standing.
 const NAME_Y_HEALTHY: float = -68.0
+## Name label y (px) when lying wounded.
 const NAME_Y_WOUNDED: float = -42.0
+## HP bar y (px) when standing.
 const BAR_Y_HEALTHY: float = -50.0
+## HP bar y (px) when lying wounded.
 const BAR_Y_WOUNDED: float = -22.0
+## HP bar width (px).
 const BAR_WIDTH: float = 28.0
+## HP bar height (px).
 const BAR_HEIGHT: float = 4.0
+## HP bar fill colour.
 const HP_BAR_COLOR: Color = Color("#ef4444")
+## Bar fill colour while the villager is down (shows bleeding toward MIN_HP).
 const WOUND_BAR_COLOR: Color = Color("#f59e0b")
+## Floating damage text colour.
 const DAMAGE_TEXT_COLOR: Color = Color("#f87171")
+## Floating wound text colour.
 const WOUND_TEXT_COLOR: Color = Color("#fb923c")
+## Floating death text colour.
 const DEATH_TEXT_COLOR: Color = Color("#fca5a5")
+## Name label colour while wounded.
 const WOUNDED_NAME_COLOR: Color = Color("#f87171")
-## Story 011: healing. Food a heal costs (from the player's stock for the player and for
-## villagers of the player's village; neighbour villagers heal from their own stores), HP it
-## restores, how far a healthy villager looks for someone to heal, how close it must stand,
-## how long the care takes, and how close the player must stand.
+# ---- Healing (Story 011) ----
+## Food a heal costs: taken from the player's stock for the player and for villagers of the
+## player's village; neighbour villages heal from their own stores.
 const HEAL_FOOD_COST: int = 3
+## HP restored by one heal.
 const HEAL_HP: int = 20
+## Radius (px) in which a healthy villager looks for someone to heal.
 const HEAL_SEEK_RADIUS: float = 220.0
+## Distance (px) a healer must stand from the patient.
 const HEAL_REACH: float = 24.0
+## Seconds the care takes.
 const HEAL_TIME: float = 3.0
+## Distance (px) the player must stand to heal a villager.
 const HEAL_PLAYER_REACH: float = 66.0
+## Walking speed (px/s) of a villager on its way to heal.
 const HEAL_WALK_SPEED: float = 60.0
+## Floating heal text colour.
 const HEAL_TEXT_COLOR: Color = Color("#86efac")
+## Name label colour while grieving.
 const GRIEF_NAME_COLOR: Color = Color("#a5b4fc")
+## Name label colour while on strike.
 const STRIKE_NAME_COLOR: Color = Color("#94a3b8")
 
-## Story-013 combat tunables.
+# ---- Fighting the player (Story-013) ----
+## Extra blood scale on a blow dealt by the player.
 const PLAYER_HIT_BLEED: float = 1.0
 ## Knockback a hit gives (velocity, decays each frame).
 const HIT_KNOCKBACK: float = 120.0
+## Speed (px/s) the knockback loses per second.
 const HIT_KNOCKBACK_DECAY: float = 420.0
-## How far (from home) a hurt villager runs before giving up the chase, and how close the
-## player must stand for a hurt villager to turn on them.
+## How far (px, from home) a hurt villager runs before giving up the chase.
 const FLEE_DISTANCE: float = 150.0
+## How close (px) the player must stand for a hurt villager to turn on them.
 const RETALIATE_RANGE: float = 110.0
+## Seconds a retaliation lasts without a new blow before the villager calms down.
 const RETALIATE_COOLDOWN: float = 5.0
 ## Damage dealt back to the player per strike (unarmed, by an ordinary villager).
 const PLAYER_DAMAGE: int = 6
+## Distance (px) at which a villager's punch reaches the player.
 const PLAYER_RANGE: float = 26.0
 ## A hit this hard (or one that wounds) is a killing-style blow: a gore burst instead of a spray.
 const GORE_HIT: int = 12
+## Floating text colour for blows landed on the player.
 const BLOOD_TEXT_COLOR: Color = Color("#f87171")
 
+## Stable id of this villager (also the key of its bonds); set in [method setup_from_profile].
 var npc_id: String = ""
+## Display name.
 var npc_name: String = "Raka"
+## "laki" (male) or "perempuan" (female); picks sprite and portrait.
 var gender: String = "laki" # "laki" atau "perempuan"
+## Personality trait name; a shared trait raises the starting bond (VillagerBonds.gd) and shapes chat.
 var trait_name: String = "Pekerja Keras"
 ## Affection for the player, 0..100. Once the villager is set up every change is kept in
 ## GameManager.affection under this person, so it outlives the node (PlayerAffection).
@@ -105,82 +164,134 @@ var relationship: int = 15:
 		relationship = clampi(value, 0, 100)
 		if _affection_live:
 			GameManager.affection.store(PlayerAffection.key_of(self), relationship)
+## True once set up: from then on [member relationship] changes are written to GameManager.affection.
 var _affection_live: bool = false
 ## Seconds until the next look around for the one this villager wants revenge on.
 var _revenge_check: float = 0.0
 ## True while this villager is after the player for revenge: it chases farther than a
 ## villager who only hits back.
 var _avenging: bool = false
+## True once the player recruited this villager (follower or village member).
 var is_recruited: bool = false
+## Kind of building this villager came from (e.g. "debug_house"); kept for save and spawn.
 var origin_type: String = "debug_house"
+## World position (px) of the villager's home: it wanders around it and flees back to it.
 var home_anchor_pos: Vector2 = Vector2.ZERO
+## Look of the villager (sprite parts, "gender", face); also feeds the portrait generator.
 var appearance: Dictionary = {}
 ## Who this person is beyond the basics, shown in the NPC card (scenes/ui/NpcInfoCard.gd):
 ## character_id (WorldPopulation), culture and religion (definition ids), village_id,
 ## village_name, is_village_chief. Saved with the villager.
 var info: Dictionary = {}
+## The profile keys copied into [member info].
 const INFO_KEYS: Array[String] = ["character_id", "culture", "religion", "village_id", "village_name", "is_village_chief"]
 
+## Body sprite (built in code).
 var sprite: Sprite2D
+## Name label (built in code; may be hidden, the NPC card shows the name).
 var name_lbl: Label
+## "Press E" prompt label.
 var interact_lbl: Label
 
+## Facing: "bawah" (down), "atas" (up), "samping" (side), "serong_atas", "serong_bawah" (diagonals).
 var arah_hadap: String = "bawah"
+## Walk-cycle frame, 0 = standing, 1..4 = steps.
 var fase_langkah: int = 0
+## True while an action pose (working, healing) is shown; the sprite uses its action frame.
 var sedang_aksi: bool = false
 ## Where this villager's work (VillagerWorker of a world village) wants it to walk;
 ## zero when it is not on its way to work.
 var _work_vel: Vector2 = Vector2.ZERO
+## Seconds since the last walk-frame change.
 var _anim_timer: float = 0.0
+## Seconds until the next wander decision.
 var _ai_timer: float = 0.0
+## Current wander direction (unit vector, or zero when pausing).
 var _wander_dir: Vector2 = Vector2.ZERO
+## Seconds until the next village contribution (recruited villagers only).
 var _work_timer: float = 18.0
+## Seconds before the next chat counts as new (see [method interact_chat]).
 var _chat_cooldown: float = 0.0
+## Key of the texture currently shown, so it is only rebuilt when something changed.
 var _last_tex_key: String = ""
+## True while the player is within talking distance (about 66 px).
 var _is_player_near: bool = false
 
-## Story-010 state. hp 0 + is_wounded = lying wounded; _is_dead = already removed from play.
+# ---- Health and wounds (Story-010) ----
+## Current HP, MIN_HP..MAX_HP. At or below 0 the villager is down; at MIN_HP it dies.
 var hp: int = MAX_HP
+## True while down (lying wounded, crawling or still). Read by VillagerWorker and the healers.
 var is_wounded: bool = false
+## Seconds left before the wound kills a downed villager.
 var wound_time_left: float = 0.0
+## HP bar background rectangle (built in code).
 var hp_bg: ColorRect
+## HP bar fill rectangle.
 var hp_fill: ColorRect
+## True once dead and being removed from play.
 var _is_dead: bool = false
+## The beast being fought, or null.
 var _fight_target: Node2D = null
 ## True while running down a beast the player struck (join_hunt): a longer leash.
 var _hunting: bool = false
+## Leash distance (px) while hunting a beast the player struck.
 const HUNT_LEASH: float = 620.0
+## Seconds until the next beast/patient search.
 var _search_timer: float = 0.0
+## Seconds until the next strike is allowed.
 var _attack_cd: float = 0.0
+## Seconds left of the red hit flash.
 var _hurt_timer: float = 0.0
-## Story 011: morale (see VillagerBonds), whom this villager grieves, and healing state.
+# ---- Morale and healing (Story 011) ----
+## Morale 0..100 (thresholds in VillagerBonds.gd); below STRIKE_MORALE the villager stops working.
 var morale: float = VillagerBonds.BASE_MORALE
+## Name of the dead villager this one grieves ("" = none).
 var grieving_for: String = ""
+## The downed villager this one is walking to or tending, or null.
 var _heal_patient: Node2D = null
+## Seconds of care given so far (HEAL_TIME needed).
 var _heal_progress: float = 0.0
+## The healer that has claimed this downed villager, so two do not tend the same one.
 var _healer_claim: Node = null
+## What last hurt this villager ("pemain", "binatang", "luka"); passed on with the death report.
 var _cause_of_harm: String = ""
 
+## Textures built for villagers, shared by all of them (key built in [method _update_visual]).
 static var _npc_tex_cache: Dictionary = {}
-## Story-013: the player this villager fights (null = peaceful), its timer, and the wound
-## overlay on the sprite (light 1 .. critical 3, same source as the portrait).
+## The player this villager is fighting (null = peaceful), and the seconds left of that fight without a new blow.
 var _player_fight: Node2D = null
 var _player_fight_timer: float = 0.0
+## Knockback velocity (px/s), fades by HIT_KNOCKBACK_DECAY.
 var _knockback_vel: Vector2 = Vector2.ZERO
+## True once the "membalas!" text has been shown for the current fight.
 var _hurt_reported: bool = false
+## True while badly hurt and running home instead of fighting.
 var _fleeing: bool = false
+## Blood overlay sprite on the body (see [method _refresh_wound_overlay]).
 var _wound_ov: Sprite2D = null
 
-## Story-014 down state: whether it crawls for help, whom it crawls to, and its timers.
+# ---- Down state (Story-014) ----
+## True when this downed villager drags itself toward someone (else it lies still and only wails).
 var _down_move: bool = false
+## The person a downed villager crawls toward.
 var _crawl_target: Node2D = null
+## True when down at or below CRAWL_HP (legs lost): slower, darker.
 var _crippled: bool = false
+## Seconds until the next wail.
 var _wail_timer: float = 0.0
+## Seconds until the next blood smear on the ground while crawling.
 var _smear_timer: float = 0.0
+## Fractional HP of bleeding not yet taken off [member hp].
 var _bleed_accum: float = 0.0
+## Seconds until the next crawl sound.
 var _crawl_sfx_timer: float = 0.0
 
+## Configures this villager from a profile dictionary (npc_id, npc_name, gender, trait_name, relationship, is_recruited,
+## origin_type, appearance, home_anchor_pos, hp, is_wounded, morale, grieving_for and the INFO_KEYS) when it is spawned or loaded.
+## [param spawn_pos] becomes its position (and its home when the profile has none). Called by VillageDiplomacyManager.gd and
+## GameManager.gd right after instancing, before the node enters the tree.
 func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
+	# Basic identity and look from the profile.
 	npc_id = str(profile.get("npc_id", "npc_%d" % randi()))
 	npc_name = str(profile.get("npc_name", "Warga"))
 	gender = str(profile.get("gender", "laki"))
@@ -195,6 +306,7 @@ func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 	for k in INFO_KEYS:
 		if profile.has(k):
 			info[k] = profile[k]
+	# Affection lives in GameManager.affection (PlayerAffection.gd), not on the node.
 	# Affection lives in GameManager.affection. A villager saved before it existed keeps the
 	# relationship it was saved with; everyone else starts from the rule.
 	var aff_key: String = PlayerAffection.key_of(self)
@@ -203,6 +315,7 @@ func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 	relationship = GameManager.affection_of(self)
 	_affection_live = true
 	global_position = spawn_pos
+	# Restore HP and wound state. Older saves used a 1..40 bar: map it onto the 100-point bar; a body saved
 	# Saved before story-014 hp was a 1..40 bar. Map it onto the 100-point bar; a body saved
 	# down is kept down at 0.
 	var saved_hp: int = int(profile.get("hp", MAX_HP))
@@ -217,15 +330,18 @@ func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 	else:
 		hp = clampi(saved_hp, 1, MAX_HP)
 		wound_time_left = 0.0
+	# Morale and grief (Story 011); older profiles start untroubled.
 	# Story 011 keys; older profiles start untroubled
 	morale = clampf(float(profile.get("morale", VillagerBonds.BASE_MORALE)), 0.0, 100.0)
 	grieving_for = str(profile.get("grieving_for", ""))
+	# Down state (Story-014); a saved body without these stays flat.
 	# Story-014 down keys; a saved body without them stays flat
 	_down_move = bool(profile.get("down_move", false))
 	_crippled = is_wounded and hp <= CRAWL_HP
 	_wail_timer = randf_range(0.6, WAIL_INTERVAL)
 	_apply_wound_visuals()
 
+## The profile dictionary written to the save file and read back by [method setup_from_profile]; the [member info] keys are merged in.
 func to_save_dict() -> Dictionary:
 	return {
 		"npc_id": npc_id,
@@ -246,6 +362,7 @@ func to_save_dict() -> Dictionary:
 		"grieving_for": grieving_for
 	}.merged(info)
 
+## Builds the body (group, collision, sprite, click area, HP bar) and starts the timers. Registers the villager in group "npc".
 func _ready() -> void:
 	add_to_group("npc")
 	y_sort_enabled = true
@@ -270,13 +387,14 @@ func _ready() -> void:
 	add_child(sprite)
 	_wound_ov = BloodFX.attach_overlay(sprite)
 
+	# Collision body (radius 10 px) on layer 4, mask 1.
 	var col := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
 	circle.radius = 10.0
 	col.shape = circle
 	add_child(col)
 
-	# Area klik interaksi langsung pada NPC
+	# Click area: a left click or tap on the villager reaches [method _on_npc_clicked].
 	var click_area := Area2D.new()
 	click_area.input_pickable = true
 	var click_col := CollisionShape2D.new()
@@ -287,12 +405,10 @@ func _ready() -> void:
 	click_area.add_child(click_col)
 	click_area.input_event.connect(_on_npc_clicked)
 	add_child(click_area)
-	# Body of a hovering player hits the villager too: a swung weapon passes through nobody.
-
 	# No name or prompt floats over the villager: the NPC card on the right of the HUD
 	# shows them while the player is near (scenes/ui/NpcInfoCard.gd).
 
-	# Bar HP kecil (muncul bila warga terluka); saat luka dipakai sebagai sisa waktu luka.
+	# Small HP bar (shown when hurt); while down it shows how far the villager has bled toward MIN_HP.
 	hp_bg = ColorRect.new()
 	hp_bg.size = Vector2(BAR_WIDTH, BAR_HEIGHT)
 	hp_bg.position = Vector2(-BAR_WIDTH * 0.5, BAR_Y_HEALTHY)
@@ -319,12 +435,13 @@ func _ready() -> void:
 	if is_wounded:
 		_pick_crawl_target()
 
+## Rebuilds the sprite when the era changes (new clothes) and announces it. Connected to GameManager era signals in [method _ready].
 func _on_era_changed(_arg1 = null) -> void:
 	_last_tex_key = ""
 	_update_visual()
 	_spawn_floating_text("Pakaian Zaman Baru!", Color("#fde047"))
 
-## Whether the player stands close enough to talk ([E]).
+## True when the player stands close enough to talk ([E]) and the villager is alive. Read by the HUD and the NPC card.
 func is_player_near() -> bool:
 	return _is_player_near and not _is_dead
 
@@ -340,10 +457,8 @@ func interact_hint() -> String:
 	return "[E] Bicara"
 
 
-## The face the villager shows the player now, as a portrait expression name
-## (data/portrait/expressions.json). A display label derived from state, never a decision input
-## (design/vision/NPC_SYSTEM.md 1.2 and 11.4). The first rule that applies wins: crawling
-## wounded, a fight, flight, pain, how they feel about the player, grief, then friendliness.
+## Mood word for this villager now (a portrait expression name in data/portrait/expressions.json); same as [method mood_label_by_rule].
+## A display label derived from state, never a decision input (design/vision/NPC_SYSTEM.md 1.2 and 11.4).
 func mood_expression() -> String:
 	return mood_label_by_rule()
 
@@ -351,6 +466,7 @@ func mood_expression() -> String:
 ## This villager's affect now, [valence, arousal, dominance] (NpcAffect), from what they
 ## are going through. A label is never an input: mood_expression() is derived from it.
 func affect() -> Array:
+	# Conditions (term name -> amount) fed to NpcAffect; each maps to a coefficient row in data/npc/affect.json.
 	var max_hp: float = float(MAX_HP)
 	var cond: Dictionary = {
 		"bond": (float(relationship) - 50.0) / 50.0,
@@ -366,6 +482,7 @@ func affect() -> Array:
 		"strike": 1.0 if is_on_strike() else 0.0,
 		"affronted": 1.0 if int(get_meta("affronted_until", -1)) >= GameManager.game_day() else 0.0,
 	}
+	# -> npc_affect.gd: sums base + temperament + weighted conditions into valence/arousal/dominance.
 	return NpcAffect.from_conditions(cond, _person_key())
 
 
@@ -375,6 +492,7 @@ func affect() -> Array:
 ## someone they are close to. The occasion changes with the day, so the same mood is
 ## never quite the same face.
 func face_expression(felt: String = "") -> String:
+	# -> Rulesets.gd: culture display rules decide how much of a feeling shows; FaceExpressionModel picks the face.
 	var culture: Dictionary = Rulesets.culture(str(info.get("culture", _home_culture())))
 	var disp: Dictionary = NpcAffect.display_rules(culture)
 	disp["mask_negative"] = float(disp.get("mask_negative", 0.0)) * (1.0 - clampf((float(relationship) - 50.0) / 50.0, 0.0, 1.0))
@@ -392,15 +510,18 @@ func pain() -> float:
 
 
 ## Pain per share of HP lost (pain()): half the HP gone hurts at 0.9.
+## Pain per share of HP lost, see [method pain].
 const PAIN_PER_HP_LOST: float = 1.8
 
 
 ## Stable key of this person for temperament (the population id when known).
+## Stable key of this person for the temperament random offset (the population id when known).
 func _person_key() -> String:
 	return str(info.get("character_id", "%s|%d" % [name, appearance.hash()]))
 
 
 ## The player's home village's culture id (villagers without their own culture info).
+## The player's home village culture id, used for villagers without their own culture info.
 static func _home_culture() -> String:
 	var pop: WorldPopulation = GameManager.population
 	if pop == null:
@@ -438,7 +559,9 @@ func mood_label_by_rule() -> String:
 
 ## Affection under which a villager eyes the player with suspicion, and from which they
 ## smile at them (mood_expression).
+## Affection below which a villager eyes the player with suspicion (see [method mood_label_by_rule]).
 const SUSPICIOUS_BELOW: int = 20
+## Affection from which a villager smiles at the player.
 const FRIENDLY_FROM: int = 50
 
 
@@ -466,6 +589,7 @@ func status_text() -> String:
 	return ""
 
 
+## Updates the name label text and colour from the current state (down, hurt, strike, grief, recruited, other).
 func _refresh_nameplate() -> void:
 	if not name_lbl:
 		return
@@ -491,6 +615,7 @@ func _refresh_nameplate() -> void:
 		name_lbl.text = "%s [Rel:%d]" % [npc_name, relationship]
 		name_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
 
+## Click or tap on the villager: heals a downed one if the player is close, else asks GameManager to open the conversation (npc_interaction_requested -> NPCDialogueUI.gd).
 func _on_npc_clicked(_vp: Node, event: InputEvent, _shape: int) -> void:
 	if GameManager.is_building_mode or GameManager.is_dead or _is_dead:
 		return
@@ -507,6 +632,7 @@ func _on_npc_clicked(_vp: Node, event: InputEvent, _shape: int) -> void:
 			_face_towards(player.global_position)
 			GameManager.npc_interaction_requested.emit(self)
 
+## The [E] key: the nearest villager in reach of the player answers, by healing (if down) or by opening a conversation.
 func _unhandled_input(event: InputEvent) -> void:
 	if not _is_player_near or GameManager.is_building_mode or GameManager.is_dead or _is_dead:
 		return
@@ -515,6 +641,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if is_instance_valid(player):
 			var nearest_npc: Node2D = self
 			var best_dist: float = global_position.distance_to(player.global_position)
+			# Only the nearest villager in reach answers [E] (a downed one is tended, a healthy one talks).
 			# The nearest villager answers [E]: a wounded one is cared for, a healthy one talks
 			for other in get_tree().get_nodes_in_group("npc"):
 				if is_instance_valid(other) and other is Node2D and other.get("_is_player_near") == true:
@@ -533,6 +660,10 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Story-013: whether this villager is fighting the player right now.
 func is_fighting_player() -> bool:
 	return is_instance_valid(_player_fight) and not is_wounded and not _is_dead
+
+## Per-frame brain: timers, knockback, downed behaviour, detecting the player, then picks the velocity by priority
+## (fight the player, fight a beast, heal, stand for the player, follow the band, walk to work, wander), moves, animates,
+## and makes village contributions.
 func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
@@ -542,6 +673,7 @@ func _physics_process(delta: float) -> void:
 		_hurt_timer -= delta
 		if _hurt_timer <= 0.0 and sprite:
 			sprite.modulate = (CRIPPLED_TINT if _crippled else WOUNDED_TINT) if is_wounded else Color.WHITE
+	# Knockback fades out.
 	if _knockback_vel.length() > 0.5:
 		_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO, HIT_KNOCKBACK_DECAY * delta)
 	else:
@@ -550,6 +682,7 @@ func _physics_process(delta: float) -> void:
 		_player_fight_timer -= delta
 		if _player_fight_timer <= 0.0:
 			_player_fight = null
+	# A downed villager only bleeds, wails and crawls (handled in _process_wounded).
 	if is_wounded:
 		_process_wounded(delta)
 		move_and_slide()   # a crawling body still travels, on its own crawl velocity
@@ -559,6 +692,7 @@ func _physics_process(delta: float) -> void:
 		_chat_cooldown -= delta
 
 	var player := get_tree().get_first_node_in_group("player") as Node2D
+	# Player proximity: face them, request the portrait, and push gently away when standing too close.
 	var separation_vel := Vector2.ZERO
 
 	if is_instance_valid(player) and not GameManager.is_dead:
@@ -580,6 +714,7 @@ func _physics_process(delta: float) -> void:
 		if interact_lbl:
 			interact_lbl.visible = false
 
+	# Velocity by priority: fight > heal > stand for the player > follow > work > wander.
 	_update_fight_target(delta)
 	if is_fighting_player():
 		_release_patient()
@@ -596,6 +731,7 @@ func _physics_process(delta: float) -> void:
 	elif _work_vel != Vector2.ZERO:
 		velocity = _work_vel + separation_vel + _knockback_vel
 	else:
+		# Wander: alternate between walking (toward home when far, else a random direction) and pausing.
 		_ai_timer -= delta
 		if _ai_timer <= 0.0:
 			if _wander_dir == Vector2.ZERO:
@@ -613,6 +749,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
+	# Walk animation: step frame every 0.2 s while moving.
 	if velocity.length() > 4.0:
 		_update_direction_from_vec(velocity)
 		_anim_timer += delta
@@ -624,24 +761,26 @@ func _physics_process(delta: float) -> void:
 
 	_update_visual()
 
+	# Recruited villagers add a resource to the village stock every 22-32 s.
 	if is_recruited and GameManager.is_in_world and not is_on_strike() and not is_healing():
 		_work_timer -= delta
 		if _work_timer <= 0.0:
 			_work_timer = randf_range(22.0, 32.0)
 			_perform_village_contribution()
 
-## True while this villager is chasing or fighting a beast (VillagerWorker pauses meanwhile).
-## Story 012: ask the portrait generator to pre-build this villager's dialogue portrait
-## (deferred, queued one per frame) so opening the conversation does not stall.
+## Story 012: asks NPCPortraitGenerator.gd to pre-build this villager's dialogue portrait (deferred, queued one per frame)
+## so opening the conversation does not stall.
 func _request_portrait_prebuild() -> void:
 	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
 	if gen != null and gen.has_method("request_prebuild"):
 		gen.call_deferred("request_prebuild", self)
 		gen.call_deferred("request_prebuild", self, face_expression())
 
+## True while this villager is chasing or fighting a beast (VillagerWorker pauses meanwhile).
 func is_fighting() -> bool:
 	return is_instance_valid(_fight_target)
 
+## False once the villager has died; beasts use it to skip dying targets.
 ## False once the villager has died; beasts use it to skip dying targets.
 func can_be_targeted() -> bool:
 	return not _is_dead
@@ -656,15 +795,19 @@ func can_be_targeted() -> bool:
 func take_damage(amount: int, source_pos: Vector2) -> void:
 	if _is_dead or amount <= 0:
 		return
+	# -> GameManager.gd: tells NPCDialogueUI.gd to close any conversation with this villager.
 	GameManager.conversation_interrupted.emit(self)
 	var player := get_tree().get_first_node_in_group("player") as Node2D
+	# A hit whose source position is the player's own counts as a player blow.
 	var by_player: bool = is_instance_valid(player) and source_pos.distance_to(player.global_position) < 4.0
+	# A soldier's armour takes part of every blow (GameManager.job_toughness).
 	# a soldier's armour takes part of every blow
 	amount = maxi(1, int(round(float(amount) * GameManager.job_toughness(self))))
 	var dealt: int = amount if hp > 0 else int(round(float(amount) * DOWN_HIT_SCALE))
 	var hit_dir: Vector2 = (global_position - source_pos).normalized()
 	var hit_center: Vector2 = global_position + Vector2(0, -8)
 	if by_player:
+		# Player blows push the body away and play the hit sound.
 		_play_hit_sfx(hit_center)
 		_knockback_vel = hit_dir * HIT_KNOCKBACK
 	if is_wounded:
@@ -676,7 +819,9 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 		BloodFX.gore_burst(get_parent(), hit_center, 1.3 if by_player else 1.0)
 	else:
 		BloodFX.splatter(get_parent(), hit_center, hit_dir, PLAYER_HIT_BLEED if by_player else 1.0)
+	# Blood effects: a downed body only sprays; hard blows gore; others splatter -> BloodFX.
 	var was_down: bool = is_wounded
+	# Apply damage and flash.
 	hp = maxi(MIN_HP, hp - dealt)
 	_spawn_floating_text("-%d" % dealt, DAMAGE_TEXT_COLOR)
 	_hurt_timer = HURT_FLASH_TIME
@@ -686,13 +831,16 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 		_cause_of_harm = "pemain"
 		# The first blow of a fight costs the victim's and the onlookers' affection.
 		if _player_fight != player and not was_down:
+			# -> GameManager.gd: lowers this villager's (and witnesses') affection for the player (PlayerAffection.gd).
 			GameManager.affection_after_hit(self)
+	# HP thresholds: dead at MIN_HP; down at 0 (or crippled when already down).
 	if hp <= MIN_HP:
 		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "binatang"
 		_die()
 		return
 	if hp <= 0:
 		if not was_down:
+			# Crossing 0 from above: drop to the ground; already down: maybe lose the legs.
 			_go_down(hit_dir)
 		else:
 			_maybe_cripple()
@@ -700,6 +848,7 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 			_refresh_wound_overlay()
 		return
 	if by_player:
+		# Still standing: a player blow starts or continues the fight back.
 		_engage_player(player)
 	_update_hp_bar()
 	_refresh_wound_overlay()
@@ -708,6 +857,7 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 func _play_hit_sfx(pos: Vector2) -> void:
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
+		# -> audio_manager (group): positional punch and hurt sounds.
 		am.play_sfx_at("punch", pos, randf_range(0.9, 1.12), 3.0)
 		am.play_sfx_at("hurt", pos, randf_range(0.92, 1.1), 1.0)
 
@@ -724,6 +874,7 @@ func _engage_player(player: Node2D) -> void:
 		_release_patient()
 	if not is_instance_valid(_player_fight):
 		_hurt_reported = false
+	# Start fighting the player; a villager at half HP or less flees home instead of closing in.
 	_player_fight = player
 	_player_fight_timer = RETALIATE_COOLDOWN
 	_fleeing = hp * 2 <= MAX_HP
@@ -739,6 +890,7 @@ func _refresh_wound_overlay() -> void:
 		return
 	if is_wounded:
 		# maximum gore on the body once it is down, worse still when crippled
+		# -> BloodFX: draws the wound overlay on the sprite (stage 3 when down, else by HP ratio).
 		BloodFX.apply_wound_stage(_wound_ov, sprite, 3, get_instance_id())
 	else:
 		BloodFX.refresh_overlay(_wound_ov, sprite, float(hp) / float(MAX_HP), get_instance_id())
@@ -749,18 +901,23 @@ func _process_player_fight() -> Vector2:
 	if not is_instance_valid(_player_fight) or GameManager.is_dead:
 		_end_player_fight("")
 		return Vector2.ZERO
+	# Break off when the player is out of reach, or the villager is far past home.
 	var to_p: Vector2 = _player_fight.global_position - global_position
+	# -> Rulesets.gd: "revenge_sight" from rules.json affection; an avenging villager pursues farther.
 	var reach: float = float(Rulesets.affection()["revenge_sight"]) * 1.5 if _avenging else RETALIATE_RANGE
 	if to_p.length() > reach or global_position.distance_to(home_anchor_pos) > LEASH_DISTANCE * 1.8:
 		_end_player_fight("%s melepas" % npc_name)
 		return Vector2.ZERO
+	# Punch when close enough and off cooldown; the player takes the blow in its own take_damage (Chief.gd).
 	var in_reach: bool = to_p.length() <= PLAYER_RANGE
 	if in_reach and _attack_cd <= 0.0:
 		_attack_cd = ATTACK_COOLDOWN
 		_update_direction_from_vec(to_p)
+		# -> Chief.gd: take_damage on the player.
 		_player_fight.call("take_damage", PLAYER_DAMAGE, global_position)
 		_spawn_floating_text("Memukul!", BLOOD_TEXT_COLOR)
 		return Vector2.ZERO
+	# A badly hurt villager backs away toward home instead of closing in.
 	if _fleeing and to_p.length() < PLAYER_RANGE * 1.6:
 		var home_vec: Vector2 = home_anchor_pos - global_position
 		if home_vec.length() > 20.0:
@@ -772,6 +929,7 @@ func _process_player_fight() -> Vector2:
 		return to_p.normalized() * FIGHT_SPEED * 0.85
 	return Vector2.ZERO
 
+## Ends the fight with the player and clears the revenge and flee flags; shows [param line] as floating text when it is not empty.
 func _end_player_fight(line: String) -> void:
 	_avenging = false
 	_player_fight = null
@@ -786,6 +944,7 @@ func _end_player_fight(line: String) -> void:
 func _go_down(hit_dir: Vector2) -> void:
 	is_wounded = true
 	hp = clampi(hp, MIN_HP, 0)
+	# Fall: reset movement and fight state, set the bleed-out clock, and decide whether to crawl.
 	wound_time_left = WOUND_DEATH_TIME
 	_fight_target = null
 	_player_fight = null
@@ -797,6 +956,7 @@ func _go_down(hit_dir: Vector2) -> void:
 	_down_move = randf() < DOWN_MOVE_CHANCE
 	_pick_crawl_target()
 	# the body bleeds out where it lies: a spreading pool and a heavy burst
+	# -> BloodFX: blood pool and gore burst where the body fell.
 	BloodFX.pool(get_parent(), global_position, 1.0)
 	BloodFX.gore_burst(get_parent(), global_position + Vector2(0, -8), 1.0)
 	_apply_wound_visuals()
@@ -810,6 +970,7 @@ func _go_down(hit_dir: Vector2) -> void:
 ## The nearest living person (player or another villager) to crawl to, or null.
 func _pick_crawl_target() -> void:
 	var best: Node2D = null
+	# The player counts as a candidate first; any standing villager nearer replaces it.
 	var best_d: float = CRAWL_SEEK_RADIUS
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if is_instance_valid(player) and not GameManager.is_dead:
@@ -851,16 +1012,19 @@ func _process_wounded(delta: float) -> void:
 		_maybe_cripple()
 	# bleeding: a fractional accumulator so the bar falls at HP_DRAIN_PER_SEC, not a point
 	# per frame; faster while still whole
+	# Bleeding: a fractional accumulator so HP falls at HP_DRAIN_PER_SEC, faster while not yet crippled.
 	_bleed_accum += HP_DRAIN_PER_SEC * delta * (1.5 if not _crippled else 1.0)
 	if _bleed_accum >= 1.0:
 		var whole: int = int(_bleed_accum)
 		_bleed_accum -= float(whole)
 		hp = maxi(MIN_HP, hp - whole)
 	wound_time_left -= delta
+	# Dead when HP reaches MIN_HP or the wound clock runs out.
 	if hp <= MIN_HP or wound_time_left <= 0.0:
 		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "luka"
 		_die()
 		return
+	# Cries for help; crawl toward someone only when this villager chose to crawl.
 	_wail(delta)
 	if _down_move:
 		_crawl(delta)
@@ -910,23 +1074,28 @@ func _die() -> void:
 	_fight_target = null
 	_crawl_target = null
 	_release_patient()
+	# Leave the "npc" group so nobody targets or counts this villager any more.
 	remove_from_group("npc")
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
 		am.play_sfx_at("death", global_position, randf_range(0.9, 1.05), 2.0)
+	# -> GameManager.gd: report_villager_death makes bonded villagers grieve and records the death for village talk.
 	# Story 011: the others grieve, remember the death for the village talk, drop its bonds
 	GameManager.report_villager_death(to_save_dict(), _cause_of_harm if _cause_of_harm != "" else "luka")
+	# Drop this villager from the saved list so a save fallback cannot revive it.
 	if npc_id != "":
 		for i in range(GameManager.villagers_data.size() - 1, -1, -1):
 			if str(GameManager.villagers_data[i].get("npc_id", "")) == npc_id:
 				GameManager.villagers_data.remove_at(i)
 	GameManager.conversation_interrupted.emit(self)
+	# -> GameManager.gd: villagers_changed lets the HUD and population counters refresh.
 	GameManager.villagers_changed.emit()
 	BloodFX.pool(get_parent(), global_position, 1.4)
 	BloodFX.gore_burst(get_parent(), global_position + Vector2(0, -8), 1.6)
 	_spawn_floating_text("%s gugur" % npc_name, DEATH_TEXT_COLOR)
 	_player_fight = null
 	_fleeing = false
+	# Disable collision, hide labels and fade the sprite out before freeing the node.
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector2.ZERO
@@ -991,10 +1160,7 @@ func _update_hp_bar() -> void:
 		hp_fill.color = HP_BAR_COLOR
 		hp_fill.size.x = inner_w * clampf(float(hp) / float(MAX_HP), 0.0, 1.0)
 
-## Timer-driven beast search (random phase): never scans the group every frame. Drops the
-## target when it is dying, too far, or the villager is beyond the leash from home.
-## Where this person's fighting leash is tied: the player for a follower on the road,
-## home otherwise.
+## Where this villager's fighting leash is tied: the player for a follower on the road, home otherwise.
 func _leash_anchor() -> Vector2:
 	if is_following():
 		var player := get_tree().get_first_node_in_group("player") as Node2D
@@ -1012,9 +1178,12 @@ func join_hunt(beast: Node2D) -> void:
 	_hunting = true
 
 
+## Timer-driven beast search (random phase): never scans the group every frame. Drops the
+## target when it is dying, too far, or the villager is beyond the leash from home.
 func _update_fight_target(delta: float) -> void:
 	_search_timer -= delta
 	if _fight_target != null:
+		# Drop the beast when it is invalid, too far from the leash anchor, or too far from the villager.
 		var leash: float = HUNT_LEASH if _hunting else LEASH_DISTANCE
 		var lose: float = HUNT_LEASH if _hunting else SIGHT_RADIUS * LOSE_TARGET_FACTOR
 		if not _is_valid_beast(_fight_target) \
@@ -1025,10 +1194,12 @@ func _update_fight_target(delta: float) -> void:
 		_hunting = false
 	if _search_timer <= 0.0:
 		_search_timer = SEARCH_INTERVAL * randf_range(1.0 - SEARCH_JITTER, 1.0 + SEARCH_JITTER)
+		# Periodic search for the nearest hostile beast.
 		var found: Node2D = _find_nearest_beast()
 		if found != null:
 			_fight_target = found
 
+## True when [param beast] is a living, not-freed hostile that answers is_alive() (Fauna scripts).
 func _is_valid_beast(beast: Variant) -> bool:
 	# Variant param: a freed beast must not be coerced into a typed argument.
 	return is_instance_valid(beast) and not beast.is_queued_for_deletion() \
@@ -1038,6 +1209,7 @@ func _is_valid_beast(beast: Variant) -> bool:
 func _find_nearest_beast() -> Node2D:
 	if _hunting and _is_valid_beast(_fight_target):
 		return _fight_target   # stay on the hunted beast
+	# Beasts in group "fauna_hostile" (Fauna.gd) within sight and within the leash of the anchor.
 	var anchor: Vector2 = _leash_anchor()
 	if global_position.distance_to(anchor) > LEASH_DISTANCE:
 		return null
@@ -1063,12 +1235,11 @@ func _process_fight() -> Vector2:
 		return to_beast.normalized() * FIGHT_SPEED
 	if _attack_cd <= 0.0:
 		_attack_cd = ATTACK_COOLDOWN
+		# -> Fauna.gd: take_damage on the beast; GameManager.job_damage_mult scales the blow for fighters.
 		_fight_target.call("take_damage", int(round(float(ATTACK_DAMAGE) * GameManager.job_damage_mult(self))), global_position)
 	return Vector2.ZERO
 
-# ==============================================================================
-# STORY 011: HEALING, MORALE, GRIEF, STRIKE
-# ==============================================================================
+# ---- Healing, morale, grief and strike (Story 011) ----
 ## True while the villager works on healing someone (walking over or tending).
 func is_healing() -> bool:
 	return is_instance_valid(_heal_patient)
@@ -1104,9 +1275,11 @@ func recover_morale_day() -> void:
 func heal_by_player() -> bool:
 	if not is_wounded or _is_dead:
 		return false
+	# -> GameManager.gd: the player pays the food from the village stock.
 	if not GameManager.spend_resource("makanan", HEAL_FOOD_COST):
 		_spawn_floating_text("Butuh %d Makanan" % HEAL_FOOD_COST, WOUND_TEXT_COLOR)
 		return false
+	# Heal now, then raise affection.
 	_recover(HEAL_HP)
 	GameManager.affection_after_heal(self)
 	return true
@@ -1134,6 +1307,7 @@ func _cannot_afford_heal() -> bool:
 func _update_healing(delta: float) -> bool:
 	if not is_instance_valid(_heal_patient):
 		_heal_patient = null
+		# Look for a patient once per search tick, unless the village cannot pay the food.
 		if _search_timer > SEARCH_INTERVAL - delta and not _cannot_afford_heal():
 			_heal_patient = _find_patient()
 			if _heal_patient != null:
@@ -1141,14 +1315,17 @@ func _update_healing(delta: float) -> bool:
 				_heal_progress = 0.0
 		if _heal_patient == null:
 			return false
+	# Patient got healed or died meanwhile: let go.
 	if _heal_patient.get("is_wounded") != true or _heal_patient.get("_is_dead") == true:
 		_release_patient()
 		return false
+	# Walk over (see _heal_velocity); once in reach, tend for HEAL_TIME and then heal.
 	if global_position.distance_to(_heal_patient.global_position) <= HEAL_REACH:
 		_heal_progress += delta
 		sedang_aksi = true
 		_face_towards(_heal_patient.global_position)
 		if _heal_progress >= HEAL_TIME:
+			# Villagers of the player's village pay the food from the player's stock -> GameManager.spend_resource.
 			if is_recruited and not GameManager.spend_resource("makanan", HEAL_FOOD_COST):
 				_release_patient()
 				return false
@@ -1159,6 +1336,7 @@ func _update_healing(delta: float) -> bool:
 			return false
 	return true
 
+## Walking velocity toward the patient; zero once in reach.
 func _heal_velocity() -> Vector2:
 	if not is_instance_valid(_heal_patient):
 		return Vector2.ZERO
@@ -1167,6 +1345,7 @@ func _heal_velocity() -> Vector2:
 		return Vector2.ZERO
 	return to_p.normalized() * HEAL_WALK_SPEED
 
+## Gives up the current patient (clears the claim on them) and ends the care pose.
 func _release_patient() -> void:
 	if is_instance_valid(_heal_patient) and _heal_patient.get("_healer_claim") == self:
 		_heal_patient.set("_healer_claim", null)
@@ -1174,15 +1353,18 @@ func _release_patient() -> void:
 	_heal_progress = 0.0
 	sedang_aksi = false
 
+## Nearest downed villager of the same village within HEAL_SEEK_RADIUS that no other healer has claimed; null when none.
 func _find_patient() -> Node2D:
 	var best: Node2D = null
 	var best_d: float = HEAL_SEEK_RADIUS
 	for other in get_tree().get_nodes_in_group("npc"):
 		if other == self or not is_instance_valid(other) or other.get("is_wounded") != true:
 			continue
+		# Skip patients another healer already tends, and those of other villages (VillagerBonds.same_village).
 		var claim: Variant = other.get("_healer_claim")
 		if is_instance_valid(claim) and claim != self:
 			continue
+		# -> VillagerBonds.gd: same-village test.
 		if not VillagerBonds.same_village(self, other):
 			continue
 		var d: float = global_position.distance_to((other as Node2D).global_position)
@@ -1191,24 +1373,30 @@ func _find_patient() -> Node2D:
 			best = other
 	return best
 
+## Recruited villagers' periodic work: adds 1 food (women, "Pemburu Ulung") or wood to the village stock via GameManager.add_resource, with a short action pose and floating text.
 func _perform_village_contribution() -> void:
 	sedang_aksi = true
 	_update_visual()
+	# Women and "Pemburu Ulung" bring food; the rest wood.
 	var res_type: String = "makanan" if (gender == "perempuan" or trait_name == "Pemburu Ulung") else "kayu"
+	# -> GameManager.gd: adds 1 to the village stock.
 	GameManager.add_resource(res_type, 1)
 	_spawn_floating_text("+1 %s (%s)" % [res_type.capitalize(), npc_name], Color("#86efac"))
+	# Drop the action pose after 0.65 s.
 	get_tree().create_timer(0.65).timeout.connect(func() -> void:
 		if is_instance_valid(self):
 			sedang_aksi = false
 			_update_visual()
 	)
 
+## Turns the villager (and its sprite) toward [param target_pos] if it is farther than 1 px.
 func _face_towards(target_pos: Vector2) -> void:
 	var diff: Vector2 = target_pos - global_position
 	if diff.length() > 1.0:
 		_update_direction_from_vec(diff)
 		_update_visual()
 
+## Sets [member arah_hadap] and the sprite flip from the direction vector [param v] (side, diagonal or straight up/down).
 func _update_direction_from_vec(v: Vector2) -> void:
 	if absf(v.x) > absf(v.y) * 1.35:
 		arah_hadap = "samping"
@@ -1228,7 +1416,9 @@ func _update_direction_from_vec(v: Vector2) -> void:
 			arah_hadap = "bawah"
 			sprite.flip_h = false
 
+## Picks the sprite texture for facing, step, action pose, era and look; builds it with PixelArtFactory only when the cache has no entry.
 func _update_visual() -> void:
+	# Cache key: anything that changes the picture is part of it.
 	var key: String = "%s_%s_%d_%s_%d_%d" % [
 		gender, arah_hadap, fase_langkah, str(sedang_aksi), GameManager.current_era, appearance.hash()
 	]
@@ -1247,6 +1437,7 @@ func _update_visual() -> void:
 	sprite.texture = _npc_tex_cache[key]
 	_refresh_wound_overlay()
 
+## Title for the NPC card, from [member relationship] (0..100); "Membencimu" below the refuse_below rule.
 func get_relationship_title() -> String:
 	if relationship >= 90: return "Kepercayaan Penuh"
 	if relationship >= 70: return "Sahabat Erat"
@@ -1255,9 +1446,11 @@ func get_relationship_title() -> String:
 	if relationship < int(Rulesets.affection()["refuse_below"]): return "Membencimu"
 	return "Orang Asing"
 
+## Recruit chance in percent: 15 + 0.85 * relationship, 15..100.
 func get_recruit_chance_percent() -> int:
 	return clampi(15 + int(round(float(relationship) * 0.85)), 15, 100)
 
+## Adds [param delta_rel] to the relationship (clamped), refreshes the label and shows "+n Hubungan" when positive. Used for chat, gifts and failed recruits.
 func change_relationship(delta_rel: int) -> void:
 	relationship = clampi(relationship + delta_rel, 0, 100)
 	_refresh_nameplate()
@@ -1300,6 +1493,7 @@ func _check_revenge(delta: float, player: Node2D) -> void:
 	if shout:
 		_spawn_floating_text("Pembunuh %s!" % GameManager.affection.grudge_for(self), DAMAGE_TEXT_COLOR)
 
+## One chat: raises the relationship (more when the trait is "Ramah & Ceria"; less after a recent chat) and returns a random line for the villager's gender. Called by NPCDialogueUI.gd.
 func interact_chat() -> String:
 	if _chat_cooldown > 0.0:
 		change_relationship(2)
@@ -1324,6 +1518,7 @@ func interact_chat() -> String:
 	var pool: Array[String] = lines_female if gender == "perempuan" else lines_male
 	return pool[randi() % pool.size()] % npc_name
 
+## Gives [param cost] of [param res_key] ("makanan" or kayu) from the player's stock for a relationship gain. Returns {"ok": bool, "msg": text}. Called by NPCDialogueUI.gd.
 func interact_gift(res_key: String, cost: int = 3) -> Dictionary:
 	if GameManager.get_resource(res_key) < cost:
 		return { "ok": false, "msg": "Stok %s tidak cukup (butuh %d)." % [res_key.capitalize(), cost] }
@@ -1401,22 +1596,26 @@ func _join_band() -> void:
 		reparent(scene_root)   # chunks unload; the band goes on
 
 
+## Tries to recruit this villager: chiefs refuse; otherwise a roll against [method get_recruit_chance_percent]. On success becomes a follower or village member and emits GameManager.villagers_changed. Returns {"success": bool, "msg": text}.
 func attempt_recruit() -> Dictionary:
 	if is_recruited:
 		return { "success": true, "msg": "%s sudah bersamamu!" % npc_name }
 	if bool(info.get("is_village_chief", false)):
 		return { "success": false, "msg": "%s: \"Aku kepala desa ini. Aku tidak bisa meninggalkan orang-orangku.\"" % npc_name }
 
+	# Roll 1..100 against the recruit chance.
 	var chance: int = get_recruit_chance_percent()
 	var roll: int = randi_range(1, 100)
 	if roll <= chance:
 		is_recruited = true
 		relationship = maxi(relationship, 60)
+		# Recruited: leaves its birth village and joins the player's band.
 		_join_band()
 		_refresh_nameplate()
 		var joined: String = "Bergabung ke Desa!" if GameManager.settled else "Menjadi Pengikut!"
 		_spawn_floating_text(joined, Color("#facc15"))
 		GameManager.villagers_changed.emit()
+		# Message depends on whether the player has settled in a village.
 		var msg: String = ("Berhasil! %s pindah ke Desa %s dan siap membantu." % [npc_name, GameManager.settlement_name]) \
 			if GameManager.settled else \
 			("Berhasil! %s kini menjadi pengikutmu dan akan berjalan bersamamu ke mana pun." % npc_name)
@@ -1428,6 +1627,7 @@ func attempt_recruit() -> Dictionary:
 			"msg": "%s: \"Aku masih ragu untuk menetap di sini (Peluang %d%%). Mari lebih akrab dulu!\" (+3 Rel)" % [npc_name, chance]
 		}
 
+## Shows [param txt] in colour [param col] above the villager; it rises 22 px and fades out in under a second, then frees itself.
 func _spawn_floating_text(txt: String, col: Color) -> void:
 	var root: Node = get_tree().current_scene
 	if not root:

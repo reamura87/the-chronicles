@@ -12,17 +12,32 @@ extends RefCounted
 ##
 ## A village the player leads is never grown here: the player decides what it builds.
 ## Rules only, no Node: VillageDiplomacyManager places the work in the world.
+##
+## Runs as: static helper class, never instanced (rules only, no Node).
+## Uses: Fertility (livelihood is decided there and passed in).
+## Used by: autoload/VillageDiplomacyManager.gd (runs the growth step and places the work in the world),
+##          scenes/world/WorldEnvironment.gd (field/ditch placement helpers), autoload/Rulesets.gd (loads and validates).
+## Add here: new kinds of village project (add to PROJECTS and choose()), new growth numbers (DEFAULTS), tile-planning helpers.
+## Not here: placing buildings and nodes in the scene -> autoload/VillageDiplomacyManager.gd; the ground edits themselves -> sim/world/terrain_edits.gd.
 
+## Fallback settings; rules.json "village_growth" overrides any key. Resource ids are Indonesian (makanan food, kayu wood, batu stone).
+## Distances are tiles unless marked px.
 const DEFAULTS: Dictionary = {
+	# Days between growth steps.
 	"every_days": 15,
+	# Working people = people_base + people_per_era * era.
 	"people_base": 3,
 	"people_per_era": 1,
+	# Resources gathered per person per step, by livelihood.
 	"income": {
 		"farm": {"makanan": 1, "kayu": 2, "batu": 1},
 		"herd": {"makanan": 2, "kayu": 2, "batu": 1},
 		"forage": {"makanan": 2, "kayu": 2, "batu": 1},
 	},
+	# Stock a freshly seen village starts with.
 	"start_stock": {"kayu": 20, "batu": 10, "makanan": 20},
+	# Fields: [min, max] distance from the village centre; fields wanted per person; fields started per step; plan size (tiles);
+	# and the weights of plan_fields() scoring (water pull, ring pull, random ragged edge).
 	"field_ring": [12, 18],
 	"fields_per_person": 3,
 	"fields_per_step": 5,
@@ -30,13 +45,17 @@ const DEFAULTS: Dictionary = {
 	"field_water_pull": 1.0,
 	"field_ring_pull": 0.15,
 	"field_ragged": 1.5,
+	# Ditch: max distance searched for water; tiles dug per step.
 	"ditch_reach": 20,
 	"ditch_per_step": 6,
+	# Road out of the village: length and tiles laid per step.
 	"road_len": 14,
 	"road_per_step": 6,
+	# Herders' pen: distance from centre, size [w, h] in tiles, animals kept.
 	"pen_ring": 13,
 	"pen_size": [7, 5],
 	"pen_animals": 4,
+	# Houses: [min, max] ring distance, people housed per house, cap, and the house building id per era (key = era).
 	"house_ring": [9, 12],
 	"people_per_house": 2,
 	"max_houses": 6,
@@ -58,10 +77,13 @@ const DEFAULTS: Dictionary = {
 	## Buildings that already stand in a town of an era when it is first seen: [id, x, y]
 	## around the plaza centre.
 	"town_layout": {},
+	# Granary: building id, first era, and fields needed before it is built.
 	"granary": "lumbung_desa",
 	"granary_era": 1,
 	"granary_fields": 8,
+	# Max projects chosen by choose() per step.
 	"projects_per_step": 2,
+	# How far (px) villagers gather resources from, and the cap of stock per resource.
 	"gather_reach": 420.0,
 	"gather_cap": {"kayu": 120, "batu": 80, "makanan": 80},
 }
@@ -136,6 +158,7 @@ static func town_layout(era: int, s: Dictionary) -> Array[Dictionary]:
 	return out
 
 
+## True when [param stock] holds at least every amount in [param cost] (resource -> amount).
 static func can_afford(stock: Dictionary, cost: Dictionary) -> bool:
 	for k in cost:
 		if int(stock.get(k, 0)) < int(cost[k]):
@@ -143,6 +166,7 @@ static func can_afford(stock: Dictionary, cost: Dictionary) -> bool:
 	return true
 
 
+## Subtracts [param cost] from [param stock] in place; callers check can_afford() first.
 static func pay(stock: Dictionary, cost: Dictionary) -> void:
 	for k in cost:
 		stock[k] = int(stock.get(k, 0)) - int(cost[k])
@@ -160,6 +184,7 @@ static func choose(st: Dictionary, s: Dictionary) -> Array[String]:
 	var n: int = int(st.get("people", people(int(st.get("era", 0)), s)))
 	var stock: Dictionary = (st.get("stock", {}) as Dictionary).duplicate()
 	var liv: String = str(st.get("livelihood", "forage"))
+	# Each rule below appends a project when it is needed and affordable; order = priority.
 	var want_fields: int = n * int(s["fields_per_person"])
 	if liv == "farm" and bool(st.get("farming_known", false)) and not bool(st.get("fields_full", false)) \
 			and int(st.get("fields", 0)) < want_fields and int(stock.get("makanan", 0)) >= 1:
@@ -192,6 +217,7 @@ static func choose(st: Dictionary, s: Dictionary) -> Array[String]:
 ## -> steps; absent = far), the nearer the middle of "field_ring", plus a little noise so
 ## the edge is ragged. [param ok] says whether a tile can be tilled at all.
 static func plan_fields(center: Vector2i, best_dir: Vector2i, count: int, ok: Callable, water_dist: Dictionary, noise_seed: int, s: Dictionary) -> Array[Vector2i]:
+	# Band of allowed distances from the centre, and the tile-scoring function (higher = better).
 	var ring: Array = s["field_ring"]
 	var lo: float = float(ring[0])
 	var hi: float = float(ring[1]) + 6.0
@@ -220,6 +246,7 @@ static func plan_fields(center: Vector2i, best_dir: Vector2i, count: int, ok: Ca
 	var out: Array[Vector2i] = []
 	if start.x == 999999:
 		return out
+	# Grow the plan: repeatedly take the best-scoring tile from the frontier and add its free neighbours.
 	var seen: Dictionary = {start: true}
 	var frontier: Array[Vector2i] = [start]
 	while out.size() < count and not frontier.is_empty():

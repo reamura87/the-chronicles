@@ -13,9 +13,17 @@ extends RefCounted
 ##
 ## The result replaces the act's own face threat and scales the affection it earns; the
 ## response chooser and affection rules then work as before. Pure functions, no Node.
+##
+## Runs as: static helper class, never instanced (all functions are static).
+## Uses: nothing but its own settings (ActRegistry definitions are passed in as Dictionaries).
+## Used by: NPCDialogueUI.gd (judges each player act and builds the context), Rulesets.gd (validates
+## tones and culture speech norms), act_registry.gd and response_chooser.gd (settings key checks).
+## Add here: new ways a listener reads tone (new taboo kinds, new tone axes, new threat terms).
+## Not here: choosing the reply -> response_chooser.gd; the words -> realizer.gd.
 
-## Default coefficients; social.json "settings" overrides the k_* and other keys here.
+## Default coefficients (unitless unless noted); social.json "settings" overrides any key here.
 const DEFAULTS: Dictionary = {
+	# ---- how a register is expected (8.1) and how threats are weighed ----
 	"k_status": 0.4,
 	"k_intimacy": 0.25,
 	"k_audience": 0.1,
@@ -27,8 +35,9 @@ const DEFAULTS: Dictionary = {
 	"flattery_cost": 1.2,
 	"warmth_gain": 0.5,
 	"intensity_gain": 0.5,
+	# share of a taboo's offense that remains when nobody else is present
 	"taboo_private": 0.6,
-	# where the player stands to the listener (+ listener higher), read by the dialogue
+	# ---- where the player stands to the listener (+ listener higher), read by NPCDialogueUI.gd ----
 	"status_chief": 0.5,
 	"status_elder": 0.25,
 	"elder_age": 50,
@@ -38,6 +47,7 @@ const DEFAULTS: Dictionary = {
 	"status_child": -0.4,
 	"status_follower": -0.3,
 	"intimacy_kin": 0.9,
+	# audience: 0..1 grows by this per onlooker within audience_radius (px); affront: a judged face threat >= affront_from leaves the villager affronted for affront_days game days
 	"audience_per_onlooker": 0.34,
 	"audience_radius": 220.0,
 	"affront_from": 0.55,
@@ -63,6 +73,7 @@ static func norm_of(culture: Dictionary) -> Dictionary:
 
 ## The register the listener expects (8.1). ctx: "status_gap" (-1..1, + when the listener
 ## stands above the speaker), "intimacy" (0..1), "audience" (0..1).
+## Returns 0..1.
 static func expected_register(norm: Dictionary, ctx: Dictionary, s: Dictionary) -> float:
 	return clampf(float(norm["base_register"])
 		+ float(s["k_status"]) * float(ctx.get("status_gap", 0.0))
@@ -75,22 +86,30 @@ static func expected_register(norm: Dictionary, ctx: Dictionary, s: Dictionary) 
 ## "face_threat" (what replaces the act's own), "gain" (multiplier on the affection the act
 ## earns), "expected", "delta", "ft_words", "ft_manner", "flattery", "taboo" (offense) and
 ## "taboo_note" (what offended, "" for none).
+## [param act_id] and [param norm] (see [method norm_of]) are the act's id and the listener's culture
+## norms; [param settings] overrides DEFAULTS (unknown keys are ignored). Pure: changes no state.
 static func judge(act: Dictionary, act_id: String, tone: Dictionary, ctx: Dictionary, norm: Dictionary, settings: Dictionary = {}) -> Dictionary:
+	# Settings: defaults with the ruleset's overrides.
 	var s: Dictionary = DEFAULTS.duplicate()
 	for k in settings:
 		if s.has(k):
 			s[k] = settings[k]
+	# Context of the conversation, clamped to 0..1.
 	var gap: float = float(ctx.get("status_gap", 0.0))
 	var aud: float = clampf(float(ctx.get("audience", 0.0)), 0.0, 1.0)
 	var intimacy: float = clampf(float(ctx.get("intimacy", 0.0)), 0.0, 1.0)
 	var deference: float = float(norm["deference"])
+	# Register gap: negative delta = too casual for this listener (8.1).
 	var expected: float = expected_register(norm, ctx, s)
 	var delta: float = float(tone.get("register", 0.4)) - expected
 	var ft_words: float = maxf(0.0, -delta) * (0.5 + 0.5 * maxf(gap, 0.0)) * (0.6 + 0.4 * aud) * deference
+	# Dominance beyond what the listener's standing allows (8.2).
 	var allowed: float = float(s["allowed_dominance"]) - float(s["allowed_dominance_status"]) * gap
 	var ft_manner: float = float(s["k_manner"]) * maxf(0.0, float(tone.get("dominance", 0.0)) - allowed)
+	# Total face threat: the act's own plus manner, damped when nobody is watching, plus the words' threat.
 	var floor_a: float = float(s["audience_floor"])
 	var ft: float = (float(act.get("face_threat", 0.0)) + ft_manner) * (floor_a + (1.0 - floor_a) * aud) * deference + ft_words
+	# Taboos (8.3): the strongest applicable one offends.
 	var offense: float = 0.0
 	var note: String = ""
 	for t in norm.get("taboos", []):
@@ -102,6 +121,7 @@ static func judge(act: Dictionary, act_id: String, tone: Dictionary, ctx: Dictio
 			offense = o
 			note = str(t.get("note", ""))
 	ft += offense
+	# Flattery (8.5): a register far above what closeness calls for cancels warmth.
 	var flattery: float = clampf((delta - float(s["flattery_from"])) * float(s["flattery_cost"]) * (1.0 - intimacy), 0.0, 1.0)
 	var intensity: float = float(tone.get("intensity", 0.0))
 	var gain: float = maxf(0.0, (1.0 + float(s["warmth_gain"]) * float(tone.get("warmth", 0.0))) * (1.0 - flattery)) * (1.0 + float(s["intensity_gain"]) * intensity)
@@ -110,6 +130,7 @@ static func judge(act: Dictionary, act_id: String, tone: Dictionary, ctx: Dictio
 		"ft_words": ft_words, "ft_manner": ft_manner, "flattery": flattery, "taboo": offense, "taboo_note": note}
 
 
+## Whether taboo [param t] covers this act, tone and situation ([param ctx] bools: grieving, elder, kin).
 static func _taboo_applies(t: Dictionary, act_id: String, tone_id: String, ctx: Dictionary) -> bool:
 	if t.has("act") and str(t["act"]) != act_id:
 		return false

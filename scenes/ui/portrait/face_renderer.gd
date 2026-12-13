@@ -23,12 +23,26 @@ extends RefCounted
 ## semi-soft shadow shapes and form-following brush strokes, then crisp features.
 ##
 ## Story 012 (design/game-brief.md Features item 10).
+##
+## Runs as: helper class (RefCounted) held as [code]face[/code] by CharacterComposer.gd; the
+##          trait / expression helpers are static. Draws into the portrait's
+##          OrganicPathRenderer taken from the [code]ctx[/code] dictionary.
+## Uses: FaceExpressionModel (expression controls), OrganicPathRenderer, PainterlyShadingRenderer
+##       (light, shadow, brush strokes), HairRenderer.contour_x (hairline against the face).
+## Used by: character_composer.gd (pick_traits, variant_params, layout, draw_ears, draw,
+##          draw_blood_drops), Rulesets.gd (expression_names).
+## Add here: face shape, eye / brow / nose / mouth drawing, new face traits, skin marks, wounds.
+## Not here: expression numbers -> face_expression_model.gd and data/portrait/expressions.json;
+##           hair -> hair_renderer.gd; clothes and neck -> clothing_renderer.gd; assembling
+##           the layers -> character_composer.gd.
 
+## Horizontal centre of the face on the 240-wide canvas (SVG units).
 const CX: float = 120.0
 ## Top of the face contour (the hairline).
 const FACE_TOP: float = 62.0
 ## Hairline-to-chin length, woman and man, before structure, age and variety scale it.
 const FACE_LEN_F: float = 122.0
+## Hairline-to-chin length of a man (see FACE_LEN_F).
 const FACE_LEN_M: float = 134.0
 ## Eye line as a fraction of the face length; nose length and mouth gap, woman / man.
 const EYE_LINE: float = 0.47
@@ -36,34 +50,53 @@ const EYE_LINE: float = 0.47
 ## relative to the base face, where the nose base and the mouth may sit (fractions of
 ## brow-to-chin and nose-to-chin), and how far the cheekbones may stand out past the skull.
 const HEAD_W_MIN: float = 0.95
+## Largest head width multiplier.
 const HEAD_W_MAX: float = 1.06
+## Smallest face length-to-width ratio relative to the base face.
 const FACE_RATIO_MIN: float = 0.96
+## Largest face length-to-width ratio relative to the base face.
 const FACE_RATIO_MAX: float = 1.03
+## Highest nose-base position, as a fraction of brow-to-chin.
 const NOSE_THIRD_MIN: float = 0.48
+## Lowest nose-base position, as a fraction of brow-to-chin.
 const NOSE_THIRD_MAX: float = 0.525
+## Highest mouth position, as a fraction of nose-to-chin.
 const MOUTH_THIRD_MIN: float = 0.30
+## Lowest mouth position, as a fraction of nose-to-chin.
 const MOUTH_THIRD_MAX: float = 0.38
+## How far the cheekbones may stand out past the skull, as a multiple.
 const SKULL_OVER_FACE: float = 1.5
-## Where the hairline may sit below the top of the face contour.
 ## Eye centre distance from the face centre, in eye half-widths (2.0 = the gap between
 ## the eyes is one eye width), and the least margin between an outer corner and the
 ## face's edge (pixels, or a share of the eye's half-width if larger).
 const EYE_DX_MIN: float = 1.8
+## Largest eye-centre distance, in eye half-widths.
 const EYE_DX_MAX: float = 2.1
+## Least margin (px) between an outer eye corner and the face edge.
 const EYE_EDGE_MIN: float = 6.0
+## Share of the eye half-width used for that margin when it is larger than the minimum.
 const EYE_EDGE_K: float = 0.5
+## Least distance (px) the hairline sits below the top of the face contour.
 const HAIRLINE_MIN: float = 3.0
+## Greatest distance (px) the hairline sits below the top of the face contour.
 const HAIRLINE_MAX: float = 14.0
 ## Nose length multiplier limits (people, person and face age together).
 const NOSE_LEN_MIN: float = 0.88
+## Largest nose length multiplier.
 const NOSE_LEN_MAX: float = 1.12
+## Nose length as a fraction of face length, woman.
 const NOSE_LEN_F: float = 0.23
+## Nose length as a fraction of face length, man.
 const NOSE_LEN_M: float = 0.245
+## Gap between nose base and mouth, as a fraction of face length.
 const MOUTH_BELOW_NOSE: float = 0.11
 ## Eye half-width and opening, woman and man.
 const EYE_W_F: float = 13.6
+## Eye half-width, man.
 const EYE_W_M: float = 12.4
+## Eye opening (height), woman.
 const EYE_H_F: float = 6.8
+## Eye opening (height), man.
 const EYE_H_M: float = 5.0
 ## Iris radius as a fraction of the eye half-width.
 const IRIS_OF_EYE_W: float = 0.5
@@ -71,39 +104,54 @@ const IRIS_OF_EYE_W: float = 0.5
 const FITUR_GAIN: float = 1.7
 ## White of the eye and how much skin colour tints it.
 const SCLERA: Color = Color("#ece4da")
+## How much the skin colour tints the white of the eye, 0..1.
 const SCLERA_SKIN_TINT: float = 0.22
 ## Lip tint mixed into the skin, woman and man.
 const LIP_TINT: Color = Color("#b8505a")
+## Lip tint mixed into the skin, woman, 0..1.
 const LIP_MIX_F: float = 0.40
+## Lip tint mixed into the skin, man, 0..1.
 const LIP_MIX_M: float = 0.14
 ## Blush colour and strength, woman and man.
 const BLUSH: Color = Color("#de7a6e")
+## Blush strength, woman, 0..1.
 const BLUSH_F: float = 0.22
+## Blush strength, man, 0..1.
 const BLUSH_M: float = 0.08
 ## Skin colour zones: golden forehead, ruddy middle third, cool lower third.
 const ZONE_GOLD: Color = Color("#e8b860")
+## Ruddy colour of the middle third of the face.
 const ZONE_RED: Color = Color("#d0605a")
+## Cool colour of the lower third of the face.
 const ZONE_COOL: Color = Color("#6a7a8c")
 ## Pallor colour (trauma, exhaustion) and tear colour.
 const PALLOR: Color = Color("#a3abb0")
+## Colour of tears.
 const TEAR: Color = Color("#d8ecf6")
 ## Realism: light scattering at the shadow edge, cool rim light, bounce light from the
 ## clothes under the chin, and the strength of the specular glints.
 const SSS_STRENGTH: float = 0.22
+## Strength of the cool rim light, 0..1.
 const RIM_STRENGTH: float = 0.24
+## Strength of the bounce light from clothes under the chin, 0..1.
 const BOUNCE_LIGHT: float = 0.2
+## Strength of specular glints, 0..1.
 const SPECULAR_STRENGTH: float = 1.0
 ## How far the iris travels at gaze 1, as a fraction of the eye half-width / opening.
 const GAZE_X: float = 0.4
+## Vertical iris travel at gaze 1, as a fraction of the eye opening.
 const GAZE_Y: float = 0.38
 ## Resolution of the soft (blurred) and semi-soft passes, as a fraction of full size.
 const SOFT_RES: float = 0.22
+## Resolution of the semi-soft passes, as a fraction of full size.
 const SEMI_SOFT_RES: float = 0.5
 ## Head turn range (fraction of a quarter turn) and tilt range in degrees.
 const YAW_MAX: float = 0.32
+## Largest head tilt, degrees.
 const ROLL_MAX: float = 3.5
 ## Head height offset range (negative = longer neck).
 const HEAD_DY_MIN: float = -3.0
+## Largest head height offset (positive = shorter neck).
 const HEAD_DY_MAX: float = 3.0
 ## Body lean range in degrees (one shoulder a little lower).
 const BODY_TILT_MAX: float = 1.6
@@ -139,19 +187,27 @@ const FACE_AGES: Array[Dictionary] = [
 ]
 ## Odds of each eye / lip type when the appearance does not set one, by archetype group.
 const EYE_ODDS_DEFAULT: Array[float] = [3.0, 1.5, 2.0, 2.0, 1.5]
+## Eye-type odds for East Asian archetypes (same order as EYE_TYPES).
 const EYE_ODDS_EAST_ASIA: Array[float] = [2.0, 4.0, 1.0, 2.0, 1.5]
+## Lip-type odds by default (same order as LIP_TYPES).
 const LIP_ODDS_DEFAULT: Array[float] = [3.0, 2.0, 2.0, 1.5, 1.5]
+## Lip-type odds for archetypes with full lips.
 const LIP_ODDS_FULL: Array[float] = [2.0, 1.0, 2.0, 4.0, 0.5]
+## Lip-type odds for archetypes with thin lips.
 const LIP_ODDS_THIN: Array[float] = [3.0, 2.0, 1.5, 0.8, 2.5]
+## Odds of face age normal / baby / dewasa.
 const AGE_ODDS: Array[float] = [3.0, 2.0, 2.0]
 ## Largest combined eye width and opening from eye type x face age (keeps big eyes human).
 const EYE_W_CAP: float = 1.1
+## Largest eye opening from eye type x face age.
 const EYE_OPEN_CAP: float = 1.32
 ## Iris colours: dark brown, brown, amber, hazel, green, blue, grey.
 const IRIS_COLOURS: Array[Color] = [Color("#3e2618"), Color("#5a3822"), Color("#9a6a2c"), Color("#7e6a3a"), Color("#4f7d4a"), Color("#4a78a2"), Color("#77858e")]
 ## Odds of each iris colour by archetype group (appearance key "warna_mata" 0-6 overrides).
 const IRIS_ODDS_DEFAULT: Array[float] = [3.0, 3.0, 1.2, 1.2, 1.0, 1.0, 0.6]
+## Iris-colour odds for light-eyed archetypes (same order as IRIS_COLOURS).
 const IRIS_ODDS_LIGHT: Array[float] = [0.6, 1.5, 0.8, 1.5, 2.0, 2.5, 1.2]
+## Iris-colour odds for dark-eyed archetypes (same order as IRIS_COLOURS).
 const IRIS_ODDS_DARK: Array[float] = [5.0, 3.0, 1.0, 0.6, 0.35, 0.35, 0.2]
 
 ## Expressions are built part by part by FaceExpressionModel: every facial control is a
@@ -167,6 +223,7 @@ const IRIS_ODDS_DARK: Array[float] = [5.0, 3.0, 1.0, 0.6, 0.35, 0.35, 0.2]
 const TALK_OPEN_M1: float = 22.0
 ## Corner travel at +-100, in mouth half-widths; jaw drop at 100, in face lengths.
 const CORNER_LIFT: float = 0.34
+## Jaw drop at control 100, in face lengths.
 const JAW_OPEN: float = 0.11
 ## Points around the top of the iris for the lid's shadow on it.
 const IRIS_CAP_STEPS: int = 10
@@ -176,6 +233,7 @@ const LID_SHADOW_W: float = 1.6
 const LOWER_LIP_STEPS: int = 8
 ## Extra lid lift at +100, in average eye heights, added to every eye alike.
 const LID_WIDEN_ABS: float = 0.35
+## Mouth opening of the "m2" talking frame, on the -100..100 jaw control.
 const TALK_OPEN_M2: float = 48.0
 
 
@@ -237,6 +295,7 @@ static func _gain_abs(v: float, base: float) -> float:
 	return maxf(base + (v - base) * FITUR_GAIN, 0.0)
 
 
+## Picks an index from [param odds] (relative weights) using [param rng].
 static func _pick(rng: RandomNumberGenerator, odds: Array[float]) -> int:
 	var total: float = 0.0
 	for o in odds:
@@ -253,23 +312,28 @@ static func _pick(rng: RandomNumberGenerator, odds: Array[float]) -> int:
 ## Appearance keys "mata" (0-4), "bibir" (0-4), "usia_wajah" (0-2) and "warna_mata" (0-6)
 ## override the odds.
 static func pick_traits(app: Dictionary, fitur: int, wajah: int, seed_value: int) -> Dictionary:
+	# own seeded generator so traits do not disturb the layer random numbers
 	var t: RandomNumberGenerator = RandomNumberGenerator.new()
 	t.seed = hash("traits:%d" % seed_value)
+	# odds depend on the ancestry archetype (fitur)
 	var eye_odds: Array[float] = EYE_ODDS_EAST_ASIA if fitur == 1 else EYE_ODDS_DEFAULT
 	var lip_odds: Array[float] = LIP_ODDS_DEFAULT
 	if fitur == 2 or fitur == 5:
 		lip_odds = LIP_ODDS_FULL
 	elif fitur == 1 or fitur == 4:
 		lip_odds = LIP_ODDS_THIN
+	# roll eye type, lip type, face age
 	var eye: int = _pick(t, eye_odds)
 	var lip: int = _pick(t, lip_odds)
 	var age: int = _pick(t, AGE_ODDS)
+	# iris colour odds by archetype
 	var iris_odds: Array[float] = IRIS_ODDS_DEFAULT
 	if fitur == 4:
 		iris_odds = IRIS_ODDS_LIGHT
 	elif fitur == 2 or fitur == 5:
 		iris_odds = IRIS_ODDS_DARK
 	var iris: int = _pick(t, iris_odds)
+	# explicit appearance keys override the rolled values
 	if app.has("warna_mata"):
 		iris = clampi(int(app["warna_mata"]), 0, IRIS_COLOURS.size() - 1)
 	if wajah == 3:
@@ -280,6 +344,7 @@ static func pick_traits(app: Dictionary, fitur: int, wajah: int, seed_value: int
 		lip = clampi(int(app["bibir"]), 0, LIP_TYPES.size() - 1)
 	if app.has("usia_wajah"):
 		age = clampi(int(app["usia_wajah"]), 0, FACE_AGES.size() - 1)
+	# pose values (turn, tilt, head and body offset) are rolled in fixed ranges
 	return {
 		"eye": eye, "lip": lip, "age": age, "iris": iris,
 		"yaw": t.randf_range(-YAW_MAX, YAW_MAX), "roll": t.randf_range(-ROLL_MAX, ROLL_MAX),
@@ -295,6 +360,7 @@ static func pick_traits(app: Dictionary, fitur: int, wajah: int, seed_value: int
 func layout(ctx: Dictionary) -> Dictionary:
 	var r: OrganicPathRenderer = ctx["r"]
 	var female: bool = ctx["female"]
+	# f: archetype (fitur) table, w: face-type (wajah) table, e: expression values, tr: traits
 	var f: Dictionary = ctx["f"]
 	var w: Dictionary = ctx["w"]
 	var e: Dictionary = ctx["e"]
@@ -303,12 +369,14 @@ func layout(ctx: Dictionary) -> Dictionary:
 	var lt: Dictionary = LIP_TYPES[int(tr["lip"])]
 	var ag: Dictionary = FACE_AGES[int(tr["age"])]
 	var yaw: float = tr["yaw"]
+	# this person's own small asymmetries and variations, from the seeded generator
 	var ind: Dictionary = {
 		"face_w": r.rand(-0.045, 0.045), "face_l": r.rand(-0.035, 0.035), "eye_w": r.rand(-0.06, 0.06), "eye_h": r.rand(-0.08, 0.08),
 		"tilt": r.rand(-0.6, 0.6), "gap": r.rand(-0.035, 0.035), "nose_l": r.rand(-0.06, 0.06), "nose_w": r.rand(-0.08, 0.08),
 		"mouth": r.rand(-0.06, 0.06), "lip": r.rand(-0.15, 0.15), "brow_t": r.rand(-0.12, 0.12), "brow_arch": r.rand(-0.5, 0.5),
 		"brow_h": r.rand(-1.0, 1.0), "jaw": r.rand(-0.05, 0.05), "chin": r.rand(-0.12, 0.12), "cheek": r.rand(-0.15, 0.15),
 	}
+	# width / length / jaw / cheek multipliers from archetype, face type, person and age
 	var wmul: float = _gain(float(f["rx_mul"])) * (1.0 + float(w["rx_add"]) * 0.05) * (1.0 + float(ind["face_w"]))
 	var lmul: float = _gain(float(f["ry_mul"])) * (1.0 + float(ind["face_l"])) * float(ag["len"])
 	var jaw: float = _gain(float(f["jaw_mul"])) * float(w["jaw_w"]) * (1.0 + float(ind["jaw"])) * float(ag["jaw"])
@@ -321,6 +389,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 	wmul = clampf(wmul, HEAD_W_MIN, HEAD_W_MAX)
 	lmul = wmul * clampf(lmul / wmul, FACE_RATIO_MIN, FACE_RATIO_MAX)
 	var length: float = (FACE_LEN_F if female else FACE_LEN_M) * lmul
+	# half-widths down the face (fraction of length, half width): woman rounder, man squarer
 	var profile: Array
 	if female:
 		profile = [[0.03, 34.0], [0.15, 47.5], [0.32, 49.5], [0.47, 49.5 + cheek * 2.2], [0.62, 47.5 * lerpf(1.0, jaw, 0.3) * lw],
@@ -347,6 +416,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 	for i in range(left.size() - 1, -1, -1):
 		pts.append(left[i])
 
+	# eye line, eye size and spacing, kept inside the face
 	var eye_y: float = FACE_TOP + (EYE_LINE + float(ag["eye_line"])) * length
 	var ew: float = (EYE_W_F if female else EYE_W_M) * _gain(float(f["eye_w"])) * float(w["eye_w"]) * (1.0 + float(ind["eye_w"])) * minf(float(et["w"]) * float(ag["eye"]), EYE_W_CAP)
 	var eye_dx: float = ew * 1.95 * lerpf(1.0, wmul, 0.6) * (1.0 + float(ind["gap"])) + float(f["eye_gap"]) * 4.0
@@ -366,6 +436,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 	eye_dx = minf(eye_dx, face_hw_eye - margin - ew)
 	# the average opening of both eyes (tears and shadows); each eye opens on its own in _eye
 	var eh: float = eh0 * (lid_factor(float(e["lid_l"])) + lid_factor(float(e["lid_r"]))) * 0.5 * (1.0 - blink * 0.93)
+	# nose and mouth heights, then limited to human facial thirds
 	var nose_tip_y: float = eye_y + (NOSE_LEN_F if female else NOSE_LEN_M) * length * clampf(_gain(float(f["nose_len"])) * (1.0 + float(ind["nose_l"])) * float(ag["nose"]), NOSE_LEN_MIN, NOSE_LEN_MAX)
 	var mouth_y: float = nose_tip_y + MOUTH_BELOW_NOSE * length * float(ag["mouth_gap"])
 	# the facial thirds: brow to nose base and nose base to chin stay near equal, and the
@@ -379,6 +450,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 	var hairline_y: float = clampf(brow_line - (chin_y - brow_line) * 0.5, FACE_TOP + HAIRLINE_MIN, FACE_TOP + HAIRLINE_MAX)
 	var fx: float = CX + yaw * 6.0
 	var iris: Color = IRIS_COLOURS[int(tr["iris"])]
+	# geometry dictionary kept in ctx["g"] for every face, hair and clothing painter
 	return {
 		"pts": pts, "d": OrganicPathRenderer.smooth_closed(pts), "right": right, "left": left,
 		"top": Vector2(CX, FACE_TOP), "chin": chin, "length": length, "wmul": wmul, "lmul": lmul, "jaw": jaw, "cheek": cheek,
@@ -419,6 +491,7 @@ func draw_ears(ctx: Dictionary) -> void:
 	var g: Dictionary = ctx["g"]
 	var sk: Dictionary = ctx["skin"]
 	r.begin_crisp()
+	# ears span from the brow line to the nose base
 	var y0: float = float(g["brow_y"]) + 2.0
 	var y1: float = float(g["nose_tip_y"]) + 2.0
 	var hw: float = float(g["skull_hw"]) - 3.0
@@ -455,7 +528,9 @@ func draw(ctx: Dictionary) -> void:
 	var g: Dictionary = ctx["g"]
 	var sk: Dictionary = ctx["skin"]
 	r.begin_crisp()
+	# skin base fill; the "face" mask is what the soft passes are cut by
 	r.fill_masked(g["d"], r.linear(sk["hi"], sk["mid"], Vector2(CX - 34.0, FACE_TOP + 16.0), Vector2(CX + 26.0, float(g["chin"].y))), "face")
+	# soft light and shadow, then semi-soft shapes and brush strokes
 	r.begin_soft("face", SOFT_RES)
 	_soft_light(ctx)
 	r.begin_soft("face", SEMI_SOFT_RES)
@@ -464,6 +539,7 @@ func draw(ctx: Dictionary) -> void:
 	_marks_under(ctx)
 	r.begin_crisp()
 	s.lost_and_found_line(g["pts"], sk["line"], 0.75, CX)
+	# features: eyes, brows, nose, mouth, glints, tears, marks, then wounds
 	for side: float in [-1.0, 1.0]:
 		_eye(ctx, side)
 	for side: float in [-1.0, 1.0]:
@@ -477,21 +553,28 @@ func draw(ctx: Dictionary) -> void:
 	if int(ctx.get("wounds", 0)) > 0:
 		draw_wounds(ctx)
 
-## Battle damage, drawn over the finished face: flushed, grimy skin, a bruise, a black eye
-## and a split brow over the wound side, scratches across the cheek and nose, blood running
-## down the brow and out of the nose and mouth, plus dark blood drops on the clothes.
-## `ctx["wounds"]` 1 = hurt .. 3 = critical picks how much is drawn.
+## Bruise colour.
 const WOUND_BRUISE: Color = Color("#5b2f5e")
+## Deep bruise colour.
 const WOUND_BRUISE_DEEP: Color = Color("#3a1c3e")
+## Fresh blood colour.
 const WOUND_FRESH: Color = Color("#a8231f")
+## Clotted blood colour.
 const WOUND_CLOT: Color = Color("#6b1512")
+## Dried blood colour.
 const WOUND_DRY: Color = Color("#451311")
+## Grime colour on skin.
 const WOUND_DIRT: Color = Color("#7a6148")
 
+## Battle damage drawn over the finished face: flushed, grimy skin, a bruise, a black eye
+## and a split brow over the wound side, scratches across the cheek and nose, blood running
+## down the brow and out of the nose and mouth, plus dark blood drops on the clothes.
+## [code]ctx["wounds"][/code] 1 = hurt .. 5 = critical (set by NPCPortraitGenerator.wound_stage) picks how much is drawn. Called by [method draw].
 func draw_wounds(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var g: Dictionary = ctx["g"]
 	var sk: Dictionary = ctx["skin"]
+	# severity 1..5 sets how much is drawn
 	var sev: int = clampi(int(ctx.get("wounds", 1)), 1, 5)
 	var w: float = clampf(float(sev) / 3.0, 0.34, 1.0)
 	var ey: float = g["eye_y"]
@@ -675,6 +758,7 @@ func _brow_point(g: Dictionary, side: float, t: float) -> Vector2:
 	var eg: Vector2 = _eye_geo(g, side)
 	return Vector2(eg.x + side * lerpf(eg.y * 0.75, eg.y * 1.5, t), float(g["eye_y"]) - 11.0 - sin(t * PI) * 2.6)
 
+## One bloody scratch of [param length] starting at [param a] along [param dir]: a tapered red stroke ([param depth] sets its width), a pale highlight beside it and a clot at the end.
 func _scratch(r: OrganicPathRenderer, a: Vector2, dir: Vector2, length: float, depth: float) -> void:
 	var d: Vector2 = dir.normalized()
 	var b: Vector2 = a + d * length
@@ -805,6 +889,7 @@ func _semi_soft_shadows(ctx: Dictionary) -> void:
 # ------------------------------------------------------------------------------
 # EYES: shaped by the eye type (lid peak, flatness, tilt, opening)
 # ------------------------------------------------------------------------------
+## Draws one eye ([param side] -1 or +1): white, iris, lids, lashes, shaped by eye type and expression.
 func _eye(ctx: Dictionary, side: float) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var g: Dictionary = ctx["g"]
@@ -967,6 +1052,7 @@ func _closed_eye(ctx: Dictionary, side: float, ex: float, ey: float, ew: float, 
 # ------------------------------------------------------------------------------
 # BROWS
 # ------------------------------------------------------------------------------
+## Draws one eyebrow ([param side] -1 or +1) from brow controls and trait.
 func _brow(ctx: Dictionary, side: float) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var g: Dictionary = ctx["g"]
@@ -1027,6 +1113,7 @@ func _furrow(ctx: Dictionary) -> void:
 # ------------------------------------------------------------------------------
 # NOSE
 # ------------------------------------------------------------------------------
+## Draws the nose: bridge line and shadow, tip, wings and nostrils; the nose wrinkle control hitches wings and nostrils up.
 func _nose(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var g: Dictionary = ctx["g"]
@@ -1085,6 +1172,7 @@ func _sneer_lines(ctx: Dictionary, cx: float, top_x: float, ey: float, ty: float
 # ------------------------------------------------------------------------------
 # MOUTH: lip type sets width, thickness and the bow
 # ------------------------------------------------------------------------------
+## Draws the mouth: lips shaped by lip type, opening, teeth, corners from expression controls.
 func _mouth(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var g: Dictionary = ctx["g"]

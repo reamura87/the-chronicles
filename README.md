@@ -42,6 +42,7 @@ H eat · F3 coordinates · Esc menu.
 Read [`CONTRIBUTING.md`](CONTRIBUTING.md), then [`CANON.md`](CANON.md): the laws every
 contribution keeps. Using an AI assistant? Point it at [`AGENTS.md`](AGENTS.md) first.
 
+- Which file to change for which feature: [`docs/CODE_MAP.md`](docs/CODE_MAP.md)
 - Design vision: [`design/vision/`](design/vision/)
 - Writing rulesets and scenarios: [`docs/modding/rulesets.md`](docs/modding/rulesets.md)
 - The world file (saves): [`docs/modding/world-file.md`](docs/modding/world-file.md)

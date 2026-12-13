@@ -1,16 +1,32 @@
 extends Control
+## The main menu scene: the title screen (Continue / New Game / Load Game / Settings / Quit) and, behind New Game
+## and Load Game, the world-creation page (character appearance, scenario, world name, seed, world map preview)
+## and the save-slot list. Starting or loading a game switches to the loading scene.
+##
+## Runs as: root script of scenes/ui/MainMenu.tscn (the game's main scene).
+## Uses: GameManager (start_new_world, load_from_path, saves, era names), Rulesets (scenarios and races),
+##       PixelArtFactory (character preview), WorldGen (seed map preview, on a worker thread),
+##       GameSettings.gd (audio/window options), TitleScene.gd (backdrop), AmbientBackground.gd, UIStyle.gd (look).
+## Used by: nothing calls it; it is the entry scene, and it hands over to LoadingScreen.tscn.
+## Add here: new options on the world-creation page, new title-menu entries, save-slot list changes.
+## Not here: settings storage -> GameSettings.gd; the backdrop picture -> TitleScene.gd / TitleArt.gd; world generation -> WorldGen.
 
+## The scene started when a game begins or is loaded (it loads the world).
 const WORLD_SCENE_PATH: String = "res://scenes/ui/LoadingScreen.tscn"
 
 ## Appearance options (skin, hair, styles, faces, outfits) come from the races of the
 ## active ruleset (races.json). "gaya" and "wajah" in an appearance are recipe ids; the menu
 ## walks the race's list of them, so _pick holds the position in that list.
 const OPTION_LISTS: Dictionary = {"kulit": "skin", "rambut": "hair", "gaya": "hair_styles", "wajah": "faces", "baju": "outfits"}
+## Appearance keys whose stored value is a recipe id (not a list index) -> the field of the list entry that holds it.
 const RECIPE_KEYS: Dictionary = {"gaya": "style", "wajah": "face"}
 
+## Facing directions the character preview cycles through (PixelArtFactory direction names).
 const PREVIEW_DIRS: Array[String] = ["bawah", "serong_bawah", "samping", "serong_atas", "atas"]
+## Player-facing names for PREVIEW_DIRS, same order.
 const DIR_LABELS: Array[String] = ["Depan", "Serong Depan", "Samping", "Serong Belakang", "Belakang"]
 
+## The appearance being built: kulit (skin), rambut (hair colour), gaya (hair style recipe id), wajah (face recipe id), baju (outfit); passed to GameManager.start_new_world().
 var selected_appearance: Dictionary = {
 	"kulit": 1,
 	"rambut": 0,
@@ -18,34 +34,60 @@ var selected_appearance: Dictionary = {
 	"wajah": 0,
 	"baju": 0
 }
+## Index of the picked race in Rulesets.races().
 var race_idx: int = 0
+## For gaya and wajah: position in the race's option list of the chosen recipe (selected_appearance holds the recipe id).
 var _pick: Dictionary = {"gaya": 2, "wajah": 0}
+## Shows the picked race name (only built when the ruleset has several races).
 var race_value_lbl: Label
+## Row holding the skin colour swatches.
 var skin_row: HBoxContainer
+## Row holding the hair colour swatches.
 var hair_row: HBoxContainer
+## Index into PREVIEW_DIRS of the facing shown in the preview.
 var preview_dir_idx: int = 1
+## Walk-animation frame (0..4) of the preview.
 var preview_step: int = 0
+## Seconds since the preview frame last advanced.
 var preview_timer: float = 0.0
 
+## Input: the player character's name.
 var player_name_edit: LineEdit
+## Input: the world's name.
 var world_name_edit: LineEdit
+## Input: world seed (a number or any word, hashed).
 var seed_edit: LineEdit
+## Custom control that draws the character preview.
 var preview_stage: PreviewStage
+## Shows the generated world map for the current seed.
 var seed_map_preview: TextureRect
+## Shows the picked hair style name.
 var style_value_lbl: Label
+## Shows the picked face name.
 var face_value_lbl: Label
+## Shows the picked outfit name.
 var outfit_value_lbl: Label
+## Shows the preview's facing name.
 var dir_lbl: Label
+## Name shown under the preview (follows the name input).
 var name_tag: Label
 
+## The skin colour swatch buttons.
 var skin_buttons: Array[Button] = []
+## The hair colour swatch buttons.
 var hair_buttons: Array[Button] = []
 
+## Tab button: New World.
 var tab_btn_new: Button
+## Tab button: Load Game.
 var tab_btn_load: Button
+## The New World page.
 var tab_new_world: Control
+## The Load Game page.
 var tab_load_game: Control
+## Column that holds one card per save slot.
 var load_list_container: VBoxContainer
+## The big 'start adventure' button (pulses).
 var start_btn: Button
 ## Scenario (ruleset) picker on the world page, and the header line that names it.
 var scenario_value_lbl: Label
@@ -56,29 +98,39 @@ var _scenario_ids: Array[String] = []
 ## The scenario a new world starts in when the player does not pick another.
 const DEFAULT_SCENARIO: String = "dunia_purba"
 
-# Pratinjau peta dunia dibuat di thread terpisah (generator benua butuh ~1 detik)
-## The title screen (painted backdrop, menu, credit) and the world-creation and load pages
-## behind New Game and Load Game.
+## The title screen layer (backdrop, menu, credit).
 var front: Control
+## The world-creation / load-game layer (hidden until New Game or Load Game).
 var creation: Control
+## The painted backdrop of the title screen.
 var title_scene: TitleScene
+## The title menu buttons column.
 var menu_box: VBoxContainer
+## The settings panel (replaces the title menu when open).
 var settings_panel: PanelContainer
+## Path of the most recent save ('' if none); what Continue loads.
 var _latest_save: String = ""
 
+## Worker thread generating the seed map preview (world generation is slow, ~1 s).
 var _map_thread: Thread
+## True while the map thread runs.
 var _map_busy: bool = false
+## Seed the preview should show.
 var _map_seed: int = 0
+## Seconds until a new map job starts (waits for typing to stop); negative = nothing pending.
 var _map_debounce: float = -1.0
 
 
-# Panggung pratinjau: menggambar sprite sendiri (skala bulat, tajam) lalu menaruh
-# bayangan elips tepat di telapak kaki karakter.
+## Draws the character preview at an integer scale (sharp pixels) with a warm glow behind it and an elliptical shadow ring at the feet.
 class PreviewStage extends Control:
+	## Animation clock in seconds (glow pulse).
 	var t: float = 0.0
+	## Current character frame.
 	var tex: Texture2D
-	var feet_px: int = 0   # baris piksel terbawah sprite (diambil dari area non-transparan)
+	## Lowest used pixel row of the sprite, so the shadow sits at the feet.
+	var feet_px: int = 0
 
+	## Sets the character frame [param new_tex] and measures where its feet are.
 	func set_character(new_tex: Texture2D) -> void:
 		tex = new_tex
 		if tex:
@@ -89,10 +141,12 @@ class PreviewStage extends Control:
 					feet_px = maxi(feet_px, r.end.y)
 		queue_redraw()
 
+	## Advances the clock and redraws.
 	func _process(delta: float) -> void:
 		t += delta
 		queue_redraw()
 
+	## Draws glow, shadow ring and the character (integer scale, centred, feet on the floor line).
 	func _draw() -> void:
 		var floor_pad: float = 20.0
 		var tsz := Vector2(32.0, 40.0)
@@ -104,13 +158,13 @@ class PreviewStage extends Control:
 		var floor_y: float = size.y - floor_pad + 4.0
 		var pos := Vector2((size.x - tsz.x * float(s)) * 0.5, floor_y - feet * float(s))
 
-		# cahaya hangat di belakang karakter
+		# Warm light behind the character.
 		var gc := Vector2(size.x * 0.5, floor_y - tsz.y * float(s) * 0.45)
 		for i in range(7):
 			draw_circle(gc, size.x * (0.14 + float(i) * 0.06),
 				Color(1.0, 0.62, 0.2, 0.035 * (1.0 + 0.15 * sin(t * 2.0))))
 
-		# bayangan elips + cincin di lantai
+		# Elliptical shadow and ring on the floor.
 		draw_set_transform(Vector2(size.x * 0.5, floor_y), 0.0, Vector2(1.0, 0.28))
 		draw_circle(Vector2.ZERO, size.x * 0.30, Color(0, 0, 0, 0.5))
 		draw_arc(Vector2.ZERO, size.x * 0.33, 0.0, TAU, 48, Color(0.98, 0.75, 0.25, 0.55), 2.0)
@@ -120,8 +174,8 @@ class PreviewStage extends Control:
 			draw_texture_rect(tex, Rect2(pos, tsz * float(s)), false)
 
 
+## Prunes leftover debug worlds, applies saved settings, builds the title screen and creation pages, and fades in.
 func _ready() -> void:
-	# Back from a world (or just started): drop debug world files no save stands behind.
 	GameManager.prune_debug_worlds()
 	GameManager.is_in_world = false
 	clip_contents = true
@@ -129,7 +183,9 @@ func _ready() -> void:
 	size = get_viewport_rect().size
 	get_viewport().size_changed.connect(_on_viewport_resized)
 
+	# -> GameSettings.gd: put the saved volume / window options into effect.
 	GameSettings.apply(GameSettings.read())
+	# Two layers: the title screen (front) and the hidden creation page.
 	_build_front()
 	creation = Control.new()
 	creation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -145,23 +201,26 @@ func _ready() -> void:
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.6)
 
+	# Gentle pulse on the start button.
 	if start_btn:
 		var pulse := create_tween().set_loops()
 		pulse.tween_property(start_btn, "modulate", Color(1.15, 1.08, 0.92), 0.9).set_trans(Tween.TRANS_SINE)
 		pulse.tween_property(start_btn, "modulate", Color.WHITE, 0.9).set_trans(Tween.TRANS_SINE)
 
 
+## Keeps the menu filling the window when it is resized.
 func _on_viewport_resized() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	size = get_viewport_rect().size
 
 
+## Starts the debounced seed-map job when due and advances the preview's walk frame every 0.25 s.
 func _process(delta: float) -> void:
 	if _map_debounce >= 0.0:
 		_map_debounce -= delta
 		if _map_debounce < 0.0:
 			if _map_busy:
-				_map_debounce = 0.1      # masih menghitung peta sebelumnya, coba lagi sebentar lagi
+				_map_debounce = 0.1      # previous map still computing, retry shortly
 			else:
 				_start_map_thread()
 	preview_timer += delta
@@ -266,6 +325,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Continue: loads the latest save (GameManager.load_from_path) and goes to the loading scene.
 func _on_continue_pressed() -> void:
 	if _latest_save != "" and GameManager.load_from_path(_latest_save):
 		get_tree().change_scene_to_file(WORLD_SCENE_PATH)
@@ -282,12 +342,14 @@ func _show_creation(tab: int) -> void:
 	_switch_tab(tab)
 
 
+## Back to the title screen from the creation page.
 func _show_front() -> void:
 	creation.visible = false
 	front.visible = true
 	_refresh_front()
 
 
+## Shows or hides the settings panel (swapping with the title menu).
 func _toggle_settings() -> void:
 	settings_panel.visible = not settings_panel.visible
 	menu_box.visible = not settings_panel.visible
@@ -336,19 +398,21 @@ func _build_settings() -> PanelContainer:
 	return panel
 
 
+## Writes one setting ([param key], [param value]) through GameSettings.gd; called as sliders and checkboxes change.
 func _set_setting(key: String, value: Variant) -> void:
 	var cur: Dictionary = GameSettings.read()
 	cur[key] = value
 	GameSettings.write(cur)
 
 
-# ============================== BANGUN UI ==============================
+# ============================== BUILD UI ==============================
+## Builds the creation page: ambient background, scrolling margin, header, the two tabs and a footer line.
 func _build_ui() -> void:
 	var bg := AmbientBackground.new()
 	bg.glow_pos = Vector2(0.5, 1.08)
 	creation.add_child(bg)
 
-	# Scroll vertikal sebagai pengaman: jika jendela sangat kecil, konten bisa di-scroll (tidak terpotong)
+	# Vertical scroll as a safety net: a very small window scrolls instead of clipping.
 	var outer := ScrollContainer.new()
 	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	outer.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -383,6 +447,7 @@ func _build_ui() -> void:
 	root_vbox.add_child(footer)
 
 
+## Header row: back button, scenario name, and the New World / Load Game tab buttons.
 func _build_header() -> Control:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
@@ -423,13 +488,14 @@ func _build_header() -> Control:
 	return header
 
 
+## The New World page: left the character panel (preview, rotate buttons, name, race, colours, hair, face, outfit), right the world panel (scenario, world name, seed, map preview, start button).
 func _build_new_world_tab() -> Control:
 	var tab := HBoxContainer.new()
 	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tab.add_theme_constant_override("separation", 12)
 
-	# ---------- PANEL KIRI: KARAKTER ----------
+	# ---------- LEFT PANEL: CHARACTER ----------
 	var char_panel := PanelContainer.new()
 	char_panel.add_theme_stylebox_override("panel", UIStyle.panel(UIStyle.EDGE, 0.86, 14.0, 12.0))
 	char_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -447,7 +513,7 @@ func _build_new_world_tab() -> Control:
 	cols.add_theme_constant_override("separation", 16)
 	char_root.add_child(cols)
 
-	# kolom pratinjau
+	# Preview column.
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(160, 0)
 	left.add_theme_constant_override("separation", 4)
@@ -489,7 +555,7 @@ func _build_new_world_tab() -> Control:
 	btn_rot_r.pressed.connect(_rotate_preview.bind(1))
 	rot_row.add_child(btn_rot_r)
 
-	# kolom form
+	# Form column.
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -529,7 +595,7 @@ func _build_new_world_tab() -> Control:
 	btn_rand.pressed.connect(_randomize_appearance)
 	form.add_child(btn_rand)
 
-	# ---------- PANEL KANAN: DUNIA ----------
+	# ---------- RIGHT PANEL: WORLD ----------
 	var world_panel := PanelContainer.new()
 	world_panel.add_theme_stylebox_override("panel", UIStyle.panel(UIStyle.EDGE, 0.86, 14.0, 12.0))
 	world_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -609,6 +675,7 @@ func _build_new_world_tab() -> Control:
 		sw.mouse_filter = Control.MOUSE_FILTER_STOP
 		legend.add_child(sw)
 
+	# Scenarios = rulesets found on disk; the default (ancient world) is listed first.
 	var found: Dictionary = Rulesets.list_rulesets()
 	_scenario_ids.assign(found.keys())
 	_scenario_ids.sort()
@@ -627,6 +694,7 @@ func _build_new_world_tab() -> Control:
 	return tab
 
 
+## The Load Game page: a scrolling list that _refresh_load_slots() fills with save cards.
 func _build_load_tab() -> Control:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", UIStyle.panel(UIStyle.EDGE, 0.86, 14.0, 12.0))
@@ -651,7 +719,8 @@ func _build_load_tab() -> Control:
 	return panel
 
 
-# ============================== KOMPONEN FORM ==============================
+# ============================== FORM PARTS ==============================
+## Adds a labelled row to [param parent] (label [param label_txt]) and returns it so the caller can add the input to it.
 func _form_row(parent: Control, label_txt: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -745,6 +814,7 @@ func _apply_race() -> void:
 		_refresh_swatch_borders()
 
 
+## Fills [param row] with one colour button per entry of [param options]; pressing one sets selected_appearance[[param key]]. The buttons are also stored in [param store].
 func _build_swatches(row: HBoxContainer, options: Array, key: String, store: Array[Button]) -> void:
 	row.add_theme_constant_override("separation", 8)
 	for i in range(options.size()):
@@ -761,6 +831,7 @@ func _build_swatches(row: HBoxContainer, options: Array, key: String, store: Arr
 		store.append(sw)
 
 
+## Adds a 'previous / value / next' row for option [param key] ("ras", "skenario", "gaya", "wajah", "baju"); returns the value label the caller updates.
 func _add_cycle_selector(parent: Control, label_txt: String, key: String) -> Label:
 	var row := _form_row(parent, label_txt)
 
@@ -793,6 +864,7 @@ func _add_cycle_selector(parent: Control, label_txt: String, key: String) -> Lab
 	return val_lbl
 
 
+## Steps option [param key] by [param step] (+1 / -1): the scenario, the race, or an appearance option, then refreshes the preview.
 func _cycle_option(key: String, step: int) -> void:
 	if key == "skenario":
 		if _scenario_ids.size() > 1:
@@ -807,11 +879,13 @@ func _cycle_option(key: String, step: int) -> void:
 	_update_character_preview()
 
 
+## Turns the preview by [param step] facings.
 func _rotate_preview(step: int) -> void:
 	preview_dir_idx = (preview_dir_idx + PREVIEW_DIRS.size() + step) % PREVIEW_DIRS.size()
 	_update_character_preview()
 
 
+## Picks a random option for every appearance key.
 func _randomize_appearance() -> void:
 	for key in ["kulit", "rambut", "gaya", "wajah", "baju"]:
 		_set_option(key, randi() % _options(key).size())
@@ -819,11 +893,13 @@ func _randomize_appearance() -> void:
 	_update_character_preview()
 
 
+## Highlights the selected skin and hair colour swatches.
 func _refresh_swatch_borders() -> void:
 	_style_swatch_set(skin_buttons, _options("kulit"), int(selected_appearance["kulit"]))
 	_style_swatch_set(hair_buttons, _options("rambut"), int(selected_appearance["rambut"]))
 
 
+## Paints each button in [param btns] with its colour from [param options]; the one at [param active_idx] gets a gold border and glow.
 func _style_swatch_set(btns: Array[Button], options: Array, active_idx: int) -> void:
 	for i in range(btns.size()):
 		var active: bool = (active_idx == i)
@@ -836,12 +912,14 @@ func _style_swatch_set(btns: Array[Button], options: Array, active_idx: int) -> 
 		btns[i].add_theme_stylebox_override("focus", sb)
 
 
-# ============================== TAB ==============================
+# ============================== TABS ==============================
+## Load Game tab: refreshes the slot list, then shows it.
 func _on_tab_load_pressed() -> void:
 	_refresh_load_slots()
 	_switch_tab(1)
 
 
+## Shows tab [param idx] (0 = new world, 1 = load) and styles the tab buttons; fades the page in when [param animate].
 func _switch_tab(idx: int, animate: bool = true) -> void:
 	tab_new_world.visible = (idx == 0)
 	tab_load_game.visible = (idx == 1)
@@ -853,7 +931,8 @@ func _switch_tab(idx: int, animate: bool = true) -> void:
 		create_tween().tween_property(target, "modulate:a", 1.0, 0.25)
 
 
-# ============================== PRATINJAU ==============================
+# ============================== PREVIEWS ==============================
+## Redraws the character preview (PixelArtFactory.gambar_pemain) from selected_appearance and updates the value labels.
 func _update_character_preview() -> void:
 	var dir_str: String = PREVIEW_DIRS[preview_dir_idx]
 	if preview_stage:
@@ -874,6 +953,7 @@ func _update_character_preview() -> void:
 		outfit_value_lbl.text = str(_options("baju")[_option_idx("baju")]["name"])
 
 
+## The world seed from the seed box: a number as is, other text hashed, empty = random.
 func _parse_seed_input() -> int:
 	var raw: String = seed_edit.text.strip_edges()
 	if raw == "":
@@ -883,13 +963,15 @@ func _parse_seed_input() -> int:
 	return abs(raw.hash())
 
 
+## Called when the seed changes: remembers the seed and waits for typing to stop before generating the map.
 func _update_seed_map_preview() -> void:
 	if not seed_map_preview:
 		return
 	_map_seed = _parse_seed_input()
-	_map_debounce = 0.45   # tunggu pengguna selesai mengetik
+	_map_debounce = 0.45   # wait until the user stops typing
 
 
+## Starts the worker thread that generates the map preview for _map_seed.
 func _start_map_thread() -> void:
 	_map_busy = true
 	var s: int = _map_seed
@@ -897,30 +979,34 @@ func _start_map_thread() -> void:
 	_map_thread.start(_map_worker.bind(s))
 
 
+## Worker thread body: generates the preview image for seed [param s] (WorldGen) and hands it to the main thread.
 func _map_worker(s: int) -> void:
 	var g: WorldGen = WorldGen.get_for_seed(s)
 	var img: Image = g.make_preview_image()
 	call_deferred("_on_map_ready", img, s)
 
 
+## Main thread: joins the worker and shows the map, or regenerates if the seed changed meanwhile.
 func _on_map_ready(img: Image, s: int) -> void:
 	if _map_thread:
 		_map_thread.wait_to_finish()
 		_map_thread = null
 	_map_busy = false
 	if s != _map_seed:
-		_map_debounce = 0.05   # seed berubah saat menghitung -> hitung ulang
+		_map_debounce = 0.05   # seed changed while computing -> compute again
 		return
 	if seed_map_preview:
 		seed_map_preview.texture = ImageTexture.create_from_image(img)
 
 
+## Joins the map thread so it does not outlive the menu.
 func _exit_tree() -> void:
 	if _map_thread:
 		_map_thread.wait_to_finish()
 		_map_thread = null
 
 
+## Start button: reads names and seed (defaults if empty), calls GameManager.start_new_world(), then goes to the loading scene.
 func _on_start_new_world_pressed() -> void:
 	var p_name: String = player_name_edit.text.strip_edges()
 	if p_name == "":
@@ -938,7 +1024,8 @@ func _on_start_new_world_pressed() -> void:
 	get_tree().change_scene_to_file(WORLD_SCENE_PATH)
 
 
-# ============================== SLOT SAVE ==============================
+# ============================== SAVE SLOTS ==============================
+## Rebuilds the save list: the autosave, manual slots 1-3, then any other save files found (GameManager paths).
 func _refresh_load_slots() -> void:
 	if not load_list_container:
 		return
@@ -966,6 +1053,8 @@ func _refresh_load_slots() -> void:
 		)
 
 
+## Adds one card for the save at [param file_path] titled [param title_text] with accent [param badge_color].
+## A filled slot shows world, player, era, play time, date, seed and resources, with Load and a two-click Delete; an empty slot says so.
 func _add_save_slot_card(title_text: String, file_path: String, badge_color: Color) -> void:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -982,6 +1071,7 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 	stripe.custom_minimum_size = Vector2(4, 0)
 	hbox.add_child(stripe)
 
+	# -> GameManager: reads only the save's summary data, not the whole save.
 	var meta: Dictionary = GameManager.read_save_metadata(file_path)
 
 	var info_vbox := VBoxContainer.new()
@@ -1040,7 +1130,7 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 	btn_del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UIStyle.style_button(btn_del, "danger", 13, true)
 	btn_del.pressed.connect(func() -> void:
-		# klik pertama = minta konfirmasi, klik kedua = hapus
+		# First click asks for confirmation ('Yakin?'); a second click within 2 s deletes the file (GameManager.delete_save_file).
 		if btn_del.get_meta("armed", false):
 			GameManager.delete_save_file(file_path)
 			_refresh_load_slots()

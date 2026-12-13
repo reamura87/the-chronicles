@@ -1,14 +1,22 @@
 extends Node
+## Procedural, era-adaptive audio: every sound is synthesised in code at 22050 Hz mono (no audio files needed) and
+## cached. Music is a 4-era soundtrack plus a menu theme; effects use resonant filters, modal synthesis (wood, stone,
+## metal) and formant voices for animals. Files in res://audio/ win over synthesis: bgm_<key>.ogg|mp3|wav, amb_water.*
+## and sfx_<name>_e<era>.wav|ogg. [M] mutes everything.
+##
+## Runs as: autoload "AudioManager" (project.godot), also in group "audio_manager" so scenes find it without the global name.
+## Uses: GameManager (current_era, resources, is_dead and the signals era_upgraded, resources_changed, player_died,
+## player_respawned, home_tent_changed, npc_interaction_requested), the world_manager node (water tiles), groups
+## "player", "gatherable" and "fauna".
+## Used by: Chief.gd (play_sfx via group), Fauna.gd (cries via group), GameSettings.gd and display_setting.gd (volume, mute).
+## Add here: new sound effects (add the key to SFX_DURATIONS and SFX_PEAKS and PREBUILD_KEYS, write _sfx_<name> and
+## add a match arm in _synthesize_era_sfx), new music, volume or mute rules, new automatic sounds.
+## Not here: when a sound is requested by gameplay -> the calling script (e.g. Chief.gd); the settings sliders ->
+## scenes/ui/GameSettings.gd.
 
-# ==============================================================================
-# PROCEDURAL ERA-ADAPTIVE AUDIO ENGINE (SOUNDTRACK, AMBIENCE & SFX PER ZAMAN)
-# - [M] : Mute / Unmute semua audio
-# - SFX disintesis dengan filter resonan, modal synthesis (kayu/batu/logam),
-#   dan model suara berformant untuk fauna. File custom di res://audio/ tetap
-#   diprioritaskan jika ada (sfx_<nama>_e<era>.wav/.ogg, bgm_<key>.ogg/mp3/wav).
-# ==============================================================================
-
+## Sample rate of every synthesised sound, in Hz.
 const MIX_RATE: int = 22050
+## Number of AudioStreamPlayers used round-robin for effects (max simultaneous SFX).
 const SFX_POOL_SIZE: int = 12
 
 ## Minimum gap between two plays of the same sound, in real milliseconds.
@@ -32,6 +40,7 @@ const FAUNA_DB: float = -5.0
 ## Animal voices are low-passed at this frequency, so cries are soft rather than shrill.
 const FAUNA_LOWPASS_HZ: float = 2600.0
 
+## Sound keys built ahead of time for the current era (one per physics frame) so first plays do not hitch.
 const PREBUILD_KEYS: Array[String] = [
 	"chop_hit", "chop", "mine_hit", "mine", "forage", "build",
 	"swing", "step", "step_water", "ui_click", "era_up", "dialogue", "hurt",
@@ -39,6 +48,7 @@ const PREBUILD_KEYS: Array[String] = [
 	"fauna_ayam", "fauna_kelinci", "fauna_rusa", "fauna_babi", "fauna_serigala", "fauna_harimau"
 ]
 
+## Length in seconds of each synthesised sound key; unknown keys default to 0.3.
 const SFX_DURATIONS: Dictionary = {
 	"era_up": 1.45, "death": 0.95, "fauna_serigala": 0.95, "fauna_harimau": 0.85,
 	"chop": 0.95, "respawn": 0.9, "claim_home": 0.9, "fauna_rusa": 0.6,
@@ -48,7 +58,7 @@ const SFX_DURATIONS: Dictionary = {
 	"step": 0.2, "ui_click": 0.18, "punch": 0.24, "crawl": 0.34
 }
 
-# Puncak amplitudo setelah normalisasi (loudness relatif antar SFX).
+## Peak amplitude (0..1) each sound is normalised to: the relative loudness between SFX.
 const SFX_PEAKS: Dictionary = {
 	"step": 0.30, "step_water": 0.36, "ui_click": 0.32, "swing": 0.34,
 	"forage": 0.40, "chop_hit": 0.55, "chop": 0.58, "mine_hit": 0.52,
@@ -59,46 +69,82 @@ const SFX_PEAKS: Dictionary = {
 	"fauna_harimau": 0.44
 }
 
+# ---- Volume state (set from GameSettings.gd through the setters below) ----
+## Music volume, 0..1.
 var bgm_volume_linear: float = 0.28
+## Effects volume, 0..1.
 var sfx_volume_linear: float = 1.0
+## True while all audio is muted ([M] or toggle_mute).
 var is_muted: bool = false
 
+# ---- Music crossfade ----
+## One of two music players; they swap on every track change to crossfade.
 var _bgm_player_a: AudioStreamPlayer
+## The other music player.
 var _bgm_player_b: AudioStreamPlayer
+## True when player A is the one currently carrying the music.
 var _active_bgm_is_a: bool = true
+## Key of the track playing ("menu", "era_0".."era_3"); "" before the first.
 var _current_bgm_key: String = ""
+## Running crossfade tween, killed when a new track starts.
 var _bgm_fade_tween: Tween
 
+# ---- Water ambience near rivers, lakes and waterfalls ----
+## Player of the looping water sound; its volume follows the distance to water.
 var _water_player: AudioStreamPlayer
+## Volume (dB) the water loop is fading toward; -80 = silent.
 var _water_target_db: float = -80.0
+## Seconds since the last scan for nearby water (scans run every 0.25 s).
 var _water_scan_timer: float = 0.0
 
+# ---- Effects ----
+## Effect players used round-robin.
 var _sfx_pool: Array[AudioStreamPlayer] = []
+## Index of the next pool player to use.
 var _sfx_cursor: int = 0
+## Sound key -> time (ms) it last played; used to drop repeats inside SFX_MIN_GAP_MS.
 var _sfx_last_play_ms: Dictionary = {}
+## Time (ms) of the last animal cry of any species (FAUNA_ANY_GAP_MS).
 var _fauna_last_play_ms: int = -1000000
 
+# ---- Caches ----
+## Track key -> built or loaded music stream.
 var _bgm_cache: Dictionary = {}
+## "<name>_e<era>" -> built or loaded effect stream.
 var _sfx_cache: Dictionary = {}
+## Pending [sound key, era] pairs to build, one per physics frame.
 var _prebuild_queue: Array = []
 
+# ---- World tracking (to detect entering / leaving the world and era changes) ----
+## Whether a player node existed last frame.
 var _was_in_world: bool = false
+## Era (0..3) the music and prebuilt sounds were last set for; -1 outside the world.
 var _last_era: int = -1
 
+## Player position last frame (px), for footstep distance.
 var _last_player_pos: Vector2 = Vector2.ZERO
+## False until _last_player_pos holds a valid sample.
 var _has_last_player_pos: bool = false
+## Distance walked since the last footstep (px); a step plays at 36 px.
 var _step_dist_accum: float = 0.0
+## Whether the player was mid-action last frame (to play the swing once per action).
 var _was_acting: bool = false
 
+## Resource node instance id -> last seen hp; a drop means it was hit, so its hit sound plays.
 var _tracked_res_hp: Dictionary = {}
+## Copy of GameManager.resources at the last resources_changed signal.
 var _prev_resources: Dictionary = { "kayu": 0, "makanan": 0, "batu": 0 }
+## Set on an era upgrade so the next resources_changed signal is skipped.
 var _ignore_next_res_signal: bool = false
+## Seconds until the next ambient animal cry.
 var _fauna_voice_timer: float = 1.2
 
+## Names the node and joins group "audio_manager" before any other script runs.
 func _enter_tree() -> void:
 	name = "AudioManager"
 	add_to_group("audio_manager")
 
+## Builds the players, hooks game signals and every UI button, prebuilds era-0 sounds and starts the menu music.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_audio_players()
@@ -110,6 +156,7 @@ func _ready() -> void:
 	_init_water_ambience()
 	play_bgm("menu")
 
+## Creates the two music players, the water player and the SFX pool as children (all on the Master bus).
 func _setup_audio_players() -> void:
 	_bgm_player_a = AudioStreamPlayer.new()
 	_bgm_player_a.name = "BGMPlayerA"
@@ -137,6 +184,7 @@ func _setup_audio_players() -> void:
 		add_child(p)
 		_sfx_pool.append(p)
 
+## Loads res://audio/amb_water.* if present, otherwise synthesises the water loop.
 func _init_water_ambience() -> void:
 	var stream: AudioStream = null
 	for ext in ["ogg", "mp3", "wav"]:
@@ -148,6 +196,7 @@ func _init_water_ambience() -> void:
 		stream = _synthesize_water_ambient_loop()
 	_water_player.stream = stream
 
+## -> GameManager.gd: connects era, resource, death, respawn, home and NPC-talk signals to sounds (each checked with has_signal).
 func _connect_game_signals() -> void:
 	if not is_instance_valid(GameManager):
 		return
@@ -170,6 +219,7 @@ func _connect_game_signals() -> void:
 			play_sfx("dialogue", 1.0, 2.0)
 		)
 
+## [M] toggles mute, unless a text field has focus.
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var focus_owner := get_viewport().gui_get_focus_owner()
@@ -178,11 +228,13 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_M:
 			toggle_mute()
 
+## Each physics frame: advances the sound prebuild queue, detects entering/leaving the world and era changes (switching music), then, while alive in the world, updates water ambience, footsteps, resource-hit sounds and ambient animal cries.
 func _physics_process(delta: float) -> void:
 	_process_prebuild_queue()
 
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	var in_world: bool = is_instance_valid(player)
+	# -> GameManager.gd: current era, clamped to the four sound sets.
 	var era: int = clampi(int(GameManager.current_era) if is_instance_valid(GameManager) else 0, 0, 3)
 
 	if in_world and not _was_in_world:
@@ -211,6 +263,7 @@ func _physics_process(delta: float) -> void:
 	if not in_world:
 		return
 
+	# world_manager node: tile data for water detection.
 	var wm := get_tree().get_first_node_in_group("world_manager")
 
 	_water_scan_timer += delta
@@ -230,6 +283,7 @@ func _physics_process(delta: float) -> void:
 		_fauna_voice_timer = randf_range(FAUNA_AMBIENT_INTERVAL_MIN, FAUNA_AMBIENT_INTERVAL_MAX)
 		_trigger_nearby_fauna_voice(player)
 
+## Plays the swing sound when the player starts an action (Chief.gd "sedang_aksi") and a footstep (land or water) every 36 px walked.
 func _monitor_player_physics(player: Node2D, wm: Node) -> void:
 	var acting: bool = bool(player.get("sedang_aksi")) if "sedang_aksi" in player else false
 	if acting and not _was_acting:
@@ -249,6 +303,7 @@ func _monitor_player_physics(player: Node2D, wm: Node) -> void:
 		_step_dist_accum += step_delta
 		if _step_dist_accum >= 36.0:
 			_step_dist_accum = 0.0
+			# Water check: tile in wm.water_cells, or a water code from wm._classify_tile (4-6, 11-13) -> world_manager script.
 			var on_water: bool = false
 			if is_instance_valid(wm):
 				var tx: int = int(floor(cur_pos.x / 16.0))
@@ -266,6 +321,7 @@ func _monitor_player_physics(player: Node2D, wm: Node) -> void:
 	elif step_delta <= 0.1:
 		_step_dist_accum = 24.0
 
+## Watches gatherable nodes within 135 px of [param player]; when one loses hp, plays the matching hit sound at its position (stone, food or wood; the felling sound when hp reaches 0).
 func _monitor_nearby_resources(player: Node2D) -> void:
 	var p_pos: Vector2 = player.global_position
 	var seen: Dictionary = {}
@@ -305,6 +361,7 @@ func _monitor_nearby_resources(player: Node2D) -> void:
 		if not seen.has(old_id):
 			_tracked_res_hp.erase(old_id)
 
+## Keeps [member _prev_resources] in sync with GameManager; it makes no sound itself (harvest sounds are played where the node stands).
 func _on_resources_changed() -> void:
 	if not is_instance_valid(GameManager):
 		return
@@ -324,6 +381,7 @@ func _on_resources_changed() -> void:
 	if d_kayu > 0 or d_batu > 0 or d_makanan > 0:
 		return
 
+## Picks one animal within HEAR_FAR of [param player] (group "fauna", property species_id) and plays its cry at its position.
 func _trigger_nearby_fauna_voice(player: Node2D) -> void:
 	var p_pos: Vector2 = player.global_position
 	var nearby: Array[Dictionary] = []
@@ -342,6 +400,7 @@ func _trigger_nearby_fauna_voice(player: Node2D) -> void:
 	var chosen: Dictionary = nearby[randi() % nearby.size()]
 	play_sfx_at("fauna_" + str(chosen["species"]), chosen["pos"], randf_range(0.92, 1.10), FAUNA_DB)
 
+## Every 0.25 s: scans a 12-tile radius for water and sets the target volume by the nearest water tile, louder near waterfalls; silent when muted.
 func _update_water_ambience_target(player: Node2D, wm: Node) -> void:
 	if is_muted or sfx_volume_linear <= 0.001 or not is_instance_valid(wm):
 		_water_target_db = -80.0
@@ -391,6 +450,7 @@ func _update_water_ambience_target(player: Node2D, wm: Node) -> void:
 	else:
 		_water_target_db = -80.0
 
+## Fades the water loop toward its target volume and starts/stops playback as needed.
 func _smooth_water_ambience_volume(delta: float) -> void:
 	if not is_instance_valid(_water_player):
 		return
@@ -405,21 +465,23 @@ func _smooth_water_ambience_volume(delta: float) -> void:
 			if _water_player.volume_db <= -70.0:
 				_water_player.stop()
 
-# ==============================================================================
-# KONTROL PUBLIK BGM, SFX & VOLUME
-# ==============================================================================
+# ---- Public controls: music, sound effects, volume ----
+## Sets music volume to [param linear_val] (0..1); called by GameSettings.gd.
 func set_bgm_volume(linear_val: float) -> void:
 	bgm_volume_linear = clampf(linear_val, 0.0, 1.0)
 	_apply_volume_levels()
 
+## Sets effects volume to [param linear_val] (0..1); called by GameSettings.gd.
 func set_sfx_volume(linear_val: float) -> void:
 	sfx_volume_linear = clampf(linear_val, 0.0, 1.0)
 	_apply_volume_levels()
 
+## Flips is_muted and reapplies volumes.
 func toggle_mute() -> void:
 	is_muted = not is_muted
 	_apply_volume_levels()
 
+## Pushes the current volume and mute state to the music and effect players; stops the water loop when muted.
 func _apply_volume_levels() -> void:
 	var target_bgm_db: float = -80.0 if (is_muted or bgm_volume_linear <= 0.001) else linear_to_db(bgm_volume_linear)
 	var target_sfx_db: float = -80.0 if (is_muted or sfx_volume_linear <= 0.001) else linear_to_db(sfx_volume_linear)
@@ -435,6 +497,7 @@ func _apply_volume_levels() -> void:
 		if is_instance_valid(p):
 			p.volume_db = target_sfx_db
 
+## Crossfades (1.15 s) to the music for [param track_key] ("menu", "era_0".."era_3"); does nothing if it is already playing.
 func play_bgm(track_key: String) -> void:
 	if _current_bgm_key == track_key:
 		return
@@ -462,6 +525,9 @@ func play_bgm(track_key: String) -> void:
 		_bgm_fade_tween.tween_property(outgoing, "volume_db", -50.0, 1.15).set_trans(Tween.TRANS_SINE)
 		_bgm_fade_tween.chain().tween_callback(outgoing.stop)
 
+## Plays effect [param sfx_name] for the current era at [param pitch_scale] with [param db_offset] added to the volume.
+## Skips when muted, when the same sound played less than SFX_MIN_GAP_MS ago, or when an animal cry is too close to another.
+## Used for sounds made by the player; use [method play_sfx_at] for sounds located in the world.
 func play_sfx(sfx_name: String, pitch_scale: float = 1.0, db_offset: float = 0.0) -> void:
 	if is_muted or sfx_volume_linear <= 0.001:
 		return
@@ -510,6 +576,7 @@ func play_sfx_at(sfx_name: String, world_pos: Vector2, pitch_scale: float = 1.0,
 		return
 	play_sfx(sfx_name, pitch_scale, falloff + db_offset)
 
+## Era change: prebuilds the new era's sounds, plays the era-up jingle and switches music.
 func _on_era_upgraded(_arg1 = null) -> void:
 	var new_era: int = clampi(int(GameManager.current_era), 0, 3)
 	if new_era == _last_era:
@@ -520,12 +587,14 @@ func _on_era_upgraded(_arg1 = null) -> void:
 	play_sfx("era_up", 1.0, 3.0)
 	play_bgm("era_%d" % new_era)
 
+## Hooks the click sound onto every BaseButton that enters the tree.
 func _on_node_added(node: Node) -> void:
 	if node is BaseButton:
 		var btn := node as BaseButton
 		if not btn.pressed.is_connected(_on_any_ui_button_pressed):
 			btn.pressed.connect(_on_any_ui_button_pressed)
 
+## Hooks buttons that already exist below [param root] (run once at startup).
 func _hook_existing_buttons(root: Node) -> void:
 	if not is_instance_valid(root):
 		return
@@ -534,12 +603,12 @@ func _hook_existing_buttons(root: Node) -> void:
 	for child in root.get_children():
 		_hook_existing_buttons(child)
 
+## Plays the UI click for any hooked button.
 func _on_any_ui_button_pressed() -> void:
 	play_sfx("ui_click", randf_range(0.97, 1.04), 0.0)
 
-# ==============================================================================
-# GENERATOR SOUNDTRACK & AMBIEN AIR
-# ==============================================================================
+# ---- Music and water-ambience generators (synthesised, 22050 Hz mono) ----
+## Returns the music stream for [param track_key]: a custom file from res://audio/ if present, otherwise a synthesised track (cached).
 func _get_or_build_bgm(track_key: String) -> AudioStream:
 	if _bgm_cache.has(track_key):
 		return _bgm_cache[track_key]
@@ -570,7 +639,7 @@ func _get_or_build_bgm(track_key: String) -> AudioStream:
 	_bgm_cache[track_key] = stream
 	return stream
 
-# Hanya untuk audio loop (BGM & ambien air). SFX memakai _pack_sfx().
+## Packs float [param samples] into a mono 16-bit AudioStreamWAV, lightly low-passed, looping when [param loop]. Used for music and water ambience; effects use [method _pack_sfx].
 func _pack_pcm16_loop(samples: PackedFloat32Array, loop: bool = true) -> AudioStreamWAV:
 	var filtered := PackedFloat32Array()
 	filtered.resize(samples.size())
@@ -598,6 +667,7 @@ func _pack_pcm16_loop(samples: PackedFloat32Array, loop: bool = true) -> AudioSt
 		wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	return wav
 
+## 4 s looping water sound: band-filtered noise with slow swells plus small bubbles (fixed seed).
 func _synthesize_water_ambient_loop() -> AudioStreamWAV:
 	var dur: float = 4.0
 	var count: int = int(dur * float(MIX_RATE))
@@ -631,6 +701,7 @@ func _synthesize_water_ambient_loop() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
+## Adds one note into [param buf] from [param start_sec] for [param dur_sec] at [param freq] Hz and amplitude [param amp]. [param inst] picks the instrument: bone_flute, wood_marimba, bronze_saron, royal_gong, kecapi_pluck, tribal_drum, or a soft pad by default.
 func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: float, amp: float, inst: String) -> void:
 	if freq <= 1.0:
 		return
@@ -677,6 +748,7 @@ func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: 
 
 		buf[i] += val * amp
 
+## 12.8 s menu theme: slow pad chords with a bone-flute melody.
 func _synthesize_menu_bgm() -> AudioStreamWAV:
 	var dur: float = 12.8
 	var buf := PackedFloat32Array()
@@ -702,6 +774,7 @@ func _synthesize_menu_bgm() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
+## Stone Age theme: tribal drum pattern, low drone and bone flute.
 func _synthesize_era0_stone_age_bgm() -> AudioStreamWAV:
 	var dur: float = 12.8
 	var buf := PackedFloat32Array()
@@ -729,6 +802,7 @@ func _synthesize_era0_stone_age_bgm() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
+## Neolithic theme: wood-marimba ostinato, soft drum and a bamboo-flute melody.
 func _synthesize_era1_neolithic_bgm() -> AudioStreamWAV:
 	var dur: float = 12.0
 	var buf := PackedFloat32Array()
@@ -751,6 +825,7 @@ func _synthesize_era1_neolithic_bgm() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
+## Bronze Age theme: plucked bass line, drums and a bronze-saron melody.
 func _synthesize_era2_bronze_age_bgm() -> AudioStreamWAV:
 	var dur: float = 12.0
 	var buf := PackedFloat32Array()
@@ -776,6 +851,7 @@ func _synthesize_era2_bronze_age_bgm() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
+## Iron Kingdom theme: royal gongs, a plucked arpeggio, drums and a saron melody.
 func _synthesize_era3_iron_kingdom_bgm() -> AudioStreamWAV:
 	var dur: float = 12.0
 	var buf := PackedFloat32Array()
@@ -803,21 +879,22 @@ func _synthesize_era3_iron_kingdom_bgm() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
-# ==============================================================================
-# SFX: CACHE & ANTRIAN PRE-BUILD (dibangun 1 per frame agar tidak lag)
-# ==============================================================================
+# ---- SFX cache and pre-build queue (one sound built per physics frame to avoid hitches) ----
+## Queues every PREBUILD_KEYS sound of [param era] that is not cached yet (replaces the old queue).
 func _prebuild_era_sfx(era: int) -> void:
 	_prebuild_queue.clear()
 	for sfx_key in PREBUILD_KEYS:
 		if not _sfx_cache.has("%s_e%d" % [sfx_key, era]):
 			_prebuild_queue.append([sfx_key, era])
 
+## Builds one queued sound per call (called each physics frame).
 func _process_prebuild_queue() -> void:
 	if _prebuild_queue.is_empty():
 		return
 	var item: Array = _prebuild_queue.pop_front()
 	_get_or_build_sfx(str(item[0]), int(item[1]))
 
+## Returns the stream for [param sfx_name] in [param era]: res://audio/sfx_<name>_e<era>.wav|ogg if present, otherwise synthesised (cached).
 func _get_or_build_sfx(sfx_name: String, era: int) -> AudioStream:
 	var cache_key: String = "%s_e%d" % [sfx_name, era]
 	if _sfx_cache.has(cache_key):
@@ -835,6 +912,7 @@ func _get_or_build_sfx(sfx_name: String, era: int) -> AudioStream:
 	_sfx_cache[cache_key] = stream
 	return stream
 
+## Synthesises [param sfx_name] for [param era_in] (clamped 0..3) into a buffer with a deterministic seed, by dispatching to the _sfx_* functions. Animal sounds are low-passed at FAUNA_LOWPASS_HZ.
 func _synthesize_era_sfx(sfx_name: String, era_in: int) -> AudioStreamWAV:
 	var era: int = clampi(era_in, 0, 3)
 	var rng := RandomNumberGenerator.new()
@@ -872,7 +950,7 @@ func _synthesize_era_sfx(sfx_name: String, era_in: int) -> AudioStreamWAV:
 		buf = _filter(buf, "lp", FAUNA_LOWPASS_HZ, 0.7)
 	return _pack_sfx(buf, float(SFX_PEAKS.get(sfx_name, 0.5)))
 
-# Normalisasi ke puncak tertentu, declick awal, fade-out akhir, + padding hening.
+## Normalises [param samples] to [param peak], declicks the start, fades the end, adds 0.12 s of silence and returns a non-looping 16-bit mono stream.
 func _pack_sfx(samples: PackedFloat32Array, peak: float) -> AudioStreamWAV:
 	var n: int = samples.size()
 	var max_v: float = 0.0001
@@ -901,9 +979,8 @@ func _pack_sfx(samples: PackedFloat32Array, peak: float) -> AudioStreamWAV:
 	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	return wav
 
-# ==============================================================================
-# DSP HELPER
-# ==============================================================================
+# ---- DSP helpers: filters, envelopes, modal synthesis, formant voice ----
+## A buffer of [param count] white-noise samples (-1..1) from [param rng].
 func _noise_buf(rng: RandomNumberGenerator, count: int) -> PackedFloat32Array:
 	var n := PackedFloat32Array()
 	n.resize(count)
@@ -911,7 +988,7 @@ func _noise_buf(rng: RandomNumberGenerator, count: int) -> PackedFloat32Array:
 		n[i] = rng.randf_range(-1.0, 1.0)
 	return n
 
-# Biquad RBJ: mode "lp", "hp", atau "bp".
+## RBJ biquad filter of [param src]; [param mode] is "lp" (low-pass), "hp" (high-pass) or anything else for band-pass, at [param freq] Hz with quality [param q]. Returns a new buffer.
 func _filter(src: PackedFloat32Array, mode: String, freq: float, q: float) -> PackedFloat32Array:
 	var w0: float = TAU * clampf(freq, 20.0, float(MIX_RATE) * 0.45) / float(MIX_RATE)
 	var cw: float = cos(w0)
@@ -957,7 +1034,7 @@ func _filter(src: PackedFloat32Array, mode: String, freq: float, q: float) -> Pa
 		out[i] = y0
 	return out
 
-# Tambahkan src (panjang sama dengan buf) dengan envelope attack linear + decay eksponensial.
+## Mixes [param src] (same length as [param buf]) into [param buf] from [param start] seconds with a linear attack ([param attack] s), exponential decay ([param decay] per s) and [param gain].
 func _add_env(buf: PackedFloat32Array, src: PackedFloat32Array, start: float, attack: float, decay: float, gain: float) -> void:
 	var s0: int = maxi(0, int(start * float(MIX_RATE)))
 	var n: int = mini(buf.size() - s0, int(7.0 / decay * float(MIX_RATE)))
@@ -966,7 +1043,7 @@ func _add_env(buf: PackedFloat32Array, src: PackedFloat32Array, start: float, at
 		var t: float = float(i) * inv_sr
 		buf[s0 + i] += src[s0 + i] * minf(1.0, t / maxf(attack, 0.0001)) * exp(-t * decay) * gain
 
-# Modal synthesis: jumlah sinus teredam (partial tak harmonik) untuk kayu/batu/logam/lonceng.
+## Modal synthesis: adds damped sine partials at [param f0] x each of [param ratios] (inharmonic, for wood, stone, metal, bells), with per-partial [param decays] and [param amps].
 func _add_modes(buf: PackedFloat32Array, start: float, f0: float, ratios: Array, decays: Array, amps: Array, gain: float) -> void:
 	var s0: int = maxi(0, int(start * float(MIX_RATE)))
 	var inv_sr: float = 1.0 / float(MIX_RATE)
@@ -981,6 +1058,7 @@ func _add_modes(buf: PackedFloat32Array, start: float, f0: float, ratios: Array,
 			var t: float = float(i) * inv_sr
 			buf[s0 + i] += sin(TAU * f * t) * minf(1.0, t / 0.0008) * exp(-t * dec) * a
 
+## Adds a drum hit: a sine at [param f] Hz whose pitch drops quickly, decaying at [param decay].
 func _add_drum(buf: PackedFloat32Array, start: float, f: float, decay: float, gain: float) -> void:
 	var s0: int = maxi(0, int(start * float(MIX_RATE)))
 	var n: int = mini(buf.size() - s0, int(7.0 / decay * float(MIX_RATE)))
@@ -991,7 +1069,7 @@ func _add_drum(buf: PackedFloat32Array, start: float, f: float, decay: float, ga
 		phase += f * (1.0 + 0.7 * exp(-t * 35.0)) * inv_sr
 		buf[s0 + i] += sin(TAU * phase) * minf(1.0, t / 0.002) * exp(-t * decay) * gain
 
-# Gelembung air: sinus dengan frekuensi naik cepat.
+## Adds a water bubble: a sine at [param f0] Hz whose pitch rises fast.
 func _add_bubble(buf: PackedFloat32Array, start: float, f0: float, decay: float, gain: float) -> void:
 	var s0: int = maxi(0, int(start * float(MIX_RATE)))
 	var n: int = mini(buf.size() - s0, int(0.14 * float(MIX_RATE)))
@@ -1000,7 +1078,7 @@ func _add_bubble(buf: PackedFloat32Array, start: float, f0: float, decay: float,
 		var t: float = float(i) * inv_sr
 		buf[s0 + i] += sin(TAU * f0 * (t + 18.0 * t * t)) * minf(1.0, t / 0.002) * exp(-t * decay) * gain
 
-# Gemerisik daun / ranting: noise ber-gate acak.
+## Adds leaf/twig rustling: randomly gated [param noise_f] (pre-filtered noise) over [param dur] s at [param grain_rate] grains per second.
 func _add_rustle(buf: PackedFloat32Array, noise_f: PackedFloat32Array, rng: RandomNumberGenerator, start: float, dur: float, gain: float, grain_rate: float = 70.0) -> void:
 	var s0: int = maxi(0, int(start * float(MIX_RATE)))
 	var n: int = mini(buf.size() - s0, int(dur * float(MIX_RATE)))
@@ -1016,9 +1094,8 @@ func _add_rustle(buf: PackedFloat32Array, noise_f: PackedFloat32Array, rng: Rand
 		var norm: float = float(i) / float(n)
 		buf[s0 + i] += noise_f[s0 + i] * gate * sin(norm * PI) * gain
 
-# Suara bernada dengan filter formant (hewan/manusia).
-# Parameter p: f_a, f_b, f_c, vib_hz, vib_depth, jitter, breath, am_hz, am_depth,
-#              attack, release, gain, formants = [[freq, q, gain], ...]
+## Adds a pitched voice (animal or human): a glottal-like pulse gliding f_a -> f_b -> f_c, with vibrato, jitter, breath noise and amplitude modulation, shaped by band-pass formants.
+## [param p] keys: f_a, f_b, f_c (Hz), vib_hz, vib_depth, jitter, breath, am_hz, am_depth, attack, release (s), gain, formants = [[freq, q, gain], ...].
 func _add_voice(buf: PackedFloat32Array, rng: RandomNumberGenerator, start: float, dur: float, p: Dictionary) -> void:
 	var s0: int = maxi(0, int(start * float(MIX_RATE)))
 	var n: int = mini(int(dur * float(MIX_RATE)), buf.size() - s0)
@@ -1068,10 +1145,8 @@ func _add_voice(buf: PackedFloat32Array, rng: RandomNumberGenerator, start: floa
 	for i in range(n):
 		buf[s0 + i] += mix[i] * gain
 
-# ==============================================================================
-# SFX: PERKAKAS, LANGKAH, LINGKUNGAN
-# ==============================================================================
-# Kapak mengenai kayu: benturan kayu resonan + retak tajam + (era 2-3) dering logam.
+# ---- SFX: tools, footsteps, environment ----
+## Axe on wood: resonant wooden knock, sharp crack and, in eras 2-3, a metal ring. [param era] 0..3 raises the pitch.
 func _add_wood_hit(buf: PackedFloat32Array, noise: PackedFloat32Array, start: float, era: int, gain: float) -> void:
 	var f0: float = [185.0, 205.0, 225.0, 245.0][era]
 	_add_modes(buf, start, f0, [1.0, 1.59, 2.14, 2.92], [24.0, 32.0, 44.0, 60.0], [1.0, 0.55, 0.35, 0.2], gain)
@@ -1083,27 +1158,28 @@ func _add_wood_hit(buf: PackedFloat32Array, noise: PackedFloat32Array, start: fl
 	elif era == 3:
 		_add_modes(buf, start, 1750.0, [1.0, 2.76, 5.4], [18.0, 30.0, 48.0], [0.6, 0.35, 0.18], 0.6 * gain)
 
+## Axe hitting a tree: wood hit plus a few wood splinters.
 func _sfx_chop_hit(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	_add_wood_hit(buf, noise, 0.0, era, 1.0)
-	# Serpihan kayu kecil
+	# small wood splinters
 	var splinter: PackedFloat32Array = _filter(noise, "bp", 3800.0, 1.4)
 	for k in range(3):
 		_add_env(buf, splinter, rng.randf_range(0.03, 0.14), 0.0003, 160.0, rng.randf_range(0.10, 0.22))
 
-# Pohon tumbang: pukulan akhir, retakan serat, gemerisik daun, lalu bedebum.
+## Tree felled: last blow, fibre cracks, rustling leaves, then a thump.
 func _sfx_chop(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	_add_wood_hit(buf, noise, 0.0, era, 1.0)
 	var crackle: PackedFloat32Array = _filter(noise, "bp", 1800.0, 0.9)
 	for k in range(16):
 		_add_env(buf, crackle, 0.06 + float(k) * 0.014 + rng.randf_range(0.0, 0.01), 0.0004, 120.0, rng.randf_range(0.2, 0.7))
-	_add_modes(buf, 0.10, 110.0 + float(era) * 8.0, [1.0, 1.5], [9.0, 12.0], [0.5, 0.3], 0.5)  # derit batang
+	_add_modes(buf, 0.10, 110.0 + float(era) * 8.0, [1.0, 1.5], [9.0, 12.0], [0.5, 0.3], 0.5)  # creak of the trunk
 	_add_rustle(buf, _filter(noise, "bp", 3300.0, 0.6), rng, 0.14, 0.55, 0.9, 80.0)
 	_add_modes(buf, 0.62, 62.0, [1.0, 1.8], [10.0, 16.0], [1.0, 0.4], 1.0)
 	_add_env(buf, _filter(noise, "lp", 280.0, 0.7), 0.62, 0.004, 12.0, 1.1)
 
-# Beliung / kapak ke batu: "tink" tajam, benturan dasar, serpihan batu.
+## Pick or axe on stone: sharp tink, base impact and flying chips; bronze/iron ring in later eras.
 func _sfx_mine_hit(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	var f0: float = [520.0, 640.0, 820.0, 900.0][era]
@@ -1117,7 +1193,7 @@ func _sfx_mine_hit(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int
 	for k in range(4):
 		_add_env(buf, debris, rng.randf_range(0.05, 0.24), 0.0003, 140.0, rng.randf_range(0.10, 0.25))
 
-# Memetik buah / rumput: gemerisik berbutir + patahan ranting kecil.
+## Picking fruit or grass: grainy rustle and a small twig snap.
 func _sfx_forage(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	var leaf_f: float = [3000.0, 3300.0, 3600.0, 3900.0][era]
@@ -1125,15 +1201,15 @@ func _sfx_forage(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) 
 	_add_env(buf, _filter(noise, "bp", 2200.0, 1.0), 0.09, 0.0004, 90.0, 0.9)
 	_add_modes(buf, 0.09, 900.0, [1.0, 1.7], [80.0, 110.0], [0.5, 0.25], 0.5)
 
-# Membangun: dua ketukan palu.
+## Building: two hammer knocks (nails in later eras).
 func _sfx_build(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	_add_wood_hit(buf, noise, 0.0, era, 0.9)
 	_add_wood_hit(buf, noise, 0.21, era, 0.75)
 	if era >= 2:
-		_add_modes(buf, 0.21, 2300.0, [1.0, 2.5], [30.0, 45.0], [0.4, 0.2], 0.5)  # paku
+		_add_modes(buf, 0.21, 2300.0, [1.0, 2.5], [30.0, 45.0], [0.4, 0.2], 0.5)  # nails
 
-# Ayunan perkakas: whoosh dengan filter resonan yang menyapu.
+## Tool swing: a whoosh from noise through a sweeping resonant filter.
 func _sfx_swing(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	var pitch_mul: float = [0.8, 0.9, 1.05, 1.2][era]
@@ -1150,7 +1226,7 @@ func _sfx_swing(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -
 		band += f * high
 		buf[i] = band * pow(shape, 1.5)
 
-# Langkah kaki: tumit + ujung kaki; permukaan berubah menurut zaman.
+## Footstep: heel and toe; the surface sound changes with era.
 func _sfx_step(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	var thump_f: float = [95.0, 105.0, 118.0, 135.0][era]
@@ -1167,7 +1243,7 @@ func _sfx_step(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) ->
 	if era == 3:
 		_add_modes(buf, 0.0, 1500.0, [1.0, 2.4], [90.0, 130.0], [1.0, 0.5], 0.25)
 
-# Melangkah di air: cipratan + tetesan/gelembung.
+## Stepping in water: splash plus drips and bubbles.
 func _sfx_step_water(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	_add_env(buf, _filter(noise, "bp", 1500.0, 0.5), 0.0, 0.004, 11.0, 0.9)
@@ -1176,21 +1252,22 @@ func _sfx_step_water(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> voi
 	for k in range(4):
 		_add_bubble(buf, 0.02 + rng.randf_range(0.0, 0.16), rng.randf_range(600.0, 1500.0), rng.randf_range(45.0, 70.0), rng.randf_range(0.25, 0.5))
 
+## Button click: wooden tap in eras 0-1, bronze ting in eras 2-3.
 func _sfx_ui_click(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	if era < 2:
-		_add_modes(buf, 0.0, [900.0, 1050.0][era], [1.0, 2.3], [90.0, 130.0], [1.0, 0.35], 0.8)  # ketukan kayu
+		_add_modes(buf, 0.0, [900.0, 1050.0][era], [1.0, 2.3], [90.0, 130.0], [1.0, 0.35], 0.8)  # wooden tap
 		_add_env(buf, _filter(noise, "bp", 3000.0, 1.0), 0.0, 0.0003, 200.0, 0.4)
 	else:
-		_add_modes(buf, 0.0, [1500.0, 2000.0][era - 2], [1.0, 2.76, 5.4], [26.0, 40.0, 60.0], [1.0, 0.4, 0.2], 0.8)  # ting perunggu
+		_add_modes(buf, 0.0, [1500.0, 2000.0][era - 2], [1.0, 2.76, 5.4], [26.0, 40.0, 60.0], [1.0, 0.4, 0.2], 0.8)  # bronze ting
 		_add_env(buf, _filter(noise, "hp", 4000.0, 0.7), 0.0, 0.0003, 220.0, 0.25)
 
-# ==============================================================================
-# SFX: MUSIKAL (LONCENG / CHIME) & SUARA KARAKTER
-# ==============================================================================
+# ---- SFX: chimes and character voices ----
+## Adds a bell chime at [param f] Hz (inharmonic partials).
 func _add_chime(buf: PackedFloat32Array, start: float, f: float, decay: float, gain: float) -> void:
 	_add_modes(buf, start, f, [1.0, 2.0, 2.76, 5.4], [decay, decay * 1.5, decay * 2.0, decay * 3.5], [1.0, 0.35, 0.28, 0.12], gain)
 
+## Era-up jingle: drum and four rising chimes.
 func _sfx_era_up(buf: PackedFloat32Array, era: int) -> void:
 	var mul: float = 1.0 if era < 2 else 1.122
 	var notes: Array[float] = [261.63, 329.63, 392.00, 523.25]
@@ -1199,17 +1276,20 @@ func _sfx_era_up(buf: PackedFloat32Array, era: int) -> void:
 		var dec: float = 2.2 if k == notes.size() - 1 else 4.2
 		_add_chime(buf, float(k) * 0.22, notes[k] * mul, dec, 0.8)
 
+## Two soft notes played when a conversation opens; pitch rises with era.
 func _sfx_dialogue(buf: PackedFloat32Array, era: int) -> void:
 	var scales: Array = [[293.66, 349.23], [392.00, 440.00], [440.00, 523.25], [523.25, 659.25]]
 	var pair: Array = scales[era]
 	_add_modes(buf, 0.0, float(pair[0]), [1.0, 4.0], [14.0, 40.0], [1.0, 0.3], 0.8)
 	_add_modes(buf, 0.14, float(pair[1]), [1.0, 4.0], [14.0, 40.0], [1.0, 0.3], 0.8)
 
+## Three rising chimes; also used for respawn.
 func _sfx_claim_home(buf: PackedFloat32Array) -> void:
 	var notes: Array[float] = [329.63, 392.00, 523.25]
 	for k in range(notes.size()):
 		_add_chime(buf, float(k) * 0.18, notes[k], 3.6, 0.8)
 
+## Short pained grunt (formant voice).
 func _sfx_hurt(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_voice(buf, rng, 0.0, 0.26, {
 		"f_a": 250.0, "f_b": 300.0, "f_c": 170.0, "jitter": 0.04, "breath": 0.25,
@@ -1217,6 +1297,7 @@ func _sfx_hurt(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 		"formants": [[700.0, 5.0, 1.0], [1150.0, 6.0, 0.7], [2500.0, 8.0, 0.2]]
 	})
 
+## Falling groan followed by a body thump.
 func _sfx_death(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	_add_voice(buf, rng, 0.0, 0.7, {
@@ -1227,46 +1308,45 @@ func _sfx_death(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_modes(buf, 0.52, 58.0, [1.0, 1.8], [9.0, 14.0], [1.0, 0.4], 0.9)
 	_add_env(buf, _filter(noise, "lp", 300.0, 0.7), 0.52, 0.004, 10.0, 0.9)
 
-## Buku jari ke tubuh: dampak daging rendah, letupan mid, dan erangan singkat.
+## Fist on body: flesh impact, mid burst, skin scrape and a short groan.
 func _sfx_punch(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
-	# dampak daging: mode rendah dengan decay cepat
+	# flesh impact: low modes with fast decay
 	_add_modes(buf, 0.0, 92.0, [1.0, 1.7, 2.6], [26.0, 34.0, 46.0], [1.0, 0.6, 0.3], 1.0)
-	# letupan tengah: suara "buk"
+	# mid burst: the "thud"
 	_add_env(buf, _filter(noise, "bp", 780.0, 1.1), 0.0, 0.0008, 62.0, 1.0)
-	# gesekan kulit
+	# skin scrape
 	_add_env(buf, _filter(noise, "bp", 2300.0, 0.8), 0.012, 0.0004, 90.0, 0.6)
-	# erangan pendek sesudahnya
+	# short groan afterwards
 	_add_voice(buf, rng, 0.05, 0.19, {
 		"f_a": 240.0, "f_b": 190.0, "f_c": 150.0, "jitter": 0.05, "breath": 0.3,
 		"attack": 0.012, "release": 0.09,
 		"formants": [[720.0, 5.0, 1.0], [1180.0, 6.0, 0.6], [2500.0, 8.0, 0.18]]
 	})
 
-## Seret tubuh di tanah: desis berdenyut dan gemeretak kerikil, dengan napas berat.
+## Dragging a body on the ground: pulsing hiss, gravel and heavy breathing.
 func _sfx_crawl(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
 	var drag: PackedFloat32Array = _filter(noise, "bp", 620.0, 0.55)
-	# dua tarikan: naik-turun amplitudo
+	# two drags: amplitude rises and falls
 	var n: int = buf.size()
 	for i in range(n):
 		var t: float = float(i) / float(MIX_RATE)
 		var env: float = maxf(0.0, sin(PI * t / 0.17))
 		buf[i] += drag[i] * env * 0.9
-	# kerikil kecil
+	# small gravel
 	var grit: PackedFloat32Array = _filter(noise, "bp", 3200.0, 1.2)
 	for k in range(7):
 		_add_env(buf, grit, rng.randf_range(0.01, 0.30), 0.0004, 110.0, rng.randf_range(0.2, 0.5))
-	# napas berat
+	# heavy breathing
 	_add_voice(buf, rng, 0.0, 0.3, {
 		"f_a": 300.0, "f_b": 230.0, "f_c": 180.0, "jitter": 0.05, "breath": 0.55,
 		"attack": 0.05, "release": 0.14, "gain": 0.5,
 		"formants": [[640.0, 4.0, 1.0], [1500.0, 5.0, 0.5]]
 	})
 
-# ==============================================================================
-# SFX: FAUNA
-# ==============================================================================
+# ---- SFX: animal cries (formant voices; species ids match Fauna.gd species_id) ----
+## Chicken: three clucks and a longer call.
 func _sfx_fauna_ayam(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	var fm: Array = [[900.0, 5.0, 1.0], [2300.0, 6.0, 0.7]]
 	var starts: Array[float] = [0.0, 0.10, 0.20]
@@ -1280,13 +1360,15 @@ func _sfx_fauna_ayam(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> voi
 		"attack": 0.015, "release": 0.06, "gain": 1.0, "formants": fm
 	})
 
+## Rabbit: a foot thump and a tiny squeak.
 func _sfx_fauna_kelinci(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
-	_add_modes(buf, 0.0, 85.0, [1.0, 1.7], [30.0, 45.0], [1.0, 0.4], 0.8)  # hentakan kaki
+	_add_modes(buf, 0.0, 85.0, [1.0, 1.7], [30.0, 45.0], [1.0, 0.4], 0.8)  # foot thump
 	_add_voice(buf, rng, 0.06, 0.13, {
 		"f_a": 1800.0, "f_b": 2300.0, "f_c": 1700.0, "breath": 0.05,
 		"attack": 0.01, "release": 0.05, "gain": 0.5, "formants": [[2500.0, 6.0, 1.0]]
 	})
 
+## Deer: one wavering call.
 func _sfx_fauna_rusa(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_voice(buf, rng, 0.0, 0.48, {
 		"f_a": 300.0, "f_b": 420.0, "f_c": 340.0, "vib_hz": 7.0, "vib_depth": 0.03,
@@ -1294,6 +1376,7 @@ func _sfx_fauna_rusa(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> voi
 		"formants": [[700.0, 6.0, 1.0], [1700.0, 7.0, 0.6], [2600.0, 8.0, 0.3]]
 	})
 
+## Pig: two low grunts.
 func _sfx_fauna_babi(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	var fm: Array = [[450.0, 4.0, 1.0], [1100.0, 5.0, 0.7], [2200.0, 6.0, 0.3]]
 	_add_voice(buf, rng, 0.0, 0.20, {
@@ -1305,6 +1388,7 @@ func _sfx_fauna_babi(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> voi
 		"attack": 0.015, "release": 0.08, "formants": fm
 	})
 
+## Wolf: a long rising howl.
 func _sfx_fauna_serigala(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_voice(buf, rng, 0.0, 0.95, {
 		"f_a": 300.0, "f_b": 560.0, "f_c": 420.0, "vib_hz": 5.5, "vib_depth": 0.012,
@@ -1312,6 +1396,7 @@ func _sfx_fauna_serigala(buf: PackedFloat32Array, rng: RandomNumberGenerator) ->
 		"formants": [[600.0, 6.0, 1.0], [1250.0, 7.0, 0.7], [2400.0, 8.0, 0.25]]
 	})
 
+## Tiger: a low rumbling growl.
 func _sfx_fauna_harimau(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_voice(buf, rng, 0.0, 0.85, {
 		"f_a": 95.0, "f_b": 130.0, "f_c": 70.0, "jitter": 0.10, "breath": 0.45,

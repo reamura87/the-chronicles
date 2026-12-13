@@ -6,12 +6,22 @@ extends RefCounted
 ## the player skilled at it, which raises what they gather of that kind for good.
 ## Jobs and their numbers are ruleset data (jobs.json). Pure state: GameManager applies
 ## pay and relation, the dialogue and HUD read it.
+##
+## Runs as: RefCounted object owned by GameManager (one instance per game; saved with to_dict/from_dict).
+## Uses: Rulesets.gd (job definitions and job settings from jobs.json).
+## Used by: GameManager.gd (owns it, applies pay/relation), NPCDialogueUI.gd (chief offers the job), hud.gd (shows quota).
+## Add here: job state and monthly quota/pay/dismissal/skill rules.
+## Not here: job definitions and numbers (data in jobs.json via Rulesets.gd), paying the player (GameManager.gd).
 
-## Current job id ("" = none), the village it is for, and this month's progress.
+## Id of the held job ("" = none); the key into Rulesets.job().
 var job_id: String = ""
+## Id of the village whose chief gave the job.
 var village_id: String = ""
+## Display name of that village.
 var village_name: String = ""
+## Resource -> amount handed in so far this month.
 var delivered: Dictionary = {}
+## Months in a row the quota was missed; reaching misses_to_dismiss gets the player dismissed.
 var missed: int = 0
 ## True until the first month's end: a job taken mid-month is not judged on it.
 var first_month: bool = false
@@ -26,6 +36,7 @@ func current() -> Dictionary:
 
 ## Jobs a village in [param era] offers.
 static func offers(era: int) -> Array[Dictionary]:
+	# Every job whose minimum era is not above the village's era.
 	var out: Array[Dictionary] = []
 	for j in Rulesets.jobs():
 		if int(j["era_min"]) <= era:
@@ -58,6 +69,7 @@ func quit() -> String:
 ## What is still owed this month, per resource.
 func remaining() -> Dictionary:
 	var out: Dictionary = {}
+	# For each quota resource, what is still short this month.
 	var quota: Dictionary = current().get("quota", {})
 	for r in quota:
 		var left: int = int(quota[r]) - int(delivered.get(r, 0))
@@ -70,6 +82,7 @@ func remaining() -> Dictionary:
 ## taken, for the caller to spend.
 func deliver(have: Dictionary) -> Dictionary:
 	var taken: Dictionary = {}
+	# Take only what is owed and what the caller has.
 	var left: Dictionary = remaining()
 	for r in left:
 		var n: int = mini(int(left[r]), int(have.get(r, 0)))
@@ -82,6 +95,7 @@ func deliver(have: Dictionary) -> Dictionary:
 ## Closes the month. Returns {"outcome": "paid" | "missed" | "dismissed" | "new" | "none",
 ## "pay": {resource: n}, "relation": delta, "job": name, "village": name}.
 func month_end() -> Dictionary:
+	# Quota complete: paid and skill month earned. First month after taking the job: no judgement. Otherwise a miss, maybe dismissal.
 	var j: Dictionary = current()
 	if j.is_empty():
 		return {"outcome": "none"}
@@ -136,12 +150,14 @@ func yield_mult(resource: String, source: String) -> float:
 	return 1.0 + float(best) * float(Rulesets.job_settings().get("skill_bonus_per_level", 0.0))
 
 
+## Plain-dictionary form for the save file (counterpart of [method from_dict]).
 func to_dict() -> Dictionary:
 	return {"job": job_id, "village": village_id, "village_name": village_name,
 		"delivered": delivered.duplicate(), "missed": missed, "first_month": first_month,
 		"months": months.duplicate()}
 
 
+## Rebuilds a board from a save dictionary [param d]; an unknown job id (removed from jobs.json) is dropped.
 static func from_dict(d: Dictionary) -> JobBoard:
 	var b := JobBoard.new()
 	b.job_id = str(d.get("job", ""))

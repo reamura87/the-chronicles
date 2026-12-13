@@ -16,6 +16,17 @@ extends RefCounted
 ## The whole figure casts a soft drop shadow on the background (DROP_SHADOW_*).
 ##
 ## Story 012 (design/game-brief.md Features item 10): the dialogue portrait renderer.
+##
+## Runs as: helper class (RefCounted), one instance per portrait, created in
+##          CharacterComposer.render (character_composer.gd); geometry helpers are static.
+## Uses: Godot's Image.load_svg_from_string (SVG rasterizer) and Image blending.
+## Used by: character_composer.gd (creates it, calls rasterize), PainterlyShadingRenderer,
+##          FaceRenderer, HairRenderer, ClothingRenderer (draw through it).
+## Add here: new low-level drawing primitives (path, gradient, clip, mask, layer kinds) or
+##           output post-processing (contrast, shadow, grain).
+## Not here: what to draw (faces, hair, clothes) -> face_renderer.gd, hair_renderer.gd,
+##           clothing_renderer.gd; painterly light and brush strokes ->
+##           painterly_shading_renderer.gd.
 
 ## Canvas width in SVG units (also the raster width at scale 1).
 var width: float
@@ -32,6 +43,7 @@ const GRAIN_SEED: int = 9137
 
 ## Soft shadow the whole figure casts on the background behind it (light from upper left).
 const DROP_SHADOW_ALPHA: float = 0.38
+## Offset of the drop shadow from the figure, in canvas units (down and right).
 const DROP_SHADOW_OFFSET: Vector2 = Vector2(5.0, 4.0)
 ## Resolution of the drop shadow pass (lower = softer).
 const DROP_SHADOW_RES: float = 0.14
@@ -40,7 +52,9 @@ const DROP_SHADOW_COLOUR: String = "#1a1008"
 
 ## Ribbon sampling: one step per this many canvas units, within these bounds.
 const RIBBON_UNITS_PER_STEP: float = 4.0
+## Fewest samples a ribbon centerline gets.
 const RIBBON_MIN_STEPS: int = 4
+## Most samples a ribbon centerline gets.
 const RIBBON_MAX_STEPS: int = 14
 ## Filter used to enlarge soft and softened layers (bilinear: smooth enough for blurred
 ## light and shadow, several times cheaper than cubic).
@@ -52,13 +66,19 @@ const MASK_RES: float = 1.0
 const MASK_ALL: String = "_all"
 ## Final contrast and saturation lift applied to the finished portrait.
 const FINAL_CONTRAST: float = 1.07
+## Saturation multiplier applied to the finished portrait.
 const FINAL_SATURATION: float = 1.05
 
+## Grain images already built, keyed by "WxH" (shared by all portraits of that size).
 static var _grain_cache: Dictionary = {}
 
+## Layers in paint order; each is a Dictionary: kind ("crisp"/"soft"), res, mask, xf, defs, body.
 var _layers: Array[Dictionary] = []
+## The layer currently being drawn into (the last entry of [member _layers]).
 var _cur: Dictionary = {}
+## Mask name -> Array[String] of SVG shapes forming that silhouette.
 var _masks: Dictionary = {}
+## Counter that makes gradient / clip-path ids unique within this document.
 var _gid: int = 0
 ## SVG transform applied to layers and mask shapes started from now on (the head's turn and
 ## tilt, the body's lean). "" = none.
@@ -68,6 +88,8 @@ var transform: String = ""
 var crisp_res: float = 1.0
 
 
+## [param canvas_w], [param canvas_h]: canvas size in SVG units; [param seed_value]: seeds
+## [member rng]. Starts with one crisp layer.
 func _init(canvas_w: float, canvas_h: float, seed_value: int) -> void:
 	width = canvas_w
 	height = canvas_h
@@ -96,6 +118,7 @@ func mask_add(mask_name: String, d: String) -> void:
 	if not _masks.has(mask_name):
 		var fresh: Array[String] = []
 		_masks[mask_name] = fresh
+	# the SVG shape of this silhouette, optionally under the current transform
 	var shape: String = '<path d="%s" fill="#ffffff"/>' % d
 	if transform != "":
 		shape = '<g transform="%s">%s</g>' % [transform, shape]
@@ -108,6 +131,8 @@ func mask_add(mask_name: String, d: String) -> void:
 		(_masks[MASK_ALL] as Array[String]).append(shape)
 
 
+## Add a layer described by [param spec], unless it matches the current layer (then keep
+## drawing into the current one). Stamps the active [member transform] on it.
 func _push(spec: Dictionary) -> void:
 	spec["xf"] = transform
 	# a new layer just like the current one (same kind, softness, mask, transform) adds
@@ -122,10 +147,12 @@ func _push(spec: Dictionary) -> void:
 	_cur = spec
 
 
+## Append an SVG element to the current layer's body.
 func _emit(s: String) -> void:
 	(_cur["body"] as Array[String]).append(s)
 
 
+## Append an SVG definition (gradient, clip path) to the current layer's defs.
 func _def(s: String) -> void:
 	(_cur["defs"] as Array[String]).append(s)
 
@@ -147,6 +174,7 @@ static func smooth_closed(p: PackedVector2Array, corners: Array = [], tension: f
 	var n: int = p.size()
 	if n < 3:
 		return ""
+	# path starts at the first point; each segment is a cubic Bezier from Catmull-Rom tangents
 	var s: String = "M%.1f %.1f" % [p[0].x, p[0].y]
 	for i in range(n):
 		var p0: Vector2 = p[(i - 1 + n) % n]
@@ -202,6 +230,7 @@ static func sample_curve(c: PackedVector2Array, steps: int) -> PackedVector2Arra
 ## belly (at fraction `belly` of the length), w1 at the end. A width of 0 gives a sharp tip.
 ## `wave_amp`/`wave_cycles` bend the centerline sideways for wavy and curly hair.
 static func taper_outline(c: PackedVector2Array, w0: float, wm: float, w1: float, belly: float = 0.35, steps: int = 12, wave_amp: float = 0.0, wave_cycles: float = 0.0) -> Dictionary:
+	# centreline samples; the outline offsets them left and right by half the local width
 	var pts: PackedVector2Array = sample_curve(c, steps)
 	var n: int = pts.size()
 	var left: PackedVector2Array = []
@@ -218,6 +247,7 @@ static func taper_outline(c: PackedVector2Array, w0: float, wm: float, w1: float
 		var centre: Vector2 = pts[i] + nor * sin(t * TAU * wave_cycles) * wave_amp * t
 		left.append(centre + nor * w * 0.5)
 		right.append(centre - nor * w * 0.5)
+	# left side down, right side back up; sharp tips become corners
 	var poly: PackedVector2Array = []
 	var corners: Array = []
 	poly.append_array(left)
@@ -368,6 +398,8 @@ func end_clip() -> void:
 # ==============================================================================
 # OUTPUT
 # ==============================================================================
+## Wraps layer [param body] and [param defs] in a full SVG document of the canvas size,
+## optionally under transform [param xf].
 func _doc(defs: Array[String], body: Array[String], xf: String = "") -> String:
 	var content: String = "".join(PackedStringArray(body))
 	if xf != "":
@@ -375,6 +407,7 @@ func _doc(defs: Array[String], body: Array[String], xf: String = "") -> String:
 	return '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d"><defs>%s</defs>%s</svg>' % [int(width), int(height), int(width), int(height), "".join(PackedStringArray(defs)), content]
 
 
+## Rasterizes [param svg] at [param scale]; returns RGBA8, or null if Godot cannot parse it.
 func _raster(svg: String, scale: float) -> Image:
 	var img: Image = Image.new()
 	if img.load_svg_from_string(svg, scale) != OK:
@@ -396,9 +429,11 @@ func rasterize(scale: float = 1.0) -> Image:
 	var w: int = int(round(width * scale))
 	var h: int = int(round(height * scale))
 	var rect: Rect2i = Rect2i(0, 0, w, h)
+	# blank transparent canvas the layers are composited onto
 	var canvas: Image = Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	var mask_imgs: Dictionary = {}
 	var empty_defs: Array[String] = []
+	# rasterize every mask silhouette once, at the final size
 	for key in _masks.keys():
 		var m: Image = _raster(_doc(empty_defs, _masks[key]), scale * MASK_RES)
 		if m != null:
@@ -406,6 +441,7 @@ func rasterize(scale: float = 1.0) -> Image:
 				m.resize(w, h, Image.INTERPOLATE_BILINEAR)
 			mask_imgs[key] = m
 	var drew: bool = false
+	# composite layers in paint order: crisp ones blended directly, soft ones enlarged then cut by their mask
 	for L: Dictionary in _layers:
 		var body: Array[String] = L["body"]
 		if body.is_empty():
@@ -433,9 +469,12 @@ func rasterize(scale: float = 1.0) -> Image:
 	if not drew:
 		push_warning("OrganicPathRenderer: SVG rasterization failed.")
 		return null
+	# optional canvas grain (off while GRAIN_ALPHA is 0)
 	if GRAIN_ALPHA > 0.0:
 		_apply_grain(canvas)
+	# final contrast / saturation lift
 	canvas.adjust_bcs(1.0, FINAL_CONTRAST, FINAL_SATURATION)
+	# drop shadow goes behind the figure: paint the figure over it
 	var shadow: Image = _drop_shadow(w, h, scale)
 	if shadow != null:
 		shadow.blend_rect(canvas, rect, Vector2i.ZERO)
@@ -447,6 +486,7 @@ func rasterize(scale: float = 1.0) -> Image:
 func _drop_shadow(w: int, h: int, scale: float) -> Image:
 	if DROP_SHADOW_ALPHA <= 0.0 or _masks.is_empty():
 		return null
+	# recolour the whole-figure mask as the shadow colour
 	var shapes: Array[String] = []
 	if not _masks.has(MASK_ALL):
 		return null
@@ -468,6 +508,7 @@ func _drop_shadow(w: int, h: int, scale: float) -> Image:
 func _apply_grain(canvas: Image) -> void:
 	var w: int = canvas.get_width()
 	var h: int = canvas.get_height()
+	# grain image is built once per canvas size
 	var key: String = "%dx%d" % [w, h]
 	if not _grain_cache.has(key):
 		var g: Image = Image.create_empty(w, h, false, Image.FORMAT_RGBA8)

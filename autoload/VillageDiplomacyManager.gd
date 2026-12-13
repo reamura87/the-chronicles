@@ -1,64 +1,93 @@
 extends Node
+## Procedural neighbouring villages of the world: finds where they stand, builds their record (name, culture, chief, relation),
+## spawns their buildings, chief, citizens and the player's family, lets them grow by themselves, and runs barter trade and relations.
+## Also shows a compass pill with the nearest village (HUD) and the [F8] shortcut that teleports the player to it.
+##
+## Runs as: autoload "VillageDiplomacyManager" (project.godot).
+## Uses: GameManager (era, seed, population, stock, time), WorldManager node in group "world_manager" (terrain, village stores,
+##   ground work, building footprints), VillageGrowth (growth rules), Rulesets (cultures, rules.json), UniqueResources (rare goods),
+##   WorldPopulation (named people), CultureMap, Fertility, CityArt/PixelArtFactory (art and footprints), VillagerNPC.gd,
+##   VillagerWorker.gd, Building.gd, Fauna.gd (spawned in code).
+## Used by: GameManager.gd, NPCDialogueUI.gd (trade, relation), hud.gd, VillageAlmanac.gd, UniqueResources.gd, WorldEnvironment.gd,
+##   village_growth.gd, VillagerWorker.gd (village_wants, village_gain).
+## Add here: anything about other villages as places (where they are, how they grow, what they trade, how they feel about the player).
+## Not here: one villager's behaviour (VillagerNPC.gd), the rules and numbers of growth (sim/world/village_growth.gd), terrain (WorldEnvironment.gd).
 
-# ==============================================================================
-# VILLAGE DIPLOMACY & PROCEDURAL SETTLEMENT MANAGER (FIXED & GUARANTEED SPAWN)
-# - Menjamin minimal 1 desa tetangga muncul dekat area awal (340 - 460 px)
-# - Membersihkan semak/pohon liar di alun-alun desa agar tidak gagal spawn
-# - Dilengkapi Kompas Penunjuk Arah Desa Terdekat di HUD + pintasan [F8]
-# ==============================================================================
-
+## Emitted when a village's relation with the player changes ([param new_relation] -100..100). Listened to by the HUD and dialogue UI.
 signal village_relation_changed(village_id: String, new_relation: int)
+## Emitted once when a new village record is created ([param village_data] is the record, see [method _create_village_record]).
 signal village_discovered(village_data: Dictionary)
 
+## Size of one terrain tile in px.
 const TILE_PX: float = 16.0
-const VILLAGE_REGION_CHUNKS: int = 28                # 28 chunk = 7.168 px (448 meter) per region
-const VILLAGE_REGION_MARGIN: int = 6                 # Margin tepi region = 1.536 px (96 meter)
-const MIN_DISTANCE_FROM_ORIGIN: float = 4800.0       # Minimal 300 meter dari Desa Utama (0, 0)
-const MIN_DISTANCE_BETWEEN_VILLAGES: float = 5600.0  # Minimal 350 meter antar desa tetangga
-const VILLAGE_CLEARING_RADIUS: float = 280.0         # Area lapang 17,5 meter tanpa resource di sekitar desa
+## Region size in chunks (28 chunks = 7168 px); each region holds at most one village.
+const VILLAGE_REGION_CHUNKS: int = 28
+## Chunks kept free at a region's edge (6 chunks = 1536 px) so villages do not sit on region borders.
+const VILLAGE_REGION_MARGIN: int = 6
+## Minimum distance (px) from the main village at (0, 0).
+const MIN_DISTANCE_FROM_ORIGIN: float = 4800.0
+## Minimum distance (px) between two neighbour villages.
+const MIN_DISTANCE_BETWEEN_VILLAGES: float = 5600.0
+## Radius (px) around a village centre kept free of wild trees, rocks and decor.
+const VILLAGE_CLEARING_RADIUS: float = 280.0
+## Side (px) of one scan sector = one chunk.
 const SECTOR_SIZE: float = 256.0
 ## How warmly the player's own parents and siblings start towards the player (0..100).
 const PLAYER_FAMILY_RELATION: int = 70
 
+## Fallback first parts of village names, used when the village has no culture.
 const VILLAGE_PREFIXES: Array[String] = [
 	"Lembah", "Tepian", "Bukit", "Muara", "Batu", "Surya", "Tirta", "Cakra", "Bumi", "Telaga"
 ]
+## Fallback last parts of village names, used when the village has no culture.
 const VILLAGE_SUFFIXES: Array[String] = [
 	"Aruna", "Kencana", "Mandala", "Wijaya", "Taruna", "Mahardika", "Nusantara", "Dharma", "Sentosa", "Kertajaya"
 ]
 
+## village_id -> village record (see [method _create_village_record]): village_id, village_name, culture, religion, center_pos, era, relation, status, chief_*, specialty, unique_good, spawned_in_world, last_synced_era. Cleared by [method reset_villages].
 var villages: Dictionary = {}
+## Sectors (Vector2i) already scanned for a village; each is scanned once.
 var _scanned_sectors: Dictionary = {}
+## Seconds since the last scan/growth tick (ticks every 0.6 s).
 var _scan_timer: float = 0.0
+## True once the first neighbour village near the start has been guaranteed.
 var _initial_village_created: bool = false
+## The open barter window, or null.
 var _trade_overlay: CanvasLayer = null
-# Where each culture lives in this world; rebuilt when the world seed changes.
+## Where each culture lives in this world; rebuilt when the world seed changes.
 var _culture_map: CultureMap = null
+## World seed the cached culture map was built for.
 var _culture_map_seed: int = 0
 
-# UI Kompas Desa Terdekat
+# ---- Compass UI (nearest village) ----
+## Layer holding the compass pill.
 var _compass_layer: CanvasLayer
+## Panel behind the compass text.
 var _compass_pill: PanelContainer
+## Text showing the nearest village, its distance and direction.
 var _compass_label: Label
 
+## Builds the compass UI and reacts to the player's era upgrades.
 func _ready() -> void:
 	_build_compass_ui()
 	if GameManager.has_signal("era_upgraded"):
 		GameManager.era_upgraded.connect(_on_player_era_upgraded)
 
+## Forgets every village and scan (called when the player leaves the world or starts a new one).
 func reset_villages() -> void:
 	villages.clear()
 	_culture_map = null
 	_scanned_sectors.clear()
 	_initial_village_created = false
 
+## [F8]: teleports the player next to the nearest village (shortcut for checking villages).
 func _unhandled_input(event: InputEvent) -> void:
-	# Pintasan [F8]: Pindah cepat ke desa terdekat untuk pengecekan instan
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
 		if GameManager.is_in_world:
 			_teleport_player_to_nearest_village()
 			get_viewport().set_input_as_handled()
 
+## Every frame while in the world: ticks the scan/growth timer (0.6 s) and refreshes the compass; outside the world it hides the compass and drops the villages.
 func _process(delta: float) -> void:
 	if not GameManager.is_in_world:
 		if is_instance_valid(_compass_layer):
@@ -80,13 +109,15 @@ func _process(delta: float) -> void:
 	_update_village_compass()
 
 # ==============================================================================
-# 1. JAMINAN DESA TETANGGA PERTAMA + PEMINDAIAN SEKTOR SEKITAR PEMAIN
+# 1. Guaranteed first neighbour village and scanning sectors around the player
 # ==============================================================================
+## Makes sure one neighbour village exists near the start: tries the regions around the origin nearest first and spawns the first village that can be generated. Runs once.
 func _ensure_initial_neighbor_village() -> void:
 	if _initial_village_created or not villages.is_empty():
 		_initial_village_created = true
 		return
 
+	# World manager node (WorldEnvironment.gd): terrain queries and village stores.
 	var wm := get_tree().get_first_node_in_group("world_manager")
 	var candidate_regions: Array[Vector2i] = []
 	for ry in range(-2, 3):
@@ -95,6 +126,7 @@ func _ensure_initial_neighbor_village() -> void:
 				continue
 			candidate_regions.append(Vector2i(rx, ry))
 
+	# Nearest regions first.
 	candidate_regions.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.length_squared() < b.length_squared()
 	)
@@ -113,6 +145,7 @@ func _ensure_initial_neighbor_village() -> void:
 					spawn_or_sync_village_entities(str(v_data["village_id"]), parent_target)
 					return
 
+## Scans the sectors within 3 chunks of the player, once each, and spawns the villages found.
 func _scan_sectors_around_player() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	var center_pos: Vector2 = player.global_position if is_instance_valid(player) else Vector2.ZERO
@@ -123,7 +156,7 @@ func _scan_sectors_around_player() -> void:
 		int(floor(center_pos.y / SECTOR_SIZE))
 	)
 
-	# Pindai radius 6x6 chunk di sekitar pemain (1.536 x 1.536 px)
+	# Each unscanned sector may start a village (at most one per region).
 	for dy in range(-3, 4):
 		for dx in range(-3, 4):
 			var sec := Vector2i(p_sec.x + dx, p_sec.y + dy)
@@ -137,12 +170,14 @@ func _scan_sectors_around_player() -> void:
 				var parent_target: Node = get_tree().current_scene if get_tree().current_scene else self
 				spawn_or_sync_village_entities(str(v_data["village_id"]), parent_target)
 
+## Creates the village record for the region of [param chunk_coord] if this chunk is where its village stands and the site is valid (not the origin region, far enough from the origin and other villages, walkable ground). Returns the record, or {} when none (or already spawned). Emits [signal village_discovered].
 func try_generate_village_for_chunk(chunk_coord: Vector2i, chunk_world_origin: Vector2, world_manager: Node = null) -> Dictionary:
 	var rx: int = int(floor(float(chunk_coord.x) / float(VILLAGE_REGION_CHUNKS)))
 	var ry: int = int(floor(float(chunk_coord.y) / float(VILLAGE_REGION_CHUNKS)))
 	if rx == 0 and ry == 0:
 		return {}
 
+	# Village site: the world manager picks it per chunk; otherwise a seeded random chunk in the region.
 	var village_center: Vector2 = Vector2.ZERO
 	if is_instance_valid(world_manager) and world_manager.has_method("get_village_center_in_chunk"):
 		var v_tile: Vector2i = world_manager.get_village_center_in_chunk(chunk_coord)
@@ -161,6 +196,7 @@ func try_generate_village_for_chunk(chunk_coord: Vector2i, chunk_world_origin: V
 	if village_center.length() < MIN_DISTANCE_FROM_ORIGIN:
 		return {}
 
+	# One village per region: reuse an unspawned record, refuse a second.
 	var v_id: String = "village_reg_%d_%d" % [rx, ry]
 	if villages.has(v_id):
 		var existing: Dictionary = villages[v_id]
@@ -168,6 +204,7 @@ func try_generate_village_for_chunk(chunk_coord: Vector2i, chunk_world_origin: V
 			return existing
 		return {}
 
+	# Keep away from other villages.
 	for other_id in villages.keys():
 		var other_v: Dictionary = villages[other_id]
 		if (other_v["center_pos"] as Vector2).distance_to(village_center) < MIN_DISTANCE_BETWEEN_VILLAGES:
@@ -176,6 +213,7 @@ func try_generate_village_for_chunk(chunk_coord: Vector2i, chunk_world_origin: V
 	if not _is_terrain_walkable_for_village(village_center, world_manager):
 		return {}
 
+	# Seeded by world seed and region so a village is always the same.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(GameManager.world_seed) + "_village_reg_" + str(Vector2i(rx, ry)))
 	var v_data: Dictionary = _create_village_record(v_id, village_center, rng)
@@ -183,12 +221,13 @@ func try_generate_village_for_chunk(chunk_coord: Vector2i, chunk_world_origin: V
 	village_discovered.emit(v_data)
 	return v_data
 
+## True when the village centre square (96x96 px) is not on deep water or cliffs; trees and rocks do not count (the plaza is cleared later).
 func _is_terrain_walkable_for_village(world_pos: Vector2, world_manager: Node) -> bool:
-	# Hanya tolak jika pusat alun-alun (96x96) menabrak air dalam atau tebing
+	# Only refuse deep water or cliffs under the plaza core.
 	var core_rect := Rect2(world_pos - Vector2(48.0, 48.0), Vector2(96.0, 96.0))
 	if is_instance_valid(world_manager) and world_manager.has_method("is_footprint_buildable"):
 		var err: String = str(world_manager.is_footprint_buildable(core_rect)).to_lower()
-		# Jika gagal hanya karena pohon/batu, tetap izinkan (nanti alun-alun dibersihkan)
+		# A failure caused only by trees/rocks is fine: the plaza is cleared later.
 		if err != "" and not ("pohon" in err or "batu" in err or "tree" in err or "rock" in err or "semak" in err):
 			return false
 
@@ -243,12 +282,14 @@ func beliefs_label(v: Dictionary) -> String:
 	return " · ".join(parts)
 
 
+## Builds a new village record at [param center_pos] with id [param v_id]: from the world population when it has a village there (named people), else from [param rng] (name, culture, race, chief). The record lives in [member villages].
 func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumberGenerator) -> Dictionary:
 	var pop: WorldPopulation = GameManager.population
 	if pop != null:
 		var pv: Dictionary = pop.village_at_tile(Vector2i(int(floor(center_pos.x / TILE_PX)), int(floor(center_pos.y / TILE_PX))))
 		if not pv.is_empty():
 			return _village_record_from_population(v_id, center_pos, pv, rng)
+	# Culture and religion of the place -> beliefs_at (CultureMap).
 	var beliefs: Dictionary = beliefs_at(center_pos, v_id)
 	var culture: Dictionary = Rulesets.culture(str(beliefs["culture"]))
 	# Village name from the culture's name parts (two draws, as before cultures existed).
@@ -262,6 +303,7 @@ func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumber
 	# Lowercase suffixes join the prefix as one word ("Lir" + "andor" = "Lirandor").
 	var v_name: String = pre + suf if suf == suf.to_lower() else "%s %s" % [pre, suf]
 
+	# Chief: gender, race, name and look are all drawn from [param rng].
 	var chief_gender: String = "laki" if rng.randi() % 2 == 0 else "perempuan"
 	# The village's race: one of its culture's races (any race when the culture names
 	# none); a random draw picks it only when the ruleset has more than one race.
@@ -283,6 +325,7 @@ func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumber
 	}
 	Rulesets.tag_race(chief_app, race)
 
+	# The trade good the village is known for.
 	var specialties: Array[String] = ["kayu", "makanan", "batu"]
 	var v_era: int = clampi(GameManager.current_era, 0, max_era())
 
@@ -353,8 +396,9 @@ static func _culture_names(culture: Dictionary, race: Dictionary, female: bool) 
 	return GameManager.race_names(race, female)
 
 # ==============================================================================
-# 2. SPAWN & UPGRADE OTOMATIS BANGUNAN + WARGA + KEPALA DESA
+# 2. Spawning and upgrading the buildings, citizens and chief of a village
 # ==============================================================================
+## Spawns (or respawns after an era change) everything of village [param village_id] under [param parent_node]: clears wild resources, plaza, buildings for the era, chief, citizens and the player's family. Sets spawned_in_world and last_synced_era. Called by the scanners here and when the era upgrades.
 func spawn_or_sync_village_entities(village_id: String, parent_node: Node) -> void:
 	if not villages.has(village_id) or not is_instance_valid(parent_node):
 		return
@@ -364,13 +408,13 @@ func spawn_or_sync_village_entities(village_id: String, parent_node: Node) -> vo
 	var target_era: int = clampi(maxi(int(v["era"]), GameManager.current_era), 0, max_era())
 	v["era"] = target_era
 
-	# Bersihkan semua resource liar di scene dalam radius 280 px agar desa lapang
+	# Remove wild resources inside the clearing radius so the village has open ground.
 	for res in get_tree().get_nodes_in_group("gatherable"):
 		if is_instance_valid(res) and res is Node2D:
 			if (res as Node2D).global_position.distance_to(center) < VILLAGE_CLEARING_RADIUS:
 				res.queue_free()
 
-	# Sinkronkan penghapusan resource & dekorasi di data chunk WorldEnvironment
+	# Also remove them from the saved chunk data of the world manager, so they do not come back when the chunk reloads.
 	var wm := get_tree().get_first_node_in_group("world_manager")
 	if is_instance_valid(wm) and "saved_chunks" in wm:
 		var chunk_px: float = 256.0
@@ -392,6 +436,7 @@ func spawn_or_sync_village_entities(village_id: String, parent_node: Node) -> vo
 							if (c_origin + (arr[i]["pos"] as Vector2)).distance_to(center) < VILLAGE_CLEARING_RADIUS:
 								arr.remove_at(i)
 
+	# Drop what an earlier sync spawned, then spawn it again at the current era.
 	for old_node in get_tree().get_nodes_in_group("village_entity_" + village_id):
 		if is_instance_valid(old_node):
 			old_node.queue_free()
@@ -400,6 +445,7 @@ func spawn_or_sync_village_entities(village_id: String, parent_node: Node) -> vo
 	_spawn_village_buildings_for_era(v, center, target_era, parent_node)
 	_spawn_village_chief(v, center + Vector2(0.0, 28.0), target_era, parent_node)
 
+	# Citizens: 2 plus one per era, spread on an ellipse round the plaza.
 	var villager_count: int = 2 + target_era
 	for i in range(villager_count):
 		var angle: float = (TAU / float(villager_count)) * float(i) + 0.45
@@ -410,8 +456,9 @@ func spawn_or_sync_village_entities(village_id: String, parent_node: Node) -> vo
 	v["spawned_in_world"] = true
 	v["last_synced_era"] = target_era
 
+## Draws the village plaza on the ground (an earthen ellipse, or a paved stone plaza for a town).
 func _spawn_village_plaza_marker(v: Dictionary, center: Vector2, parent_node: Node) -> void:
-	# Tanah lapang alun-alun desa + papan nama desa besar agar langsung mencolok saat didekati
+	# Earthen plaza ellipse.
 	var plaza := Polygon2D.new()
 	var pts := PackedVector2Array()
 	for i in range(20):
@@ -438,7 +485,9 @@ func _spawn_village_plaza_marker(v: Dictionary, center: Vector2, parent_node: No
 
 	# No sign floats over the village: the HUD location pill names it ("Bioma · Desa X").
 
+## Spawns the village buildings: a campfire plus the houses of its era (a town: civic buildings and houses), plus what the village built itself (VillageGrowth, stored in the world manager). Skips spots where a building already stands.
 func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, parent_node: Node) -> void:
+	# Building.gd is attached to a StaticBody2D for each building.
 	var building_script := load("res://scenes/world/Building.gd") as GDScript
 	if not building_script:
 		return
@@ -476,6 +525,7 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 		layout.append({ "id": "bengkel_perunggu", "offset": Vector2(92.0, -44.0) })
 		layout.append({ "id": "gubuk_kayu", "offset": Vector2(-76.0, 62.0) })
 		layout.append({ "id": "gubuk_kayu", "offset": Vector2(76.0, 62.0) })
+	# What the village has built for itself since (VillageGrowth, saved by the world manager).
 	# what the village has built for itself since (VillageGrowth)
 	var wm: Node = get_tree().get_first_node_in_group("world_manager")
 	if is_instance_valid(wm) and wm.has_method("village_store") and not _player_leads(v):
@@ -485,6 +535,7 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 		if bool(g.get("pen_done", false)):
 			_spawn_pen_animals(v, g, parent_node)
 
+	# Anything the player has built here already stands: the village builds round it.
 	# anything the player has built here already stands: the village builds round it
 	var others: Array[Rect2] = []
 	if is_instance_valid(wm):
@@ -506,6 +557,7 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 		b.set_meta("owner_village_id", str(v["village_id"]))
 		parent_node.add_child(b)
 
+## Spawns the village chief as a VillagerNPC (profile from the village record), a bit larger, with a crown badge.
 func _spawn_village_chief(v: Dictionary, spawn_pos: Vector2, era: int, parent_node: Node) -> void:
 	var npc_script := load("res://scenes/world/VillagerNPC.gd") as GDScript
 	if not npc_script:
@@ -516,6 +568,7 @@ func _spawn_village_chief(v: Dictionary, spawn_pos: Vector2, era: int, parent_no
 	var chief_titles: Array = Rulesets.rules().get("chief_titles", ["Tetua Suku", "Kepala Kampung", "Datuk Perunggu", "Raja Muda"])
 	var role_title: String = str(chief_titles[clampi(era, 0, chief_titles.size() - 1)])
 
+	# Profile read by VillagerNPC.setup_from_profile.
 	var profile: Dictionary = {
 		"npc_id": "%s_chief" % v_id,
 		"character_id": str(v.get("chief_id", "")),
@@ -547,6 +600,7 @@ func _spawn_village_chief(v: Dictionary, spawn_pos: Vector2, era: int, parent_no
 	chief.scale = Vector2(1.18, 1.18)
 	_attach_chief_crown_badge(chief, v_name, role_title)
 
+## Adds a small gold crown polygon above the chief.
 func _attach_chief_crown_badge(chief_node: Node2D, v_name: String, role_title: String) -> void:
 	var crown := Polygon2D.new()
 	crown.polygon = PackedVector2Array([
@@ -556,7 +610,6 @@ func _attach_chief_crown_badge(chief_node: Node2D, v_name: String, role_title: S
 	crown.color = Color("#facc15")
 	chief_node.add_child(crown)
 
-	# The chief's title is in the NPC card, not over the head.
 
 ## The player's living parents and grown brothers and sisters stand in the player's home
 ## village (social-ladder.md §1), as the characters they are in the population.
@@ -600,6 +653,7 @@ func _spawn_player_family(v: Dictionary, center: Vector2, parent_node: Node) -> 
 		npc.setup_from_profile(profile, center + Vector2(cos(angle) * 150.0, sin(angle) * 70.0 + 40.0))
 
 
+## Spawns citizen number [param idx] of village [param v] as a VillagerNPC at [param spawn_pos]: name, role and look from the village's culture and race (or the chief's kin from the population); a worker (VillagerWorker.gd) is added when the player does not lead the village.
 func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: int, parent_node: Node) -> void:
 	var npc_script := load("res://scenes/world/VillagerNPC.gd") as GDScript
 	if not npc_script:
@@ -616,6 +670,7 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 	if base_name == str(v.get("chief_name", "")) and pool.size() > 1:
 		base_name = pool[(abs(v_id.hash()) + idx * 3 + 1) % pool.size()]
 
+	# Role (shown in the NPC card) and, from the jobs era, the job look.
 	var roles_by_era: Array = Rulesets.rules().get("roles_by_era", [["Peramu", "Pemburu"]])
 	var era_roles: Array = roles_by_era[clampi(era, 0, roles_by_era.size() - 1)]
 	var role_name: String = str(era_roles[idx % era_roles.size()])
@@ -633,6 +688,7 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 			base_name = str(kin["name"])
 			role_name = kin_label(kin, house[0])
 
+	# Profile read by VillagerNPC.setup_from_profile.
 	var profile: Dictionary = {
 		"npc_id": str(kin["id"]) if not kin.is_empty() else "%s_citizen_%d" % [v_id, idx],
 		"npc_name": base_name,
@@ -671,8 +727,7 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 	parent_node.add_child(citizen)
 	if citizen.has_method("setup_from_profile"):
 		citizen.setup_from_profile(profile, spawn_pos)
-	# villagers of a village the player does not lead work its land on their own:
-	# fell trees, pick food, break stone, for their village's stores
+	# Villagers of a village the player does not lead work its land on their own (VillagerWorker.gd).
 	if not _player_leads(v):
 		var worker_script := load("res://scenes/world/VillagerWorker.gd") as GDScript
 		if worker_script != null:
@@ -683,6 +738,7 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 			citizen.add_child(w)
 
 
+## Respawns every already spawned village at the player's new era.
 func _on_player_era_upgraded() -> void:
 	var scene_root: Node = get_tree().current_scene
 	if not scene_root:
@@ -693,8 +749,9 @@ func _on_player_era_upgraded() -> void:
 			spawn_or_sync_village_entities(v_id, scene_root)
 
 # ==============================================================================
-# 3. KOMPAS PENUNJUK ARAH DESA TERDEKAT & TELEPORT DEBUG [F8]
+# 3. Compass to the nearest village and the [F8] teleport
 # ==============================================================================
+## Builds the compass pill (top right of the screen) on its own canvas layer.
 func _build_compass_ui() -> void:
 	_compass_layer = CanvasLayer.new()
 	_compass_layer.layer = 19
@@ -728,6 +785,7 @@ func _build_compass_ui() -> void:
 	_compass_label.add_theme_color_override("font_color", Color("#fef08a"))
 	_compass_pill.add_child(_compass_label)
 
+## The village record closest to [param from_pos]; {} when there is none.
 func _get_nearest_village(from_pos: Vector2) -> Dictionary:
 	var best: Dictionary = {}
 	var best_dist: float = INF
@@ -739,6 +797,7 @@ func _get_nearest_village(from_pos: Vector2) -> Dictionary:
 			best = v
 	return best
 
+## Refreshes the compass text: distance in metres (16 px = 1 m) and direction to the nearest village, or a hint when standing in it.
 func _update_village_compass() -> void:
 	if not is_instance_valid(_compass_label):
 		return
@@ -762,6 +821,7 @@ func _update_village_compass() -> void:
 		var arrow: String = _direction_to_arrow(diff)
 		_compass_label.text = "Desa %s: %dm %s  [F8: Ke Desa]" % [v_name, dist_m, arrow]
 
+## Compass word (Timur/Tenggara/Selatan/...) for the direction of [param vec].
 func _direction_to_arrow(vec: Vector2) -> String:
 	var deg: float = rad_to_deg(vec.angle())
 	if deg >= -22.5 and deg < 22.5:
@@ -780,6 +840,7 @@ func _direction_to_arrow(vec: Vector2) -> String:
 		return "Utara"
 	return "↗ Timur Laut"
 
+## Moves the player 64 px below the nearest village centre (the [F8] shortcut).
 func _teleport_player_to_nearest_village() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
@@ -790,8 +851,9 @@ func _teleport_player_to_nearest_village() -> void:
 		player.global_position = (nearest["center_pos"] as Vector2) + Vector2(0.0, 64.0)
 
 # ==============================================================================
-# 4. DIPLOMASI, PERDAGANGAN BARTER & STATUS HUBUNGAN ANTAR DESA
+# 4. Diplomacy, barter trade and relations between villages
 # ==============================================================================
+## Player-facing label for a relation value [param rel] (-100..100): hostile, wary, neutral, trade partner, close ally.
 func get_relation_status_label(rel: int) -> String:
 	if rel <= -40:
 		return "Bermusuhan (Siap Perang)"
@@ -803,6 +865,7 @@ func get_relation_status_label(rel: int) -> String:
 		return "Mitra Dagang"
 	return "Sekutu Erat"
 
+## Adds [param delta] to the village's relation (clamped to -100..100), updates its status word and emits [signal village_relation_changed]. Returns the new relation (0 when the village is unknown).
 func modify_village_relation(village_id: String, delta: int) -> int:
 	if not villages.has(village_id):
 		return 0
@@ -813,6 +876,7 @@ func modify_village_relation(village_id: String, delta: int) -> int:
 	village_relation_changed.emit(village_id, new_rel)
 	return new_rel
 
+## The barter offers [param village_id] makes: three basic swaps (cheaper when the relation is 35 or more, better for the village's specialty) and one rare good from UniqueResources.gd.
 func get_trade_offers(village_id: String) -> Array[Dictionary]:
 	if not villages.has(village_id):
 		return []
@@ -839,6 +903,7 @@ func get_trade_offers(village_id: String) -> Array[Dictionary]:
 		}
 	]
 
+	# The village specialty is the "unggulan" offer with a better yield.
 	for o in offers:
 		if str(o["get_type"]) == spec:
 			o["get_amt"] = int(o["get_amt"]) + 4
@@ -858,6 +923,7 @@ func get_trade_offers(village_id: String) -> Array[Dictionary]:
 	})
 	return offers
 
+## Carries out [param offer]: pays from the player's stock and adds the goods (GameManager), raises the relation by 4. Returns {"ok": bool, "msg": text}; refused when the village is hostile or the stock is short.
 func execute_trade(village_id: String, offer: Dictionary) -> Dictionary:
 	if not villages.has(village_id):
 		return { "ok": false, "msg": "Desa tidak ditemukan." }
@@ -873,6 +939,7 @@ func execute_trade(village_id: String, offer: Dictionary) -> Dictionary:
 	if GameManager.get_resource(give_t) < give_a:
 		return { "ok": false, "msg": "Stok %s tidak cukup (butuh %d)." % [give_t.capitalize(), give_a] }
 
+	# -> GameManager.gd: pay from the stock, then add what was bought.
 	GameManager.spend_resource(give_t, give_a)
 	GameManager.add_resource(get_t, get_a)
 	var new_rel: int = modify_village_relation(village_id, 4)
@@ -883,6 +950,7 @@ func execute_trade(village_id: String, offer: Dictionary) -> Dictionary:
 		]
 	}
 
+## Opens the barter window for [param village_id]: a full-screen overlay with the village info and one button per offer. Built in code.
 func open_trade_window(village_id: String) -> void:
 	if not villages.has(village_id):
 		return
@@ -974,10 +1042,11 @@ func open_trade_window(village_id: String) -> void:
 
 
 # ==============================================================================
-# 5. DESA TUMBUH SENDIRI: LADANG, PARIT, JALAN, KANDANG, RUMAH (VillageGrowth)
+# 5. Villages that grow by themselves: fields, ditch, road, pen, houses (VillageGrowth)
 # ==============================================================================
 ## Fixed-layout houses a village of each era already has (_spawn_village_buildings_for_era).
 const LAYOUT_HOUSES: Array[int] = [2, 2, 3, 3]
+## The eight directions around a tile (E, SE, S, SW, W, NW, N, NE).
 const DIRS8: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
 
 
@@ -999,7 +1068,9 @@ func village_wants(village_id: String) -> String:
 	if not villages.has(village_id) or not is_instance_valid(wm):
 		return ""
 	var s: Dictionary = VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))
+	# -> WorldEnvironment.gd (world_manager): village_store returns the saved record of this village (stock, people, built, fields...).
 	var stock: Dictionary = wm.village_store(village_center(village_id)).get("stock", {})
+	# Need = how far each store is below its gather cap (0..1); the biggest gap wins.
 	var caps: Dictionary = s["gather_cap"]
 	var best: String = ""
 	var best_gap: float = 0.0
@@ -1016,9 +1087,11 @@ func village_gain(village_id: String, res: String, n: int) -> void:
 	var wm: Node = get_tree().get_first_node_in_group("world_manager")
 	if not villages.has(village_id) or not is_instance_valid(wm):
 		return
+	# -> WorldEnvironment.gd (world_manager): the village's saved store record; credited here by VillagerWorker harvests.
 	var g: Dictionary = wm.village_store(village_center(village_id))
 	if not g.has("stock"):
 		g["stock"] = {}
+	# Anything that is not wood or stone counts as food.
 	var key: String = res if res in ["kayu", "batu"] else "makanan"
 	g["stock"][key] = int((g["stock"] as Dictionary).get(key, 0)) + n
 
@@ -1038,11 +1111,14 @@ func _grow_villages() -> void:
 	if not is_instance_valid(wm) or not wm.has_method("village_store"):
 		return
 	var s: Dictionary = VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))
+	# -> GameManager.gd: current game day, to know how many growth steps are due.
 	var day: int = GameManager.game_day()
 	for v_id in villages:
 		var v: Dictionary = villages[v_id]
+		# Only villages that are spawned and not led by the player grow on their own.
 		if not bool(v.get("spawned_in_world", false)) or _player_leads(v):
 			continue
+		# First visit: the village record in the world store starts with its stock, people and empty lists.
 		var g: Dictionary = wm.village_store(v["center_pos"])
 		if g.is_empty():
 			g["last"] = day
@@ -1051,13 +1127,16 @@ func _grow_villages() -> void:
 			g["built"] = []
 			g["fields"] = []
 			continue
+		# Catch up on missed steps, at most 3 per tick.
 		var every: int = maxi(1, int(s["every_days"]))
 		var steps: int = (day - int(g["last"])) / every
 		if steps <= 0:
 			continue
+		# Remember the day of the last step; after a long absence skip ahead instead of replaying everything.
 		g["last"] = day if steps > 3 else int(g["last"]) + steps * every
 		for i in mini(steps, 3):
 			grow_step(v, g, s, wm)
+		# -> WorldEnvironment.gd: redraw the ground tiles the village changed this tick.
 		wm.flush_ground_refresh()
 
 
@@ -1067,26 +1146,35 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 	var era: int = int(v["era"])
 	var center: Vector2 = v["center_pos"]
 	var stock: Dictionary = g["stock"]
+	# -> Fertility.gd (sim): farming settings from rules.json "agriculture".
 	var ag: Dictionary = Fertility.settings(Rulesets.rules().get("agriculture", {}))
+	# First step: survey the land (best farmland side, pasture) -> _survey_land.
 	if not g.has("best_dir"):
 		_survey_land(v, g, s, wm)
+	# Livelihood (farming, herding, ...) from Fertility.gd and the era; income -> VillageGrowth.income.
 	var liv: String = Fertility.livelihood(era, float(g["best_fert"]), float(g["pasture"]), ag)
 	g["livelihood"] = liv
 	var n: int = int(g.get("people", VillageGrowth.people(era, s)))
+	# -> village_growth.gd: income per step from livelihood and number of people.
 	var inc: Dictionary = VillageGrowth.income(liv, n, s)
 	for k in inc:
 		stock[k] = int(stock.get(k, 0)) + int(inc[k])
+	# Each field yields food through the world manager's ground work.
 	for t in g.get("fields", []):
+		# -> WorldEnvironment.gd: work_ground tends the field tile and reports the food it yields.
 		var r: Dictionary = wm.work_ground(_tile_center(t), "ladang", era, false, false)
 		stock["makanan"] = int(stock.get("makanan", 0)) + int(r.get("food", 0))
+	# Population grows by 1 when food allows, up to what its houses hold.
 	var cap: int = VillageGrowth.max_houses(era, s) * int(s["people_per_house"])
 	# a town lays streets out in all four directions from its plaza
+	# A town lays streets out in all four directions from its plaza.
 	if VillageGrowth.is_town(era, s) and not bool(g.get("town_roads", false)):
 		_plan_town_roads(v, g, s)
 	if int(stock.get("makanan", 0)) >= n * 4 and n < cap:
 		stock["makanan"] = int(stock["makanan"]) - n * 2
 		n += 1
 		g["people"] = n
+	# State handed to VillageGrowth.choose (sim/world/village_growth.gd), which names the projects to take up this step.
 	var bdefs: Dictionary = Rulesets.rules().get("buildings", {})
 	var house: String = VillageGrowth.house_for(era, s)
 	var st: Dictionary = {
@@ -1103,13 +1191,16 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 	var built_ids: Array = []
 	for b in g.get("built", []):
 		built_ids.append(str(b["id"]))
+	# Civic buildings of a town count as already built when VillageGrowth chooses the next civic building.
 	for item in VillageGrowth.town_layout(era, s):
 		built_ids.append(str(item["id"]))
 	var civic: String = VillageGrowth.next_civic(era, built_ids, s) if VillageGrowth.is_town(era, s) else ""
 	st["civic_next"] = civic
 	st["civic_cost"] = (s["civic_cost"] as Dictionary).get(civic, {})
+	# Carry out the chosen projects.
 	var did: Array[String] = VillageGrowth.choose(st, s)
 	for p in did:
+		# One handler per project name that VillageGrowth.choose returned.
 		match p:
 			"fields": _grow_fields(v, g, s, wm)
 			"ditch": _grow_ditch(v, g, s, wm)
@@ -1121,6 +1212,7 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 	return did
 
 
+## Number of houses ("rumah") or granaries ("lumbung") among the buildings this village has built itself ([param g] its store record).
 func _built_count(g: Dictionary, kind: String) -> int:
 	var c: int = 0
 	var granary: String = str(VillageGrowth.DEFAULTS["granary"])
@@ -1142,11 +1234,13 @@ func max_era() -> int:
 ## laid by _grow_road a stretch at a time after the village's first road.
 func _plan_town_roads(v: Dictionary, g: Dictionary, s: Dictionary) -> void:
 	var ct: Vector2i = _tile_of(v["center_pos"])
+	# Four arms (E, W, S, N) start 9 tiles from the centre, just outside the plaza.
 	var arm: int = maxi(2, int(s["town_road_len"]) / 4)
 	var path: Array[Vector2i] = []
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		for i in arm:
 			path.append(ct + d * (9 + i))
+	# Keep tiles of an earlier road, then restart the road cursor so _grow_road lays the whole path.
 	for t in g.get("road_path", []):
 		if not t in path:
 			path.append(t)
@@ -1156,14 +1250,17 @@ func _plan_town_roads(v: Dictionary, g: Dictionary, s: Dictionary) -> void:
 	g["town_roads"] = true
 
 
+## World px position -> tile coordinates.
 func _tile_of(p: Vector2) -> Vector2i:
 	return Vector2i(int(floor(p.x / TILE_PX)), int(floor(p.y / TILE_PX)))
 
 
+## Tile coordinates -> world px position of the tile centre.
 func _tile_center(t: Vector2i) -> Vector2:
 	return Vector2((float(t.x) + 0.5) * TILE_PX, (float(t.y) + 0.5) * TILE_PX)
 
 
+## Adds the goods in [param got] (what clearing a tile gave) to [param stock]: trees/bush as wood, rocks and ores as stone, the rest as food.
 func _add_stock(stock: Dictionary, got: Dictionary) -> void:
 	for k in got:
 		var key: String = "kayu" if str(k) in ["pohon", "kayu", "semak"] else ("batu" if str(k) in ["batu", "tembaga", "timah"] else "makanan")
@@ -1175,6 +1272,7 @@ func _add_stock(stock: Dictionary, got: Dictionary) -> void:
 ## village with good land on one side farms even when its houses stand on dry ground.
 func _survey_land(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 	var ct: Vector2i = _tile_of(v["center_pos"])
+	# Probe the eight directions at the middle of the field ring and keep the most fertile workable side.
 	var ring: Array = s["field_ring"]
 	var mid: float = (float(ring[0]) + float(ring[1])) * 0.5
 	var best: Vector2i = DIRS8[0]
@@ -1183,6 +1281,7 @@ func _survey_land(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void
 		var at: Vector2i = ct + Vector2i(Vector2(d).normalized() * mid)
 		if not wm.natural_code(at.x, at.y) in TerrainEdits.WORKABLE_CODES:
 			continue
+		# -> WorldEnvironment.gd: fertility_at gives the soil fertility and pasture at a position.
 		var ff: float = float(wm.fertility_at(_tile_center(at))["fertility"])
 		if ff > best_f:
 			best_f = ff
@@ -1196,16 +1295,21 @@ func _survey_land(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void
 ## plan_fields), a few each step; each takes one food as seed from the village's stores.
 func _grow_fields(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 	var ct: Vector2i = _tile_of(v["center_pos"])
+	# First call: plan field tiles on the best side, close to water (VillageGrowth.plan_fields).
 	if not g.has("field_plan"):
 		var reach: int = int(s["field_ring"][1]) + 8
+		# Distance-to-water map around the village, used to prefer wet ground.
 		var water: Dictionary = _water_steps(ct, reach + 10, wm)
 		var ok := func(t: Vector2i) -> bool:
 			return wm.natural_code(t.x, t.y) in TerrainEdits.WORKABLE_CODES and wm.edit_at_tile(t.x, t.y).is_empty()
+		# -> village_growth.gd: plan_fields orders the field tiles from the plan settings.
 		g["field_plan"] = VillageGrowth.plan_fields(ct, g["best_dir"], int(s["field_plan"]), ok, water, hash(str(v["village_id"])), s)
 		g["field_cursor"] = 0
+	# Lay out a few fields per step, clearing trees round each (their wood goes to the stock); each field costs 1 food as seed.
 	var plan: Array = g["field_plan"]
 	var stock: Dictionary = g["stock"]
 	var placed: int = 0
+	# Place a few fields per step while the village has food for seed.
 	while placed < int(s["fields_per_step"]) and int(stock.get("makanan", 0)) >= 1:
 		if int(g["field_cursor"]) >= plan.size():
 			g["fields_full"] = true
@@ -1218,6 +1322,7 @@ func _grow_fields(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void
 			for cy in range(-2, 3):
 				for cx in range(-2, 3):
 					_add_stock(stock, wm.clear_tile(t.x + cx, t.y + cy))
+		# -> WorldEnvironment.gd: work_ground digs the field tile; "ok" says whether it worked.
 		var r: Dictionary = wm.work_ground(_tile_center(t), "ladang", int(v["era"]), false, false)
 		if bool(r["ok"]):
 			stock["makanan"] = int(stock["makanan"]) - 1
@@ -1236,6 +1341,7 @@ func _water_steps(c: Vector2i, r: int, wm: Node) -> Dictionary:
 			if wm.natural_code(t.x, t.y) in [6, 11, 12, 13] or bool(wm.edit_at_tile(t.x, t.y).get("w", false)):
 				dist[t] = 0
 				queue.append(t)
+	# Breadth-first spread from the water tiles, up to 30 steps and radius r.
 	var head: int = 0
 	while head < queue.size():
 		var t2: Vector2i = queue[head]
@@ -1252,9 +1358,11 @@ func _water_steps(c: Vector2i, r: int, wm: Node) -> Dictionary:
 
 ## A ditch from the nearest river to the fields, dug from the water end so it fills as it goes.
 func _grow_ditch(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
+	# A ditch needs fields to serve.
 	var fields: Array = g["fields"]
 	if fields.is_empty():
 		return
+	# First call: find the nearest water to the middle field, then a path from the water to the closest field.
 	if not g.has("ditch_path"):
 		var fc: Vector2i = fields[fields.size() / 2]
 		var reach: int = int(s["ditch_reach"])
@@ -1274,11 +1382,13 @@ func _grow_ditch(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 		for ft in fields:
 			if Vector2((ft as Vector2i) - water).length() < Vector2(near - water).length():
 				near = ft
+		# -> village_growth.gd: l_path gives an L-shaped tile path; dug from the water end so the ditch fills as it goes.
 		var path: Array[Vector2i] = VillageGrowth.l_path(near, water)
 		path.remove_at(0)
 		path.reverse()
 		g["ditch_path"] = path
 		g["ditch_cursor"] = 0
+	# Dig a few ditch tiles per step; felled trees give wood.
 	var dpath: Array = g["ditch_path"]
 	var dug: int = 0
 	while dug < int(s["ditch_per_step"]) and int(g["ditch_cursor"]) < dpath.size():
@@ -1298,6 +1408,7 @@ func _grow_ditch(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 func _grow_road(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 	var center: Vector2 = v["center_pos"]
 	var ct: Vector2i = _tile_of(center)
+	# First call: head toward the nearest other village (or the start position) along the longer axis.
 	if not g.has("road_path"):
 		var target: Vector2 = GameManager.spawn_pos
 		var best: float = INF
@@ -1315,6 +1426,7 @@ func _grow_road(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 			path.append(ct + dir * (7 + i))
 		g["road_path"] = path
 		g["road_cursor"] = 0
+	# Lay a few road tiles per step; the road stops at water and trees on its way are felled for wood.
 	var rpath: Array = g["road_path"]
 	var laid: int = 0
 	while laid < int(s["road_per_step"]) and int(g["road_cursor"]) < rpath.size():
@@ -1336,6 +1448,7 @@ func _grow_road(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 ## A fenced pen on open ground beside the village, and animals kept in it.
 func _grow_pen(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 	var ct: Vector2i = _tile_of(v["center_pos"])
+	# Try each side of the village for a free pen site (no building, workable ground, nothing already worked).
 	var size := Vector2i(int(s["pen_size"][0]), int(s["pen_size"][1]))
 	var ring: int = int(s["pen_ring"])
 	for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
@@ -1353,6 +1466,7 @@ func _grow_pen(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 		if not ok:
 			continue
 		var stock: Dictionary = g["stock"]
+		# Clear the pen ground, then fence it: each fence tile costs 2 wood from the stock.
 		# the pen ground and a margin round it are cleared of trees and rocks
 		for y in range(-2, size.y + 2):
 			for x in range(-2, size.x + 2):
@@ -1360,6 +1474,7 @@ func _grow_pen(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 		for t in VillageGrowth.pen_tiles(origin, s):
 			if bool(wm.work_ground(_tile_center(t), "pagar", int(v["era"]), false, false)["ok"]):
 				stock["kayu"] = int(stock.get("kayu", 0)) - 2
+		# Remember the pen and spawn its animals now.
 		g["pen_origin"] = origin
 		g["pen_done"] = true
 		var parent: Node = get_tree().current_scene
@@ -1368,10 +1483,12 @@ func _grow_pen(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 		return
 
 
+## Spawns the penned animals (pigs and chickens, Fauna.gd) of village [param v] inside its pen, bound to it by the meta pen_center / pen_radius.
 func _spawn_pen_animals(v: Dictionary, g: Dictionary, parent_node: Node) -> void:
 	var s: Dictionary = VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))
 	var size := Vector2(float(s["pen_size"][0]), float(s["pen_size"][1])) * TILE_PX
 	var c: Vector2 = Vector2(g["pen_origin"] as Vector2i) * TILE_PX + size * 0.5
+	# Fauna.gd is built in code; the pen_center/pen_radius meta keeps each animal inside the pen.
 	var fauna_script := load("res://scenes/world/Fauna.gd") as GDScript
 	var kinds: Array[String] = ["babi", "ayam", "babi", "ayam"]
 	for i in int(s["pen_animals"]):
@@ -1391,6 +1508,7 @@ func _spawn_pen_animals(v: Dictionary, g: Dictionary, parent_node: Node) -> void
 func footprint(id: String) -> Rect2:
 	if CityArt.FOOT.has(id):
 		return CityArt.FOOT[id]
+	# -> PixelArtFactory.gd: building plan with its foot rectangles and the stair in front.
 	var plan: Dictionary = PixelArtFactory.get_building_plan(id)
 	if plan.is_empty():
 		return Rect2(-56, -96, 112, 104) if id != "api_unggun" else Rect2(-30, -30, 60, 40)
@@ -1408,8 +1526,10 @@ func footprint(id: String) -> Rect2:
 func _grow_building(v: Dictionary, g: Dictionary, id: String, cost: Dictionary, s: Dictionary) -> void:
 	var center: Vector2 = v["center_pos"]
 	var ring: Array = s["house_ring"]
+	# World manager (WorldEnvironment.gd): footprints of every standing building.
 	var wm0: Node = get_tree().get_first_node_in_group("world_manager")
 	# the plaza, and every building around: the village's own and anything the player built
+	# Ground already taken: the plaza, every building near, and tiles the village works (fields, ditch, road, pen).
 	var taken: Array[Rect2] = [Rect2(center + Vector2(-70, -50), Vector2(140, 110))]
 	if is_instance_valid(wm0):
 		taken.append_array(wm0.building_footprints(center, 420.0))
@@ -1424,7 +1544,9 @@ func _grow_building(v: Dictionary, g: Dictionary, id: String, cost: Dictionary, 
 			for x in range(0, int(ps.x) + 1, 16):
 				worked.append(po + Vector2(x, y))
 	var wm: Node = get_tree().get_first_node_in_group("world_manager")
+	# Footprint of the new building with a 14 px margin.
 	var mine: Rect2 = footprint(id).grow(14)
+	# Candidate spots round the plaza, scored so the sides come first and behind the houses last.
 	# spots round the plaza, the sides first and behind the houses last, nearest first
 	var spots: Array[Vector2] = []
 	for k in 96:
@@ -1433,6 +1555,7 @@ func _grow_building(v: Dictionary, g: Dictionary, id: String, cost: Dictionary, 
 		spots.append(Vector2(cos(a) * r, sin(a) * r * 0.8))
 	spots.sort_custom(func(p: Vector2, q: Vector2) -> bool:
 		return (p.length() + maxf(-p.y, 0.0) * 0.8) < (q.length() + maxf(-q.y, 0.0) * 0.8))
+	# First spot that is clear of buildings and workable ground wins: clear it, pay from the stock and place the building.
 	for spot in spots:
 		var pos: Vector2 = center + spot
 		var rect := Rect2(pos + mine.position, mine.size)
@@ -1461,9 +1584,12 @@ func _grow_building(v: Dictionary, g: Dictionary, id: String, cost: Dictionary, 
 			for ty in range(b0.y, b1.y + 1):
 				for tx in range(b0.x, b1.x + 1):
 					_add_stock(g["stock"], wm.clear_tile(tx, ty))
+		# -> village_growth.gd: takes the building cost out of the village stock.
 		VillageGrowth.pay(g["stock"], cost)
+		# Record it so it is rebuilt when the village is spawned again (see _spawn_village_buildings_for_era).
 		(g["built"] as Array).append({"id": id, "pos": pos})
 		var parent: Node = get_tree().current_scene
+		# Spawn the building now: Building.gd on a StaticBody2D, tagged with its village.
 		var building_script := load("res://scenes/world/Building.gd") as GDScript
 		if parent != null and building_script != null:
 			var b := StaticBody2D.new()
@@ -1474,5 +1600,6 @@ func _grow_building(v: Dictionary, g: Dictionary, id: String, cost: Dictionary, 
 			b.set_meta("owner_village_id", str(v["village_id"]))
 			parent.add_child(b)
 		return
+	# No spot left: look again in a while.
 	# no spot left: look again in a while
 	g["no_room_until"] = int(g.get("last", 0)) + 90

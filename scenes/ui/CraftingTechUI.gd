@@ -1,52 +1,71 @@
 extends CanvasLayer
+## The crafting and technology windows plus the bottom bar with their buttons.
+## [C] opens the crafting panel (tabs Tools / Weapons / Armor / Buildings; only the open tab is built).
+## [T] opens the technology panel (TechTreeScreen + the compact era-advance EraRoadsPanel).
+## [F8] / [F9] debug shortcuts unlock all techs / force an era upgrade (debug builds only; a Debug button
+## folds the debug button row). Layout is designed for a 960x540 viewport.
+##
+## Runs as: node (CanvasLayer) in scenes/ui/HUD.tscn; in group "survival_tech_ui" (Chief.gd looks for it).
+## Uses: SurvivalTechSystem autoload (recipes, techs, eras, equipping, crafting), GameManager (resources, buildings),
+##       TechTreeScreen.gd (tree), EraRoadsPanel (era_roads_panel.gd), PixelArtFactory (item icons).
+## Used by: HUD.tscn (instanced), Chief.gd (opens/queries it); keyboard input [C] / [T] / Esc is handled here.
+## Add here: new tabs or rows in the crafting window, new buttons in the tech window, new debug shortcuts.
+## Not here: recipe/tech/era data and rules -> autoload/survival_tech_system.gd; the tech tree drawing -> TechTreeScreen.gd.
 
-# ==============================================================================
-# UI CRAFTING & TECHNOLOGY   (versi ringkas)
-#  [C] Crafting  : tab Perkakas | Senjata | Pelindung | Bangunan  (hanya tab terbuka yang dibangun)
-#  [T] Teknologi : pohon teknologi (TechTreeScreen) + panel naik zaman ringkas (EraRoadsPanel)
-#  [F8] debug buka semua tech   [F9] debug naik zaman (hanya build debug; tombol 🐞 melipat panel debug)
-# Layout dirancang untuk viewport 960x540.
-#
-# Perubahan efisiensi:
-#  - Header satu baris (judul + zaman + legenda) menggantikan dua baris.
-#  - Dua panel "Jalur Logam/Lokal" + dua tombol + dua daftar syarat diganti satu EraRoadsPanel
-#    (~60 px, dulu ~170 px; syarat riset tidak lagi ditulis dua kali).
-#  - Tombol debug dilipat di balik 🐞 (tertutup secara default).
-#  - Tab crafting hanya dibangun ulang untuk tab yang sedang terbuka.
-#  - Tooltip bawaan dikecilkan (font 11, latar gelap) lewat theme pada panel; sebelumnya
-#    memakai ukuran font bawaan sehingga menutupi pohon teknologi.
-# ==============================================================================
-
+## Panel background colour.
 const C_PANEL := Color("#1a1f2b")
+## Recipe/building row background.
 const C_ROW := Color("#242b3a")
+## Row background for locked entries.
 const C_ROW_LOCK := Color("#1b1e27")
+## Row border colour.
 const C_LINE := Color("#3b4358")
+## Accent colour of the crafting window.
 const C_CRAFT := Color("#fbbf24")
+## Accent colour of the technology window.
 const C_TECH := Color("#38bdf8")
+## Text colour of the debug buttons.
 const C_DEBUG := Color("#f87171")
 ## Canvas layer while no panel is open (below the HUD, layer 20).
 const LAYER_IDLE: int = 15
 ## Canvas layer while a panel is open: above the HUD (20) and the village compass (19),
 ## so HUD bars do not cover the tech tree headers or the crafting list.
 const LAYER_PANEL_OPEN: int = 21
+## Gap in px between the tech panel and the top edge of the viewport.
 const TECH_PANEL_TOP: float = 6.0   # jarak panel pohon teknologi dari tepi atas viewport
+## Crafting categories in tab order (matches the tabs built in _build_ui()).
 const CRAFT_TAB_KEYS: Array[String] = ["tools", "weapons", "armor", "buildings"]
 
+## The crafting window.
 var _craft_panel: PanelContainer
+## Tab container inside the crafting window.
 var _craft_tabs: TabContainer
+## The technology window.
 var _tech_panel: PanelContainer
+## Category key (see [constant CRAFT_TAB_KEYS]) -> the VBoxContainer holding that tab's rows.
 var _craft_lists: Dictionary = {}
+## The tech tree drawing/interaction widget.
 var _tech_tree: TechTreeScreen
+## The compact era-advance panel under the tree.
 var _roads_panel: EraRoadsPanel
+## One-line title of the tech window; also shows setup problems in red.
 var _tech_header: Label
+## Current era name on the bottom bar.
 var _era_label: Label
+## Equipped tool / weapon / armor on the bottom bar.
 var _gear_label: Label
+## Short message strip (e.g. why something cannot be researched).
 var _toast_label: Label
+## Timer tween that hides the toast after a few seconds.
 var _toast_tween: Tween
+## Button that folds/unfolds the debug row (visible in debug builds only).
 var _debug_toggle: Button
+## True while the debug row is unfolded.
 var _debug_open: bool = false
+## Row of debug buttons.
 var _debug_box: HFlowContainer
 
+## Builds the UI, connects to SurvivalTechSystem and GameManager so it refreshes when state or resources change.
 func _ready() -> void:
 	layer = LAYER_IDLE
 	add_to_group("survival_tech_ui")
@@ -58,10 +77,12 @@ func _ready() -> void:
 	GameManager.resources_changed.connect(_on_resources_changed)
 	_refresh_all()
 
+## Refreshes the open panel when the player's resources change.
 func _on_resources_changed() -> void:
 	if _craft_panel.visible or _tech_panel.visible:
 		_refresh_all()
 
+## Keyboard shortcuts: [C] crafting, [T] technology, Esc closes both, F8/F9 debug (only when SurvivalTechSystem.is_debug()).
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var sys := _get_sys()
@@ -82,9 +103,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				if sys != null and sys.has_method("is_debug") and sys.is_debug():
 					sys.debug_force_upgrade_era()
 
+## True while the crafting or tech window is showing (others use this to block world input).
 func is_panel_open() -> bool:
 	return _craft_panel.visible or _tech_panel.visible
 
+## Opens or closes the crafting window (closing the tech window if it opens).
 func toggle_craft_mode() -> void:
 	_craft_panel.visible = not _craft_panel.visible
 	if _craft_panel.visible:
@@ -92,6 +115,7 @@ func toggle_craft_mode() -> void:
 	_sync_layer()
 	_refresh_all()
 
+## Opens or closes the technology window (closing the crafting window if it opens).
 func toggle_tech_mode() -> void:
 	_tech_panel.visible = not _tech_panel.visible
 	if _tech_panel.visible:
@@ -106,6 +130,7 @@ func _sync_layer() -> void:
 # ==============================================================================
 # BUILD
 # ==============================================================================
+## A rounded panel StyleBoxFlat with [param bg] fill, [param border] outline of [param bw] px and corner [param radius].
 func _style(bg: Color, border: Color, radius: int = 8, bw: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -118,7 +143,7 @@ func _style(bg: Color, border: Color, radius: int = 8, bw: int = 2) -> StyleBoxF
 	sb.content_margin_bottom = 6
 	return sb
 
-## Tooltip bawaan Godot memakai font besar; theme ini mengecilkannya untuk semua kontrol di bawah panel.
+## Theme that shrinks Godot's default tooltip (small font, dark box); applied to the panels so tooltips do not cover the tree.
 func _compact_tooltip_theme() -> Theme:
 	var th := Theme.new()
 	var sb := StyleBoxFlat.new()
@@ -135,6 +160,7 @@ func _compact_tooltip_theme() -> Theme:
 	th.set_color("font_color", "TooltipLabel", Color("#e5e7eb"))
 	return th
 
+## Centres [param c] on screen, 14 px below the middle so the top bar stays visible.
 func _center(c: Control) -> void:
 	c.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	c.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -142,6 +168,7 @@ func _center(c: Control) -> void:
 	c.offset_top += 14.0
 	c.offset_bottom += 14.0
 
+## A Label with a black outline in [param color] and [param size]; used for the bottom bar text.
 func _outlined_label(color: Color, size: int = 13) -> Label:
 	var l := Label.new()
 	l.add_theme_color_override("font_color", color)
@@ -150,6 +177,7 @@ func _outlined_label(color: Color, size: int = 13) -> Label:
 	l.add_theme_font_size_override("font_size", size)
 	return l
 
+## Makes a vertical scroll area; returns the inner VBoxContainer (the ScrollContainer itself is stored in its "scroll" meta).
 func _make_scroll() -> VBoxContainer:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -161,8 +189,9 @@ func _make_scroll() -> VBoxContainer:
 	vb.set_meta("scroll", sc)
 	return vb
 
+## Creates every control: bottom bar, toast, crafting window (tabs) and technology window (tree, era panel, debug row).
 func _build_ui() -> void:
-	# ---------- Bilah bawah ----------
+	# ---------- Bottom bar ----------
 	var bar := HBoxContainer.new()
 	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.offset_left = 16
@@ -212,7 +241,7 @@ func _build_ui() -> void:
 
 	var tooltip_theme: Theme = _compact_tooltip_theme()
 
-	# ---------- Panel Crafting ----------
+	# ---------- Crafting panel ----------
 	_craft_panel = PanelContainer.new()
 	_craft_panel.custom_minimum_size = Vector2(560, 350)
 	_craft_panel.add_theme_stylebox_override("panel", _style(C_PANEL, C_CRAFT, 10, 3))
@@ -240,7 +269,7 @@ func _build_ui() -> void:
 		sc.name = str(pair[1])
 		_craft_tabs.add_child(sc)
 		_craft_lists[str(pair[0])] = vb
-	# Dihubungkan setelah semua tab ada; tab baru dibangun saat dibuka
+	# Connected after all tabs exist; a tab is built when it is opened.
 	_craft_tabs.tab_changed.connect(func(_i: int) -> void:
 		if _craft_panel.visible:
 			_refresh_all()
@@ -252,12 +281,12 @@ func _build_ui() -> void:
 	c_hint.modulate = Color(1, 1, 1, 0.65)
 	c_vbox.add_child(c_hint)
 
-	# ---------- Panel Teknologi ----------
+	# ---------- Technology panel ----------
 	_tech_panel = PanelContainer.new()
 	_tech_panel.add_theme_stylebox_override("panel", _style(C_PANEL, C_TECH, 10, 3))
 	_tech_panel.theme = tooltip_theme
 	_tech_panel.visible = false
-	# Menempel di atas layar (pohon cukup tinggi); bilah bawah tetap terlihat.
+	# Docked to the top of the screen (the tree is tall); the bottom bar stays visible.
 	_tech_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_tech_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_tech_panel.grow_vertical = Control.GROW_DIRECTION_END
@@ -269,7 +298,7 @@ func _build_ui() -> void:
 	t_vbox.add_theme_constant_override("separation", 4)
 	_tech_panel.add_child(t_vbox)
 
-	# Satu baris: judul + zaman + legenda; tombol 🐞 di ujung kanan (hanya build debug)
+	# One row: title + era + legend; the Debug button sits at the right end (debug builds only).
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 6)
 	t_vbox.add_child(title_row)
@@ -299,7 +328,7 @@ func _build_ui() -> void:
 	_tech_tree.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	t_vbox.add_child(_tech_tree)
 
-	# Panel naik zaman ringkas: syarat riset sekali, dua jalur sebagai kartu bersisian
+	# Compact era-advance panel: research gates once, the two roads as side-by-side cards. Presses go to SurvivalTechSystem.upgrade_era().
 	_roads_panel = EraRoadsPanel.new()
 	_roads_panel.upgrade_requested.connect(func(path: String) -> void:
 		var s := _get_sys()
@@ -313,6 +342,7 @@ func _build_ui() -> void:
 	_debug_box.add_theme_constant_override("v_separation", 4)
 	_debug_box.visible = false
 	t_vbox.add_child(_debug_box)
+	# [button text, SurvivalTechSystem method it calls]
 	var debug_defs: Array = [
 		["Buka Semua Tech [F8]", "debug_unlock_all_techs"],
 		["Naik Zaman Gratis [F9]", "debug_force_upgrade_era"],
@@ -336,13 +366,15 @@ func _build_ui() -> void:
 		)
 		_debug_box.add_child(b)
 
-	# Toast di atas semua panel supaya alasan "tidak bisa diteliti" tetap terbaca.
+	# Keep the toast above every panel so the reason a tech cannot be researched stays readable.
 	move_child(_toast_label, get_child_count() - 1)
 
 # ==============================================================================
 # ROW HELPER
 # ==============================================================================
-# buttons: Array of {text, disabled, cb (Callable, opsional)}
+## Builds one list row: optional [param icon], [param info_text], and a column of buttons.
+## [param buttons] is an Array of {text, disabled, cb (Callable, optional)}. [param dim] greys the row (locked);
+## [param tip] is the hover tooltip with the full details. Returns the row.
 func _row(info_text: String, buttons: Array, dim: bool = false, icon: Texture2D = null, tip: String = "") -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _style(C_ROW_LOCK if dim else C_ROW, C_LINE, 6, 1))
@@ -413,11 +445,13 @@ func _era_header(era_idx: int) -> Control:
 	wrap.add_child(rule)
 	return wrap
 
+## Removes and frees every child of [param box].
 func _clear(box: Control) -> void:
 	for ch in box.get_children():
 		box.remove_child(ch)
 		ch.queue_free()
 
+## A small, faded wrapped label with [param txt], used for tab hints and empty messages.
 func _hint_label(txt: String) -> Label:
 	var l := Label.new()
 	l.text = txt
@@ -430,6 +464,7 @@ func _hint_label(txt: String) -> Label:
 # ==============================================================================
 # REFRESH
 # ==============================================================================
+## Updates the bottom bar and rebuilds whichever window is open; shows a setup problem instead if _diagnose() finds one.
 func _refresh_all() -> void:
 	var problem: String = _diagnose()
 	if problem != "":
@@ -443,7 +478,7 @@ func _refresh_all() -> void:
 	if _tech_panel.visible:
 		_refresh_tech(sys)
 
-# Hanya tab yang sedang terbuka yang dibangun ulang.
+## Rebuilds only the crafting tab that is currently open (see [constant CRAFT_TAB_KEYS]).
 func _refresh_craft(sys: Node) -> void:
 	match CRAFT_TAB_KEYS[clampi(_craft_tabs.current_tab, 0, CRAFT_TAB_KEYS.size() - 1)]:
 		"tools":
@@ -455,10 +490,12 @@ func _refresh_craft(sys: Node) -> void:
 		"buildings":
 			_fill_buildings_tab(sys)
 
+## Fills the [param key] tab with recipes of the categories [param cats], grouped per era up to the current one, under the hint [param hint].
 func _fill_craft_tab(sys: Node, key: String, cats: Array, hint: String) -> void:
 	var box: VBoxContainer = _craft_lists[key]
 	_clear(box)
 	box.add_child(_hint_label(hint))
+	# Count of recipes shown, to display a message when there are none.
 	var shown: int = 0
 	# Recipes grouped by the era they belong to, a divider per era
 	for era in range(int(sys.current_era) + 1):
@@ -501,6 +538,7 @@ func _add_recipe_row(box: VBoxContainer, sys: Node, r: Dictionary) -> void:
 		btns.append({"text": "Buat" if chk["ok"] else str(chk["reason"]), "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
 	box.add_child(_row(info, btns, false, icon, tip))
 
+## Fills the buildings tab with every building up to the current era, sorted by era then id, showing cost, kind and lock status (GameManager.buildings).
 func _fill_buildings_tab(sys: Node) -> void:
 	var box: VBoxContainer = _craft_lists["buildings"]
 	_clear(box)
@@ -521,6 +559,7 @@ func _fill_buildings_tab(sys: Node) -> void:
 		var kind: String = "Rumah" if str(b.get("kategori", "")) == "rumah" else "Fasilitas"
 		box.add_child(_row("%s  (%s)\n%s • %s" % [b.get("nama", b_id), _format_cost(b.get("cost", {})), kind, status], [], locked))
 
+## Rebuilds the technology window: header text, tree and era panel, and shows the debug row in debug builds.
 func _refresh_tech(sys: Node) -> void:
 	_tech_header.modulate = Color.WHITE
 	_tech_header.text = "TEKNOLOGI — %s     ★ syarat naik zaman     [T]/[Esc] tutup" % sys.get_era_name(sys.current_era)
@@ -539,12 +578,14 @@ func _refresh_tech(sys: Node) -> void:
 # ==============================================================================
 # UTIL
 # ==============================================================================
+## Formats a cost dictionary {resource: amount} as '10 Kayu, 5 Batu'.
 func _format_cost(cost: Dictionary) -> String:
 	var parts: Array[String] = []
 	for k in cost.keys():
 		parts.append("%d %s" % [int(cost[k]), str(k).capitalize()])
 	return ", ".join(parts)
 
+## Shows [param msg] in colour [param col] for about 3 seconds (a new message restarts the timer).
 func _show_toast(msg: String, col: Color) -> void:
 	_toast_label.text = msg
 	_toast_label.modulate = col
@@ -555,13 +596,16 @@ func _show_toast(msg: String, col: Color) -> void:
 	_toast_tween.tween_interval(3.2)
 	_toast_tween.tween_callback(func() -> void: _toast_label.visible = false)
 
+## Cached SurvivalTechSystem node, found by _get_sys().
 var _sys_cache: Node = null
 
+## Fallback script locations used by _spawn_system() when SurvivalTechSystem is not registered as an autoload.
 const SYSTEM_SCRIPT_PATHS: Array[String] = [
 	"res://autoload/survival_tech_system.gd", "res://scripts/survival_tech_system.gd",
 	"res://systems/survival_tech_system.gd", "res://survival_tech_system.gd"
 ]
 
+## The SurvivalTechSystem node: the autoload, else a node in group "survival_tech_system", else one created by _spawn_system(). Cached.
 func _get_sys() -> Node:
 	if is_instance_valid(_sys_cache):
 		return _sys_cache
@@ -573,8 +617,8 @@ func _get_sys() -> Node:
 	_sys_cache = n
 	return n
 
-# Jika SurvivalTechSystem belum terdaftar sebagai Autoload, buat otomatis dari file skripnya
-# (dicari di folder yang sama dengan UI ini, lalu path umum). Tetap disarankan memakai Autoload.
+## Last resort when the autoload is missing: creates a SurvivalTechSystem node from its script (same folder first, then SYSTEM_SCRIPT_PATHS) and warns.
+## Returns null if no script is found.
 func _spawn_system() -> Node:
 	var candidates: Array[String] = []
 	var my_script: Script = get_script()
@@ -591,7 +635,7 @@ func _spawn_system() -> Node:
 			return node
 	return null
 
-# Mengembalikan "" jika semua siap, selain itu penjelasan masalahnya (ditampilkan di panel).
+## Checks that GameManager and SurvivalTechSystem have the functions this UI needs. Returns "" when all is fine, else the player-facing problem text.
 func _diagnose() -> String:
 	if not GameManager.has_method("has_resources") or not GameManager.has_method("get_building_lock_reason"):
 		return "game_manager.gd masih versi LAMA. Ganti dengan game_manager.gd terbaru (butuh has_resources, spend_resource, get_building_lock_reason)."
@@ -602,6 +646,7 @@ func _diagnose() -> String:
 		return "survival_tech_system.gd masih versi LAMA. Ganti dengan survival_tech_system.gd terbaru, lalu jalankan ulang game."
 	return ""
 
+## Shows [param msg] in red in the tech header and in every crafting tab, hiding the tree, era panel and debug row.
 func _show_problem(msg: String) -> void:
 	var col := Color("#f87171")
 	_tech_header.text = "" + msg

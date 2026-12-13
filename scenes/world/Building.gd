@@ -1,28 +1,54 @@
 extends StaticBody2D
+## A building in the world (tent, campfire, house, market, statue, ...): picks its sprite and collision by [member building_id], animates the campfire,
+## fades walls so the player stays visible behind big buildings, lets the player climb stairs onto decks, and handles [E] to claim a tent or open a market.
+##
+## Runs as: set_script on a StaticBody2D created in code (GameManager.gd placement, VillageDiplomacyManager.gd village layout, WorldEnvironment.gd, hud.gd build ghost);
+##          [member building_id] is set before it enters the tree.
+## Uses: PixelArtFactory (sprites, building plans, campfire frames), CityArt (statue art, collision sizes), GameManager (claim_home_tent, is_claimed_home_tent,
+##       is_dead, home_tent_changed), Chief.gd (set_elevation, enter_deck, leave_deck, elevation), hud.gd (open_market).
+## Used by: GameManager.gd, VillageDiplomacyManager.gd, WorldEnvironment.gd, hud.gd (they spawn it).
+## Add here: per-building visuals, collision sizes, interaction prompts, stairs/deck behaviour.
+## Not here: costs and construction progress -> BuildSlot.gd / build_pad.gd; sprite drawing -> PixelArtFactory.gd / CityArt.gd; trading UI -> hud.gd.
 
+
+## Which building this is; key into PixelArtFactory.get_sprite(), BUILDING_SHAPES and building plans.
 @export var building_id: String = "tenda_purba"
 
+## Main body sprite (found as child "Sprite2D" or created in _ready()).
 var sprite: Sprite2D
+## Roof layer of a stair/deck building; drawn above the player and faded when the player is on the deck.
 var roof_sprite: Sprite2D
+## Collision shape for the building body (found or created in _ready()).
 var collision: CollisionShape2D
+## Deck fence body on physics layer 2; only affects the player while up on a deck.
 var rails: StaticBody2D
+## Campfire animation frames (PixelArtFactory.get_campfire_frames()).
 var anim_frames: Array[Texture2D] = []
+## Index of the campfire frame currently shown.
 var anim_index: int = 0
+## Seconds since the campfire frame last changed.
 var anim_timer: float = 0.0
+## Label "[E] ..." shown when the player is close enough to interact (tent claim or market).
 var claim_prompt_lbl: Label
+## Label "home" badge shown above a tent claimed as the player's home.
 var home_badge_lbl: Label
+## True while the player is within interaction range of this tent or market.
 var _is_player_near_tent: bool = false
+## Cached first node of group "player" (looked up lazily).
 var _cached_player: Node2D
 
-# Bangunan ber-tangga (rumah_panggung, rumah_joglo, rumah_bangsawan, benteng_desa, lumbung_desa)
-# membaca rencananya dari PixelArtFactory.BUILDING_PLAN.
+## Layout (stair buildings: rumah_panggung, rumah_joglo, rumah_bangsawan, benteng_desa, lumbung_desa) from PixelArtFactory.get_building_plan(): keys "foot" (ground rects), "stair" (x, half_w, run, rise), "deck" (Rect2). Empty for ordinary buildings.
 var plan: Dictionary = {}
+## True while the player stands on the deck of a stair building.
 var _on_deck: bool = false
+## True while the player is climbing the stairs.
 var _on_stair: bool = false
+## Current roof opacity 0..1, eased toward its target in _process.
 var _roof_alpha: float = 1.0
-var _xray_targets: Array = []   # tiap elemen: [Sprite2D, ShaderMaterial]
+## Sprites with an x-ray material; each element is [Sprite2D, ShaderMaterial].
+var _xray_targets: Array = []
 
-# Ukuran collision (px) bangunan tanpa tangga. Id yang tidak tercantum memakai 40x22.
+## Collision size (px) of buildings without stairs; ids not listed fall back to CityArt.SHAPE, then 40x22.
 const BUILDING_SHAPES := {
 	"rumah_purba": Vector2(92, 36),
 	"gubuk_kayu": Vector2(84, 34),
@@ -31,6 +57,8 @@ const BUILDING_SHAPES := {
 	"bengkel_batu_hitam": Vector2(88, 34)
 }
 
+## Canvas shader that cuts a dithered, semi-transparent hole around the player's position so the player stays visible behind big buildings.
+## Uniforms are set per sprite in _process (tex_size, hole_center_px, hole_radius in texels, active 0/1).
 const BUILDING_XRAY_SHADER := """
 shader_type canvas_item;
 
@@ -53,9 +81,12 @@ void fragment() {
 }
 """
 
+## Joins group "buildings", finds or creates the sprite/collision children, adds tent labels, then builds the visuals.
 func _ready() -> void:
+	# Group used by other systems to find all buildings.
 	add_to_group("buildings")
 
+	# Reuse a Sprite2D child from the scene if there is one, otherwise create it.
 	sprite = get_node_or_null("Sprite2D")
 	if not sprite:
 		sprite = Sprite2D.new()
@@ -63,16 +94,18 @@ func _ready() -> void:
 		add_child(sprite)
 	if sprite and sprite.texture == null:
 		sprite.texture = PixelArtFactory.get_sprite("tenda_purba")
-	# Tint hangat hanya untuk tenda; bangunan lain memakai warna aslinya
+	# Warm tint only for the tent; other buildings keep their original colours.
 	if building_id == "tenda_purba":
 		sprite.modulate = Color(0.92, 0.85, 0.72, 1.0)
 
+	# Tents are claimable as the player's home: add the badge and the prompt labels.
 	if building_id == "tenda_purba":
 		home_badge_lbl = Label.new()
 		home_badge_lbl.text = "Tempat Tinggal"
 		home_badge_lbl.position = Vector2(-52, -138)
 		home_badge_lbl.add_theme_font_size_override("font_size", 11)
 		home_badge_lbl.add_theme_color_override("font_color", Color("#fde047"))
+		# -> GameManager.gd: whether this tent is the claimed home.
 		home_badge_lbl.visible = GameManager.is_claimed_home_tent(global_position)
 		add_child(home_badge_lbl)
 
@@ -84,9 +117,11 @@ func _ready() -> void:
 		claim_prompt_lbl.visible = false
 		add_child(claim_prompt_lbl)
 
+		# -> GameManager.gd: refresh the badge when the claimed home changes.
 		if GameManager.has_signal("home_tent_changed"):
 			GameManager.home_tent_changed.connect(_on_home_tent_changed)
 
+	# Same for the collision shape.
 	collision = get_node_or_null("CollisionShape2D")
 	if not collision:
 		collision = CollisionShape2D.new()
@@ -95,15 +130,19 @@ func _ready() -> void:
 
 	_setup_building_visuals()
 
+## When the building is removed (e.g. its chunk unloads) while the player is on its deck, put the player back on the ground.
 func _exit_tree() -> void:
-	# Bangunan dibuang (mis. chunk di-unload) saat Chief masih di dek: kembalikan ke tanah
+	# Building freed while the player is on the deck: return the player to the ground.
 	if _on_deck or _on_stair:
 		var p: Node = get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+		# -> Chief.gd: leave_deck / set_elevation release the player from the deck.
 		if p != null and p.has_method("leave_deck"):
 			p.leave_deck(self)
 			p.set_elevation(0.0, false)
 
+## Picks art, collision size and process mode for [member building_id]. Stair buildings are delegated to [method _setup_planned_building].
 func _setup_building_visuals() -> void:
+	# -> PixelArtFactory.gd: non-empty plan means a stair/deck building.
 	plan = PixelArtFactory.get_building_plan(building_id)
 	if not plan.is_empty():
 		_setup_planned_building()
@@ -111,6 +150,7 @@ func _setup_building_visuals() -> void:
 
 	var shape := RectangleShape2D.new()
 
+	# Campfire: animated frames, small collider, needs _process for the animation.
 	if building_id == "api_unggun":
 		anim_frames = PixelArtFactory.get_campfire_frames()
 		sprite.texture = anim_frames[0]
@@ -122,14 +162,17 @@ func _setup_building_visuals() -> void:
 		set_physics_process(false)
 		return
 
+	# Everything else: static sprite from the factory.
 	sprite.texture = PixelArtFactory.get_sprite(building_id)
 	if building_id == "patung":
 		# each statue has its own subject: pose and stone come from its variant
 		sprite.texture = CityArt.building("patung", int(get_meta("variant", absi(int(global_position.x) * 7 + int(global_position.y) * 13))))
 	if sprite.texture:
+		# Tents sit a bit higher on the ground than other buildings (world px above the sprite bottom).
 		var bottom_pad: float = 16.0 if building_id == "tenda_purba" else 8.0
 		_fit_art(sprite, Vector2(0, bottom_pad), true)
 
+	# Collision and process mode per type: tent (x-ray + claim prompt), berry field (walkable, no collision), others (size from tables).
 	if building_id == "tenda_purba":
 		shape.size = Vector2(116, 36)
 		collision.position = Vector2(0, -14)
@@ -144,7 +187,7 @@ func _setup_building_visuals() -> void:
 		var sz: Vector2 = BUILDING_SHAPES.get(building_id, CityArt.SHAPE.get(building_id, Vector2(40, 22)))
 		shape.size = sz
 		collision.position = Vector2(0, -sz.y * 0.3)
-		# Bangunan besar: x-ray agar Chief tetap terlihat saat berjalan di belakangnya
+		# Big buildings get the x-ray hole so the player stays visible when walking behind them.
 		if sprite.texture and float(sprite.texture.get_height()) * sprite.scale.y >= 64.0:
 			_attach_xray_shader(sprite)
 			set_process(true)
@@ -154,14 +197,12 @@ func _setup_building_visuals() -> void:
 	collision.shape = shape
 	set_physics_process(false)
 
-# ==============================================================================
-# BANGUNAN BER-TANGGA / BER-DEK
-# ==============================================================================
+## Sets up a stair/deck building: ground-level body from the plan's footprint, side blockers by the stairs, roof layer, deck fence and x-ray shaders.
 func _setup_planned_building() -> void:
 	sprite.texture = PixelArtFactory.get_sprite(building_id)
 	_fit_art(sprite, Vector2(0, 8.0), true)
 
-	# Lapisan atap: selalu di atas Chief, memudar saat Chief berada di dek
+	# Roof layer: always above the player, fades when the player is on the deck.
 	roof_sprite = Sprite2D.new()
 	roof_sprite.name = "RoofSprite"
 	roof_sprite.texture = PixelArtFactory.get_sprite(building_id + "_atap")
@@ -170,13 +211,13 @@ func _setup_planned_building() -> void:
 	roof_sprite.z_index = 6
 	add_child(roof_sprite)
 
-	# Tubuh bangunan di level tanah (tidak bisa ditembus dari samping/belakang)
+	# Body at ground level: cannot be walked through from the sides or back.
 	collision.disabled = true
 	var foot: Array = plan["foot"]
 	for r in foot:
 		_add_rect_shape(self, r as Rect2)
 
-	# Penahan di sisi kiri-kanan tangga agar Chief tidak melompat ke samping saat naik
+	# Blockers on both sides of the stairs so the player cannot jump sideways while climbing.
 	var st: Dictionary = plan["stair"]
 	var sx: float = float(st["x"])
 	var hw: float = float(st["half_w"])
@@ -190,6 +231,7 @@ func _setup_planned_building() -> void:
 	set_process(true)
 	set_physics_process(true)
 
+## Adds a rectangle collider covering [param r] (in [param parent]'s local px) as a child of [param parent].
 func _add_rect_shape(parent: Node, r: Rect2) -> void:
 	var cs := CollisionShape2D.new()
 	var sh := RectangleShape2D.new()
@@ -198,7 +240,7 @@ func _add_rect_shape(parent: Node, r: Rect2) -> void:
 	cs.position = r.position + r.size * 0.5
 	parent.add_child(cs)
 
-# Pagar dek di layer fisika 2: hanya aktif untuk Chief saat berada di atas dek
+## Builds the invisible fence around the deck (physics layer 2) leaving the stair opening free.
 func _build_rails() -> void:
 	rails = StaticBody2D.new()
 	rails.name = "Rails"
@@ -222,7 +264,9 @@ func _build_rails() -> void:
 	if r_w > 1.0:
 		_add_rect_shape(rails, Rect2(r_x, fy, r_w, t))
 
+## Stair/deck logic: derives the player's elevation from where it stands relative to the stairs and deck (only for buildings with a plan).
 func _physics_process(_delta: float) -> void:
+	# Only stair buildings need this.
 	if plan.is_empty():
 		return
 	if not is_instance_valid(_cached_player):
@@ -230,9 +274,11 @@ func _physics_process(_delta: float) -> void:
 	var p: Node2D = _cached_player
 	if p == null or not p.has_method("set_elevation"):
 		return
+	# Skip when the player is far away and not on this building.
 	if global_position.distance_to(p.global_position) > 420.0 and not _on_deck and not _on_stair:
 		return
 
+	# Stair geometry in local px: x position, half width, run (length) and rise (height).
 	var st: Dictionary = plan["stair"]
 	var sx: float = float(st["x"])
 	var hw: float = float(st["half_w"])
@@ -241,6 +287,7 @@ func _physics_process(_delta: float) -> void:
 	var lp: Vector2 = to_local(p.global_position)
 	var in_col: bool = absf(lp.x - sx) <= hw + 2.0
 
+	# Player is on the deck: leave when out of bounds/dead (full reset) or when stepping back onto the stairs.
 	if _on_deck:
 		var d: Rect2 = plan["deck"]
 		var lost: bool = GameManager.is_dead or not d.grow(48.0).has_point(lp)
@@ -249,28 +296,32 @@ func _physics_process(_delta: float) -> void:
 		elif in_col and lp.y >= -run + 14.0:
 			_leave_deck(p, false)
 		else:
+			# -> Chief.gd: set_elevation lifts the player sprite by [rise] px.
 			p.set_elevation(rise, true)
 	else:
+		# On the ground: entering the stairs raises the player proportionally; reaching the top puts it on the deck.
 		if in_col and lp.y <= 4.0 and lp.y >= -run - 2.0:
 			var prog: float = clampf(-lp.y / run, 0.0, 1.0)
 			_on_stair = true
 			p.set_elevation(rise * prog, true)
 			if lp.y <= -run + 8.0:
 				_on_deck = true
+				# -> Chief.gd: enter_deck makes the deck fence solid for the player.
 				p.enter_deck(self)
 				p.set_elevation(rise, true)
 		elif _on_stair:
 			_on_stair = false
 			p.set_elevation(0.0, false)
 
+## Takes the player off the deck. [param p] is the player; with [param full_reset] it is also set back to ground level.
 func _leave_deck(p: Node2D, full_reset: bool) -> void:
 	_on_deck = false
+	# -> Chief.gd: leave_deck removes the fence collision for the player.
 	p.leave_deck(self)
 	if full_reset:
 		_on_stair = false
 		p.set_elevation(0.0, false)
 
-# ==============================================================================
 ## Shows [param spr]'s texture at world size: scale 1/art_scale, offset given in world pixels.
 ## With [param from_bottom], [param world_offset].y is the pad above the texture's bottom edge.
 func _fit_art(spr: Sprite2D, world_offset: Vector2, from_bottom: bool = false) -> void:
@@ -281,6 +332,7 @@ func _fit_art(spr: Sprite2D, world_offset: Vector2, from_bottom: bool = false) -
 		off.y = -float(spr.texture.get_height()) * 0.5 + world_offset.y * art
 	spr.offset = off
 
+## Gives [param spr] an x-ray ShaderMaterial (BUILDING_XRAY_SHADER) and registers it in _xray_targets for _process.
 func _attach_xray_shader(spr: Sprite2D) -> void:
 	if not spr or not spr.texture:
 		return
@@ -294,8 +346,9 @@ func _attach_xray_shader(spr: Sprite2D) -> void:
 	spr.material = mat
 	_xray_targets.append([spr, mat])
 
+## Per-frame: campfire animation, roof fade, x-ray hole around the player, market prompt and tent claim prompt.
 func _process(delta: float) -> void:
-	# 1. Animasi 6-frame untuk Api Unggun
+	# 1. Campfire: 6-frame animation.
 	if building_id == "api_unggun" and anim_frames.size() > 0:
 		anim_timer += delta
 		if anim_timer >= 0.11:
@@ -307,7 +360,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_cached_player):
 		_cached_player = get_tree().get_first_node_in_group("player") as Node2D
 
-	# 2. Atap memudar saat Chief naik ke dek / tangga
+	# 2. Roof fades when the player climbs onto the deck or stairs.
 	if roof_sprite:
 		var target: float = 1.0
 		if _on_deck:
@@ -317,8 +370,9 @@ func _process(delta: float) -> void:
 		_roof_alpha = lerpf(_roof_alpha, target, clampf(delta * 8.0, 0.0, 1.0))
 		roof_sprite.modulate.a = _roof_alpha
 
-	# 3. Lingkaran transparansi jika Chief berjalan di belakang bangunan besar
+	# 3. Transparent circle when the player walks behind a big building.
 	if not _xray_targets.is_empty() and is_instance_valid(_cached_player):
+		# Player elevation (px above ground) so the hole follows the player's torso.
 		var elev: float = 0.0
 		var ev: Variant = _cached_player.get("elevation")
 		if ev != null:
@@ -341,7 +395,7 @@ func _process(delta: float) -> void:
 			else:
 				mat.set_shader_parameter("active", 0.0)
 
-	# a market: [E] to trade when the player stands at its stalls
+	# Market: shows the [E] trade prompt when the player is at its stalls.
 	if building_id == "pasar" and is_instance_valid(_cached_player):
 		var near_market: bool = global_position.distance_to(_cached_player.global_position) <= 130.0
 		if near_market and claim_prompt_lbl == null:
@@ -355,7 +409,7 @@ func _process(delta: float) -> void:
 			claim_prompt_lbl.visible = near_market
 		_is_player_near_tent = near_market
 
-	# 4. Klaim tenda sebagai tempat tinggal
+	# 4. Tent: shows the claim prompt, or the home badge once claimed.
 	if building_id == "tenda_purba" and is_instance_valid(_cached_player):
 		var dist_tent: float = global_position.distance_to(_cached_player.global_position)
 		var is_claimed: bool = GameManager.is_claimed_home_tent(global_position)
@@ -365,6 +419,7 @@ func _process(delta: float) -> void:
 		if claim_prompt_lbl:
 			claim_prompt_lbl.visible = (_is_player_near_tent and not is_claimed)
 
+## E key: opens the market (-> hud.gd open_market) or claims this tent as home (-> GameManager.gd claim_home_tent) when the player is near.
 func _unhandled_input(event: InputEvent) -> void:
 	if building_id == "pasar" and _is_player_near_tent and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
 		var hud: Node = get_tree().get_first_node_in_group("hud")
@@ -379,6 +434,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			GameManager.claim_home_tent(global_position)
 			get_viewport().set_input_as_handled()
 
+## GameManager.home_tent_changed callback: refreshes the home badge.
 func _on_home_tent_changed(_has_home: bool, _pos: Vector2) -> void:
 	if is_instance_valid(home_badge_lbl):
 		home_badge_lbl.visible = GameManager.is_claimed_home_tent(global_position)

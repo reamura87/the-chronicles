@@ -1,6 +1,18 @@
 class_name CharacterComposer
 extends RefCounted
 ## Composes the organic, painterly dialogue portrait from a villager's appearance dict.
+##
+## Runs as: static-style helper class (RefCounted), instanced by NPCPortraitGenerator.gd
+##          (autoload) and PixelArtFactory.gd (close-up villager sprite).
+## Uses: FaceRenderer / HairRenderer / ClothingRenderer (the three layer painters),
+##       OrganicPathRenderer (SVG-like path rasterizer), PainterlyShadingRenderer (colour
+##       ramps, soft light), PixelArtFactory (palette + face parameters via [param source]).
+## Used by: NPCPortraitGenerator.gd (dialogue / HUD / info-card portrait), PixelArtFactory.gd.
+## Add here: layer order, pose, global lighting, anything that changes how the whole
+##           portrait is assembled.
+## Not here: face shapes -> face_renderer.gd; hair -> hair_renderer.gd; clothes and body ->
+##           clothing_renderer.gd; expression values -> face_expression_model.gd; caching
+##           and texture handling -> autoload/NPCPortraitGenerator.gd.
 ## Each villager also gets traits (eye, lip and face-age type; head turn and tilt; neck
 ## length; body lean) from FaceRenderer.pick_traits, so no two share one face or pose.
 ## It resolves the appearance exactly as the world sprite does (same keys, same defaults,
@@ -15,32 +27,52 @@ extends RefCounted
 ## Story 012 (design/game-brief.md Features item 10).
 
 ## Canvas size in SVG units; the raster is this size at scale 1.
+## Canvas width in SVG units (px at scale 1).
 const CANVAS_W: float = 240.0
+## Canvas height in SVG units (px at scale 1).
 const CANVAS_H: float = 300.0
 ## Material colours the sprite keeps out of get_appearance_colors (same values).
+## Leather colour (belts, straps).
 const LEATHER: Color = Color("#5c3a21")
+## Rope colour.
 const ROPE: Color = Color("#a08052")
+## Bone colour (necklaces, charms).
 const BONE: Color = Color("#e8dcc0")
+## Cape colour in the late era (era 3).
 const CAPE_LATE: Color = Color("#991b1b")
+## Cape colour in earlier eras.
 const CAPE_EARLY: Color = Color("#78350f")
 ## Global light over the whole figure: warm key light and cool shade colours, strengths,
 ## and the resolution of that soft pass.
+## Warm key-light colour (upper left).
 const GLOBAL_WARM: Color = Color("#ffdcae")
+## Cool shade colour (lower right and bottom).
 const GLOBAL_COOL: Color = Color("#1f2a44")
+## Warm light opacity, 0..1.
 const GLOBAL_WARM_STRENGTH: float = 0.36
+## Cool shade opacity, 0..1.
 const GLOBAL_COOL_STRENGTH: float = 0.62
+## Resolution factor of the soft global-light pass (lower = softer, cheaper).
 const GLOBAL_LIGHT_RES: float = 0.12
 ## Edge sharpness per part (resolution of its crisp layers): the face is the focus and
 ## stays sharp; hair and clothes are softened like paint away from the focus.
+## Crisp-layer resolution for the face, 0..1 (1 = sharpest).
 const EDGE_RES_FACE: float = 1.0
+## Crisp-layer resolution for front hair.
 const EDGE_RES_FRONT_HAIR: float = 0.7
+## Crisp-layer resolution for back hair.
 const EDGE_RES_BACK_HAIR: float = 0.55
+## Crisp-layer resolution for body and clothes.
 const EDGE_RES_BODY: float = 0.72
 ## Highest era drawn (the sprite clamps to the same range).
+## Highest era index drawn (0..3).
 const ERA_MAX: int = 3
 
+## Painter of the face, ears and blood drops.
 var face: FaceRenderer = FaceRenderer.new()
+## Painter of back and front hair.
 var hair: HairRenderer = HairRenderer.new()
+## Painter of cape, figure and garment.
 var clothing: ClothingRenderer = ClothingRenderer.new()
 
 
@@ -48,8 +80,10 @@ var clothing: ClothingRenderer = ClothingRenderer.new()
 ## gender "perempuan" or not, gaya mod 5, fitur 0-5 (default 0), tekstur from the fitur's
 ## hair texture when absent, wajah 0-3, baju 0-3, era 0-3.
 func resolve_recipe(appearance: Dictionary, era: int, source: Object) -> Dictionary:
+	# fitur = ancestry archetype 0..5; its table comes from PixelArtFactory (via source)
 	var fitur: int = clampi(int(appearance.get("fitur", 0)), 0, 5)
 	var f: Dictionary = _fitur_params(fitur, source)
+	# one flat recipe dict, read by every layer painter
 	return {
 		"female": str(appearance.get("gender", "laki")) == "perempuan",
 		"gaya": int(appearance.get("gaya", 0)) % 5,
@@ -72,24 +106,32 @@ func resolve_recipe(appearance: Dictionary, era: int, source: Object) -> Diction
 ## `moment` 0 = the person's usual face for the expression; another number is another
 ## occasion of it (FaceExpressionModel.controls).
 func render(appearance: Dictionary, era: int, expression: String, chief: bool, source: Object, scale: float = 1.0, variant: String = "", wounds: int = 0, moment: int = 0) -> Image:
+	# -> PixelArtFactory.gd (via source): same defaults as the world sprite
 	var rec: Dictionary = resolve_recipe(appearance, era, source)
+	# stable per villager: all random asymmetry derives from this
 	var seed_base: int = appearance_seed(appearance)
+	# -> organic_path_renderer.gd: the canvas all layers draw into
 	var r: OrganicPathRenderer = OrganicPathRenderer.new(CANVAS_W, CANVAS_H, seed_base)
+	# ctx is the shared context handed to every painter (recipe + renderer + palette + geometry)
 	var ctx: Dictionary = rec.duplicate()
 	ctx["r"] = r
 	ctx["s"] = PainterlyShadingRenderer.new(r)
 	ctx["chief"] = chief
 	ctx["expr"] = expression
+	# -> PixelArtFactory.gd: face-type table; ctx["e"] -> face_renderer.gd: expression values
 	ctx["w"] = _wajah_params(int(rec["wajah"]), bool(rec["female"]), source)
 	ctx["e"] = FaceRenderer.variant_params(expression, variant, seed_base, moment)
 	ctx["blink"] = 1.0 if variant == "b" else 0.0
 	ctx["gray"] = bool(ctx["w"]["gray"])
+	# -> face_renderer.gd pick_traits: eye / lip / face-age type and pose
 	ctx["traits"] = FaceRenderer.pick_traits(appearance, int(rec["fitur"]), int(rec["wajah"]), seed_base)
+	# -> PixelArtFactory.get_appearance_colors: skin, hair and cloth colours as ramps
 	_palette(ctx, appearance, int(rec["era"]), chief, source)
 	ctx["wounds"] = clampi(wounds, 0, 5)
 
 	# each layer reseeds, so an expression change never shifts another layer's wobble
 	r.rng.seed = seed_base + 1
+	# -> face_renderer.gd: face geometry; -> hair_renderer.gd: skull and fringe geometry
 	ctx["g"] = face.layout(ctx)
 	r.rng.seed = seed_base + 2
 	ctx["hair_geo"] = hair.layout(ctx)
@@ -102,29 +144,35 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	r.transform = head_xf
 	r.crisp_res = EDGE_RES_BACK_HAIR
 	r.rng.seed = seed_base + 3
+	# paint order back to front: back hair (head transform), cape, figure, garment, blood, ears, face, front hair
 	hair.draw_back(ctx)
 	r.transform = body_xf
 	r.crisp_res = EDGE_RES_BODY
 	r.rng.seed = seed_base + 4
+	# -> clothing_renderer.gd: cape, neck-and-shoulders figure, then the outfit
 	clothing.draw_cape_back(ctx)
 	r.rng.seed = seed_base + 5
 	clothing.draw_figure(ctx)
 	r.rng.seed = seed_base + 6
 	clothing.draw_garment(ctx)
+	# -> face_renderer.gd: blood drops fall on the clothes, so they come after the garment
 	if int(ctx["wounds"]) > 0:
 		r.rng.seed = seed_base + 10
 		face.draw_blood_drops(ctx, int(ctx["wounds"]) * 3)
 	r.transform = head_xf
 	r.crisp_res = EDGE_RES_FACE
 	r.rng.seed = seed_base + 7
+	# -> face_renderer.gd: ears first so the cheek overlaps their root, then the face
 	face.draw_ears(ctx)
 	r.rng.seed = seed_base + 8
 	face.draw(ctx)
 	r.crisp_res = EDGE_RES_FRONT_HAIR
 	r.rng.seed = seed_base + 9
+	# -> hair_renderer.gd: crown cap, bangs and accessories over the face
 	hair.draw_front(ctx)
 	r.crisp_res = 1.0
 	r.transform = ""
+	# one warm / cool light over the whole figure, then rasterize
 	_global_light(r)
 	return r.rasterize(scale)
 
@@ -149,10 +197,11 @@ static func appearance_seed(appearance: Dictionary) -> int:
 	return hash(s)
 
 
-# ==============================================================================
-# SHARED RECIPE
-# ==============================================================================
+## Fills [param ctx] with colour ramps (skin, hair, cloth, trim, leather, rope, bone, cape)
+## and the ear style. Colours come from [param source].get_appearance_colors (PixelArtFactory.gd);
+## missing keys fall back to defaults. Grey hair is mixed in when the face type is aged.
 func _palette(ctx: Dictionary, appearance: Dictionary, era: int, chief: bool, source: Object) -> void:
+	# -> PixelArtFactory.get_appearance_colors: dictionary of [dark, mid, hi] triples
 	var cols: Dictionary = {}
 	if source != null and source.has_method("get_appearance_colors"):
 		cols = source.call("get_appearance_colors", appearance, era, chief)
@@ -180,6 +229,8 @@ static func _mid(cols: Dictionary, key: String, fallback: Color) -> Color:
 	return fallback
 
 
+## Face-shape parameters of feature type [param idx], asked from [param source]
+## (PixelArtFactory._hm_param_fitur); neutral defaults when no source is given.
 func _fitur_params(idx: int, source: Object) -> Dictionary:
 	if source != null and source.has_method("_hm_param_fitur"):
 		return source.call("_hm_param_fitur", idx)
@@ -190,6 +241,8 @@ func _fitur_params(idx: int, source: Object) -> Dictionary:
 	}
 
 
+## Face-type parameters of [param idx] (gender [param female]), asked from [param source]
+## (PixelArtFactory._hm_param_wajah); neutral defaults when no source is given.
 func _wajah_params(idx: int, female: bool, source: Object) -> Dictionary:
 	if source != null and source.has_method("_hm_param_wajah"):
 		return source.call("_hm_param_wajah", idx, female)

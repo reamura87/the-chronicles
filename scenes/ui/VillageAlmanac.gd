@@ -3,16 +3,30 @@ extends Control
 ## The almanac of one village, opened by clicking its name in the HUD location pill:
 ## chief and house, people, founding, relation, trade, culture and religion, and the
 ## chief's family. Esc or the close button shuts it.
+##
+## Runs as: a full-screen Control created by the static open() and added under the HUD (group "hud_blocker" so
+##          other input ignores it); frees itself on close.
+## Uses: GameManager (population, era_names, character_age), Rulesets (culture/religion/tenet texts),
+##       TimeManager (current year), VillageDiplomacyManager (relation label), NpcInfoCard.gd (culture type names), UIStyle.gd (look).
+## Used by: hud.gd (opens it from the location pill).
+## Add here: new sections or rows describing a village.
+## Not here: the villager info card -> NpcInfoCard.gd; village data and diplomacy -> autoload/VillageDiplomacyManager.gd, WorldPopulation.
 
+## Display names for culture types (shared with the NPC card).
 const CULTURE_TYPE_NAMES: Dictionary = NpcInfoCard.CULTURE_TYPE_NAMES
+## Display names (player-facing) for each religion form id.
 const RELIGION_FORM_NAMES: Dictionary = {"animism": "Animisme", "ancestor_worship": "Pemujaan leluhur",
 	"nature_worship": "Pemujaan alam", "totemism": "Totemisme", "shamanism": "Perdukunan",
 	"polytheism": "Banyak dewa", "monotheism": "Satu Tuhan", "dualism": "Dualisme",
 	"pantheism": "Panteisme", "philosophy": "Filsafat"}
+## Display names (player-facing) for village size tiers.
 const TIER_NAMES: Dictionary = {"camp": "Perkemahan", "village": "Desa", "town": "Kota kecil", "city": "Kota"}
+## Display names (player-facing) for a village's specialty resource ids.
 const RESOURCE_NAMES: Dictionary = {"kayu": "Kayu", "makanan": "Makanan", "batu": "Batu"}
+## Size of the almanac panel in px.
 const PANEL_SIZE: Vector2 = Vector2(560, 520)
 
+## Scrollable column that _section(), _text() and _row() append to.
 var _body: VBoxContainer
 
 
@@ -27,6 +41,8 @@ static func open(parent: Node, v: Dictionary) -> VillageAlmanac:
 	return a
 
 
+## Builds the whole almanac for village record [param v] (an entry of VillageDiplomacyManager.villages):
+## dimmed backdrop, titled panel and a scrolling body of sections. Called by open().
 func _build(v: Dictionary) -> void:
 	add_to_group("village_almanac")
 	add_to_group("hud_blocker")
@@ -51,6 +67,7 @@ func _build(v: Dictionary) -> void:
 	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
 
+	# pv = the matching WorldPopulation village (id, biome, tier, chief...); empty when the village has no population record.
 	var pv: Dictionary = _pop_village(v)
 	var head := HBoxContainer.new()
 	col.add_child(head)
@@ -79,6 +96,7 @@ func _build(v: Dictionary) -> void:
 	_body.add_theme_constant_override("separation", 4)
 	scroll.add_child(_body)
 
+	# Summary section: chief (with house/dynasty), population, founding, relation and specialty.
 	var pop: WorldPopulation = GameManager.population
 	var chief: Dictionary = pop.character(str(pv.get("chief", ""))) if pop != null and not pv.is_empty() else {}
 	_section("Ringkasan")
@@ -97,6 +115,7 @@ func _build(v: Dictionary) -> void:
 	_row("Hubungan", "%s (%d/100)" % [vdm.get_relation_status_label(rel) if vdm != null else "", rel])
 	_row("Hasil khas", str(RESOURCE_NAMES.get(str(v.get("specialty", "")), str(v.get("specialty", "—")))))
 
+	# Culture and religion sections come from Rulesets.
 	var culture: Dictionary = Rulesets.culture(str(v.get("culture", "")))
 	if not culture.is_empty():
 		_section("Budaya — %s" % culture["name"])
@@ -115,6 +134,7 @@ func _build(v: Dictionary) -> void:
 			tenets.append(str(Rulesets.tenet(t).get("name", t)))
 		_row("Ajaran", ", ".join(tenets))
 
+	# The chief's family, then (for the player's home village) the player's own family.
 	if not chief.is_empty():
 		_section("Keluarga kepala desa")
 		_member(chief, "Kepala desa")
@@ -134,12 +154,14 @@ func _build(v: Dictionary) -> void:
 				_member(c, pop.kin_to_player(str(c["id"])))
 
 
+## Closes the almanac on Esc.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		queue_free()
 
 
+## Adds a row for family member [param c] (a population character) under the label [param relation]; skips empty records.
 func _member(c: Dictionary, relation: String) -> void:
 	if c.is_empty():
 		return
@@ -149,12 +171,14 @@ func _member(c: Dictionary, relation: String) -> void:
 		("wafat pada usia %d" % age) if dead else ("%d tahun" % age)])
 
 
+## Adds a gold section heading with some spacing above it.
 func _section(title: String) -> void:
 	var l := UIStyle.make_label(title, 14, UIStyle.GOLD)
 	_body.add_child(Control.new())
 	_body.add_child(l)
 
 
+## Adds a wrapped paragraph [param t] (skipped when empty).
 func _text(t: String) -> void:
 	if t == "":
 		return
@@ -163,6 +187,7 @@ func _text(t: String) -> void:
 	_body.add_child(l)
 
 
+## Adds a 'label: value' row.
 func _row(label: String, value: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -176,6 +201,7 @@ func _row(label: String, value: String) -> void:
 	_body.add_child(row)
 
 
+## The WorldPopulation record for diplomacy record [param v] (via its "vil" key), or {} if none.
 static func _pop_village(v: Dictionary) -> Dictionary:
 	var pop: WorldPopulation = GameManager.population
 	if pop == null or not v.has("vil"):
@@ -183,6 +209,7 @@ static func _pop_village(v: Dictionary) -> Dictionary:
 	return pop.villages.get(str(v["vil"]), {})
 
 
+## Years since the game's start year (from TimeManager), used for 'founded X years ago'; 0 if TimeManager is missing.
 func _years_passed() -> int:
 	var tm: Node = get_node_or_null("/root/TimeManager")
 	return int(tm.year) - TimeManager.START_YEAR if tm != null else 0

@@ -14,8 +14,18 @@ extends RefCounted
 ## An edit is a Dictionary: {"k": kind, "d": game day it was made, "w": filled with water
 ## (ditches only), "f": fertility when sown (fields only)}.
 ## Pure functions, no Node.
+##
+## Runs as: static helper class, never instanced.
+## Uses: nothing directly (Fertility supplies the irrigation meaning when callers read a wet ditch).
+## Used by: scenes/world/WorldEnvironment.gd (stores and applies edits, ripens crops), scenes/world/TerrainEditArt.gd (draws them),
+##          scenes/player/Chief.gd (the dig/till/plant actions), autoload/Rulesets.gd (loads and validates), autoload/VillageDiplomacyManager.gd.
+## Add here: new kinds of ground work and their rules (can it be done here, what it becomes, growth timing).
+## Not here: how an edit looks -> scenes/world/TerrainEditArt.gd; where edits are stored and saved -> scenes/world/WorldEnvironment.gd.
 
+## Edit kinds (ids are Indonesian, they are stored in saves): ditch, mound, field, sapling, road, fence.
 const KINDS: Array[String] = ["parit", "gundukan", "ladang", "bibit", "jalan", "pagar"]
+## Fallback rules per kind; rules.json "terrain_edits" overrides keys. label: button text (player-facing),
+## era_min: first era allowed, seed: resources spent, grow_days: days to ripen/grow, yield: food of a ripe field at fertility 1.
 const DEFAULTS: Dictionary = {
 	"parit": {"label": "Gali Parit", "era_min": 0},
 	"gundukan": {"label": "Timbun Tanah", "era_min": 0},
@@ -34,6 +44,7 @@ const STAGES: Array[String] = ["benih", "tunas", "muda", "masak"]
 
 ## The rules of [param kind], rules.json "terrain_edits" over DEFAULTS.
 static func def(kind: String, own: Variant) -> Dictionary:
+	# Start from the built-in rules, then overlay the ruleset's own keys.
 	var out: Dictionary = (DEFAULTS.get(kind, {}) as Dictionary).duplicate(true)
 	if own is Dictionary and (own as Dictionary).get(kind, null) is Dictionary:
 		for k in own[kind]:
@@ -45,6 +56,7 @@ static func def(kind: String, own: Variant) -> Dictionary:
 ## terrain code without edits, [param existing] its edit ({} for none), [param era] the
 ## doer's era.
 static func refusal(kind: String, code: int, existing: Dictionary, era: int, own: Variant) -> String:
+	# Checks run in order: unknown kind, era, terrain, then what the tile already holds.
 	if not kind in KINDS:
 		return "Tidak dikenal."
 	var d: Dictionary = def(kind, own)
@@ -53,6 +65,7 @@ static func refusal(kind: String, code: int, existing: Dictionary, era: int, own
 	if not code in WORKABLE_CODES:
 		return "Tanah di sini tidak bisa digarap." if not code in WATER_CODES else "Itu air."
 	var have: String = str(existing.get("k", ""))
+	# What may not be stacked on what: a field/sapling/fence needs an empty tile; a road may replace only a mound.
 	match kind:
 		"parit":
 			if have in ["parit", "ladang", "bibit"]:
@@ -75,6 +88,7 @@ static func apply(kind: String, existing: Dictionary, day: int, fertility: float
 	var have: String = str(existing.get("k", ""))
 	if (kind == "gundukan" and have == "parit") or (kind == "parit" and have == "gundukan") or (kind == "jalan" and have == "gundukan"):
 		return {}
+	# Fresh edit record; ditches start dry (wet_ditches() decides later), fields remember fertility at sowing.
 	var e: Dictionary = {"k": kind, "d": day}
 	if kind == "parit":
 		e["w"] = false
@@ -87,6 +101,7 @@ static func apply(kind: String, existing: Dictionary, day: int, fertility: float
 ## through other ditches, to a tile [param is_water] (Callable Vector2i -> bool, natural
 ## water only) says is water. Returns tile -> true for the wet ones.
 static func wet_ditches(ditches: Dictionary, is_water: Callable) -> Dictionary:
+	# Seed the flood fill with ditches that touch natural water.
 	var wet: Dictionary = {}
 	var queue: Array[Vector2i] = []
 	for t in ditches:
@@ -95,6 +110,7 @@ static func wet_ditches(ditches: Dictionary, is_water: Callable) -> Dictionary:
 				wet[t] = true
 				queue.append(t)
 				break
+	# Spread water from wet ditches to every ditch they touch.
 	while not queue.is_empty():
 		var t: Vector2i = queue.pop_back()
 		for n in _around(t):
@@ -153,9 +169,11 @@ static func validate(d: Variant) -> Array[String]:
 	return errs
 
 
+## Player-facing noun for [param kind], used in refusal messages.
 static func _name(kind: String) -> String:
 	return {"parit": "parit", "gundukan": "gundukan", "ladang": "ladang", "bibit": "bibit pohon", "jalan": "jalan", "pagar": "pagar"}.get(kind, kind)
 
 
+## The four neighbours of tile [param t] (no diagonals).
 static func _around(t: Vector2i) -> Array[Vector2i]:
 	return [t + Vector2i.LEFT, t + Vector2i.RIGHT, t + Vector2i.UP, t + Vector2i.DOWN]

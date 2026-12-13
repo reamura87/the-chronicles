@@ -9,7 +9,19 @@ extends RefCounted
 ##
 ## Every number comes from the ruleset's rules.json "agriculture" (DEFAULTS fill gaps).
 ## Pure functions, no Node: the world supplies distances, moisture and biome.
+##
+## Runs as: static helper class, never instanced.
+## Uses: nothing (the caller passes distances, moisture and biome name).
+## Used by: autoload/Rulesets.gd (loads and validates the settings), scenes/world/WorldEnvironment.gd (builds the fertility map),
+##          sim/world/village_growth.gd and sim/world/terrain_edits.gd (livelihood, irrigation), autoload/VillageDiplomacyManager.gd.
+## Add here: new rules about soil, water or pasture quality, and what a village lives on.
+## Not here: drawing fields -> scenes/world/WorldEnvironment.gd; ditches and dug land -> sim/world/terrain_edits.gd.
 
+## Fallback settings; rules.json "agriculture" overrides any key.
+## era_min: first era that farms/herds. scan_tiles: search radius (tiles) for water. water_reach: tiles over which water's help fades.
+## sea_credit: how much sea water counts as fresh (0..1). w_water/w_climate: weights of the two fertility terms.
+## arid_moisture/lush_moisture: moisture (0..1) where climate factor is 0 and 1. farm_min/herd_min: fertility/pasture needed.
+## pasture_dry_floor: grass left in a dry climate (0..1). biome/pasture: per-biome soil and grass multipliers.
 const DEFAULTS: Dictionary = {
 	"era_min": 2,
 	"scan_tiles": 12,

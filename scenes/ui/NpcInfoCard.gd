@@ -4,31 +4,55 @@ extends PanelContainer
 ## portrait, name, sex and age, their state, and what [E] does. Culture, religion, home
 ## village, house and family show only once the player has talked with them
 ## (GameManager.known_npcs). Nothing about a villager floats over their head.
+##
+## Runs as: a PanelContainer created with NpcInfoCard.new() and added to the HUD by hud.gd.
+## Uses: GameManager (known_npcs, population, house_of, npc_bag, character_age), Rulesets (culture/religion names),
+##       NPCPortraitGenerator autoload (portrait textures), VillagerNPC.gd (info, status_text, interact_hint, face_expression),
+##       UIStyle.gd (look).
+## Used by: hud.gd (creates it); NPCDialogueUI.gd and VillageAlmanac.gd (call npc_age() and CULTURE_TYPE_NAMES).
+## Add here: new facts shown about the nearby villager, or changes to when facts are revealed.
+## Not here: the dialogue window itself -> autoload/NPCDialogueUI.gd; the villager's data and behaviour -> scenes/world/VillagerNPC.gd.
 
 ## How often (seconds) the card looks for the nearest villager.
 const REFRESH_INTERVAL: float = 0.15
 ## Age shown for a villager who is not a world character: a stable 18 + (0..AGE_SPREAD-1).
+## Lowest age of the stable pseudo-age (see [constant AGE_SPREAD]).
 const UNKNOWN_AGE_MIN: int = 18
+## Width of the pseudo-age range in years.
 const AGE_SPREAD: int = 38
+## Card width in px.
 const CARD_WIDTH: float = 250.0
+## Portrait display size in px (width, height).
 const PORTRAIT_SIZE: Vector2 = Vector2(64, 80)
 
+## Display names (player-facing, Indonesian) for each culture type id; also used by VillageAlmanac.gd.
 const CULTURE_TYPE_NAMES: Dictionary = {"generic": "Umum", "naval": "Bahari", "lake": "Danau",
 	"river": "Sungai", "highland": "Dataran tinggi", "hunting": "Pemburu", "nomadic": "Pengembara"}
 
+## The villager the card currently describes (null = card hidden).
 var _npc: Node = null
+## Whether the card was last filled in the 'known' (talked-to or family) form, so it refills when that changes.
 var _known_shown: bool = false
+## Seconds left until the next nearest-villager search.
 var _timer: float = 0.0
+## Portrait image.
 var _portrait: TextureRect
 ## The villager the portrait shows, so a new villager never borrows the last face.
 var _portrait_of: Node = null
+## Villager name label.
 var _name: Label
+## Sex and age line.
 var _basics: Label
+## Current activity / village-chief line, refreshed each search.
 var _state: Label
+## Holds the fact rows (role, culture, religion, family...), rebuilt by _fill().
 var _details: VBoxContainer
+## Interaction hint line (what [E] does), taken from the villager.
 var _hint: Label
 
 
+## Builds the card layout (portrait and name block on top, divider, detail rows, hint) and keeps it hidden and
+## mouse-transparent, docked to the right edge of the screen.
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_stylebox_override("panel", UIStyle.panel(UIStyle.EDGE, 0.86, 12.0, 10.0))
@@ -70,16 +94,20 @@ func _ready() -> void:
 	col.add_child(_hint)
 
 
+## Every REFRESH_INTERVAL seconds finds the nearest talkable villager, refills the card when the villager or
+## their 'known' state changed, and shows or hides the card.
 func _process(delta: float) -> void:
 	_timer -= delta
 	if _timer > 0.0:
 		return
 	_timer = REFRESH_INTERVAL
+	# Nearest villager within talking range, if any.
 	var npc: Node = _nearest_npc()
 	if npc == null:
 		_npc = null
 		visible = false
 		return
+	# Known = the player has talked to them (GameManager.known_npcs) or they are the player's family.
 	var known: bool = GameManager.known_npcs.has(str(npc.get("npc_id"))) or _is_family(npc)
 	if npc != _npc or known != _known_shown:
 		_npc = npc
@@ -109,6 +137,8 @@ func _nearest_npc() -> Node:
 	return best
 
 
+## Rebuilds the detail rows for [param npc]. Unknown villagers only show their role and a hint to talk to them;
+## when [param known] is true it adds culture, religion, home village, family, relationship, house and carried items.
 func _fill(npc: Node, known: bool) -> void:
 	var info: Dictionary = npc.get("info") if npc.get("info") is Dictionary else {}
 	var female: bool = str(npc.get("gender")) == "perempuan"
@@ -128,6 +158,7 @@ func _fill(npc: Node, known: bool) -> void:
 	_add_row("Budaya", str(culture.get("name", "—")))
 	_add_row("Kepercayaan", str(religion.get("name", "—")))
 	_add_row("Asal", "Desa %s" % info["village_name"] if info.has("village_name") else "Desamu")
+	# The villager's world-population record (WorldPopulation via GameManager.population), if they have one.
 	var ch: Dictionary = GameManager.population.character(str(info.get("character_id", ""))) if GameManager.population != null else {}
 	if not ch.is_empty():
 		var pop: WorldPopulation = GameManager.population
@@ -143,9 +174,11 @@ func _fill(npc: Node, known: bool) -> void:
 			_add_row("Orang tua", ", ".join(parents))
 		if not (ch["children"] as Array).is_empty():
 			_add_row("Anak", "%d orang" % (ch["children"] as Array).size())
+	# Relationship score 0..100 and its title word from the villager script.
 	var rel: int = int(npc.get("relationship"))
 	var title: String = str(npc.call("get_relationship_title")) if npc.has_method("get_relationship_title") else ""
 	_add_row("Hubungan", "%d/100 · %s" % [rel, title] if title != "" else "%d/100" % rel)
+	# Only recruited villagers show their house and what they carry (GameManager.house_of / npc_bag).
 	if npc.get("is_recruited") == true:
 		_add_row("Rumah", "Punya" if GameManager.house_of(npc) != null else "Belum (Bicara → Beri Rumah)")
 		var nb: Dictionary = GameManager.npc_bag(npc)
@@ -174,6 +207,7 @@ func _update_portrait(npc: Node) -> void:
 	_portrait_of = npc
 
 
+## The status text under the name: the villager's own status_text(), prefixed with 'Kepala desa' for a village chief.
 func _state_line(npc: Node) -> String:
 	var s: String = str(npc.call("status_text")) if npc.has_method("status_text") else ""
 	var info: Dictionary = npc.get("info") if npc.get("info") is Dictionary else {}
@@ -182,6 +216,7 @@ func _state_line(npc: Node) -> String:
 	return s
 
 
+## Appends one 'label: value' row to the details list.
 func _add_row(label: String, value: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)

@@ -1,103 +1,174 @@
 class_name TechTreeScreen
 extends Control
+## The technology tree window content ([T]): one icon node per tech in SurvivalTechSystem.TECH_TREE,
+## arranged in one column per era, with prerequisite arrows routed through the gaps between nodes (drawn above
+## the nodes). Node states: researched (green frame + tick), researchable (yellow frame, full-colour icon),
+## locked (grey frame, grey icon + padlock). Hovering a node opens a CK3-style tooltip; after a short pause the
+## tooltip "locks" so the pointer can enter it, and tech/resource names inside can open nested tooltips.
+## There is no _process: everything is driven by signals and one-shot Timers.
+##
+## Runs as: a Control created with TechTreeScreen.new() by CraftingTechUI.gd and added to the tech window.
+## Uses: SurvivalTechSystem autoload (passed to setup(): TECH_TREE, ERAS, costs, research_tech, can_research),
+##       GameManager (resources), PixelArtFactory (tech icons).
+## Used by: CraftingTechUI.gd (calls setup() and refresh(); refresh on state_changed / resources_changed).
+## Add here: changes to how techs are laid out, drawn, hovered or clicked.
+## Not here: tech definitions and research rules -> autoload/survival_tech_system.gd; the era-advance cards -> era_roads_panel.gd.
 
-# ==============================================================================
-# POHON TEKNOLOGI (layar [T])
-# ------------------------------------------------------------------------------
-# - Setiap tech di SurvivalTechSystem.TECH_TREE menjadi satu node ikon, disusun
-#   per kolom zaman (era). Data tidak disalin: semua dibaca dari sistem.
-# - Garis dari tiap prasyarat (`requires`) ke tech-nya, dirutekan lewat celah
-#   antar-node supaya tidak menembus node, dan digambar DI ATAS node.
-# - Tiga status node: SELESAI (bingkai hijau + centang), BISA DITELITI (bingkai
-#   kuning, ikon penuh warna), TERKUNCI (bingkai abu, ikon abu-abu + gembok).
-# - Tooltip gaya CK3: muncul saat hover, setelah node didiamkan sesaat tooltip
-#   "terkunci" sehingga pointer bisa masuk ke dalamnya; nama tech / resource di
-#   dalam tooltip terkunci bisa di-hover untuk membuka tooltip bersarang.
-# - Tanpa _process: semua perubahan lewat sinyal dan Timer sekali jalan.
-#   Status node di-refresh lewat refresh() (dipanggil CraftingTechUI pada
-#   SurvivalTechSystem.state_changed / GameManager.resources_changed).
-# ==============================================================================
-
-# ---------- Tata letak pohon ----------
+# ---------- Tree layout ----------
+## Size of one tech node card in px.
 const NODE_SIZE: Vector2 = Vector2(156.0, 48.0)
-const COLUMN_GAP: float = 78.0            ## Lebar celah antar kolom (tempat jalur garis vertikal)
-const TREE_RIGHT_MARGIN: float = 58.0     ## Ruang kanan kolom terakhir (garis prasyarat sesama kolom)
-const ROW_PITCH: float = 58.0             ## Jarak antar baris node (58 agar 6 baris + tombol muat 960x540)
-const HEADER_HEIGHT: float = 20.0         ## Tinggi judul kolom zaman
-const BACKDROP_PAD: float = 6.0           ## Bantalan latar tiap kolom
+## Width in px of the gap between era columns (where vertical arrow lanes run).
+const COLUMN_GAP: float = 78.0
+## Free space in px right of the last column (arrows between techs of the same column run there).
+const TREE_RIGHT_MARGIN: float = 58.0
+## Vertical distance in px between node rows (58 so 6 rows plus the buttons fit 960x540).
+const ROW_PITCH: float = 58.0
+## Height in px of the era column titles.
+const HEADER_HEIGHT: float = 20.0
+## Padding in px of each column's background band.
+const BACKDROP_PAD: float = 6.0
+## Font size of the tech name on a node.
 const NODE_LABEL_FONT_SIZE: int = 11
+## Most lines the tech name may take before it is cut with an ellipsis.
 const NODE_LABEL_MAX_LINES: int = 3
+## Extra line spacing (px) of the node label; negative packs the lines tighter.
 const NODE_LABEL_LINE_SPACING: int = -2
+## Top-left of the icon inside a node (px).
 const NODE_ICON_POS: Vector2 = Vector2(8.0, 8.0)
+## Dark square behind the icon (px, relative to the node).
 const NODE_ICON_WELL: Rect2 = Rect2(5.0, 5.0, 38.0, 38.0)
+## Centre of the tick / padlock badge on a node (px).
 const NODE_BADGE_CENTER: Vector2 = Vector2(38.0, 38.0)
+## Radius of the tick / padlock badge (px).
 const NODE_BADGE_RADIUS: float = 6.5
+## Left edge of the name label inside a node (px), right of the icon.
 const NODE_TEXT_LEFT: float = 50.0
+## Space kept right of the name label (px).
 const NODE_TEXT_RIGHT_PAD: float = 4.0
+## Corner radius of a node card (px).
 const NODE_CORNER_RADIUS: int = 6
+## Brightness factor (0..1) used to grey out the icon of a locked tech.
 const NODE_LOCKED_ICON_DARKEN: float = 0.75
+## Thickness of prerequisite arrows (px).
 const LINE_WIDTH: float = 2.0
+## Length of an arrow head (px).
 const ARROW_LENGTH: float = 6.0
+## Half the width of an arrow head (px).
 const ARROW_HALF_WIDTH: float = 3.5
+## Font size of the era column titles.
 const HEADER_FONT_SIZE: int = 12
 
-# ---------- Tooltip ----------
-const TOOLTIP_LOCK_DELAY: float = 0.5     ## detik pointer diam di sumber sebelum tooltip terkunci
-const TOOLTIP_CLOSE_GRACE: float = 0.2    ## detik toleransi sebelum tooltip ditutup (melintasi celah)
-const TOOLTIP_CLOSE_STEP: float = 0.1     ## jeda antar penutupan tooltip bersarang (dalam ke luar)
-const TOOLTIP_MAX_DEPTH: int = 4          ## batas tingkat tooltip bersarang (node + 3 tingkat istilah)
+# ---------- Tooltip timing and size ----------
+## Seconds the pointer must rest on the source before the tooltip locks (so the pointer can enter it).
+const TOOLTIP_LOCK_DELAY: float = 0.5
+## Seconds of tolerance before a tooltip closes (lets the pointer cross the gap).
+const TOOLTIP_CLOSE_GRACE: float = 0.2
+## Seconds between closing nested tooltips, innermost first.
+const TOOLTIP_CLOSE_STEP: float = 0.1
+## Most nested tooltip levels (the node plus 3 levels of terms).
+const TOOLTIP_MAX_DEPTH: int = 4
+## Tooltip width in px.
 const TOOLTIP_WIDTH: float = 290.0
+## Horizontal inner margin of a tooltip (px).
 const TOOLTIP_MARGIN_X: float = 10.0
+## Vertical inner margin of a tooltip (px).
 const TOOLTIP_MARGIN_Y: float = 8.0
-const TOOLTIP_SCREEN_MARGIN: float = 6.0  ## jarak minimum tooltip ke tepi viewport
+## Smallest distance (px) between a tooltip and the viewport edge.
+const TOOLTIP_SCREEN_MARGIN: float = 6.0
+## Gap (px) between a node and its tooltip.
 const TOOLTIP_NODE_GAP: float = 6.0
+## Offset (px) of a nested tooltip from the pointer position where it opened.
 const TOOLTIP_CURSOR_OFFSET: Vector2 = Vector2(8.0, 10.0)
+## Tooltip font size.
 const TOOLTIP_FONT_SIZE: int = 12
-const TOOLTIP_FIT_FRAMES: int = 3         ## frame menunggu layout RichTextLabel sebelum tooltip diukur
+## Frames to wait for the RichTextLabel layout before the tooltip is measured and shown.
+const TOOLTIP_FIT_FRAMES: int = 3
+## Z index of tooltips so they draw above the tree.
 const TOOLTIP_Z_INDEX: int = 50
 
-# ---------- Warna ----------
+# ---------- Colours ----------
+## Frame colour of a researched node.
 const C_DONE: Color = Color("#4ade80")
+## Frame colour of a researchable node the player can afford.
 const C_AVAIL: Color = Color("#fbbf24")
+## Frame colour of a researchable node that is too expensive right now.
 const C_AVAIL_DIM: Color = Color("#a8842c")
+## Frame colour of a locked node.
 const C_LOCKED: Color = Color("#444b5c")
+## Background of a researched node.
 const C_NODE_DONE_BG: Color = Color("#16281e")
+## Background of an affordable researchable node.
 const C_NODE_AVAIL_BG: Color = Color("#3a2f12")
+## Background of a researchable node that is too expensive.
 const C_NODE_AVAIL_DIM_BG: Color = Color("#2a2618")
+## Background of a locked node.
 const C_NODE_LOCKED_BG: Color = Color("#1b1e27")
+## Icon well colour, researched node.
 const C_WELL_DONE: Color = Color("#0d1a12")
+## Icon well colour, researchable node.
 const C_WELL_AVAIL: Color = Color("#221b09")
+## Icon well colour, locked node.
 const C_WELL_LOCKED: Color = Color("#101218")
+## Name colour, researched node.
 const C_TEXT_DONE: Color = Color("#d1fae5")
+## Name colour, affordable researchable node.
 const C_TEXT_AVAIL: Color = Color("#fff7dd")
+## Name colour, researchable node that is too expensive.
 const C_TEXT_AVAIL_DIM: Color = Color("#e6d9b0")
+## Name colour, locked node.
 const C_TEXT_LOCKED: Color = Color("#7b8396")
+## Outline glow around an affordable researchable node.
 const C_GLOW: Color = Color(0.98, 0.75, 0.14, 0.45)
+## Fill of the star marking an era-gate tech.
 const C_STAR: Color = Color("#facc15")
+## Outline of that star.
 const C_STAR_EDGE: Color = Color("#5c4400")
+## Tick badge background.
 const C_BADGE_DONE_BG: Color = Color("#14532d")
+## Padlock badge background.
 const C_BADGE_LOCK_BG: Color = Color("#0f1218")
+## Padlock colour.
 const C_LOCK_METAL: Color = Color("#aab0be")
+## Arrow colour: prerequisite not researched.
 const C_EDGE_DIM: Color = Color("#3b4358")
+## Arrow colour: prerequisite done, this tech not yet.
 const C_EDGE_ACTIVE: Color = Color("#fbbf24")
+## Arrow colour: both researched.
 const C_EDGE_DONE: Color = Color("#3f9d66")
+## Background band of an era column.
 const C_BACKDROP: Color = Color(1.0, 1.0, 1.0, 0.035)
+## Background band of the player's current era column.
 const C_BACKDROP_CURRENT: Color = Color(0.98, 0.8, 0.08, 0.07)
+## Column title colour, current era.
 const C_HEADER_CURRENT: Color = Color("#facc15")
+## Column title colour, past eras.
 const C_HEADER_PAST: Color = Color("#cbd5e1")
+## Column title colour, future eras.
 const C_HEADER_FUTURE: Color = Color("#6b7280")
+## Tooltip background.
 const C_TT_BG: Color = Color(0.07, 0.09, 0.13, 0.97)
+## Tooltip border (unlocked).
 const C_TT_BORDER: Color = Color("#5b6478")
+## Tooltip border once locked (the pointer may enter it).
 const C_TT_BORDER_LOCKED: Color = Color("#fbbf24")
+## Tooltip title colour.
 const C_TT_TITLE: Color = Color("#fbbf24")
+## Tooltip secondary text colour.
 const C_TT_MUTED: Color = Color("#9ca3af")
+## Tooltip colour for met requirements / affordable costs.
 const C_TT_GOOD: Color = Color("#4ade80")
+## Tooltip colour for unmet requirements / missing resources.
 const C_TT_BAD: Color = Color("#f87171")
+## Tooltip colour for the 'cannot research yet' line.
 const C_TT_WARN: Color = Color("#fbbf24")
+## Tooltip colour of hoverable resource terms.
 const C_TT_TERM: Color = Color("#7dd3fc")
+## Colour of the toast shown when research is refused.
 const C_WARN_TOAST: Color = Color("#fbbf24")
 
-# ---------- Teks (belum ada sistem lokalisasi di proyek ini; terpusat di sini) ----------
+# ---------- Player-facing texts (no localisation system yet; kept together here) ----------
+## Player-facing text labels (Indonesian) for tooltips and toasts, in order: era gate, cost, tech requirement, unlocks,
+## recipes, buildings, done, not done, researched, can research, cannot research, owned, have, short, need era, need tech, need resources.
 const TXT_ERA_GATE: String = "Syarat naik zaman"
 const TXT_COST: String = "Biaya"
 const TXT_REQUIRES: String = "Syarat teknologi"
@@ -116,30 +187,52 @@ const TXT_NEED_ERA: String = "Zaman belum tercapai"
 const TXT_NEED_TECH: String = "Butuh teknologi"
 const TXT_NEED_RES: String = "Sumber daya kurang"
 
-# ---------- Kunci tooltip & status ----------
+# ---------- Tooltip keys and arrow status ----------
+## Tooltip key prefix for a tech (followed by the tech id).
 const KEY_TECH: String = "tech:"
+## Tooltip key prefix for a resource (followed by the resource id).
 const KEY_RES: String = "res:"
+## Arrow status: prerequisite not researched.
 const EDGE_DIM: int = 0
+## Arrow status: prerequisite researched, target not yet.
 const EDGE_ACTIVE: int = 1
+## Arrow status: both researched.
 const EDGE_DONE: int = 2
 
+## The SurvivalTechSystem this tree shows; set by setup().
 var _sys: Node = null
+## The tech dictionaries of SurvivalTechSystem.TECH_TREE (references, not copies).
 var _techs: Array[Dictionary] = []
-var _cells: Dictionary = {}            # tech_id -> Vector2i(kolom, baris)
-var _nodes: Dictionary = {}            # tech_id -> TechNodeView
-var _edges: Array[Dictionary] = []     # {from, to, points, dir, status}
-var _era_gate_ids: Dictionary = {}     # tech_id -> true (syarat naik zaman)
-var _locked_icons: Dictionary = {}     # tech_id -> Texture2D abu-abu
+## tech_id -> Vector2i(column = era, row) grid cell.
+var _cells: Dictionary = {}
+## tech_id -> its TechNodeView.
+var _nodes: Dictionary = {}
+## Prerequisite arrows: {from, to, points, dir, status}.
+var _edges: Array[Dictionary] = []
+## tech_id -> true for techs that gate an era advance (or satisfy such a gate); they show a star.
+var _era_gate_ids: Dictionary = {}
+## tech_id -> grey version of the icon; only cleared in _build() (the nodes hold their own copy).
+var _locked_icons: Dictionary = {}
+## Era column title labels, one per column.
 var _headers: Array[Label] = []
+## Overlay that draws the arrows above the nodes.
 var _edge_layer: EdgeLayer = null
+## Number of era columns.
 var _col_count: int = 0
+## Number of rows in the tallest column.
 var _row_count: int = 1
+## The player's current era index, read in refresh().
 var _current_era: int = 0
-var _chain: Array[TooltipEntry] = []   # tooltip terbuka; indeks = kedalaman
+## Open tooltips; the index is the nesting depth (0 = the node's own tooltip).
+var _chain: Array[TooltipEntry] = []
+## One-shot timer that locks the innermost tooltip after TOOLTIP_LOCK_DELAY.
 var _lock_timer: Timer = null
+## One-shot timer that closes tooltips the pointer has left.
 var _grace_timer: Timer = null
-var _pointer: Vector2 = Vector2.ZERO   # posisi pointer terakhir (dari event gerak mouse, bukan polling)
+## Last pointer position, taken from mouse-motion events (no polling).
+var _pointer: Vector2 = Vector2.ZERO
 
+## Creates the two one-shot timers and reacts to the tree being hidden by closing tooltips.
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_lock_timer = Timer.new()
@@ -153,10 +246,10 @@ func _init() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 
 # ==============================================================================
-# PUBLIK
+# PUBLIC
 # ==============================================================================
 
-## Membangun pohon dari data `sys` (SurvivalTechSystem). Aman dipanggil berulang dengan sistem yang sama.
+## Builds the tree from [param sys] (SurvivalTechSystem) and refreshes it. Safe to call repeatedly with the same system.
 func setup(sys: Node) -> void:
 	if sys == null or sys == _sys:
 		return
@@ -164,21 +257,24 @@ func setup(sys: Node) -> void:
 	_build()
 	refresh()
 
-## Memperbarui status node, warna garis, judul kolom dan isi tooltip yang sedang terbuka.
-## Dipanggil saat SurvivalTechSystem.state_changed / GameManager.resources_changed.
+## Updates node states, arrow colours, column titles and any open tooltips.
+## Called by CraftingTechUI.gd on SurvivalTechSystem.state_changed / GameManager.resources_changed.
 func refresh() -> void:
 	if _sys == null:
 		return
 	_current_era = int(_sys.current_era)
 	for t in _techs:
 		var id: String = str(t["id"])
+		# -> SurvivalTechSystem / GameManager: node state and whether the player can afford the tech.
 		var view: TechNodeView = _nodes[id]
 		view.set_visual_state(_state_of(t), GameManager.has_resources(_sys.tech_cost(t)))
 	for e in _edges:
+		# Arrow status from the two ends: both done = green, only the source done = active (yellow), else dim.
 		var from_done: bool = _sys.is_tech_unlocked(str(e["from"]))
 		var to_done: bool = _sys.is_tech_unlocked(str(e["to"]))
 		e["status"] = (EDGE_DONE if to_done else EDGE_ACTIVE) if from_done else EDGE_DIM
 	for c in range(_headers.size()):
+		# Column titles: current era highlighted, past eras light, future eras dim.
 		_headers[c].text = _sys.get_era_name(c)
 		var col: Color = C_HEADER_FUTURE
 		if c == _current_era:
@@ -196,6 +292,7 @@ func refresh() -> void:
 # ==============================================================================
 # STATUS
 # ==============================================================================
+## Display state (TechNodeView.STATE_*) of [param tech]: researched, locked (era not reached or a requirement missing) or researchable.
 func _state_of(tech: Dictionary) -> int:
 	var id: String = str(tech["id"])
 	if _sys.is_tech_unlocked(id):
@@ -207,6 +304,7 @@ func _state_of(tech: Dictionary) -> int:
 			return TechNodeView.STATE_LOCKED
 	return TechNodeView.STATE_AVAILABLE
 
+## The tech dictionary with id [param tech_id], or {} if there is none.
 func _find_tech(tech_id: String) -> Dictionary:
 	for t in _techs:
 		if str(t["id"]) == tech_id:
@@ -214,8 +312,9 @@ func _find_tech(tech_id: String) -> Dictionary:
 	return {}
 
 # ==============================================================================
-# BANGUN: tata letak, node, garis
+# BUILD: layout, nodes, arrows
 # ==============================================================================
+## Rebuilds everything: gate set, grid layout, column titles, nodes and arrows (arrows layer last so it draws above the nodes).
 func _build() -> void:
 	_close_from(0)
 	for ch in get_children():
@@ -234,7 +333,7 @@ func _build() -> void:
 	for e in range(_sys.ERAS.size()):
 		for rid in _sys.ERAS[e]["req_techs"]:
 			_era_gate_ids[str(rid)] = true
-	# Tech alternatif ("satisfies" sebuah gerbang zaman) juga bertanda bintang.
+	# Alternative techs that 'satisfy' a gate also get the star.
 	for t in _techs:
 		if _era_gate_ids.has(str(t.get("satisfies", ""))):
 			_era_gate_ids[str(t["id"])] = true
@@ -272,8 +371,9 @@ func _build() -> void:
 	_edge_layer.edges = _edges
 	_edge_layer.position = Vector2.ZERO
 	_edge_layer.size = custom_minimum_size
-	add_child(_edge_layer)   # terakhir = digambar di atas node
+	add_child(_edge_layer)   # added last so it is drawn above the nodes
 
+## Returns a darkened, bluish-grey copy of [param tex] used for locked nodes.
 func _make_locked_icon(tex: Texture2D) -> Texture2D:
 	var img: Image = tex.get_image()
 	img.convert(Image.FORMAT_RGBA8)
@@ -285,20 +385,25 @@ func _make_locked_icon(tex: Texture2D) -> Texture2D:
 				img.set_pixel(x, y, Color(l * 0.95, l * 0.98, l * 1.08, c.a))
 	return ImageTexture.create_from_image(img)
 
+## X position (px) of the left edge of era column [param col].
 func _col_x(col: int) -> float:
 	return float(col) * (NODE_SIZE.x + COLUMN_GAP)
 
+## Top-left position (px) of the node in grid cell [param cell].
 func _node_pos(cell: Vector2i) -> Vector2:
 	return Vector2(_col_x(cell.x), HEADER_HEIGHT + float(cell.y) * ROW_PITCH + (ROW_PITCH - NODE_SIZE.y) * 0.5)
 
+## X (px) where the gap right of column [param channel] starts.
 func _channel_left(channel: int) -> float:
 	return _col_x(channel) + NODE_SIZE.x
 
+## Width (px) of the gap right of column [param channel] (the last one uses the right margin).
 func _channel_width(channel: int) -> float:
 	return COLUMN_GAP if channel < _col_count - 1 else TREE_RIGHT_MARGIN
 
-# Kolom = zaman. Urutan baris per kolom: rata-rata baris prasyarat di kolom sebelumnya
-# (supaya garis pendek), prasyarat sesama kolom ditaruh sebelum tech yang memerlukannya.
+## Assigns every tech a grid cell: the column is its era; within a column rows are ordered by the average row of
+## prerequisites in earlier columns (short arrows), with same-column prerequisites placed before their dependants.
+## Fills [member _cells], [member _col_count] and [member _row_count].
 func _layout_cells() -> void:
 	var era_of: Dictionary = {}
 	var max_era: int = int(_sys.ERAS.size()) - 1
@@ -379,11 +484,12 @@ func _layout_cells() -> void:
 			_cells[ids[r]] = Vector2i(c, r)
 		_row_count = maxi(_row_count, ids.size())
 
-# Rute garis ortogonal. Vertikal hanya di celah antar kolom (tiap garis punya "lajur" sendiri),
-# horizontal lintas kolom hanya lewat celah antar baris, sehingga tidak menembus node.
+## Creates the arrow routes. Vertical runs stay in the gaps between columns (each arrow gets its own lane) and
+## horizontal runs between columns only pass between rows, so no arrow crosses a node. Fills [member _edges].
 func _build_edges() -> void:
 	var specs: Array[Dictionary] = []
-	var usage: Dictionary = {}   # channel -> Array of [indeks spec, peran]
+	# channel -> list of [arrow index, role] that need a lane in that gap.
+	var usage: Dictionary = {}   # channel -> Array of [spec index, role]
 	for t in _techs:
 		var to_id: String = str(t["id"])
 		for rid in t.get("requires", []):
@@ -414,11 +520,13 @@ func _build_edges() -> void:
 	for spec in specs:
 		_edges.append(_route_edge(spec))
 
+## Records that arrow [param spec_index] needs a lane in gap [param channel] with the given [param role] ('a' or 'b').
 func _add_usage(usage: Dictionary, channel: int, spec_index: int, role: String) -> void:
 	if not usage.has(channel):
 		usage[channel] = []
 	(usage[channel] as Array).append([spec_index, role])
 
+## Turns an arrow spec (kind straight / adjacent / same / skip) into the polyline and arrow-head direction; returns the edge dictionary.
 func _route_edge(spec: Dictionary) -> Dictionary:
 	var pc: Vector2i = spec["pc"]
 	var tc: Vector2i = spec["tc"]
@@ -449,16 +557,18 @@ func _route_edge(spec: Dictionary) -> Dictionary:
 			pts = PackedVector2Array([start, end_left])
 	return {"from": spec["from"], "to": spec["to"], "points": pts, "dir": dir, "status": EDGE_DIM}
 
+## Draws the background band of each era column (the current era is highlighted).
 func _draw() -> void:
-	# Latar tiap kolom zaman (pengelompokan visual)
+	# Background band per era column (visual grouping)
 	var h: float = custom_minimum_size.y
 	for c in range(_col_count):
 		var col: Color = C_BACKDROP_CURRENT if c == _current_era else C_BACKDROP
 		draw_rect(Rect2(_col_x(c) - BACKDROP_PAD, 0.0, NODE_SIZE.x + BACKDROP_PAD * 2.0, h), col)
 
 # ==============================================================================
-# INTERAKSI NODE
+# NODE INTERACTION
 # ==============================================================================
+## Node clicked: researches it (SurvivalTechSystem.research_tech) when allowed, else shows the reason as a toast via status_message.
 func _on_node_activated(tech_id: String) -> void:
 	var chk: Dictionary = _sys.can_research(tech_id)
 	if bool(chk["ok"]):
@@ -467,7 +577,7 @@ func _on_node_activated(tech_id: String) -> void:
 		return
 	_sys.status_message.emit(_explain_block(tech_id, str(chk["reason"])), C_WARN_TOAST)
 
-# Alasan lengkap kenapa tech belum bisa diteliti (zaman, teknologi, resource yang kurang).
+## Full reason a tech cannot be researched yet (era, missing techs, missing resources), joined with bullets; [param base_reason] when nothing specific is found.
 func _explain_block(tech_id: String, base_reason: String) -> String:
 	var t: Dictionary = _find_tech(tech_id)
 	if t.is_empty() or _sys.is_tech_unlocked(tech_id):
@@ -493,6 +603,7 @@ func _explain_block(tech_id: String, base_reason: String) -> String:
 		return base_reason
 	return "  •  ".join(parts)
 
+## Pointer entered a node: keeps its tooltip if already open, else closes the others and opens it.
 func _on_node_hover_started(tech_id: String) -> void:
 	var key: String = KEY_TECH + tech_id
 	if not _chain.is_empty() and _chain[0].key == key:
@@ -503,24 +614,29 @@ func _on_node_hover_started(tech_id: String) -> void:
 	_close_from(0)
 	_open_tooltip(key, 0, _nodes[tech_id], Vector2.ZERO)
 
+## Pointer left a node: schedules a check on whether tooltips should close.
 func _on_node_hover_ended(_tech_id: String) -> void:
 	_schedule_evaluation()
 
+## Tracks the pointer; any move out of the tooltip chain schedules the close check (event-driven, closing does not depend on mouse_exited).
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_pointer = (event as InputEventMouseMotion).position
-		# Penutupan tidak bergantung pada sinyal mouse_exited: tiap gerakan pointer yang
-		# meninggalkan rantai tooltip menjadwalkan evaluasi (event-driven, bukan polling).
+		# Closing does not depend on the mouse_exited signal: every pointer move that leaves the tooltip chain
+		# schedules a check (event-driven, not polling).
 		if not _chain.is_empty() and not _is_held(_chain.size() - 1):
 			_schedule_evaluation()
 
+## Closes all tooltips when the tree is hidden.
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		_close_from(0)
 
 # ==============================================================================
-# TOOLTIP: rantai bersarang, kunci, penutupan dari dalam ke luar
+# TOOLTIP: nested chain, locking, closing from the inside out
 # ==============================================================================
+## Opens the tooltip [param key] at nesting [param depth]: a top-level panel with a RichTextLabel, positioned later by _fit_tooltip().
+## [param source] is the hovered node (depth 0 only); [param anchor] the pointer position for nested tooltips.
 func _open_tooltip(key: String, depth: int, source: Control, anchor: Vector2) -> void:
 	var e := TooltipEntry.new()
 	e.key = key
@@ -533,7 +649,7 @@ func _open_tooltip(key: String, depth: int, source: Control, anchor: Vector2) ->
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", _tooltip_style(false))
 	panel.custom_minimum_size = Vector2(TOOLTIP_WIDTH, 0.0)
-	panel.modulate.a = 0.0   # tampil setelah diukur
+	panel.modulate.a = 0.0   # shown once measured
 	var rtl := RichTextLabel.new()
 	rtl.bbcode_enabled = true
 	rtl.fit_content = true
@@ -557,6 +673,7 @@ func _open_tooltip(key: String, depth: int, source: Control, anchor: Vector2) ->
 	_fit_tooltip(e)
 	_lock_timer.start(TOOLTIP_LOCK_DELAY)
 
+## Tooltip frame; the border is gold once [param locked].
 func _tooltip_style(locked: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = C_TT_BG
@@ -569,6 +686,7 @@ func _tooltip_style(locked: bool) -> StyleBoxFlat:
 	sb.content_margin_bottom = TOOLTIP_MARGIN_Y
 	return sb
 
+## Fills tooltip [param e] with BBCode for its tech or resource key.
 func _render_tooltip(e: TooltipEntry) -> void:
 	var allow_terms: bool = e.depth < TOOLTIP_MAX_DEPTH - 1
 	if e.key.begins_with(KEY_TECH):
@@ -576,7 +694,7 @@ func _render_tooltip(e: TooltipEntry) -> void:
 	elif e.key.begins_with(KEY_RES):
 		e.rtl.text = _resource_tooltip_text(e.key.substr(KEY_RES.length()))
 
-# Menunggu layout RichTextLabel (tinggi bergantung lebar), lalu ukur, tempatkan, dan tampilkan.
+## Waits a few frames for the RichTextLabel to lay out, then measures, places and shows tooltip [param e].
 func _fit_tooltip(e: TooltipEntry) -> void:
 	for i in range(TOOLTIP_FIT_FRAMES):
 		if e.closed or not is_inside_tree():
@@ -588,6 +706,7 @@ func _fit_tooltip(e: TooltipEntry) -> void:
 	_place_tooltip(e)
 	e.panel.modulate.a = 1.0
 
+## Positions tooltip [param e] beside its node (depth 0) or the pointer, flipping and clamping to stay inside the viewport.
 func _place_tooltip(e: TooltipEntry) -> void:
 	var vp: Vector2 = get_viewport_rect().size
 	var sz: Vector2 = e.panel.size
@@ -607,6 +726,7 @@ func _place_tooltip(e: TooltipEntry) -> void:
 	pos.y = clampf(pos.y, TOOLTIP_SCREEN_MARGIN, maxf(TOOLTIP_SCREEN_MARGIN, vp.y - sz.y - TOOLTIP_SCREEN_MARGIN))
 	e.panel.global_position = pos
 
+## A term inside tooltip [param e] was hovered: opens (or keeps) the nested tooltip for [param meta] one level deeper.
 func _on_meta_hover_started(e: TooltipEntry, meta: Variant) -> void:
 	if e.closed:
 		return
@@ -625,10 +745,12 @@ func _on_meta_hover_started(e: TooltipEntry, meta: Variant) -> void:
 	_open_tooltip(key, next_depth, null, _pointer)
 	e.hovered_term = key
 
+## The pointer left a term inside tooltip [param e].
 func _on_meta_hover_ended(e: TooltipEntry) -> void:
 	e.hovered_term = ""
 	_schedule_evaluation()
 
+## The pointer rested long enough: locks the innermost tooltip so the pointer can move into it.
 func _on_lock_timeout() -> void:
 	if _chain.is_empty():
 		return
@@ -641,10 +763,12 @@ func _on_lock_timeout() -> void:
 	e.rtl.mouse_filter = Control.MOUSE_FILTER_STOP
 	e.panel.add_theme_stylebox_override("panel", _tooltip_style(true))
 
+## Starts the grace timer (if idle) so the chain is checked shortly for tooltips to close.
 func _schedule_evaluation() -> void:
 	if not _chain.is_empty() and _grace_timer.is_stopped():
 		_grace_timer.start(TOOLTIP_CLOSE_GRACE)
 
+## Closes the innermost tooltip if the pointer no longer holds it, then keeps stepping outward.
 func _on_grace_timeout() -> void:
 	if _chain.is_empty():
 		return
@@ -655,8 +779,7 @@ func _on_grace_timeout() -> void:
 	if not _chain.is_empty() and not _is_held(_chain.size() - 1):
 		_grace_timer.start(TOOLTIP_CLOSE_STEP)
 
-# Tooltip ke-`from_index` masih "dipegang" bila pointer ada di sumbernya, di panelnya (jika terkunci),
-# atau di tooltip yang lebih dalam.
+## True while tooltip [param from_index] or any deeper one is still 'held': the pointer is on its source, inside its locked panel, or on a deeper one.
 func _is_held(from_index: int) -> bool:
 	for j in range(from_index, _chain.size()):
 		var e: TooltipEntry = _chain[j]
@@ -666,6 +789,7 @@ func _is_held(from_index: int) -> bool:
 			return true
 	return false
 
+## True if the pointer is on the source of tooltip [param index] (the node, or the term in the tooltip one level up).
 func _source_held(index: int) -> bool:
 	var e: TooltipEntry = _chain[index]
 	if index == 0:
@@ -673,6 +797,7 @@ func _source_held(index: int) -> bool:
 			and e.source_node.get_global_rect().has_point(_pointer)
 	return _chain[index - 1].hovered_term == e.key
 
+## Closes tooltips from [param index] to the innermost; stops both timers once none are left.
 func _close_from(index: int) -> void:
 	while _chain.size() > index:
 		var e: TooltipEntry = _chain.pop_back()
@@ -685,22 +810,28 @@ func _close_from(index: int) -> void:
 		_grace_timer.stop()
 
 # ==============================================================================
-# ISI TOOLTIP (BBCode)
+# TOOLTIP CONTENT (BBCode)
 # ==============================================================================
+## [param c] as a '#rrggbb' string for BBCode.
 func _hex(c: Color) -> String:
 	return "#" + c.to_html(false)
 
+## Escapes '[' so text is not read as BBCode.
 func _esc(s: String) -> String:
 	return s.replace("[", "[lb]")
 
+## Display name of resource [param res_id].
 func _res_name(res_id: String) -> String:
 	return res_id.capitalize()
 
+## BBCode for a coloured term; a hoverable link (opens a nested tooltip with [param key]) when [param allow_terms], else plain coloured text.
 func _term(key: String, text: String, color: Color, allow_terms: bool) -> String:
 	if allow_terms:
 		return "[url=%s][color=%s]%s[/color][/url]" % [key, _hex(color), _esc(text)]
 	return "[color=%s]%s[/color]" % [_hex(color), _esc(text)]
 
+## BBCode body of the tooltip for tech [param tech_id]: name, era, description, cost, requirements, unlocks and research status.
+## [param allow_terms] false at the deepest level (no further nested links).
 func _tech_tooltip_text(tech_id: String, allow_terms: bool) -> String:
 	var t: Dictionary = _find_tech(tech_id)
 	if t.is_empty():
@@ -715,7 +846,7 @@ func _tech_tooltip_text(tech_id: String, allow_terms: bool) -> String:
 	lines.append(_esc(str(t["desc"])))
 	lines.append("")
 
-	# Biaya (hijau = mampu, merah = kurang; tambahan teks "punya N" agar tidak hanya warna)
+	# Cost: green = affordable, red = short; a 'have N' note is added so it is not colour only.
 	var cost: Dictionary = _sys.tech_cost(t)
 	var cost_parts: Array[String] = []
 	for k in cost.keys():
@@ -731,7 +862,7 @@ func _tech_tooltip_text(tech_id: String, allow_terms: bool) -> String:
 		cost_parts.append(piece)
 	lines.append("[color=%s]%s:[/color] %s" % [muted, TXT_COST, ", ".join(cost_parts)])
 
-	# Teknologi yang disyaratkan
+	# Required technologies.
 	var requires: Array = t.get("requires", [])
 	if not requires.is_empty():
 		lines.append("[color=%s]%s:[/color]" % [muted, TXT_REQUIRES])
@@ -739,14 +870,14 @@ func _tech_tooltip_text(tech_id: String, allow_terms: bool) -> String:
 			var done: bool = _sys.is_requirement_met(t, str(rid))
 			var col: Color = C_TT_GOOD if done else C_TT_BAD
 			var req_txt: String = _term(KEY_TECH + str(rid), _sys.get_tech_name(str(rid)), col, allow_terms)
-			# Alternatif jalur lokal yang diterima ("accepts_alt"): "A / B"
+			# Local-path alternatives accepted instead ("accepts_alt"): shown as "A / B".
 			if bool(t.get("accepts_alt", false)):
 				for alt_id in _sys.get_alternatives_for(str(rid)):
 					req_txt += " / " + _term(KEY_TECH + str(alt_id), _sys.get_tech_name(str(alt_id)), col, allow_terms)
 			lines.append("   %s [color=%s]— %s[/color]" % [
 				req_txt, _hex(col), TXT_DONE if done else TXT_NOT_DONE])
 
-	# Yang dibuka (resep & bangunan dengan req_tech = tech ini)
+	# What it unlocks (recipes and buildings whose req_tech is this tech).
 	var unlocks: Dictionary = _sys.get_tech_unlocks(tech_id)
 	var recipes: Array = unlocks["recipes"]
 	var buildings: Array = unlocks["buildings"]
@@ -757,7 +888,7 @@ func _tech_tooltip_text(tech_id: String, allow_terms: bool) -> String:
 		if not buildings.is_empty():
 			lines.append("   %s: %s" % [TXT_BUILDINGS, _esc(", ".join(PackedStringArray(buildings)))])
 
-	# Status / alasan belum bisa diteliti
+	# Status line: researched, can research, or why not.
 	lines.append("")
 	if _sys.is_tech_unlocked(tech_id):
 		lines.append("[color=%s]%s[/color]" % [_hex(C_TT_GOOD), TXT_RESEARCHED])
@@ -770,33 +901,46 @@ func _tech_tooltip_text(tech_id: String, allow_terms: bool) -> String:
 				_esc(_explain_block(tech_id, str(chk["reason"])))])
 	return "\n".join(PackedStringArray(lines))
 
+## BBCode body of the tooltip for resource [param res_id]: its name and how many the player owns.
 func _resource_tooltip_text(res_id: String) -> String:
 	return "[b][color=%s]%s[/color][/b]\n%s: %d" % [_hex(C_TT_TERM), _esc(_res_name(res_id)), TXT_OWNED, GameManager.get_resource(res_id)]
 
 # ==============================================================================
-# KELAS DALAM
+# INNER CLASSES
 # ==============================================================================
 
-## Satu tooltip dalam rantai (indeks rantai = kedalaman).
+## One tooltip in the chain (its index in the chain is its depth).
 class TooltipEntry extends RefCounted:
+	## Tooltip key: KEY_TECH or KEY_RES prefix plus id.
 	var key: String = ""
+	## Nesting level, 0 = the node's own tooltip.
 	var depth: int = 0
+	## The floating panel.
 	var panel: PanelContainer = null
+	## The BBCode text inside the panel.
 	var rtl: RichTextLabel = null
-	var source_node: Control = null        # hanya kedalaman 0
-	var anchor: Vector2 = Vector2.ZERO     # posisi pointer saat dibuka (tooltip bersarang)
+	## The hovered node (depth 0 only).
+	var source_node: Control = null        # depth 0 only
+	## Pointer position when opened (for nested tooltips).
+	var anchor: Vector2 = Vector2.ZERO     # pointer position when opened (nested tooltips)
+	## True once locked, i.e. the pointer may enter it.
 	var locked: bool = false
+	## True once closed; stops pending async placement.
 	var closed: bool = false
-	var hovered_term: String = ""          # istilah di dalam tooltip ini yang sedang di-hover
+	## Key of the term inside this tooltip that is currently hovered.
+	var hovered_term: String = ""          # term inside this tooltip that is hovered
 
 
-## Lapisan garis prasyarat; digambar di atas semua node, tidak menangkap mouse.
+## Layer that draws the prerequisite arrows above all nodes; it ignores the mouse.
 class EdgeLayer extends Control:
+	## Edge dictionaries shared with TechTreeScreen._edges (the same array, so status changes show on redraw).
 	var edges: Array[Dictionary] = []
 
+	## Makes the layer mouse-transparent.
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	## Draws every arrow (polyline plus head), grouped by status so active arrows draw over dim ones.
 	func _draw() -> void:
 		for status: int in [TechTreeScreen.EDGE_DIM, TechTreeScreen.EDGE_ACTIVE, TechTreeScreen.EDGE_DONE]:
 			var col: Color = TechTreeScreen.C_EDGE_DIM
@@ -817,25 +961,40 @@ class EdgeLayer extends Control:
 					tip, back + perp * TechTreeScreen.ARROW_HALF_WIDTH, back - perp * TechTreeScreen.ARROW_HALF_WIDTH]), col)
 
 
-## Satu node tech: kartu dengan ikon, nama, bingkai menurut status, centang / gembok.
+## One tech node: a card with icon, name, a frame by state, and a tick or padlock badge.
 class TechNodeView extends Control:
+	## Pointer entered the node. [param tech_id] identifies it.
 	signal hover_started(tech_id: String)
+	## Pointer left the node.
 	signal hover_ended(tech_id: String)
+	## Node was left-clicked.
 	signal activated(tech_id: String)
 
+	## State: already researched.
 	const STATE_RESEARCHED: int = 0
+	## State: can be researched (requirements met).
 	const STATE_AVAILABLE: int = 1
+	## State: not available yet.
 	const STATE_LOCKED: int = 2
 
+	## Id of the tech this node shows.
 	var tech_id: String = ""
+	## One of the STATE_* values.
 	var tech_state: int = STATE_LOCKED
+	## Whether the player has the resources for it (affects the frame and glow).
 	var affordable: bool = false
+	## Whether to draw the era-gate star.
 	var is_era_gate: bool = false
+	## Full-colour icon.
 	var _icon: Texture2D = null
+	## Grey icon used while locked.
 	var _icon_locked: Texture2D = null
+	## True while the pointer is over the node (brightens it).
 	var _hovered: bool = false
+	## Name label.
 	var _label: Label = null
 
+	## Builds the card: fixed size, the wrapped name label, and the hover signals.
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		focus_mode = Control.FOCUS_NONE
@@ -856,7 +1015,7 @@ class TechNodeView extends Control:
 		mouse_entered.connect(_on_mouse_entered)
 		mouse_exited.connect(_on_mouse_exited)
 
-	## Mengisi identitas node (sekali, saat dibangun).
+	## Sets the node's identity once at build time: id, icons, name text and whether it is an era gate.
 	func configure(id: String, display_name: String, icon: Texture2D, icon_locked: Texture2D, era_gate: bool) -> void:
 		tech_id = id
 		_icon = icon
@@ -866,7 +1025,7 @@ class TechNodeView extends Control:
 		_apply_label_color()
 		queue_redraw()
 
-	## Mengubah status tampilan; menggambar ulang hanya bila berubah.
+	## Changes the shown state; redraws only when something changed.
 	func set_visual_state(new_state: int, new_affordable: bool) -> void:
 		if new_state == tech_state and new_affordable == affordable:
 			return
@@ -876,6 +1035,7 @@ class TechNodeView extends Control:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if tech_state == STATE_AVAILABLE else Control.CURSOR_ARROW
 		queue_redraw()
 
+	## Colours the name by state and affordability.
 	func _apply_label_color() -> void:
 		var col: Color = TechTreeScreen.C_TEXT_LOCKED
 		if tech_state == STATE_RESEARCHED:
@@ -884,21 +1044,25 @@ class TechNodeView extends Control:
 			col = TechTreeScreen.C_TEXT_AVAIL if affordable else TechTreeScreen.C_TEXT_AVAIL_DIM
 		_label.add_theme_color_override("font_color", col)
 
+	## Marks the node hovered and emits hover_started.
 	func _on_mouse_entered() -> void:
 		_hovered = true
 		queue_redraw()
 		hover_started.emit(tech_id)
 
+	## Clears the hover mark and emits hover_ended.
 	func _on_mouse_exited() -> void:
 		_hovered = false
 		queue_redraw()
 		hover_ended.emit(tech_id)
 
+	## Left click emits activated (the tree decides whether research is allowed).
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			accept_event()
 			activated.emit(tech_id)
 
+	## Draws the card: background and frame by state (brighter on hover), glow, icon in its well, tick or padlock badge, and the era-gate star.
 	func _draw() -> void:
 		var bg: Color = TechTreeScreen.C_NODE_LOCKED_BG
 		var border: Color = TechTreeScreen.C_LOCKED
@@ -923,6 +1087,7 @@ class TechNodeView extends Control:
 		if _hovered:
 			bg = bg.lightened(0.12)
 			border = border.lightened(0.25)
+		# Card: frame colours by state, brighter on hover, plus a glow when researchable and affordable.
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = bg
 		sb.border_color = border
@@ -938,6 +1103,7 @@ class TechNodeView extends Control:
 			draw_texture_rect(tex, Rect2(TechTreeScreen.NODE_ICON_POS, isz), false, tint)
 		var c: Vector2 = TechTreeScreen.NODE_BADGE_CENTER
 		var r: float = TechTreeScreen.NODE_BADGE_RADIUS
+		# Badge: tick when researched, padlock when locked.
 		if tech_state == STATE_RESEARCHED:
 			draw_circle(c, r, TechTreeScreen.C_BADGE_DONE_BG)
 			draw_arc(c, r, 0.0, TAU, 20, TechTreeScreen.C_DONE, 1.5)
@@ -947,6 +1113,7 @@ class TechNodeView extends Control:
 			draw_arc(c, r, 0.0, TAU, 20, TechTreeScreen.C_LOCKED, 1.5)
 			draw_rect(Rect2(c + Vector2(-3.0, -0.5), Vector2(6.0, 4.5)), TechTreeScreen.C_LOCK_METAL)
 			draw_arc(c + Vector2(0.0, -0.5), 2.2, PI, TAU, 8, TechTreeScreen.C_LOCK_METAL, 1.4)
+		# Star at the top-left corner for techs that gate an era advance.
 		if is_era_gate:
 			var sc: Vector2 = Vector2(7.0, 7.0)
 			var star: PackedVector2Array = PackedVector2Array()

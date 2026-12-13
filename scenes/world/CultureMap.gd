@@ -11,9 +11,16 @@ extends RefCounted
 ##
 ## Everything follows from the world seed and the position: nothing here is saved, and the
 ## same world always has the same cultures in the same places.
+##
+## Runs as: RefCounted object built per world (CultureMap.build(seed)); never an autoload or node.
+## Uses: Rulesets (autoload/Rulesets.gd: culture and religion definitions).
+## Used by: autoload/VillageDiplomacyManager.gd (assigns each village its culture and faith), scenes/world/WorldPopulation.gd (world entries).
+## Add here: rules for where cultures and faiths lie on the map and how a place picks one.
+## Not here: generating a world's own cultures -> sim/world/culture_forge.gd; names -> sim/world/name_language.gd.
 
 ## World size in tiles and pixels per tile (the world wraps on both axes; WorldEnvironment).
 const WORLD_TILES: float = 32000.0
+## Pixels per tile.
 const TILE_PX: float = 16.0
 ## A culture's pull at a hearth's own position; added to the distance so pulls stay finite.
 const HEARTH_REACH_TILES: float = 1500.0
@@ -23,16 +30,21 @@ const BIOME_AFFINITY: float = 3.0
 const EXPANSION_STEP: float = 0.25
 
 ## [{"culture": def id, "pos": Vector2 in tiles}]
+## Where each culture began, scattered from the world seed. One entry per hearth.
 var hearths: Array[Dictionary] = []
+## World seed; also keys religion_for() so a village's faith is repeatable.
 var _seed: int = 0
 
 
 ## The culture map of the world with [param world_seed], for the active ruleset.
 static func build(world_seed: int) -> CultureMap:
+	# A hearth is placed for every "hearths" count of each ruleset culture, anywhere on the round world.
 	var m := CultureMap.new()
 	m._seed = world_seed
+	# Seeded from the world seed only, so the map never needs saving.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("culture_hearths:%d" % world_seed)
+	# -> autoload/Rulesets.gd: the active ruleset's culture definitions (a forged world's own cultures included).
 	for c in Rulesets.cultures():
 		for i in int(c["hearths"]):
 			m.hearths.append({"culture": str(c["id"]), "pos": Vector2(rng.randf() * WORLD_TILES, rng.randf() * WORLD_TILES)})
@@ -42,6 +54,7 @@ static func build(world_seed: int) -> CultureMap:
 ## The culture definition id of a place at [param world_px] whose biome is [param biome]
 ## (WorldEnvironment.get_biome_at); "" when the ruleset has no cultures.
 func culture_at(world_px: Vector2, biome: String) -> String:
+	# Each hearth pulls with strength = biome affinity * expansionism / (distance + reach); the strongest wins.
 	var tile := world_px / TILE_PX
 	var best: String = ""
 	var best_pull: float = -1.0
@@ -69,6 +82,7 @@ func religion_for(culture_id: String, key: String) -> String:
 		total += maxi(0, int(e["weight"]))
 	if total <= 0:
 		return ""
+	# Deterministic weighted draw: hash of seed and key picks a point inside the total weight.
 	var roll: int = posmod(hash("religion:%d:%s" % [_seed, key]), total)
 	for e in options:
 		roll -= maxi(0, int(e["weight"]))

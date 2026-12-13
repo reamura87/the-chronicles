@@ -1,14 +1,18 @@
 extends Node
+## Screen and sprite visuals shared by the whole world: sub-pixel anti-aliasing for sprites, real silhouette
+## shadows that replace baked oval shadows, a water mirror/FXAA/bloom/vignette post-process, lighting presets
+## (toggled with [L]) and flickering point lights on campfires and workshops. Every shader is embedded here as a
+## GLSL string and compiled in code; nothing needs a .gdshader file or scene.
+##
+## Runs as: autoload "WorldGraphicsFx" (project.godot). Watches the tree through node_added, so no scene refers to it.
+## Uses: GameManager (is_in_world gate), PixelArtFactory textures (read to strip their baked oval shadows).
+## Used by: nobody calls it; it decorates entities (groups player/npc/fauna/building/resource...) as they enter the tree.
+## Add here: new global look features (lighting presets, post effects, shadow rules, new light sources).
+## Not here: day/night time itself -> TimeManager.gd; menu/UI ambience -> scenes/ui/AmbientBackground.gd;
+## the sprites' art -> PixelArtFactory.gd.
 
-# ==============================================================================
-# WORLD GRAPHICS & SHADER ENGINE
-# - Sub-Pixel Sprite Anti-Aliasing (Karakter, NPC, Fauna, Resource & Bangunan)
-# - Otomatis Menghapus Bayangan Oval Bawaan Tekstur Resource & Bangunan
-# - Real Directional Silhouette Shadows (Menempel di Akar Pohon & Fondasi Bangunan)
-# - World-Locked Calm Water Mirror Reflection (Jernih & Nyaman di Mata)
-# - Dynamic PointLight2D Khusus Sumber Api (Api Unggun & Bengkel) [Tombol L]
-# ==============================================================================
-
+# ---- Embedded shaders (GLSL inside strings: edit with care) ----
+## Per-sprite shader: smooths pixel-art edges at non-integer zoom (strength uniform aa_strength 0..1).
 const SPRITE_AA_SHADER_CODE: String = """
 shader_type canvas_item;
 
@@ -29,6 +33,7 @@ void fragment() {
 }
 """
 
+## Shader for the shadow sprites: turns a sprite's alpha (softened by 4 neighbours) into a flat tinted shadow colour.
 const SILHOUETTE_SHADOW_SHADER_CODE: String = """
 shader_type canvas_item;
 
@@ -47,6 +52,8 @@ void fragment() {
 }
 """
 
+## Full-screen post effect on a ColorRect: world-locked water reflection and shore foam (water = blue-dominant pixels),
+## FXAA-style edge smoothing elsewhere, light bloom, ambient tint and a soft vignette.
 const WORLD_POST_FX_SHADER_CODE: String = """
 shader_type canvas_item;
 
@@ -185,23 +192,39 @@ void fragment() {
 }
 """
 
+## Lighting looks cycled with [L]. AUTO_CYCLE slowly blends night and day by itself.
 enum LightingPreset { DAYLIGHT, GOLDEN_HOUR, NIGHT_TORCH, AUTO_CYCLE }
 
+## Active LightingPreset (int index).
 var current_preset: int = LightingPreset.DAYLIGHT
+## CanvasLayer (layer 5) holding the post-process rectangle; hidden outside the world.
 var _post_layer: CanvasLayer
+## Full-screen ColorRect that carries the post-process material.
 var _post_rect: ColorRect
+## ShaderMaterial of the post effect; gets time, camera and tint uniforms each frame.
 var _post_mat: ShaderMaterial
+## Shared anti-aliasing material put on sprites that have no material of their own.
 var _sprite_aa_mat: ShaderMaterial
+## Shared material for all shadow sprites; its colour/alpha follows the lighting preset.
 var _shadow_mat: ShaderMaterial
+## Radial white-to-transparent texture used by every PointLight2D.
 var _light_tex: ImageTexture
+## CanvasModulate added to the current scene to tint the whole world by the preset.
 var _canvas_modulate: CanvasModulate
+## Seconds accumulated while in the world; drives shader time, light flicker and the auto cycle.
 var _time_accum: float = 0.0
+## PointLight2D nodes created by this script (for flicker animation).
 var _active_lights: Array = []
+## One Dictionary per shadowed sprite: {entity, main (the sprite), shadow (its shadow sprite), profile, strip_baked}.
 var _shadow_entries: Array[Dictionary] = []
+## Cache: texture RID id -> lowest row with visible pixels (the sprite's "feet").
 var _tex_bottom_row_cache: Dictionary = {}
+## Cache: texture RID id -> true when the texture is itself a dark translucent shadow blob.
 var _shadow_tex_cache: Dictionary = {}
+## Cache: texture RID id -> texture with its baked oval shadow removed.
 var _cleaned_tex_cache: Dictionary = {}
 
+## Turns on 4x MSAA, builds the materials, light texture and post layer, then starts decorating nodes (those already in the scene and every new one).
 func _ready() -> void:
 	get_viewport().msaa_2d = Viewport.MSAA_4X
 
@@ -212,6 +235,7 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	call_deferred("_scan_existing_scene")
 
+## Creates the three ShaderMaterials from the embedded GLSL strings.
 func _compile_materials() -> void:
 	var sp_shader := Shader.new()
 	sp_shader.code = SPRITE_AA_SHADER_CODE
@@ -228,6 +252,7 @@ func _compile_materials() -> void:
 	_post_mat = ShaderMaterial.new()
 	_post_mat.shader = post_shader
 
+## Builds a [param sz] x [param sz] white texture whose alpha falls off from the centre (soft light blob). Returns it.
 func _create_radial_light_texture(sz: int) -> ImageTexture:
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	var half: float = float(sz) * 0.5
@@ -240,6 +265,7 @@ func _create_radial_light_texture(sz: int) -> ImageTexture:
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, falloff))
 	return ImageTexture.create_from_image(img)
 
+## Adds the full-screen post-process rectangle on a CanvasLayer under this autoload; it ignores the mouse.
 func _setup_post_fx_layer() -> void:
 	_post_layer = CanvasLayer.new()
 	_post_layer.name = "WorldPostFXLayer"
@@ -252,11 +278,13 @@ func _setup_post_fx_layer() -> void:
 	_post_rect.material = _post_mat
 	_post_layer.add_child(_post_rect)
 
+## [L] cycles the lighting preset (only while in the world) and shows its name as a banner.
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameManager.is_in_world:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L:
 		current_preset = (current_preset + 1) % 4
+		# Player-facing banner texts, one per LightingPreset in order.
 		var preset_names: Array[String] = [
 			"Pencahayaan [L]: Siang Cerah Realistis",
 			"Pencahayaan [L]: Senja Emas (Golden Hour)",
@@ -265,6 +293,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		]
 		_show_preset_banner(preset_names[current_preset])
 
+## Each frame in the world: feeds time/camera to the post shader, keeps the ambient modulate, lighting values, shadows and lights up to date.
 func _process(delta: float) -> void:
 	var in_world: bool = GameManager.is_in_world
 	if _post_layer:
@@ -275,6 +304,7 @@ func _process(delta: float) -> void:
 	_time_accum += delta
 	if _post_mat:
 		_post_mat.set_shader_parameter("time_sec", _time_accum)
+		# Camera centre and visible world size let the shader lock reflections to world positions.
 		var cam := get_viewport().get_camera_2d()
 		if cam:
 			_post_mat.set_shader_parameter("camera_world_pos", cam.get_screen_center_position())
@@ -286,6 +316,7 @@ func _process(delta: float) -> void:
 	_sync_silhouette_shadows()
 	_animate_point_lights()
 
+## Creates (or re-creates after a scene change) the CanvasModulate in the current scene.
 func _ensure_world_ambient_modulate() -> void:
 	var world_root: Node = get_tree().current_scene
 	if not world_root:
@@ -296,6 +327,7 @@ func _ensure_world_ambient_modulate() -> void:
 		_canvas_modulate.color = Color.WHITE
 		world_root.add_child(_canvas_modulate)
 
+## Applies the active preset: world tint (CanvasModulate), post-shader tint and shadow opacity.
 func _update_lighting_atmosphere() -> void:
 	var mod_col := Color(0.99, 0.98, 0.96, 1.0)
 	var tint_vec := Vector3(1.0, 0.99, 0.97)
@@ -327,6 +359,7 @@ func _update_lighting_atmosphere() -> void:
 	if _shadow_mat:
 		_shadow_mat.set_shader_parameter("shadow_color", Color(0.04, 0.07, 0.03, shadow_alpha))
 
+## Flickers the campfire/workshop lights (brighter and bigger at night) and drops freed ones from the list.
 func _animate_point_lights() -> void:
 	var is_night: bool = (current_preset == LightingPreset.NIGHT_TORCH)
 	var alive_lights: Array = []
@@ -345,11 +378,13 @@ func _animate_point_lights() -> void:
 		alive_lights.append(light)
 	_active_lights = alive_lights
 
+## Decorates nodes that existed before this autoload started watching (deferred from _ready).
 func _scan_existing_scene() -> void:
 	var root: Node = get_tree().current_scene
 	if root:
 		_apply_recursive(root)
 
+## Runs [method _on_node_added] on [param node] and all its descendants.
 func _apply_recursive(node: Node) -> void:
 	if not is_instance_valid(node) or node.is_queued_for_deletion():
 		return
@@ -357,6 +392,7 @@ func _apply_recursive(node: Node) -> void:
 	for child in node.get_children():
 		_apply_recursive(child)
 
+## Tree callback for every new node: queues Node2D nodes for inspection (deferred so they are fully set up).
 func _on_node_added(node: Node) -> void:
 	if not is_instance_valid(node) or node.is_queued_for_deletion() or node == _post_layer:
 		return
@@ -364,6 +400,7 @@ func _on_node_added(node: Node) -> void:
 	if node is Node2D:
 		call_deferred("_inspect_world_entity", node)
 
+## True when [param n] is a character, creature, resource or building, by group or by name keyword (English and Indonesian names).
 func _is_world_entity(n: Node) -> bool:
 	for grp in ["player", "npc", "fauna", "gatherable", "building", "buildings", "resource", "tree", "rock", "bush"]:
 		if n.is_in_group(grp):
@@ -378,6 +415,7 @@ func _is_world_entity(n: Node) -> bool:
 			return true
 	return false
 
+## Like [method _is_world_entity] but only resources and buildings: those whose textures carry a baked oval shadow.
 func _is_resource_or_building(n: Node) -> bool:
 	for grp in ["gatherable", "building", "buildings", "resource", "tree", "rock", "bush"]:
 		if n.is_in_group(grp):
@@ -391,6 +429,7 @@ func _is_resource_or_building(n: Node) -> bool:
 			return true
 	return false
 
+## Shadow shape for [param n]: "flat" (fields), "low" (campfires) or "normal".
 func _get_entity_shadow_profile(n: Node) -> String:
 	var id_str: String = (str(n.get("building_id") if n.get("building_id") != null else "") + " " + n.name).to_lower()
 	if "ladang" in id_str or "farm" in id_str or "kebun" in id_str:
@@ -399,7 +438,7 @@ func _get_entity_shadow_profile(n: Node) -> String:
 		return "low"
 	return "normal"
 
-# Hapus piksel bayangan oval gelap semi-transparan yang menyatu di bagian bawah tekstur PixelArtFactory
+## Returns [param tex] without the dark semi-transparent oval pixels in its lower part (cached; the original is untouched).
 func _strip_baked_oval_shadow(tex: Texture2D) -> Texture2D:
 	if not tex:
 		return tex
@@ -436,6 +475,7 @@ func _strip_baked_oval_shadow(tex: Texture2D) -> Texture2D:
 	_cleaned_tex_cache[tex_id] = out_tex
 	return out_tex
 
+## True when [param tex] is almost entirely dark translucent pixels with nothing solid, i.e. just a shadow blob (cached).
 func _is_shadow_texture(tex: Texture2D) -> bool:
 	if not tex:
 		return false
@@ -469,6 +509,7 @@ func _is_shadow_texture(tex: Texture2D) -> bool:
 	_shadow_tex_cache[tex_id] = result
 	return result
 
+## True for old shadow nodes ([param n] named shadow/oval/..., any Polygon2D or MeshInstance2D, or a Sprite2D with a shadow texture). Our own RealShadow sprites are excluded.
 func _is_legacy_shadow_node(n: Node) -> bool:
 	if n.name.begins_with("RealShadow"):
 		return false
@@ -486,6 +527,7 @@ func _is_legacy_shadow_node(n: Node) -> bool:
 			return true
 	return false
 
+## Decorates one entity once (marked by meta "_gfx_fx_configured"): light, legacy-shadow removal, AA material and a silhouette shadow per sprite.
 func _inspect_world_entity(raw_node) -> void:
 	if not is_instance_valid(raw_node) or raw_node.is_queued_for_deletion():
 		return
@@ -496,13 +538,13 @@ func _inspect_world_entity(raw_node) -> void:
 		return
 	entity.set_meta("_gfx_fx_configured", true)
 
-	# 1. Pasang cahaya hangat pada Api Unggun & Bengkel (bukan Chief)
+	# Warm point light on campfires and workshops (never on the player).
 	_check_and_attach_light(entity)
 
-	# 2. Hapus node bayangan bulat/oval terpisah jika ada
+	# Remove separate round/oval shadow nodes the art may carry.
 	_remove_legacy_shadows_recursive(entity)
 
-	# 3. Kumpulkan seluruh Sprite2D visual milik resource / bangunan / karakter ini
+	# Collect every visual Sprite2D of this entity.
 	var visual_sprites: Array[Sprite2D] = []
 	_collect_entity_sprites(entity, entity, visual_sprites)
 	if visual_sprites.is_empty():
@@ -511,7 +553,7 @@ func _inspect_world_entity(raw_node) -> void:
 	var strip_baked: bool = _is_resource_or_building(entity)
 	var profile: String = _get_entity_shadow_profile(entity)
 
-	# 4. Bersihkan bayangan oval bawaan pada tekstur & pasang RealShadow siluet asli
+	# Strip baked oval shadows from the textures, add the AA material and a silhouette shadow sprite.
 	for sp in visual_sprites:
 		if strip_baked and sp.texture != null:
 			sp.texture = _strip_baked_oval_shadow(sp.texture)
@@ -543,6 +585,7 @@ func _inspect_world_entity(raw_node) -> void:
 
 	_sync_entity_group_shadows(entity)
 
+## Hides and frees old shadow nodes below [param curr].
 func _remove_legacy_shadows_recursive(curr: Node) -> void:
 	for child in curr.get_children():
 		if not is_instance_valid(child) or child.is_queued_for_deletion():
@@ -554,6 +597,7 @@ func _remove_legacy_shadows_recursive(curr: Node) -> void:
 		else:
 			_remove_legacy_shadows_recursive(child)
 
+## Appends to [param out_list] the visible-art Sprite2D nodes of [param root_entity], skipping shadows and nested entities.
 func _collect_entity_sprites(root_entity: Node, curr: Node, out_list: Array[Sprite2D]) -> void:
 	for child in curr.get_children():
 		if not is_instance_valid(child) or child.is_queued_for_deletion():
@@ -566,6 +610,7 @@ func _collect_entity_sprites(root_entity: Node, curr: Node, out_list: Array[Spri
 			out_list.append(child as Sprite2D)
 		_collect_entity_sprites(root_entity, child, out_list)
 
+## Row just below the lowest pixel with alpha > 0.25 in [param tex] (cached); the texture height if unreadable.
 func _get_texture_bottom_pixel_row(tex: Texture2D) -> int:
 	if not tex:
 		return 0
@@ -591,6 +636,7 @@ func _get_texture_bottom_pixel_row(tex: Texture2D) -> int:
 	_tex_bottom_row_cache[tex_id] = lowest_row
 	return lowest_row
 
+## The sprite's "feet" Y in its own local space, before scale, honouring centering, offset and sprite sheets.
 func _get_sprite_local_bottom_y(sp: Sprite2D) -> float:
 	if not sp.texture:
 		return 0.0
@@ -603,6 +649,7 @@ func _get_sprite_local_bottom_y(sp: Sprite2D) -> float:
 		return (bottom_row - tex_h * 0.5) + sp.offset.y
 	return bottom_row + sp.offset.y
 
+## Places the shadows of one entity on a shared ground line (the lowest sprite foot) so parts of one building share a base.
 func _sync_entity_group_shadows(entity: Node2D) -> void:
 	var entries_for_entity: Array[Dictionary] = []
 	var shared_ground_y: float = -999999.0
@@ -625,6 +672,7 @@ func _sync_entity_group_shadows(entity: Node2D) -> void:
 	for entry in entries_for_entity:
 		_update_single_shadow(entity, entry["main"] as Sprite2D, entry["shadow"] as Sprite2D, str(entry["profile"]), shared_ground_y)
 
+## Per-frame: drops entries whose nodes were freed, computes each entity's ground line and updates every shadow sprite.
 func _sync_silhouette_shadows() -> void:
 	var entity_ground_map: Dictionary = {}
 	var alive_entries: Array[Dictionary] = []
@@ -675,6 +723,7 @@ func _sync_silhouette_shadows() -> void:
 		var ground_y: float = float(entity_ground_map.get(ent.get_instance_id(), 0.0))
 		_update_single_shadow(ent, sp, sh, str(entry["profile"]), ground_y)
 
+## Copies [param main_sp]'s frame to [param sh_sp], then squashes, skews and fades it by the sun of the current preset and the shadow [param profile], anchored at [param shared_ground_y] (entity-local).
 func _update_single_shadow(entity: Node2D, main_sp: Sprite2D, sh_sp: Sprite2D, profile: String, shared_ground_y: float) -> void:
 	sh_sp.visible = true
 	sh_sp.texture = main_sp.texture
@@ -691,6 +740,7 @@ func _update_single_shadow(entity: Node2D, main_sp: Sprite2D, sh_sp: Sprite2D, p
 	var sp_pos_in_ent: Vector2 = main_sp.position if main_sp.get_parent() == entity else entity.to_local(main_sp.global_position)
 	var delta_to_ground: float = (shared_ground_y - sp_pos_in_ent.y) / maxf(0.01, main_sp.scale.y)
 
+	# Sun direction/length: skew leans the shadow, squash flattens it; golden hour gives longer shadows.
 	var sun_skew: float = 0.45
 	var sun_squash: float = 0.42
 	var alpha_mult: float = main_sp.modulate.a
@@ -718,6 +768,7 @@ func _update_single_shadow(entity: Node2D, main_sp: Sprite2D, sh_sp: Sprite2D, p
 	sh_sp.skew = sun_skew
 	sh_sp.scale = Vector2(main_sp.scale.x, main_sp.scale.y * sun_squash)
 
+## Adds a warm PointLight2D to campfires and workshops (found by id/name); skips the player and nodes that already have one.
 func _check_and_attach_light(node: Node2D) -> void:
 	if not is_instance_valid(node) or node.is_queued_for_deletion() or node.has_node("DynamicPointLight"):
 		return
@@ -730,6 +781,7 @@ func _check_and_attach_light(node: Node2D) -> void:
 	elif "bengkel" in b_id:
 		_attach_point_light(node, Color(1.0, 0.55, 0.20, 1.0), 1.45, Vector2(0, -14))
 
+## Adds a PointLight2D named "DynamicPointLight" to [param target] with colour [param light_col], size [param scale_val] and offset [param offset_pos] (px), and registers it for flicker.
 func _attach_point_light(target: Node2D, light_col: Color, scale_val: float, offset_pos: Vector2) -> void:
 	var light := PointLight2D.new()
 	light.name = "DynamicPointLight"
@@ -741,6 +793,7 @@ func _attach_point_light(target: Node2D, light_col: Color, scale_val: float, off
 	target.add_child(light)
 	_active_lights.append(light)
 
+## Shows [param msg] top-left for ~2 seconds, fading out, then frees its layer.
 func _show_preset_banner(msg: String) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 25

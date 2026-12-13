@@ -9,24 +9,44 @@ extends RefCounted
 ## sit in contact shadow, and the air thickens with distance.
 ##
 ## [method render] takes a scene descriptor (TitleScene.describe) and returns an Image of
+##
+## Runs as: helper class (RefCounted); [method render] is static, one instance per painting.
+## Uses: FastNoiseLite and RandomNumberGenerator (seeded from the descriptor, so the picture
+##       is deterministic); no other game scripts.
+## Used by: TitleScene.gd (builds the descriptor, calls render, caches the image under
+##          [constant VERSION]).
+## Add here: new scenery, buildings, lighting or palettes of the title picture.
+## Not here: choosing what the scene shows (land, settlement, role, job) -> TitleScene.gd;
+##           in-game town and building art -> scenes/world/CityArt.gd.
 ## W x H pixels, shown scaled up with nearest filtering. Same descriptor, same picture.
 
+## Picture width in pixels.
 const W: int = 428
+## Picture height in pixels.
 const H: int = 240
 ## Raise when the painting changes, so cached pictures are painted again.
 const VERSION: int = 3
 
+## 4x4 Bayer matrix (0..15) used for ordered dithering between tones.
 const BAYER: Array[float] = [0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0]
 ## Direction the light comes from (upper left, a little in front), for shading clumps.
 const LIGHT: Vector3 = Vector3(-0.62, -0.62, 0.48)
 
+## Pixel buffer, W x H colours, row by row; every drawing helper writes here.
 var buf: PackedColorArray = PackedColorArray()
+## Seeded random source, so the same descriptor paints the same picture.
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+## Large-scale noise (soft shapes: clouds, hills, clump outlines).
 var noise: FastNoiseLite = FastNoiseLite.new()
+## Fine noise (texture breaking up edges and flat areas).
 var fine: FastNoiseLite = FastNoiseLite.new()
+## The scene descriptor passed to [method render] (land, seed, settlement, role, job...).
 var d: Dictionary = {}
+## Palette of the current land type, built by [method _palette]; tone ramps by name (sky, grass, sea...).
 var p: Dictionary = {}
+## Position of the sun in the picture, in pixels (upper left).
 var sun: Vector2 = Vector2(78, 52)
+## Y in pixels of the horizon line.
 var horizon: int = 118
 ## Ground line of the settlement terrace.
 var ground_y: int = 168
@@ -34,11 +54,15 @@ var ground_y: int = 168
 
 ## The picture for descriptor [param desc].
 static func render(desc: Dictionary) -> Image:
+	# one painter per picture (it holds the pixel buffer)
 	var a := TitleArt.new()
 	return a._paint(desc)
 
 
+## Paints the whole picture for [param desc] from back to front (sky, far land, middle land,
+## ground, settlement, foreground, light) and converts [member buf] to an RGB8 Image.
 func _paint(desc: Dictionary) -> Image:
+	# seed everything from the descriptor, so one descriptor always gives one picture
 	d = desc
 	var land: String = str(d.get("land", "tropic"))
 	p = _palette(land)
@@ -51,8 +75,10 @@ func _paint(desc: Dictionary) -> Image:
 	fine.seed = rng.randi()
 	fine.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	fine.frequency = 0.3
+	# pixel buffer starts empty; painted back to front
 	buf.resize(W * H)
 
+	# back to front: sky, far land, middle land, ground, settlement, foreground, light
 	_sky()
 	_clouds()
 	_far_land(land)
@@ -63,6 +89,7 @@ func _paint(desc: Dictionary) -> Image:
 	_foreground(land)
 	_light_and_air()
 
+	# convert the float colours to 8-bit RGB for the Image
 	var bytes := PackedByteArray()
 	bytes.resize(W * H * 3)
 	for i in W * H:
@@ -75,6 +102,7 @@ func _paint(desc: Dictionary) -> Image:
 
 # =============================================================== palette
 
+## Converts hex colour strings to Colors.
 func _cols(hexes: Array) -> Array[Color]:
 	var out: Array[Color] = []
 	for h in hexes:
@@ -141,23 +169,29 @@ func _palette(land: String) -> Dictionary:
 
 # =============================================================== pixel helpers
 
+## Writes colour [param c] at pixel (x, y); ignores points outside the picture.
 func _put(x: int, y: int, c: Color) -> void:
+	# ignore points outside the picture
 	if x >= 0 and y >= 0 and x < W and y < H:
 		buf[y * W + x] = c
 
 
+## Colour at pixel (x, y); black outside the picture.
 func _px(x: int, y: int) -> Color:
 	if x >= 0 and y >= 0 and x < W and y < H:
 		return buf[y * W + x]
 	return Color.BLACK
 
 
+## Blends colour [param c] over pixel (x, y) by [param a] (0..1); ignores points outside.
 func _mix(x: int, y: int, c: Color, a: float) -> void:
+	# ignore points outside the picture
 	if x >= 0 and y >= 0 and x < W and y < H:
 		var i: int = y * W + x
 		buf[i] = buf[i].lerp(c, clampf(a, 0.0, 1.0))
 
 
+## Ordered-dither threshold (0..1) for pixel (x, y), from [constant BAYER].
 func _dith(x: int, y: int) -> float:
 	return (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16.0
 
@@ -165,6 +199,7 @@ func _dith(x: int, y: int) -> float:
 ## A tone from [param tones] (dark to light) for brightness [param t] in 0..1. Steps meet in
 ## a narrow band of ordered dithering, the way pixel artists blend two tones.
 func _ramp(tones: Array, t: float, x: int, y: int, sharp: float = 2.6) -> Color:
+	# pick a tone with a narrow dither between neighbouring tones
 	var n: int = tones.size() - 1
 	var f: float = clampf(t, 0.0, 0.9999) * n
 	var i: int = int(f)
@@ -236,7 +271,9 @@ func _fill(poly: PackedVector2Array, shader: Callable) -> void:
 
 # =============================================================== sky and clouds
 
+## Paints the sky gradient and the sun glow.
 func _sky() -> void:
+	# sky gradient from p["sky"], then the sun disc
 	var tones: Array = p["sky"]
 	for y in H:
 		for x in W:
@@ -253,6 +290,7 @@ func _sky() -> void:
 				_mix(x, y, Color("#ffe9b8"), 0.35)
 
 
+## Paints thin light streaks low in the sky and a few cumulus banks.
 func _clouds() -> void:
 	var tones: Array = p["cloud"]
 	# Thin streaks low in the sky, catching the light.
@@ -287,6 +325,7 @@ func _clouds() -> void:
 
 # =============================================================== far and middle land
 
+## Paints the far land by [param land]: the sea for an island, mountain ranges ([method _range]) otherwise, plus mesas in the desert.
 func _far_land(land: String) -> void:
 	if land == "island":
 		_sea()
@@ -361,6 +400,7 @@ func _range(layer: int, base: float, amp: float, haze: float) -> void:
 			_put(x, y, c)
 
 
+## Paints one flat-topped hill (mesa) centred at [param cx] on [param base] with [param half] width and [param height] (pixels); lit on the left, shaded on the right, hazy.
 func _mesa(cx: float, base: float, half: float, height: float) -> void:
 	var tones: Array = p["hill"]
 	for x in range(int(cx - half), int(cx + half)):
@@ -373,6 +413,7 @@ func _mesa(cx: float, base: float, half: float, height: float) -> void:
 			_put(x, y, _ramp(tones, t, x, y).lerp(p["haze"], 0.3))
 
 
+## Paints the sea from the horizon down (tone from noise, bright glints under the sun) and three small hazy islets on the horizon.
 func _sea() -> void:
 	var tones: Array = p["sea"]
 	for y in range(horizon - 2, H):
@@ -500,6 +541,7 @@ func _pine(at: Vector2, h: float, haze: float) -> void:
 				_put(x, y, c.lerp(p["haze"], haze))
 
 
+## Paints a palm tree at [param at] of height [param h], tinted toward the haze by [param haze] (0..1).
 func _palm(at: Vector2, h: float, haze: float) -> void:
 	var bark: Array = p["bark"]
 	var lean: float = rng.randf_range(-0.25, 0.35)
@@ -541,7 +583,9 @@ func _path_x(y: float) -> float:
 	return 150.0 + (y - ground_y) * 1.6 + 10.0 * sin((y - ground_y) * 0.07)
 
 
+## Paints the settlement terrace for [param land]: grass shaded by noise, the dirt track (see [method _path_x]), then grass blades and small flowers (not on snow or desert).
 func _ground(land: String) -> void:
+	# grass and dirt tone ramps from the palette
 	var grass: Array = p["grass"]
 	var dirt: Array = p["dirt"]
 	for y in range(ground_y - 14, H):
@@ -1071,6 +1115,7 @@ func _work(x: float, y: float, w: float) -> void:
 
 # =============================================================== foreground
 
+## Paints the foreground framing the picture (a big tree in the upper left, plants low in the corners) for [param land].
 func _foreground(land: String) -> void:
 	# A big tree framing the upper left, its canopy over the corner.
 	var kind: String = p["trees"]
@@ -1177,6 +1222,7 @@ func _big_tree(at: Vector2) -> void:
 ## Sun shafts, warm light on everything facing the sun, mist near the horizon, and a calm
 ## dark band on the right behind the menu.
 func _light_and_air() -> void:
+	# sunlight tint, drawn warmest near the sun
 	var sl: Color = p["sunlight"]
 	for y in H:
 		for x in W:
@@ -1187,6 +1233,7 @@ func _light_and_air() -> void:
 			warm = warm * warm * (0.8 + 0.4 * maxf(0.0, noise.get_noise_2d(ang * 40.0, 3.0)))
 			if warm > 0.05:
 				_mix(x, y, sl, floor(warm * 3.0 + _dith(x, y)) / 3.0 * 0.16)
+			# mist band at the horizon on the right
 			var mist: float = clampf(1.0 - absf(y - horizon - 16) / 16.0, 0.0, 1.0) * 0.5
 			if mist > _dith(x, y) and x > 110:
 				_mix(x, y, p["haze"], 0.18)
@@ -1197,10 +1244,12 @@ func _light_and_air() -> void:
 				buf[y * W + x] = c0.lerp(Color(minf(1.0, c0.r * 1.08), c0.g * 1.0, c0.b * 0.88), (lum - 0.45) * 1.2)
 			else:
 				buf[y * W + x] = c0.lerp(Color("#232a48"), (0.45 - lum) * 0.35)
+			# vignette darkens the corners
 			var vig: float = Vector2((x - W * 0.5) / (W * 0.5), (y - H * 0.45) / (H * 0.55)).length()
 			var vs: float = clampf((vig - 0.85) * 1.6, 0.0, 1.0)
 			if vs > _dith(x, y) * 0.5:
 				_mix(x, y, Color("#0d1020"), vs * 0.35)
+			# dark band along the bottom edge so the menu text reads
 			var calm: float = clampf((y - H * 0.86) / (H * 0.14), 0.0, 1.0) * 0.5
 			if calm > 0.0:
 				var f: float = calm * 4.0

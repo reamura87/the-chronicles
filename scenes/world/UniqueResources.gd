@@ -14,9 +14,18 @@ extends RefCounted
 ##   min_power    minimum pickaxe power (SurvivalTechSystem tool power)
 ##   hardness     work-time divisor used by SurvivalTechSystem.check_gather
 ##   need_msg     message shown when the player's pickaxe is missing or too weak
+##
+## Runs as: static data table, never instanced.
+## Uses: WorldGen (biome constants for where ore spawns).
+## Used by: autoload/GameManager.gd (stock keys, names), autoload/survival_tech_system.gd (pickaxe rules per ore), scenes/world/ResourceNode.gd (deposit stats),
+##          scenes/world/WorldEnvironment.gd (spawns deposits), autoload/VillageDiplomacyManager.gd (barter), scenes/ui/hud.gd (resource badges).
+## Add here: a new unique resource (add its id to IDS and an entry to DATA).
+## Not here: ordinary resources (wood, stone, food) -> GameManager.gd / ResourceNode.gd; tool power rules -> autoload/survival_tech_system.gd.
 
+## Ids of the unique resources; also the stock keys in GameManager (tembaga copper, besi iron, emas gold).
 const IDS: Array[String] = ["tembaga", "besi", "emas"]
 
+## The table described above, one entry per id. ["trade"] is the barter a village makes for it: it asks give_amt of give_type for get_amt of this good.
 const DATA: Dictionary = {
 	"tembaga": {
 		"name": "Tembaga",
@@ -28,7 +37,6 @@ const DATA: Dictionary = {
 		"min_power": 2,
 		"hardness": 4.0,
 		"need_msg": "Bijih ini butuh beliung yang cukup kuat.",
-		# Barter at a neighbour village that deals in this resource (VillageDiplomacyManager).
 		"trade": {"give_type": "batu", "give_amt": 14, "get_amt": 3},
 	},
 	"besi": {

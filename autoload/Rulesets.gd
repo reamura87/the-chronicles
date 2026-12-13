@@ -1,7 +1,16 @@
 extends Node
 ## Loads rulesets: folders of JSON files that hold the game's content.
-## Autoload "Rulesets", first in the autoload list so every other system can read it
-## while it is being created. Format and rules: docs/modding/rulesets.md.
+##
+## Runs as: autoload "Rulesets" (project.godot), first in the list so every other system can read it
+##          while it is being created. Format and rules: docs/modding/rulesets.md.
+## Uses: CultureForge (new peoples per world), NameLanguage (names), ActRegistry and Realizer (social
+##       acts, speech), PlayerAffection (defaults); FaceExpressionModel, NpcAffect, TerrainEdits, Fertility,
+##       VillageGrowth, DictionJudge, FaceRenderer (their validate() runs when a ruleset loads).
+## Used by: nearly everything that reads game content: survival_tech_system.gd, GameManager.gd,
+##          NPCDialogueUI.gd, and the village/NPC scripts in scenes/world (races, cultures, jobs, speech).
+## Add here: a new content file type (add it to FILES, a getter and its validation); loading, merging
+##           and validation rules of rulesets.
+## Not here: the content itself (rulesets/<id>/*.json); how content is used (the system scripts above).
 ##
 ## A ruleset lives in res://rulesets/<id>/ (shipped) or user://rulesets/<id>/ (installed).
 ## "base" in ruleset.json inherits every file from another ruleset; the child overrides it:
@@ -9,7 +18,9 @@ extends Node
 ##   - lists whose entries carry an "id" merge by id (new ids are appended);
 ##   - an entry or value of {"remove": true} deletes the inherited one.
 
+## Id of the ruleset loaded at startup (res://rulesets/nusantara_purba/).
 const BASE_ID: String = "nusantara_purba"
+## Folders searched for rulesets. The later one (user://) wins when an id exists in both.
 const DIRS: Array[String] = ["res://rulesets/", "user://rulesets/"]
 ## The JSON files a ruleset may hold, besides ruleset.json. Loaded as each step of
 ## docs/modding/rulesets.md moves its data out of code.
@@ -19,7 +30,6 @@ const FILES: Array[String] = ["rules", "races", "cultures", "religions", "jobs",
 const FLOAT_KEYS: Array[String] = ["hardness", "reduction"]
 ## Ear shapes the character renderers draw (races.json "ears").
 const EAR_SHAPES: Array[String] = ["round", "pointed"]
-## Hair style and face recipes the character renderers draw (races.json "style", "face").
 ## Culture types (after Azgaar's Fantasy Map Generator): where a culture lives shapes how it
 ## grows. See docs/research/similar-games.md.
 const CULTURE_TYPES: Array[String] = ["generic", "naval", "lake", "river", "highland", "hunting", "nomadic"]
@@ -27,7 +37,9 @@ const CULTURE_TYPES: Array[String] = ["generic", "naval", "lake", "river", "high
 const RELIGION_TYPES: Array[String] = ["folk", "organized", "cult", "heresy"]
 const RELIGION_FORMS: Array[String] = ["animism", "ancestor_worship", "nature_worship", "totemism", "shamanism",
 	"polytheism", "monotheism", "dualism", "pantheism", "philosophy"]
+## Number of hair-style recipes the character renderers draw (races.json "style" is 0..count-1).
 const HAIR_STYLE_COUNT: int = 5
+## Number of face recipes the character renderers draw (races.json "face" is 0..count-1).
 const FACE_COUNT: int = 4
 
 ## Manifest (ruleset.json) of the active ruleset.
@@ -38,6 +50,8 @@ var data: Dictionary = {}
 var errors: Array[String] = []
 
 
+## Engine constructor: loads the base ruleset, then the one named by the command line
+## argument [code]--ruleset=<id>[/code] when given. Runs before any other autoload's _ready.
 func _init() -> void:
 	if not activate(BASE_ID):
 		push_error("Base ruleset failed to load:\n" + "\n".join(errors))
@@ -62,6 +76,7 @@ func activate(id: String) -> bool:
 	info = found["info"]
 	data = found["data"]
 	errors = []
+	# Keep the authored cultures/religions/races so prepare_world() can restore or replace them.
 	_authored = {"cultures": (data.get("cultures", {}) as Dictionary).duplicate(true),
 		"religions": (data.get("religions", {}) as Dictionary).duplicate(true),
 		"races": (data.get("races", {}) as Dictionary).duplicate(true)}
@@ -329,6 +344,7 @@ func social() -> ActRegistry:
 	return _social
 
 
+## Cache of [method social]; set to null whenever the ruleset or world changes.
 var _social: ActRegistry = null
 
 ## The words and sentence patterns villagers speak with (speech.json), built once per
@@ -338,6 +354,7 @@ func speech() -> Realizer:
 		_speech = Realizer.from_data(data.get("speech", {}))
 	return _speech
 
+## Cache of [method speech]; set to null whenever the ruleset or world changes.
 var _speech: Realizer = null
 
 
@@ -384,6 +401,7 @@ static func strings(arr: Variant) -> Array[String]:
 # ------------------------------------------------------------------------------
 # Loading and merging
 # ------------------------------------------------------------------------------
+## Folder (with trailing "/") of ruleset [param id], searching user:// before res://; "" when not found.
 func _find_dir(id: String) -> String:
 	for i in range(DIRS.size() - 1, -1, -1):
 		var dir: String = DIRS[i] + id + "/"
@@ -392,6 +410,8 @@ func _find_dir(id: String) -> String:
 	return ""
 
 
+## Loads ruleset [param id] and, first, its "base" chain; [param seen] holds the ids already in the chain
+## (loop guard). Returns {info, data, errors}: data is every FILES entry merged over the base.
 func _load_chain(id: String, seen: Array) -> Dictionary:
 	var result: Dictionary = {"info": {}, "data": {}, "errors": [] as Array[String]}
 	var errs: Array[String] = result["errors"]
@@ -427,6 +447,7 @@ func _load_chain(id: String, seen: Array) -> Dictionary:
 	return result
 
 
+## Parsed JSON of file [param path], or null when the file is missing or invalid.
 func _read_json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
@@ -450,10 +471,12 @@ func _normalize(v: Variant, key: String) -> Variant:
 	return v
 
 
+## True for a {"remove": true} marker that deletes an inherited entry.
 func _is_removal(v: Variant) -> bool:
 	return v is Dictionary and bool((v as Dictionary).get("remove", false))
 
 
+## Merges [param over] onto [param base] following the inheritance rules in the file header.
 func _merge(base: Variant, over: Variant) -> Variant:
 	if base is Dictionary and over is Dictionary:
 		var out: Dictionary = (base as Dictionary).duplicate(true)
@@ -482,6 +505,7 @@ func _merge(base: Variant, over: Variant) -> Variant:
 	return over
 
 
+## True when every entry of [param arr] is a Dictionary with an "id" (so the list merges by id).
 func _has_ids(arr: Array) -> bool:
 	for item in arr:
 		if not (item is Dictionary and (item as Dictionary).has("id")):
@@ -525,7 +549,9 @@ const SCHEMA: Dictionary = {
 		"close_bond": "n?", "witness_radius": "n?", "refuse_below": "n?", "revenge_below": "n?",
 		"revenge_sight": "n?"},
 }
+## Allowed values of a job's skill "source" (jobs.json).
 const JOB_SKILL_SOURCES: Array[String] = ["pungut", "buru"]
+## Allowed recipe categories (rules.json "recipes").
 const RECIPE_CATEGORIES: Array[String] = ["axe", "pickaxe", "weapon", "armor"]
 
 
@@ -692,6 +718,7 @@ func _list_of(file: Dictionary, key: String, fname: String, errs: Array[String])
 	return v
 
 
+## races.json: unique ids, ear shape, colour lists, hair/face recipes, outfits (3 colours), names, traits.
 func _validate_races(d: Dictionary, errs: Array[String]) -> void:
 	var rc: Variant = d.get("races", null)
 	var list: Variant = rc.get("races", null) if rc is Dictionary else null
@@ -756,6 +783,7 @@ func _check_look_ids(list: Array, where: String, errs: Array[String]) -> void:
 			seen[id] = true
 
 
+## Every entry of a hair-style/face list needs a "name" and a recipe number [param key] in 0..[param count]-1.
 func _check_recipe_list(list: Array, key: String, count: int, where: String, errs: Array[String]) -> void:
 	for j in list.size():
 		var e: Dictionary = list[j]
@@ -763,6 +791,8 @@ func _check_recipe_list(list: Array, key: String, count: int, where: String, err
 			errs.append("%s[%d]: needs \"name\" and \"%s\" 0-%d" % [where, j, key, count - 1])
 
 
+## Checks [param entry] against [param schema] (field -> type code, see [constant SCHEMA]); appends one
+## message per problem to [param errs], prefixed with [param where].
 func _check_fields(entry: Variant, schema: Dictionary, where: String, errs: Array[String]) -> void:
 	if not entry is Dictionary:
 		errs.append("%s: must be an object" % where)
@@ -802,6 +832,7 @@ func _check_fields(entry: Variant, schema: Dictionary, where: String, errs: Arra
 			errs.append("%s.%s: wrong type (expected %s)" % [where, field, _type_name(t)])
 
 
+## Human-readable name of schema type code [param t], used in error messages.
 func _type_name(t: String) -> String:
 	match t:
 		"s": return "text"
@@ -815,6 +846,8 @@ func _type_name(t: String) -> String:
 	return t
 
 
+## Cross references in rules.json: tech ids in requires/satisfies/req_techs/req_tech exist, tech era is
+## valid, recipe category is known, no duplicate tech ids.
 func _check_refs(rd: Dictionary, errs: Array[String]) -> void:
 	var tech_ids: Dictionary = {}
 	for t in rd["techs"]:

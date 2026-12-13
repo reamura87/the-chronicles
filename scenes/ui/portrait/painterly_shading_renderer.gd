@@ -8,6 +8,14 @@ extends RefCounted
 ## Light comes from the upper left of the picture, so shadow shapes sit on the right.
 ##
 ## Story 012 (design/game-brief.md Features item 10).
+##
+## Runs as: helper class (RefCounted) created per portrait by CharacterComposer.gd, with the
+##          portrait's OrganicPathRenderer; colour-ramp functions are static.
+## Uses: OrganicPathRenderer (organic_path_renderer.gd: fill, ribbon, stroke, soft_blob).
+## Used by: face_renderer.gd, hair_renderer.gd, clothing_renderer.gd, character_composer.gd.
+## Add here: new lighting / shading / brush-texture helpers and colour-ramp maths.
+## Not here: shapes of specific body parts -> face_renderer.gd, hair_renderer.gd,
+##           clothing_renderer.gd; path rasterizing itself -> organic_path_renderer.gd.
 
 ## Largest hue step (in hue units, 0..1 wheel) a shadow takes toward cool purple-blue,
 ## per unit of depth. Small, so yellow hair stays yellow in shadow instead of turning red.
@@ -29,9 +37,11 @@ const RIM_LIGHT: Color = Color("#c9dcef")
 ## Opacity of one texture brush stroke.
 const BRUSH_OPACITY: float = 0.07
 
+## The path renderer all shading is drawn through (set in [method _init]).
 var r: OrganicPathRenderer
 
 
+## [param renderer]: the OrganicPathRenderer of the portrait being painted.
 func _init(renderer: OrganicPathRenderer) -> void:
 	r = renderer
 
@@ -41,12 +51,14 @@ func _init(renderer: OrganicPathRenderer) -> void:
 # ==============================================================================
 ## Base colour moved into shadow by `amt` (0..1+): darker, cooler, a little richer.
 static func cool(c: Color, amt: float) -> Color:
+	# move the hue a limited step toward cool blue-purple, then darken
 	var h: float = c.h + signf(_hue_delta(c.h, COOL_HUE)) * minf(absf(_hue_delta(c.h, COOL_HUE)), SHADOW_HUE_SHIFT * amt)
 	return Color.from_hsv(fposmod(h, 1.0), clampf(c.s * (1.0 + amt * 0.22), 0.0, 1.0), clampf(c.v * (1.0 - amt * SHADOW_DARKEN), 0.0, 1.0), c.a)
 
 
 ## Base colour moved into light by `amt`: brighter and warmer, slightly less saturated.
 static func warm(c: Color, amt: float) -> Color:
+	# move the hue a limited step toward warm yellow-orange, then brighten
 	var h: float = c.h + signf(_hue_delta(c.h, WARM_HUE)) * minf(absf(_hue_delta(c.h, WARM_HUE)), LIGHT_HUE_SHIFT * amt)
 	return Color.from_hsv(fposmod(h, 1.0), clampf(c.s * (1.0 - amt * 0.15), 0.0, 1.0), clampf(c.v + (1.0 - c.v) * amt * LIGHT_LIFT, 0.0, 1.0), c.a)
 
@@ -72,6 +84,7 @@ static func ramp(base: Color) -> Dictionary:
 # ==============================================================================
 ## An irregular shadow shape through `points` (jittered so no two edges look ruled).
 func form_shadow(points: PackedVector2Array, c: Color, opacity: float, wobble: float = 1.2, corners: Array = []) -> void:
+	# -> organic_path_renderer.gd: jitter makes the edge hand-drawn, smooth_closed builds the path
 	r.fill(OrganicPathRenderer.smooth_closed(r.jitter(points, wobble), corners), OrganicPathRenderer.hex(c), opacity)
 
 
@@ -88,6 +101,7 @@ func crease(points: PackedVector2Array, c: Color, w: float, opacity: float) -> v
 ## `count` faint directional strokes scattered in `area`, leaning along `dir`. Lights
 ## on the left half of `area`, shadows on the right, so the texture follows the light.
 func brush_texture(area: Rect2, count: int, dir: Vector2, light: Color, shadow: Color, length: float = 18.0, w: float = 3.0) -> void:
+	# lights go on the left half of the area, shadows on the right
 	var d: Vector2 = dir.normalized()
 	for i in range(count):
 		var a: Vector2 = Vector2(r.rand(area.position.x, area.end.x), r.rand(area.position.y, area.end.y))
@@ -104,11 +118,13 @@ func lost_and_found_line(pts: PackedVector2Array, c: Color, w: float, centre_x: 
 	for i in range(n):
 		var a: Vector2 = pts[i]
 		var b: Vector2 = pts[(i + 1) % n]
+		# stroke opacity rises toward the shadow (right) side and toward the bottom
 		var side: float = ((a.x + b.x) * 0.5 - centre_x)
 		var op: float = clampf(0.18 + side * 0.009, 0.05, 0.5)
 		var bottom: float = clampf(((a.y + b.y) * 0.5 - pts[0].y) / 140.0, 0.0, 1.0)
 		op = clampf(op + bottom * 0.12, 0.0, 0.55)
 		r.stroke(OrganicPathRenderer.smooth_open(PackedVector2Array([a, a.lerp(b, 0.5), b])), OrganicPathRenderer.hex(c), w * (0.7 + op * 0.6), op)
+
 
 ## Brush strokes that follow a form: each stroke runs parallel to a stretch of the outline
 ## `pts`, a few units inside it, light on the lit (left) side and shadow on the other, so
@@ -117,6 +133,7 @@ func contour_strokes(pts: PackedVector2Array, light: Color, shadow: Color, centr
 	var n: int = pts.size()
 	if n < 4:
 		return
+	# centroid of the outline; strokes are placed a few units toward it
 	var centre: Vector2 = Vector2.ZERO
 	for p in pts:
 		centre += p
@@ -140,6 +157,7 @@ func contour_strokes(pts: PackedVector2Array, light: Color, shadow: Color, centr
 ## of hand-painted cloth.
 func colour_patches(area: Rect2, base: Color, count: int) -> void:
 	for k in range(count):
+		# blob centre
 		var c: Vector2 = Vector2(r.rand(area.position.x, area.end.x), r.rand(area.position.y, area.end.y))
 		var rad: float = r.rand(6.0, 14.0)
 		var blob: PackedVector2Array = []

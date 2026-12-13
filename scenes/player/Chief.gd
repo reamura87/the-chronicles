@@ -1,48 +1,75 @@
 extends CharacterBody2D
+## The player character (the chief): moves with WASD/arrows, swings to fight animals and villagers or gather resources, works the ground (ditch, mound, field, seed),
+## auto-deposits its bag at storage places, takes damage, and can climb stairs onto the decks of buildings (elevation).
+##
+## Runs as: script on the player node (CharacterBody2D "Chief", group "player") in the world scene; it creates missing Sprite2D / collider / Camera2D children itself.
+## Uses: GameManager (bag, deposit, damage, band orders, era, appearance), SurvivalTechSystem (tools, weapons; autoload or group), PixelArtFactory (player sprite),
+##       ResourceNode.gd (harvest), Fauna.gd / VillagerNPC.gd (take_damage), TerrainEdits / TerrainEditArt (ground work), world manager (work_ground), AudioManager (sfx).
+## Used by: Building.gd (set_elevation, enter_deck, leave_deck), Fauna.gd and villagers (take_damage), most scripts look it up through group "player".
+## Add here: player input, melee/gather actions, player animation and sprite choice, player damage reaction.
+## Not here: HP, hunger, bag contents and inventory rules -> GameManager.gd; tool stats and techs -> SurvivalTechSystem; how resource nodes pay out -> ResourceNode.gd; HUD -> hud.gd.
 
+## Walking speed in px/s.
 const MOVE_SPEED: float = 138.0
 
-# ---------- Integrasi Survival / Tech ----------
-# Skala damage senjata ke HP fauna (tangan kosong = 1 x skala). Sesuaikan dengan HP fauna.
+# ---- Survival / tech integration ----
+## Multiplier from weapon damage to damage dealt to animal HP (bare hands = 1 x scale).
 const WEAPON_DAMAGE_SCALE: float = 2.0
-# Power dasar yang dikirim ke node gatherable (dibagi pengali waktu alat).
+## Base power sent to harvestable nodes (divided by the tool's time multiplier).
 const GATHER_BASE_POWER: int = 20
-# Jika script tech belum jadi Autoload, chief akan mencoba memuatnya dari salah satu path ini.
+## Candidate paths for survival_tech_system.gd when it is not registered as an autoload.
 const TECH_SYSTEM_PATHS: Array[String] = [
 	"res://autoload/survival_tech_system.gd", "res://scripts/survival_tech_system.gd",
 	"res://survival_tech_system.gd", "res://systems/survival_tech_system.gd"
 ]
+## Candidate paths for the tech/crafting UI script.
 const TECH_UI_PATHS: Array[String] = [
 	"res://ui/survival_tech_ui.gd", "res://autoload/survival_tech_ui.gd",
 	"res://scripts/survival_tech_ui.gd", "res://survival_tech_ui.gd"
 ]
-# HP dasar node panen (jika node tidak punya meta "hp") per jenis, sebelum dikali pengali waktu.
+## Base HP of a harvestable node (when the node has no meta "hp") per gather kind, before the tool's time multiplier; used only by the fallback harvest.
 const BASE_NODE_HP := {
 	"pohon": 3, "pohon_besar": 6, "batu_besar": 3, "batu_keras": 6,
 	"berry": 2, "dahan": 1, "kerikil": 1
 }
 
+## Player sprite (found as child "Sprite2D" or created in _ready()); the texture is swapped per direction/step/era.
 var sprite: Sprite2D
+## Facing: "atas" (up), "bawah" (down), "samping" (side), "serong_atas" (diagonal up), "serong_bawah" (diagonal down).
 var arah_hadap: String = "bawah"
+## Walk cycle step 0..4 (0 = standing).
 var fase_langkah: int = 0
+## True during the short swing animation after an action.
 var sedang_aksi: bool = false
 
+## Seconds since the last walk-cycle step.
 var _anim_timer: float = 0.0
+## Key of the texture currently shown; avoids rebuilding the sprite when nothing changed.
 var _last_tex_key: String = ""
+## Seconds until the next swing is allowed.
 var _attack_cd: float = 0.0
+## Seconds of invulnerability left after being hit.
 var _invuln_timer: float = 0.0
+## Seconds left of the red hit flash.
 var _hurt_flash_timer: float = 0.0
+## Seconds until another "need" popup may be shown.
 var _need_popup_cd: float = 0.0
-var _action_used_tool: bool = false   # ayunan terakhir = panen (tampilkan alat), bukan serangan
+## True when the last swing was a gather (show the tool in hand) rather than an attack.
+var _action_used_tool: bool = false
+## Cache whether PixelArtFactory.gambar_pemain accepts a 6th parameter (held item): -1 unknown, 0 no, 1 yes.
 var _factory_has_held: int = -1
 ## The ground work the action key does now ("" = the usual swing): TerrainEdits.KINDS,
 ## chosen with G (WORK_ORDER). Shown by a marker on the tile in front.
 var _work_kind: String = ""
+## Marker sprite on the tile in front while a ground-work mode is active.
 var _work_marker: Sprite2D = null
+## Cycle order of the G key: "" (normal swing), "parit" (ditch), "gundukan" (mound), "ladang" (field), "bibit" (seed).
 const WORK_ORDER: Array[String] = ["", "parit", "gundukan", "ladang", "bibit"]
 
+## Textures built by PixelArtFactory, shared by all instances, keyed by direction/step/action/era/appearance/held item.
 static var _chief_tex_cache: Dictionary = {}
 
+## Joins group "player", connects GameManager signals, builds missing sprite/collider/camera children and schedules the tech setup and starter forage.
 func _ready() -> void:
 	add_to_group("player")
 	y_sort_enabled = true
@@ -50,14 +77,17 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 1
 
+	# Re-skin when the era changes (either signal name exists depending on GameManager version).
 	for sig_name in ["era_upgraded", "era_changed"]:
 		if GameManager.has_signal(sig_name):
 			GameManager.connect(sig_name, _on_era_changed)
 
+	# -> GameManager.gd: respawn and bag-full notifications.
 	if GameManager.has_signal("player_respawned"):
 		GameManager.player_respawned.connect(_on_player_respawned)
 	GameManager.bag_full.connect(_on_bag_full)
 
+	# Remove a leftover shadow node from older scenes.
 	var old_shadow := get_node_or_null("Shadow")
 	if old_shadow:
 		old_shadow.queue_free()
@@ -73,6 +103,7 @@ func _ready() -> void:
 	sprite.offset = Vector2(0, -27) * float(PixelArtFactory.SKALA_DUNIA)
 	sprite.flip_h = false
 
+	# Collision circle (px).
 	var col := get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if not col:
 		col = CollisionShape2D.new()
@@ -82,6 +113,7 @@ func _ready() -> void:
 		col.shape = circle
 		add_child(col)
 
+	# Camera follows the player at 2x zoom with smoothing.
 	var cam := get_node_or_null("Camera2D") as Camera2D
 	if not cam:
 		cam = Camera2D.new()
@@ -92,28 +124,27 @@ func _ready() -> void:
 		add_child(cam)
 	cam.make_current()
 
+	# Initial sprite, then set up tech nodes next frame and drop starter branches/pebbles after 1.5 s (when chunks are loaded).
 	_update_visual()
 	call_deferred("_ensure_tech_nodes")
 	call_deferred("_check_tech_version")
 	get_tree().create_timer(1.5).timeout.connect(_try_spawn_starter_forage.bind(0))
 
-# ==============================================================================
-# SURVIVAL / TECH: akses & pemasangan otomatis
-# ==============================================================================
+## Returns the SurvivalTechSystem node (autoload first, then group "survival_tech_system"), or null if it does not exist.
 func _tech() -> Node:
 	var n: Node = get_node_or_null("/root/SurvivalTechSystem")
 	if n != null:
 		return n
 	return get_tree().get_first_node_in_group("survival_tech_system")
 
+## Returns the first path in [param paths] that exists as a resource, or "".
 func _find_existing_path(paths: Array[String]) -> String:
 	for p in paths:
 		if ResourceLoader.exists(p):
 			return p
 	return ""
 
-# Memastikan sistem tech & UI Crafting/Teknologi ada di dunia.
-# Disarankan: daftarkan survival_tech_system.gd sebagai Autoload "SurvivalTechSystem".
+## Makes sure the tech system and its UI exist: if SurvivalTechSystem is not an autoload it is created from TECH_SYSTEM_PATHS (with a warning), and the UI from TECH_UI_PATHS. Registering the autoload is preferred.
 func _ensure_tech_nodes() -> void:
 	if _tech() == null:
 		var sp: String = _find_existing_path(TECH_SYSTEM_PATHS)
@@ -136,12 +167,13 @@ func _ensure_tech_nodes() -> void:
 		else:
 			push_warning("survival_tech_ui.gd tidak ditemukan. Sesuaikan TECH_UI_PATHS atau tambahkan manual ke scene dunia.")
 
-# Fungsi yang dibutuhkan chief dari SurvivalTechSystem versi terbaru
+## Methods SurvivalTechSystem must have; checked by [method _check_tech_version].
 const REQUIRED_TECH_METHODS: Array[String] = [
 	"check_gather", "wear_tool_for", "get_tool_power", "cycle_weapon",
 	"get_held_visual_key", "get_attack_damage", "use_weapon"
 ]
 
+## Reports an error and an on-screen popup when SurvivalTechSystem lacks any of REQUIRED_TECH_METHODS (an outdated script).
 func _check_tech_version() -> void:
 	var tech: Node = _tech()
 	if tech == null:
@@ -154,21 +186,23 @@ func _check_tech_version() -> void:
 		push_error("survival_tech_system.gd versi LAMA - fungsi tidak ada: %s. Ganti dengan versi terbaru." % ", ".join(missing))
 		_spawn_gather_popup("survival_tech_system.gd versi lama!\nGanti dengan versi terbaru.", global_position, Color("#f87171"), true)
 
-# ---------- Dahan & kerikil awal: agar chief yang lemah bisa membuat alat pertama ----------
-# Dicoba beberapa kali sampai chunk dunia termuat. Hanya untuk pemain yang belum punya alat
-# dan belum meneliti teknologi apa pun.
+## Starter help: for a player without tools or techs, drops branches and pebbles near the chief so a first tool can be made. Retries up to 8 times once, per second, until world chunks are loaded.
+## [param attempt] counts the retries.
 func _try_spawn_starter_forage(attempt: int) -> void:
 	if not is_inside_tree() or GameManager.is_dead:
 		return
+	# -> SurvivalTechSystem: skip if the player already has an axe/pickaxe or unlocked any tech.
 	var tech: Node = _tech()
 	if tech != null:
 		if tech.has_method("has_axe") and (tech.has_axe() or tech.has_pickaxe()):
 			return
 		if not tech.unlocked_techs.is_empty():
 			return
+	# -> GameManager.gd: skip if the player already holds enough wood and stone.
 	if GameManager.get_resource("kayu") >= 3 and GameManager.get_resource("batu") >= 2:
 		return
 
+	# Count branches and pebbles within 260 px and remember any gatherable node as a script template.
 	var template: Node = null
 	var dahan_near: int = 0
 	var kerikil_near: int = 0
@@ -186,11 +220,13 @@ func _try_spawn_starter_forage(attempt: int) -> void:
 			elif str(rt) == "kerikil":
 				kerikil_near += 1
 
+	# No gatherable exists yet (chunks still loading): try again in a second.
 	if template == null:
 		if attempt < 8:
 			get_tree().create_timer(1.0).timeout.connect(_try_spawn_starter_forage.bind(attempt + 1))
 		return
 
+	# Reuse the script of an existing resource node (ResourceNode.gd) to build the new ones.
 	var scr: Script = template.get_script()
 	var parent: Node = get_parent()
 	if scr == null or parent == null:
@@ -198,6 +234,7 @@ func _try_spawn_starter_forage(attempt: int) -> void:
 	_spawn_forage_ring(parent, scr, "dahan", maxi(0, 6 - dahan_near))
 	_spawn_forage_ring(parent, scr, "kerikil", maxi(0, 5 - kerikil_near))
 
+## Spawns [param count] nodes of type [param kind] ("dahan" or "kerikil") with script [param scr] on a ring 46-120 px around the chief, as children of [param parent].
 func _spawn_forage_ring(parent: Node, scr: Script, kind: String, count: int) -> void:
 	for i in range(count):
 		var ang: float = randf() * TAU
@@ -209,16 +246,19 @@ func _spawn_forage_ring(parent: Node, scr: Script, kind: String, count: int) -> 
 		parent.add_child(item)
 		item.global_position = global_position + Vector2(cos(ang), sin(ang)) * dist
 
+## True when the tech/crafting panel is open (then clicks must not trigger attacks).
 func _is_tech_panel_open() -> bool:
 	var ui: Node = get_tree().get_first_node_in_group("survival_tech_ui")
 	return ui != null and ui.has_method("is_panel_open") and ui.is_panel_open()
 
-# ==============================================================================
+## Era changed callback: forces the sprite to be rebuilt in the new era's style.
 func _on_era_changed(_arg1 = null) -> void:
 	_last_tex_key = ""
 	_update_visual()
 
+## Seconds until the next auto-deposit check.
 var _deposit_timer: float = 0.0
+## Seconds until the "bag full" message may be shown again.
 var _bag_full_cd: float = 0.0
 
 ## Standing near one of the player's storage places (a campfire, a tent, the granary, or
@@ -228,21 +268,25 @@ func _auto_deposit(delta: float) -> void:
 	_deposit_timer -= delta
 	if _deposit_timer > 0.0:
 		return
+	# Check only every 0.8 s.
 	_deposit_timer = 0.8
 	if GameManager.bag.is_empty() and not _band_carries():
 		return
+	# -> GameManager.gd: storage_near finds a campfire/tent/granary/village; deposit_bags moves bags into the stock and returns what moved.
 	var spot: Variant = GameManager.storage_near(global_position)
 	if spot == null:
 		return
 	var moved: Dictionary = GameManager.deposit_bags(global_position)
 	if moved.is_empty():
 		return
+	# Popup listing what was stored.
 	var parts: Array[String] = []
 	for k in moved:
 		parts.append("%d %s" % [int(moved[k]), GameManager.resource_name(str(k))])
 	_spawn_gather_popup("Disimpan: " + ", ".join(parts), global_position + Vector2(0, -46), Color("#86efac"), true)
 
 
+## True when any follower in the band carries something in its bag.
 func _band_carries() -> bool:
 	for n in GameManager.followers():
 		if not GameManager.npc_bag(n).is_empty():
@@ -250,6 +294,7 @@ func _band_carries() -> bool:
 	return false
 
 
+## GameManager.bag_full callback: tells the player to store goods (at most every 4 s).
 func _on_bag_full(_res_type: String, _lost: int) -> void:
 	if _bag_full_cd > 0.0:
 		return
@@ -258,6 +303,7 @@ func _on_bag_full(_res_type: String, _lost: int) -> void:
 
 
 ## Picks the beast nearest [param at] (within 80 px) for the band to attack.
+# -> GameManager.gd: leaves target mode; order_attack tells followers to attack [best] and returns how many obey.
 func _order_attack_at(at: Vector2) -> void:
 	GameManager.band_target_mode = false
 	var best: Node2D = null
@@ -278,6 +324,7 @@ func _order_attack_at(at: Vector2) -> void:
 	GameManager.band_changed.emit()
 
 
+## Per-physics-frame: timers, auto-deposit, work marker, hit flash, WASD/arrow movement and the walk cycle.
 func _physics_process(delta: float) -> void:
 	if GameManager.is_dead:
 		velocity = Vector2.ZERO
@@ -297,6 +344,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		sprite.modulate = Color.WHITE
 
+	# Read the movement keys (arrows and WASD) into a direction.
 	var input_dir := Vector2.ZERO
 	if Input.is_action_pressed("ui_left") or Input.is_key_pressed(KEY_A):
 		input_dir.x -= 1.0
@@ -313,6 +361,7 @@ func _physics_process(delta: float) -> void:
 	velocity = input_dir * MOVE_SPEED
 	move_and_slide()
 
+	# Face the movement direction and advance the walk cycle every 0.16 s; footsteps on steps 1 and 3.
 	if velocity.length() > 5.0:
 		_update_direction(velocity)
 		_anim_timer += delta
@@ -326,6 +375,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_visual()
 
+## Plays a footstep sound; a water version when the tile under the chief is water (asks the world manager).
 func _play_footstep_sfx() -> void:
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if not am:
@@ -346,6 +396,7 @@ func _play_footstep_sfx() -> void:
 	else:
 		am.play_sfx("step", randf_range(0.90, 1.12), 3.0)
 
+## Chooses the facing name and mirroring from movement vector [param v].
 func _update_direction(v: Vector2) -> void:
 	if absf(v.x) > absf(v.y) * 1.35:
 		arah_hadap = "samping"
@@ -365,7 +416,7 @@ func _update_direction(v: Vector2) -> void:
 			arah_hadap = "bawah"
 			sprite.flip_h = false
 
-# Apakah PixelArtFactory.gambar_pemain sudah diberi parameter ke-6 (item di tangan)?
+## True when PixelArtFactory.gambar_pemain takes a 6th parameter for the held item (checked once, cached).
 func _factory_supports_held() -> bool:
 	if _factory_has_held < 0:
 		_factory_has_held = 0
@@ -374,7 +425,7 @@ func _factory_supports_held() -> bool:
 				_factory_has_held = 1
 	return _factory_has_held == 1
 
-# Kunci visual item yang dipegang, mis. "axe:batu", "spear:kayu" ("" = tangan kosong)
+## Key of the item to draw in the hand, e.g. "axe:batu" or "spear:kayu" ("" = bare hands). Uses the tool while gathering and the weapon otherwise.
 func _held_key() -> String:
 	var tech: Node = _tech()
 	if tech == null or not tech.has_method("get_held_visual_key"):
@@ -386,6 +437,7 @@ func _held_key() -> String:
 		return w
 	return str(tech.get_held_visual_key(tech.equipped_tool))
 
+## Rebuilds the sprite texture from PixelArtFactory (direction, step, action, era, appearance, held item) and caches it.
 func _update_visual() -> void:
 	var held: String = _held_key() if _factory_supports_held() else ""
 	var key: String = "%s_%d_%s_%d_%d_%s" % [
@@ -400,6 +452,7 @@ func _update_visual() -> void:
 		return
 	_last_tex_key = key
 
+	# -> PixelArtFactory.gd: draws the player at the current state; cached in _chief_tex_cache.
 	if not _chief_tex_cache.has(key):
 		var tex: Texture2D
 		if _factory_supports_held():
@@ -411,11 +464,12 @@ func _update_visual() -> void:
 		_chief_tex_cache[key] = tex
 	sprite.texture = _chief_tex_cache[key]
 
+## Input: band target picking, then Space/F or left click to act, H to eat, G to cycle ground work, Q to cycle weapon.
 func _unhandled_input(event: InputEvent) -> void:
 	if GameManager.is_dead or GameManager.is_building_mode:
 		return
 	if _is_tech_panel_open():
-		return   # panel Crafting/Teknologi terbuka: jangan menyerang
+		return   # crafting/tech panel is open: do not attack
 
 	# Picking a target for the band: the next click names it; right click or Esc cancels.
 	if GameManager.band_target_mode:
@@ -433,6 +487,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
+	# Keys and mouse that trigger an action; a click also turns the chief toward the click.
 	var do_action: bool = false
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_SPACE, KEY_F]:
@@ -476,6 +531,7 @@ func _work_target() -> Vector2:
 	var p: Vector2 = global_position + _get_facing_vector() * 14.0
 	return Vector2(floor(p.x / 16.0) * 16.0 + 8.0, floor(p.y / 16.0) * 16.0 + 8.0)
 
+## Shows or hides the pulsing marker on the target tile depending on whether a ground-work mode is active.
 func _update_work_marker() -> void:
 	if _work_kind == "":
 		if _work_marker != null:
@@ -503,6 +559,7 @@ func _work_ground_in_front() -> void:
 	var world: Node = get_tree().get_first_node_in_group("world_manager")
 	var target: Vector2 = _work_target()
 	if world != null and world.has_method("work_ground"):
+		# -> world manager (WorldEnvironment.gd work_ground): edits the tile and returns {ok, msg, food}.
 		var r: Dictionary = world.work_ground(target, _work_kind, GameManager.current_era)
 		if int(r.get("food", 0)) > 0:
 			GameManager.pick_up("makanan", int(r["food"]))
@@ -513,9 +570,11 @@ func _work_ground_in_front() -> void:
 				GameManager.pick_up("tanah_liat", clay)
 				r["msg"] = str(r.get("msg", "")) + "  +%d Tanah Liat" % clay
 		_spawn_gather_popup(str(r.get("msg", "")), target + Vector2(0, -14), Color("#fef08a") if r.get("ok", false) else Color("#fca5a5"))
+		# Swing sound on success.
 		var am := get_node_or_null("/root/AudioManager")
 		if am and r.get("ok", false):
 			am.play_sfx("swing", randf_range(0.8, 0.9), 0.8)
+	# End the swing animation shortly after.
 	get_tree().create_timer(0.25).timeout.connect(func() -> void:
 		sedang_aksi = false
 		_update_visual()
@@ -533,6 +592,7 @@ func _villager_at(p: Vector2) -> Node2D:
 	return null
 
 
+## Unit vector for the current facing, used to place the hit and work targets.
 func _get_facing_vector() -> Vector2:
 	match arah_hadap:
 		"atas":
@@ -547,9 +607,7 @@ func _get_facing_vector() -> Vector2:
 			return Vector2(-0.7, 0.7) if sprite.flip_h else Vector2(0.7, 0.7)
 	return Vector2.DOWN
 
-# ==============================================================================
-# AKSI: serang fauna (pakai SENJATA) + panen (pakai ALAT, chief lemah tanpa alat)
-# ==============================================================================
+## A swing in front of the chief: hits animals and villagers (weapon damage) and also harvests gatherable nodes in reach (tool), then shows the held item that matches what was hit.
 func _perform_action_in_front() -> void:
 	_attack_cd = 0.38
 	sedang_aksi = true
@@ -563,22 +621,24 @@ func _perform_action_in_front() -> void:
 	var tech: Node = _tech()
 	var dir_vec: Vector2 = _get_facing_vector()
 
-	# ---- Damage senjata (tangan kosong = lemah) ----
+	# Weapon damage from SurvivalTechSystem (bare hands are weak); without it, damage depends on the era.
 	var weapon_damage: int = 20
 	var ranged: bool = false
 	if tech != null and tech.has_method("get_attack_damage"):
 		weapon_damage = maxi(1, int(round(float(tech.get_attack_damage()) * WEAPON_DAMAGE_SCALE)))
 		ranged = tech.is_weapon_ranged()
 	else:
-		var era_powers: Array[int] = [20, 30, 45, 65]   # perilaku lama jika tech system tidak ada
+		var era_powers: Array[int] = [20, 30, 45, 65]   # fallback damage by era when there is no tech system
 		weapon_damage = era_powers[clampi(GameManager.current_era, 0, era_powers.size() - 1)]
 
+	# Ranged weapons hit farther along the facing direction.
 	var reach: float = 64.0 if ranged else 24.0
 	var hit_radius: float = 60.0 if ranged else 46.0
 	var hit_center: Vector2 = global_position + dir_vec * reach
 	if ranged:
 		_spawn_arrow_fx(dir_vec)
 
+	# Hit every animal in reach (-> Fauna.gd take_damage), and villagers (_hit_villagers).
 	var fauna_hits: int = 0
 	for f in get_tree().get_nodes_in_group("fauna"):
 		if is_instance_valid(f) and not f.is_queued_for_deletion():
@@ -590,9 +650,9 @@ func _perform_action_in_front() -> void:
 					fauna_hits += 1
 	var npc_hits: int = _hit_villagers(weapon_damage, hit_center, hit_radius, ranged)
 	if (fauna_hits > 0 or npc_hits > 0) and tech != null and tech.has_method("use_weapon"):
-		tech.use_weapon()   # senjata aus 1x per ayunan yang mengenai
+		tech.use_weapon()   # the weapon wears once per swing that hits
 
-	# ---- Panen ----
+	# Gather: nodes in the gatherable group near the swing, plus anything overlapping child Area2Ds.
 	var gather_center: Vector2 = global_position + dir_vec * 24.0
 	var harvested_targets: Array[Node] = []
 	for res in get_tree().get_nodes_in_group("gatherable"):
@@ -615,7 +675,7 @@ func _perform_action_in_front() -> void:
 	for target in harvested_targets:
 		_harvest_target(target)
 
-	# Ayunan panen -> tampilkan alat di tangan; ayunan serang -> tampilkan senjata
+	# A gather swing shows the tool in hand; an attack swing shows the weapon.
 	_action_used_tool = (fauna_hits == 0 and npc_hits == 0 and not harvested_targets.is_empty())
 	_update_visual()
 
@@ -642,13 +702,14 @@ func _hit_villagers(damage: int, center: Vector2, radius: float, ranged: bool) -
 			hits += 1
 	return hits
 
-# ---------- Klasifikasi jenis node panen ----------
+## True when any of [param words] is a substring of [param t].
 func _has_any(t: String, words: Array) -> bool:
 	for w in words:
 		if str(w) in t:
 			return true
 	return false
 
+## Best guess of a node's resource type from its properties/meta (resource_type, jenis, type, ...), else its name, lower-cased.
 func _raw_type_of(res: Node) -> String:
 	for prop in ["resource_type", "jenis", "type", "item_type", "drop_type"]:
 		if res.get(prop) != null and str(res.get(prop)) != "":
@@ -657,8 +718,7 @@ func _raw_type_of(res: Node) -> String:
 			return str(res.get_meta(prop)).to_lower()
 	return res.name.to_lower()
 
-# Bisa dipaksa dari node: set property/meta "gather_kind" =
-# berry | dahan | kerikil | pohon | pohon_besar | batu_besar | batu_keras
+## Gather kind for a node: berry, dahan, kerikil, pohon, pohon_besar, batu_besar or batu_keras ("" if unknown). A node can force it with property/meta "gather_kind".
 func _classify_gather_kind(res: Node) -> String:
 	if res.get("gather_kind") != null and str(res.get("gather_kind")) != "":
 		return str(res.get("gather_kind"))
@@ -675,11 +735,12 @@ func _classify_gather_kind(res: Node) -> String:
 		return "batu_keras" if _has_any(t, ["keras", "hard", "ore", "bijih", "granit", "granite"]) else "batu_besar"
 	if _has_any(t, ["pohon", "tree", "kayu", "wood", "log", "trunk", "batang"]):
 		return "pohon_besar" if _has_any(t, ["besar", "large", "big", "giant", "raksasa"]) else "pohon"
-	return ""   # tidak dikenal: perilaku lama (tanpa batasan alat)
+	return ""   # unknown kind: old behaviour (no tool restriction)
 
+## Harvests one node. ResourceNode.gd handles its own tool rules, wear and yield (res.harvest); other nodes go through SurvivalTechSystem rules and [method _trigger_gatherable].
 func _harvest_target(res: Node) -> void:
 	var tech: Node = _tech()
-	# Node panen milik game (resource_node.gd) mengurus syarat alat, aus alat & hasilnya sendiri.
+	# The game's own harvest nodes (ResourceNode.gd) handle tool rules, wear and yield themselves.
 	if res.has_method("harvest"):
 		res.call("harvest", GATHER_BASE_POWER)
 		return
@@ -694,10 +755,11 @@ func _harvest_target(res: Node) -> void:
 			return
 		eff_power = maxi(1, int(round(float(GATHER_BASE_POWER) / float(chk["time_mult"]))))
 		if str(chk["tool_id"]) != "" and tech.has_method("wear_tool_for"):
-			tech.wear_tool_for(kind)   # alat aus 1x per ayunan
+			tech.wear_tool_for(kind)   # the tool wears once per swing
 
 	_trigger_gatherable(res, eff_power, kind, chk)
 
+## Calls the first gather-like method the node has (gather, harvest, hit, interact, ...) with a matching argument list; falls back to [method _fallback_harvest_node] if none.
 func _trigger_gatherable(res: Node, power: int, kind: String, chk: Dictionary) -> void:
 	var candidate_methods: Array[String] = [
 		"gather", "harvest", "collect", "mine", "chop",
@@ -725,6 +787,7 @@ func _trigger_gatherable(res: Node, power: int, kind: String, chk: Dictionary) -
 
 	_fallback_harvest_node(res, power, kind, chk)
 
+## Generic harvest for nodes without a harvest method: sound, shake, then pay out directly (small per hit in old mode, or once when the node's meta "hp" runs out).
 func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary) -> void:
 	var raw_type: String = _raw_type_of(res)
 
@@ -759,7 +822,7 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 	var pos: Vector2 = res.global_position if res is Node2D else global_position
 
 	if kind == "" or chk.is_empty():
-		# Perilaku lama: hasil kecil tiap pukulan
+		# Old behaviour: small yield on every hit.
 		var gain: int = GameManager.skilled_yield(res_key, maxi(1, int(round(float(power) / 20.0))), "pungut")
 		GameManager.pick_up(res_key, gain)
 		_spawn_gather_popup("+%d %s" % [gain, label_nama], pos)
@@ -770,8 +833,7 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 			res.set_meta("hp", old_hp)
 		return
 
-	# Perilaku baru: jumlah pukulan bergantung kekerasan material vs kekuatan alat;
-	# hasil diberikan saat node habis.
+	# New behaviour: number of hits depends on material hardness vs tool strength; yield is paid when the node is used up.
 	if not res.has_meta("hp"):
 		var base_hp: int = int(BASE_NODE_HP.get(kind, 3))
 		res.set_meta("hp", maxi(1, int(round(float(base_hp) * float(chk["time_mult"])))))
@@ -784,13 +846,14 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 	else:
 		res.set_meta("hp", hp)
 
-# ---------- Popup & efek ----------
+## Shows [param msg] above the chief (at most once per 1.3 s); used when a tool or tech is missing.
 func _show_need_popup(msg: String) -> void:
 	if _need_popup_cd > 0.0:
 		return
 	_need_popup_cd = 1.3
 	_spawn_gather_popup(msg, global_position + Vector2(0.0, -4.0), Color("#fbbf24"), true)
 
+## Floating text at [param pos] in [param color] that rises and fades; [param wrap] makes a wider centred multi-line label.
 func _spawn_gather_popup(txt: String, pos: Vector2, color: Color = Color("#fef08a"), wrap: bool = false) -> void:
 	var root: Node = get_tree().current_scene
 	if not root:
@@ -816,6 +879,7 @@ func _spawn_gather_popup(txt: String, pos: Vector2, color: Color = Color("#fef08
 	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.9 if wrap else 0.75)
 	tw.tween_callback(lbl.queue_free)
 
+## Short line effect flying away from the chief for a ranged weapon swing, along [param dir].
 func _spawn_arrow_fx(dir: Vector2) -> void:
 	var root: Node = get_tree().current_scene
 	if not root:
@@ -832,7 +896,7 @@ func _spawn_arrow_fx(dir: Vector2) -> void:
 	tw.parallel().tween_property(ln, "modulate:a", 0.0, 0.18)
 	tw.tween_callback(ln.queue_free)
 
-# ==============================================================================
+## Called by Fauna.gd / VillagerNPC.gd when something hits the chief: [param amount] is damage, [param source_pos] the global position of the attacker (knockback direction). Ignored while dead or invulnerable (0.65 s).
 func take_damage(amount: int, source_pos: Vector2) -> void:
 	if GameManager.is_dead or _invuln_timer > 0.0:
 		return
@@ -843,29 +907,28 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 		am.play_sfx("hurt", randf_range(0.94, 1.06), 2.5)
 	velocity = (global_position - source_pos).normalized() * 170.0
 	move_and_slide()
-	GameManager.take_player_damage(amount)   # pelindung mengurangi damage di sini
+	# -> GameManager.gd: applies armour and HP loss.
+	GameManager.take_player_damage(amount)
 
+## GameManager.player_respawned callback: moves to the respawn point, brief invulnerability, and reloads world chunks around it.
 func _on_player_respawned() -> void:
 	var target_spawn: Vector2 = GameManager.get_respawn_position()
 	global_position = target_spawn
 	_invuln_timer = 2.0
 	_hurt_flash_timer = 0.0
 	sprite.modulate = Color.WHITE
+	# -> world manager: load chunks around the new position.
 	var wm := get_tree().get_first_node_in_group("world_manager")
 	if wm and wm.has_method("_update_chunks_around"):
 		wm._update_chunks_around(target_spawn)
 
-# ==============================================================================
-# PATCH SCRIPT CHIEF (CharacterBody2D): naik tangga & berdiri di dek bangunan
-# Semua potongan ada di LEVEL KELAS (di luar fungsi apa pun), kecuali edit [C].
-# ==============================================================================
 
-# [A] Tempel di bagian variabel, tepat di bawah baris:  static var _chief_tex_cache: Dictionary = {}
+## Current height in px above the ground (stairs/decks); sprite is drawn that much higher. Set by Building.gd via [method set_elevation].
 var elevation: float = 0.0
+## Stair/deck buildings the chief is currently on; their bodies are ignored for collisions.
 var _deck_buildings: Array = []
 
-# [B] Tempel di mana saja di level kelas (misalnya di akhir file):
-## Dipanggil bangunan ber-tangga. h = tinggi (px) di atas tanah; raised = tampil di atas lapisan dasar bangunan.
+## Called by Building.gd (stair buildings): eases [member elevation] toward [param h] px above ground and lifts the sprite. [param raised] draws the chief above the building's base layer (z_index 4).
 func set_elevation(h: float, raised: bool = false) -> void:
 	if h <= 0.01:
 		elevation = lerpf(elevation, 0.0, 0.5)
@@ -879,7 +942,7 @@ func set_elevation(h: float, raised: bool = false) -> void:
 		sprite.position.y = -elevation
 	z_index = 4 if (raised or elevation > 0.5) else 0
 
-## Di atas dek: abaikan tabrakan dengan tubuh bangunan itu, patuhi pagar dek (layer fisika 2).
+## On a deck: ignores collisions with building [param b]'s body and obeys the deck fence (physics layer 2).
 func enter_deck(b: Node) -> void:
 	if not _deck_buildings.has(b):
 		_deck_buildings.append(b)
@@ -887,6 +950,7 @@ func enter_deck(b: Node) -> void:
 		add_collision_exception_with(b)
 	collision_mask |= 2
 
+## Leaves the deck of building [param b]; the fence collision is switched off when no deck remains.
 func leave_deck(b: Node) -> void:
 	_deck_buildings.erase(b)
 	if is_instance_valid(b) and b is CollisionObject2D:
@@ -894,6 +958,7 @@ func leave_deck(b: Node) -> void:
 	if _deck_buildings.is_empty():
 		collision_mask &= ~2
 
+## Drops all decks and returns the chief to ground level.
 func reset_elevation() -> void:
 	for b in _deck_buildings.duplicate():
 		leave_deck(b)
@@ -901,6 +966,3 @@ func reset_elevation() -> void:
 	if sprite:
 		sprite.position.y = 0.0
 	z_index = 0
-
-# [C] Di fungsi _on_player_respawned(), tambahkan SATU baris ini sebagai baris pertama isi fungsi:
-#	reset_elevation()

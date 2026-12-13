@@ -16,20 +16,32 @@ extends RefCounted
 ##  "end_with": "vowel" | "consonant" | "any",            (optional, default "any")
 ##  "female_endings": ["a", "i"], "male_endings": ["n"],  (optional)
 ##  "cluster_first": [...], "cluster_second": [...]}       (optional, see the members)
+##
+## Runs as: RefCounted data object, one per culture (NameLanguage.from_dict(...) or NameLanguage.invent(...)); never an autoload.
+## Uses: RandomNumberGenerator passed in by the caller (so results follow the world seed).
+## Used by: sim/world/culture_forge.gd (invents each culture's language), autoload/Rulesets.gd (builds languages for authored
+##          cultures, validates rules.json "name_generation").
+## Add here: new ways to make words or names from a language (new endings, new pattern rules).
+## Not here: which cultures exist and their faiths -> sim/world/culture_forge.gd; what villagers say -> sim/dialogue/.
 
 ## A person's name is never shorter than this many units: a one-letter name reads as a typo.
 const MIN_PERSON_UNITS: int = 2
 ## Tries to find a name not already used before giving up and reusing one.
 const UNIQUE_TRIES: int = 12
 
+## Vowel units this language uses (V in patterns). A unit may be several letters ("ou").
 var vowels: Array[String] = []
+## Consonant units (K in patterns); never overlaps [member vowels].
 var consonants: Array[String] = []
 ## [{"pattern": String of V/K, "weight": int}]
 var patterns: Array[Dictionary] = []
 ## [{"min": int, "max": int, "weight": int}]
 var lengths: Array[Dictionary] = []
+## How a word should end: "vowel", "consonant" or "any".
 var end_with: String = "any"
+## Endings put on female names (empty = none).
 var female_endings: Array[String] = []
+## Endings put on male names (empty = none).
 var male_endings: Array[String] = []
 ## Consonants that may stand first in a consonant pair ("nd", "st", "rk").
 var cluster_first: Array[String] = ["n", "m", "ng", "s", "l", "r"]
@@ -41,6 +53,7 @@ var cluster_second: Array[String] = ["l", "r", "w", "y"]
 ## A language from spec [param d] (see the class doc). Call [method validate] first for data
 ## from a file; missing parts fall back to one vowel or one pattern so a word can always be made.
 static func from_dict(d: Dictionary) -> NameLanguage:
+	# Read each part of the spec, clamping weights and lengths so bad data cannot break word().
 	var l := NameLanguage.new()
 	l.vowels = _strs(d.get("vowels", ["a"]))
 	l.consonants = _strs(d.get("consonants", ["k"]))
@@ -50,6 +63,7 @@ static func from_dict(d: Dictionary) -> NameLanguage:
 	for b in d.get("length_distribution", []):
 		if b is Dictionary:
 			l.lengths.append({"min": maxi(1, int(b.get("min", 1))), "max": maxi(1, int(b.get("max", 1))), "weight": maxi(0, int(b.get("weight", 1)))})
+	# Fallbacks so a word can always be made.
 	if l.vowels.is_empty():
 		l.vowels = ["a"]
 	if l.consonants.is_empty():
@@ -85,6 +99,7 @@ func to_dict() -> Dictionary:
 ## consonant pair only when one side is soft ([member cluster_first] before, or
 ## [member cluster_second] after), and no hard pair at the start or end of the word.
 func word(rng: RandomNumberGenerator, min_units: int = 0, max_units: int = 0) -> String:
+	# Pick the word's length (in units) and the syllable pattern to repeat.
 	var bucket: Dictionary = _weighted(lengths, rng)
 	var n: int = rng.randi_range(mini(bucket["min"], bucket["max"]), maxi(bucket["min"], bucket["max"]))
 	if min_units > 0:
@@ -92,6 +107,7 @@ func word(rng: RandomNumberGenerator, min_units: int = 0, max_units: int = 0) ->
 	if max_units > 0:
 		n = mini(n, max_units)
 	var pat: String = str(_weighted(patterns, rng)["pattern"])
+	# Build the word unit by unit, following the pattern.
 	var units: Array[String] = []
 	var kinds: Array[bool] = []   # true = vowel
 	var i: int = 0
@@ -122,7 +138,10 @@ func word(rng: RandomNumberGenerator, min_units: int = 0, max_units: int = 0) ->
 	return "".join(units)
 
 
+## One unit of the wanted kind (vowel when [param want_v]) that sounds right after [param units]; "" when none fits
+## (a run of two same-kind units is the limit). [param kinds] mirrors [param units]: true = vowel.
 func _next_unit(units: Array[String], kinds: Array[bool], want_v: bool, rng: RandomNumberGenerator) -> String:
+	# Last unit placed, and how many units of the wanted kind end the word already.
 	var prev: String = units[-1] if not units.is_empty() else ""
 	var prev_v: bool = kinds[-1] if not kinds.is_empty() else false
 	var run: int = 0
@@ -219,6 +238,7 @@ static func invent(rng: RandomNumberGenerator, pools: Dictionary) -> NameLanguag
 		l.patterns.append({"pattern": p, "weight": rng.randi_range(10, 50)})
 	# Lengths: the given distribution, shifted toward short, middle or long words.
 	var base: Array = pools.get("length_distribution", [{"min": 1, "max": 3, "weight": 25}, {"min": 4, "max": 6, "weight": 50}, {"min": 7, "max": 10, "weight": 25}])
+	# -1 favours short words, +1 long words, 0 keeps the given distribution.
 	var tilt: int = rng.randi_range(-1, 1)
 	for i in base.size():
 		var b: Dictionary = base[i]
@@ -266,6 +286,7 @@ static func validate(d: Variant, where: String) -> Array[String]:
 	return errs
 
 
+## A weighted random entry of [param list] (each has an int "weight"); the first when all weights are 0.
 static func _weighted(list: Array[Dictionary], rng: RandomNumberGenerator) -> Dictionary:
 	var total: int = 0
 	for e in list:
@@ -280,6 +301,7 @@ static func _weighted(list: Array[Dictionary], rng: RandomNumberGenerator) -> Di
 	return list[0]
 
 
+## Up to [param n] distinct random items of [param from], as text.
 static func _pick_some(from: Array, n: int, rng: RandomNumberGenerator) -> Array[String]:
 	var left: Array = from.duplicate()
 	var out: Array[String] = []
@@ -288,6 +310,7 @@ static func _pick_some(from: Array, n: int, rng: RandomNumberGenerator) -> Array
 	return out
 
 
+## [param v] as an Array[String], skipping empty entries; [] when it is not an array.
 static func _strs(v: Variant) -> Array[String]:
 	var out: Array[String] = []
 	if v is Array:
@@ -297,6 +320,7 @@ static func _strs(v: Variant) -> Array[String]:
 	return out
 
 
+## True when [param w] ends with any of [param units].
 static func _ends_with_any(w: String, units: Array[String]) -> bool:
 	for u in units:
 		if w.ends_with(u):
@@ -304,6 +328,7 @@ static func _ends_with_any(w: String, units: Array[String]) -> bool:
 	return false
 
 
+## [param w] without its final unit from [param units] (the longest match), unless that would empty it.
 static func _drop_last_unit(w: String, units: Array[String]) -> String:
 	var best: int = 0
 	for u in units:

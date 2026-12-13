@@ -1,40 +1,50 @@
 class_name EnvironmentFX
 extends RefCounted
-# Efek lingkungan per chunk: tebing tinggi membulat, bayangan awan, rumput bergoyang.
-# Versi bioma: warna batuan tebing dan jenis rumput menyesuaikan bioma chunk.
-# Butuh Godot 4.1+ (static var).
+## Per-chunk environment effects: rounded cliffs on high ground, and small wind-swayed grass tufts and tree sway.
+## Cliff rock colour and grass type follow the chunk's biome.
+##
+## Runs as: static helper class, never instanced (shared textures and materials are static vars).
+## Uses: PixelArtFactory (_hash2d for repeatable placement), WorldGen (biome ids, lat_of_tile), shaders/cliff_world.gdshader and shaders/grass_sway.gdshader.
+## Used by: scenes/world/WorldEnvironment.gd (builds each chunk's overlay and grass, sways trees, feeds the player position).
+## Add here: new per-chunk visual effects, grass or cliff styles per biome (GRASS_RULES, ROCK_STYLE, TUFT_PALETTES).
+## Not here: terrain generation -> scenes/world/WorldGen.gd; ground-edit visuals (ditches, fields) -> scenes/world/TerrainEditArt.gd; tile art -> scenes/world/BiomeArt.gd.
 
+## Tiles per chunk side.
 const CHUNK_SIZE: int = 16
+## Pixels per tile.
 const TILE_PX: int = 16
 
+## Shader that draws rounded cliffs and earth banks over a chunk (shaders/cliff_world.gdshader).
 const CLIFF_SHADER: Shader = preload("res://shaders/cliff_world.gdshader")
+## Shader that sways grass tufts and trees in the wind, and bends grass away from the player (shaders/grass_sway.gdshader).
 const GRASS_SHADER: Shader = preload("res://shaders/grass_sway.gdshader")
 
-# Palet rumput: [warna pangkal, warna ujung]
+## Grass colour palettes, indexed by the third value of GRASS_RULES: [base colour, tip colour].
 const TUFT_PALETTES: Array = [
-	[Color(0.16, 0.33, 0.10), Color(0.58, 0.82, 0.30)],   # 0 hijau (beriklim)
-	[Color(0.40, 0.36, 0.12), Color(0.86, 0.78, 0.38)],   # 1 sabana kekuningan
-	[Color(0.07, 0.27, 0.10), Color(0.30, 0.68, 0.26)],   # 2 hutan tropis lebat
-	[Color(0.32, 0.38, 0.30), Color(0.72, 0.82, 0.74)],   # 3 dingin berfrost
-	[Color(0.35, 0.25, 0.10), Color(0.74, 0.60, 0.30)]    # 4 kering
+	[Color(0.16, 0.33, 0.10), Color(0.58, 0.82, 0.30)],   # 0 green (temperate)
+	[Color(0.40, 0.36, 0.12), Color(0.86, 0.78, 0.38)],   # 1 yellowish savanna
+	[Color(0.07, 0.27, 0.10), Color(0.30, 0.68, 0.26)],   # 2 dense tropical forest
+	[Color(0.32, 0.38, 0.30), Color(0.72, 0.82, 0.74)],   # 3 cold, frosted
+	[Color(0.35, 0.25, 0.10), Color(0.74, 0.60, 0.30)]    # 4 dry
 ]
 
-# Aturan rumput per ID bioma WorldGen: [kepadatan tanah terbuka, kepadatan tanah berhutan, palet]
+## Grass rule per WorldGen biome id: [density on open ground, density on forest floor (tiles with a tuft, 0..1), palette index].
 const GRASS_RULES: Dictionary = {
 	3: [0.10, 0.10, 3],    # tundra
 	4: [0.14, 0.14, 3],    # taiga
-	5: [0.14, 0.18, 0],    # beriklim sedang
-	6: [0.16, 0.22, 0],    # padang rumput (palet 1 jika lintang rendah)
-	7: [0.012, 0.0, 4],    # gurun
+	5: [0.14, 0.18, 0],    # temperate
+	6: [0.16, 0.22, 0],    # grassland (palette 1 at low latitude)
+	7: [0.012, 0.0, 4],    # desert
 	8: [0.03, 0.0, 4],     # badlands
-	9: [0.14, 0.20, 2],    # hutan tropis
-	10: [0.20, 0.26, 2],   # hutan hujan
-	11: [0.03, 0.03, 3],   # pegunungan
-	12: [0.0, 0.0, 3]      # kutub
+	9: [0.14, 0.20, 2],    # tropical forest
+	10: [0.20, 0.26, 2],   # rainforest
+	11: [0.03, 0.03, 3],   # mountains
+	12: [0.0, 0.0, 3]      # polar
 }
-const GRASS_DENSITY_MULT: float = 1.0   # turunkan (mis. 0.6) jika FPS turun
+## Global multiplier on grass density; lower it (e.g. 0.6) if the frame rate drops.
+const GRASS_DENSITY_MULT: float = 1.0   # lower (e.g. 0.6) if the frame rate drops
 
-# Warna batuan tebing per bioma: [terang, gelap, lumut, salju, strata]
+## Cliff rock look per WorldGen biome id: [light colour, dark colour, moss amount, snow amount, strata amount] (amounts 0..1, fed to the cliff shader).
 const ROCK_STYLE: Dictionary = {
 	3: [Vector3(0.62, 0.60, 0.62), Vector3(0.32, 0.30, 0.33), 0.20, 0.70, 0.28],
 	4: [Vector3(0.50, 0.45, 0.42), Vector3(0.28, 0.24, 0.24), 0.50, 0.50, 0.28],
@@ -48,13 +58,19 @@ const ROCK_STYLE: Dictionary = {
 	12: [Vector3(0.78, 0.88, 0.96), Vector3(0.42, 0.55, 0.70), 0.0, 1.0, 0.20]
 }
 
+## True once the shared textures and materials have been built (see _ensure_resources).
 static var _ready_done: bool = false
+## 2x2 white texture the cliff overlay sprite is stretched from; the shader does the real drawing.
 static var _white_tex: ImageTexture
-static var _tufts: Array = []           # [palet][variasi] -> ImageTexture
+## Cached tuft textures, [palette][variant 0..3], built by _ensure_resources().
+static var _tufts: Array = []           # [palette][variant] -> ImageTexture
+## Shared wind-sway material for grass tufts; update_wind() feeds it the player position.
 static var grass_material: ShaderMaterial
+## Shared sway material for trees: stronger wind, no push from the player.
 static var tree_material: ShaderMaterial
 
 
+## Builds the shared white texture, tuft textures and materials once; every public function calls it first.
 static func _ensure_resources() -> void:
 	if _ready_done:
 		return
@@ -80,11 +96,13 @@ static func _ensure_resources() -> void:
 	tree_material.set_shader_parameter("push_strength", 0.0)
 
 
+## A 16x16 pixel-art grass tuft of [param variant] (0..3, fixes the random blades) fading from [param c_base] at the root to [param c_tip].
 static func _make_tuft_texture(variant: int, c_base: Color, c_tip: Color) -> ImageTexture:
 	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7000 + variant * 131
+	# Each blade is a short curved column of pixels, wider at the root.
 	var blades: int = 4 + variant % 3
 	for _b in range(blades):
 		var bx: float = rng.randf_range(3.0, 12.0)
@@ -103,27 +121,33 @@ static func _make_tuft_texture(variant: int, c_base: Color, c_tip: Color) -> Ima
 	return ImageTexture.create_from_image(img)
 
 
+## Tells the grass shader where the player stands so tufts bend away. Called every frame by WorldEnvironment.gd.
 static func update_wind(player_pos: Vector2) -> void:
 	if grass_material:
 		grass_material.set_shader_parameter("player_pos", player_pos)
 
 
+## Gives [param sprite] the grass sway material.
 static func apply_sway(sprite: Sprite2D) -> void:
 	_ensure_resources()
 	sprite.material = grass_material
 
 
+## Gives [param sprite] the tree sway material.
 static func apply_tree_sway(sprite: Sprite2D) -> void:
 	_ensure_resources()
 	sprite.material = tree_material
 
 
-# Overlay per chunk. elev = grid 18x23 (x -1..16, y -5..17), codes = grid 18x18 (x,y -1..16).
+## Draws the cliffs of one chunk: adds a "TerrainOverlay" sprite to [param chunk_node] whose shader rounds the edges of high ground.
+## [param elev] is the elevation grid, 18x22 (x -1..16, y -5..17); [param codes] the terrain-code grid, 18x18 (x, y -1..16);
+## [param biome_id] picks the rock look from ROCK_STYLE. Called by WorldEnvironment.gd when it builds a chunk.
 ## [param mounds]: 1 where earth is heaped by hand (same grid as [param elev]); such high
 ## ground gets a low earth bank instead of a rock cliff.
 static func build_terrain_overlay(chunk_node: Node2D, elev: PackedFloat32Array, codes: PackedByteArray, biome_id: int, mounds: PackedByteArray = PackedByteArray()) -> void:
 	_ensure_resources()
 
+	# Pack the three grids into small textures the cliff shader reads.
 	var elev_img := Image.create_empty(18, 22, false, Image.FORMAT_RH)
 	for iy in range(22):
 		for ix in range(18):
@@ -140,6 +164,7 @@ static func build_terrain_overlay(chunk_node: Node2D, elev: PackedFloat32Array, 
 			for ix in range(18):
 				mound_img.set_pixel(ix, iy, Color(float(mounds[iy * 18 + ix]), 0.0, 0.0, 1.0))
 
+	# Material: grids as textures, chunk position, and the biome's rock look.
 	var mat := ShaderMaterial.new()
 	mat.shader = CLIFF_SHADER
 	mat.set_shader_parameter("elev_tex", ImageTexture.create_from_image(elev_img))
@@ -155,6 +180,7 @@ static func build_terrain_overlay(chunk_node: Node2D, elev: PackedFloat32Array, 
 		mat.set_shader_parameter("snow_amount", float(rs[3]))
 		mat.set_shader_parameter("strata_amount", float(rs[4]))
 
+	# One stretched sprite covering the chunk; the shader draws the cliffs on it, behind everything else.
 	var spr := Sprite2D.new()
 	spr.name = "TerrainOverlay"
 	spr.texture = _white_tex
@@ -166,7 +192,9 @@ static func build_terrain_overlay(chunk_node: Node2D, elev: PackedFloat32Array, 
 	chunk_node.add_child(spr)
 
 
-# Rumput kecil bergoyang, deterministik. base_tx/base_ty = tile kanonik pojok chunk.
+## Scatters grass tufts over one chunk in a "GrassLayer" node under [param chunk_node]. [param base_tx], [param base_ty] is the chunk's top-left tile,
+## [param codes] and [param biomes] the 18x18 terrain and biome grids, [param world_seed] keeps placement the same on every visit.
+## Only tiles with terrain code 0, 1 or 3 get tufts; density comes from GRASS_RULES. Called by WorldEnvironment.gd per chunk.
 static func spawn_grass(chunk_node: Node2D, base_tx: int, base_ty: int, codes: PackedByteArray, biomes: PackedByteArray, world_seed: int) -> void:
 	_ensure_resources()
 	var layer := Node2D.new()
@@ -174,6 +202,7 @@ static func spawn_grass(chunk_node: Node2D, base_tx: int, base_ty: int, codes: P
 	layer.z_index = -9
 	chunk_node.add_child(layer)
 
+	# Visit every tile of the chunk; codes/biomes grids have a 1-tile border, hence the +1.
 	for ly in range(CHUNK_SIZE):
 		for lx in range(CHUNK_SIZE):
 			var idx: int = (ly + 1) * 18 + (lx + 1)
@@ -190,6 +219,7 @@ static func spawn_grass(chunk_node: Node2D, base_tx: int, base_ty: int, codes: P
 			dens *= GRASS_DENSITY_MULT
 			if dens <= 0.0:
 				continue
+			# Tile in world coordinates; the hash makes tuft placement the same on every visit.
 			var wx: int = base_tx + lx
 			var wy: int = base_ty + ly
 			var roll: float = PixelArtFactory._hash2d(wx, wy, world_seed + 3100)
@@ -197,7 +227,7 @@ static func spawn_grass(chunk_node: Node2D, base_tx: int, base_ty: int, codes: P
 				continue
 			var pal: int = int(rule[2])
 			if b == 6 and WorldGen.lat_of_tile(wy) < 0.38:
-				pal = 1     # sabana tropis lebih kekuningan
+				pal = 1     # tropical savanna is more yellow
 			var count: int = 2 if roll < dens * 0.3 else 1
 			for k in range(count):
 				var jx: float = PixelArtFactory._hash2d(wx * 3 + k, wy, world_seed + 3101)

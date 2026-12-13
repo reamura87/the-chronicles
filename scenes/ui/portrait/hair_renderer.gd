@@ -11,13 +11,27 @@ extends RefCounted
 ## outline and grows the volume. Head accessories (feather, headband) sit on the hair.
 ##
 ## Story 012 (design/game-brief.md Features item 10).
+##
+## Runs as: helper class (RefCounted) held as [code]hair[/code] by CharacterComposer.gd;
+##          draws into the portrait's OrganicPathRenderer taken from the [code]ctx[/code] dictionary.
+## Uses: OrganicPathRenderer (paths, ribbons, masks), PainterlyShadingRenderer (colour ramps),
+##       the face geometry in ctx["g"] (built by FaceRenderer.layout).
+## Used by: character_composer.gd (layout, draw_back, draw_front); CharacterComposer also reads
+##          GRAY / GRAY_MIX.
+## Add here: new hair styles, hair textures, head accessories (feather, headband), hair light.
+## Not here: face and ears -> face_renderer.gd; clothes, cape and body -> clothing_renderer.gd;
+##           which style / texture a villager gets -> PixelArtFactory.gd (appearance keys
+##           gaya and tekstur).
 
+## Horizontal centre of the head on the 240-wide canvas (SVG units).
 const CX: float = 120.0
+## Y of the top of the face on the canvas (SVG units); hair styles are placed relative to it.
 const FACE_TOP: float = 62.0
 ## Extra volume per hair texture (straight, wavy, curly, coily).
 const TEXTURE_VOLUME: Array[float] = [0.0, 3.0, 6.0, 12.0]
 ## Sideways bend of a lock per texture, and how many waves along its length.
 const TEXTURE_WAVE_AMP: Array[float] = [0.0, 3.6, 4.8, 2.6]
+## (see TEXTURE_WAVE_AMP) Number of waves along a lock, per texture.
 const TEXTURE_WAVE_CYCLES: Array[float] = [0.0, 1.5, 2.6, 4.5]
 ## Edge bumpiness of the hair mass per texture (0 = smooth contour).
 const TEXTURE_BUMP: Array[float] = [0.0, 2.0, 3.6, 5.0]
@@ -29,6 +43,7 @@ const TEXTURE_CURLS: Array[int] = [0, 6, 30, 52]
 const TEXTURE_SHEEN: Array[float] = [0.5, 0.42, 0.3, 0.2]
 ## Grey mixed into the hair of an old face (wajah 3), and the grey itself.
 const GRAY_MIX: float = 0.35
+## Grey of aged hair, mixed in by [constant GRAY_MIX].
 const GRAY: Color = Color("#c9c5be")
 ## Feather colour ramp source (era-0 head accessory), as on the sprite.
 const FEATHER: Color = Color("#b5442a")
@@ -36,6 +51,7 @@ const FEATHER: Color = Color("#b5442a")
 const BAND_ERA1: Color = Color("#991b1b")
 ## Rim light colour (cool sky light on the shadow-side edge) and strength, in the soft pass.
 const RIM: Color = Color("#d6e2f0")
+## Opacity of the rim light, 0..1.
 const RIM_OPACITY: float = 0.32
 ## Resolution of the soft light-and-shadow pass on the hair.
 const SOFT_RES: float = 0.26
@@ -44,7 +60,9 @@ const CROWN_STRANDS: int = 34
 ## Points down each side of the hair cap and over its dome, and how thick the hair is
 ## where it meets the face at the temples.
 const CAP_SIDE_STEPS: int = 5
+## Points over the dome of the hair cap (more = smoother outline).
 const CAP_DOME_STEPS: int = 10
+## Thickness factor of the cap edge where it meets the face at the temples.
 const CAP_EDGE_THICK: float = 1.2
 
 
@@ -53,6 +71,7 @@ const CAP_EDGE_THICK: float = 1.2
 # ==============================================================================
 ## Skull size, fringe line and style lengths for this character; stored in ctx["hair_geo"].
 func layout(ctx: Dictionary) -> Dictionary:
+	# r: the portrait canvas (organic_path_renderer.gd); g: face geometry from face_renderer.gd layout
 	var r: OrganicPathRenderer = ctx["r"]
 	var g: Dictionary = ctx["g"]
 	var female: bool = ctx["female"]
@@ -68,6 +87,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 	var chin_y: float = g["chin"].y
 	var hl: float = float(g.get("hairline_y", FACE_TOP + 3.0))
 
+	# style decides where the fringe line sits and how many locks hang from it
 	var fringe_y: float
 	var n_locks: int
 	var spiky: bool = gaya == 2
@@ -89,6 +109,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 			n_locks = 6
 	# coiled hair hangs shorter, but from the same hairline: it never lifts above it
 	fringe_y = maxf(lerpf(hl - 2.0, fringe_y, TEXTURE_LENGTH[tex]), hl - 2.0)
+	# lock tips across the forehead: x spread over the skull width, y jittered per style
 	var tips: PackedVector2Array = []
 	var span: float = sw * (0.86 if gaya != 1 else 0.6)
 	for i in range(n_locks):
@@ -109,6 +130,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 		if i < tips.size() - 1:
 			var m: Vector2 = tips[i].lerp(tips[i + 1], 0.5)
 			fringe.append(Vector2(m.x, m.y - (9.0 if spiky else 6.0)))
+	# length of the hair mass behind the shoulders (0 = none)
 	var back_len: float
 	match gaya:
 		0:
@@ -123,6 +145,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 			back_len = 0.0
 	if back_len > 0.0 and gaya != 3:
 		back_len = lerpf(ey + 20.0, back_len, TEXTURE_LENGTH[tex])
+	# geometry kept in ctx["hair_geo"] for the draw functions
 	return {
 		"sw": sw, "crown": crown, "vol": vol, "tips": tips, "fringe": fringe, "back_len": back_len,
 		"wave_amp": TEXTURE_WAVE_AMP[tex], "wave_cycles": TEXTURE_WAVE_CYCLES[tex], "crop": crop, "cap_d": "", "hairline": hl,
@@ -134,6 +157,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 # ==============================================================================
 ## The hair mass behind the head and shoulders, with an irregular, tipped hem.
 func draw_back(ctx: Dictionary) -> void:
+	# hair_geo from layout(); nothing to draw for short styles
 	var hg: Dictionary = ctx["hair_geo"]
 	var back_len: float = hg["back_len"]
 	if back_len <= 0.0:
@@ -145,11 +169,13 @@ func draw_back(ctx: Dictionary) -> void:
 	var crown: float = hg["crown"]
 	var ey: float = g["eye_y"]
 	var tex: int = ctx["tekstur"]
+	# long styles hang wide past the shoulders
 	var long_hair: bool = back_len > 240.0
 	var hem_hw: float = sw + (22.0 if long_hair else 6.0) + float(hg["vol"])
 	var right: PackedVector2Array = [Vector2(CX + sw * 0.7, crown + 8.0), Vector2(CX + sw + 3.0, FACE_TOP + 12.0), Vector2(CX + sw + 6.0, ey + 10.0)]
 	if long_hair:
 		right.append(Vector2(CX + sw + 12.0, ey + 70.0))
+	# outline: crown, right side, jagged hem across the bottom, then the mirrored left side
 	var outline: PackedVector2Array = [Vector2(CX, crown)]
 	outline.append_array(right)
 	var corners: Array = []
@@ -171,6 +197,7 @@ func draw_back(ctx: Dictionary) -> void:
 	if TEXTURE_BUMP[tex] > 0.0:
 		outline = _bumpy(outline, TEXTURE_BUMP[tex], true)
 		corners = []
+	# fill the mass, then streaks and curl texture clipped to it
 	var d: String = OrganicPathRenderer.smooth_closed(outline, corners, 0.9)
 	r.begin_crisp()
 	r.fill_masked(d, r.linear(hr["sh"], hr["deep"], Vector2(0, crown), Vector2(0, back_len)), "hair_back")
@@ -181,6 +208,7 @@ func draw_back(ctx: Dictionary) -> void:
 		r.ribbon(c, 1.2, r.rand(3.0, 7.0), 0.0, OrganicPathRenderer.hex(hr["mid"] if k % 3 == 0 else hr["deep"]), 0.32, 0.4, float(hg["wave_amp"]), float(hg["wave_cycles"]))
 	_curl_texture(ctx, Rect2(CX - hem_hw, ey - 20.0, hem_hw * 2.0, back_len - ey + 10.0), TEXTURE_CURLS[tex])
 	r.end_clip()
+	# soft pass: volume light and shadow cut by the hair_back mask
 	r.begin_soft("hair_back", SOFT_RES)
 	r.soft_blob(hr["deep"], Vector2(CX, ey + 50.0), 34.0, 60.0, 0.0, 0.55)
 	r.soft_blob(hr["mid"], Vector2(CX - hem_hw * 0.7, ey + 20.0), 14.0, 50.0, 0.0, 0.3)
@@ -194,14 +222,17 @@ func draw_back(ctx: Dictionary) -> void:
 ## strands, sheen, rim light, grey streaks and head accessories.
 func draw_front(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
+	# gaya = style 0..4 (PixelArtFactory appearance key)
 	var gaya: int = ctx["gaya"]
 	var female: bool = ctx["female"]
 	var g: Dictionary = ctx["g"]
 	r.begin_crisp()
+	# style pieces drawn under the cap: spikes, top knot back part
 	if gaya == 2:
 		_spikes(ctx)
 	if gaya == 1:
 		_top_knot(ctx, true)
+	# cap over the skull, then the style-specific side pieces
 	_cap(ctx)
 	match gaya:
 		0:
@@ -221,9 +252,11 @@ func draw_front(ctx: Dictionary) -> void:
 		4:
 			_braids(ctx)
 			_side_locks(ctx, float(g["eye_y"]) + 10.0, 8.0)
+	# bangs and the front part of the knot sit on top of everything
 	_bangs(ctx)
 	if gaya == 1:
 		_top_knot(ctx, false)
+	# soft volume pass, then fine strands, sheen, grey streaks and accessory
 	r.begin_soft("hair", SOFT_RES)
 	_soft_volume(ctx)
 	r.begin_crisp()
@@ -243,6 +276,8 @@ static func contour_x(pts: PackedVector2Array, y: float) -> float:
 	return pts[pts.size() - 1].x
 
 
+## The hair cap over the skull: the skull outline made thicker, fading to the hairline at
+## the front. Drawn first in [method draw_front]; bangs and side locks sit on top of it.
 func _cap(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var hr: Dictionary = ctx["hair"]

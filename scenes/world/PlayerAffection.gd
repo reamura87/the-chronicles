@@ -14,8 +14,18 @@ extends RefCounted
 ## else the villager's npc_id), so they survive a village being unloaded and loaded again.
 ## Only values that moved away from the start are stored; the start is worked out again from
 ## the rule. All numbers come from rules.json "affection" ([method Rulesets.affection]).
+##
+## Runs as: RefCounted object owned by GameManager (var affection; saved with to_dict/from_dict).
+## Uses: Rulesets.gd (affection settings from rules.json), WorldPopulation (kin of the player, family tree).
+## Used by: GameManager.gd (owns it, updates it after blows, kills, healing), VillagerNPC.gd (reads the value),
+##   NPCDialogueUI.gd and social_act.gd (social acts and what a person will agree to).
+## Add here: affection start rule, grudge/revenge bookkeeping, per-act cooldown records.
+## Not here: bonds between villagers (VillagerBonds.gd), the villager's mood (npc_affect.gd), social act definitions (social_act.gd).
 
 ## Settings when a ruleset gives none; rules.json "affection" overrides any of them.
+## Keys: family_start, home_start/spread/collective, family_friend_bonus, foreign_base/from_village (start values);
+## hit_*, kill_*, heal_* (changes after a deed); close_bond, witness_radius (who counts); refuse_below, revenge_below,
+## revenge_sight (thresholds, 0..100 and px).
 const DEFAULTS: Dictionary = {
 	"family_start": 70.0, "home_start": 28.0, "home_spread": 14.0, "home_collective": 0.0, "family_friend_bonus": 8.0,
 	"foreign_base": 8.0, "foreign_from_village": 0.4,
@@ -42,6 +52,7 @@ func act_day(key: String, act: String) -> int:
 	return int((acts_days.get(key, {}) as Dictionary).get(act, -1))
 
 
+## Records that the player made [param act] to [param key] on game day [param day].
 func mark_act(key: String, act: String, day: int) -> void:
 	if not acts_days.has(key):
 		acts_days[key] = {}
@@ -50,6 +61,7 @@ func mark_act(key: String, act: String, day: int) -> void:
 
 ## The key a villager node is kept under.
 static func key_of(npc: Node) -> String:
+	# Character id when the person is in the world population, else the villager npc_id.
 	var info: Variant = npc.get("info")
 	if info is Dictionary and str((info as Dictionary).get("character_id", "")) != "":
 		return str(info["character_id"])
@@ -59,6 +71,7 @@ static func key_of(npc: Node) -> String:
 ## The affection of [param npc]: the stored value, else its start from [param ctx]
 ## (see [method start_value]).
 func value_for(npc: Node, ctx: Dictionary) -> int:
+	# Stored value wins; otherwise compute the start and, if a grudge penalty is pending, apply it once.
 	var k: String = key_of(npc)
 	if values.has(k):
 		return int(values[k])
@@ -79,8 +92,10 @@ func start_value(npc: Node, ctx: Dictionary) -> int:
 	var cfg: Dictionary = ctx["cfg"]
 	var k: String = key_of(npc)
 	var pop: WorldPopulation = ctx.get("pop")
+	# Kin of the player (parents, siblings, ...) start warm.
 	if pop != null and pop.kin_to_player(k) != "":
 		return clampi(int(cfg["family_start"]), 0, 100)
+	# Home village = recruited villagers or those whose village_id meta equals the player's home village.
 	var vid: String = str(npc.get_meta("village_id", "")) if npc.has_meta("village_id") else ""
 	var home: bool = npc.get("is_recruited") == true or (vid != "" and vid == str(ctx.get("home_village", "")))
 	if home:
@@ -91,6 +106,7 @@ func start_value(npc: Node, ctx: Dictionary) -> int:
 		if fb.is_valid() and int(fb.call(npc)) >= int(cfg["close_bond"]):
 			v += int(cfg["family_friend_bonus"])
 		return clampi(v, 0, 100)
+	# Someone from another village: base plus a share of how that village stands with the player (village_relation callable supplied by GameManager).
 	var rel: int = 0
 	var vr: Callable = ctx.get("village_relation", Callable())
 	if vid != "" and vr.is_valid():
@@ -149,10 +165,12 @@ static func kin_of(pop: WorldPopulation, id: String) -> Array[String]:
 	return out
 
 
+## Plain-dictionary form for the save file (counterpart of [method from_dict]).
 func to_dict() -> Dictionary:
 	return {"values": values.duplicate(), "grudges": grudges.duplicate(true), "acts_days": acts_days.duplicate(true)}
 
 
+## Rebuilds from a save dictionary [param d], clamping values to 0..100; missing parts stay empty.
 static func from_dict(d: Dictionary) -> PlayerAffection:
 	var a := PlayerAffection.new()
 	var v: Variant = d.get("values", {})

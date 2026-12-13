@@ -10,10 +10,22 @@ extends RefCounted
 ## 10.3) and "settings".
 ##
 ## No Node or scene tree here (sim/ boundary).
+##
+## Runs as: plain data object (RefCounted); one instance is built lazily and cached by Rulesets.speech().
+## Uses: Idiolect (the speaker's habits), KeyedRng (sim/core/keyed_rng.gd, keyed random picks).
+## Used by: Rulesets.gd (builds and validates it), NPCDialogueUI.gd (realize() for each villager line).
+## Add here: new ways to choose or shape words (dialects, taboo words, new mood shaping).
+## Not here: which reply is chosen -> response_chooser.gd; the speaker's personal habits -> idiolect.gd;
+## the words and patterns themselves -> rulesets/*/speech.json.
 
 ## "kin": the speaker roles (ActRegistry.KIN_ROLES, comma-separated) a family word is for,
 ## "to": the gender of the player it is said to ("laki" / "perempuan"), when it matters.
 const LEXEME_SCHEMA: Dictionary = {"id": "s", "concept": "s", "surface": "s", "register": "n", "warmth": "n?", "era_min": "i?", "kin": "s?", "to": "s?"}
+## Default coefficients; speech.json "settings" overrides any key.
+## register_*: shifts of the wanted register (0..1 scale) by relationship and mood; warmth_*: wanted warmth by band;
+## w_*: weights of register distance, personal preference, warmth distance and repeat penalty in word scoring;
+## temperature: softmax sharpness; optional_*: chance of speaking an optional {slot?}; saying_chance: base chance
+## of the speaker's saying; recent_words: how many recently used lexemes are remembered.
 const DEFAULTS: Dictionary = {
 	"register_neutral": 0.4,
 	"register_close": -0.15,
@@ -34,14 +46,17 @@ const DEFAULTS: Dictionary = {
 	"recent_words": 6,
 }
 
+## Effective settings: DEFAULTS overridden by speech.json "settings".
 var settings: Dictionary = {}
 ## concept -> Array of lexeme dictionaries.
 var _by_concept: Dictionary = {}
+## Lexeme id -> lexeme Dictionary.
 var _by_id: Dictionary = {}
 ## "act>reply[:band]" -> {"patterns": [{"w", "tpl"}]}.
 var _grammar: Dictionary = {}
 
 
+## Builds the realizer from speech.json data [param d] (already checked by [method validate]).
 static func from_data(d: Dictionary) -> Realizer:
 	var r := Realizer.new()
 	r.settings = DEFAULTS.duplicate()
@@ -57,15 +72,18 @@ static func from_data(d: Dictionary) -> Realizer:
 
 
 ## Lexeme ids of a concept, for the idiolect generator.
+## Used by NPCDialogueUI._idiolect_of with "pengisi" (fillers) and "ungkapan" (sayings).
 func ids_of(concept: String) -> Array:
 	return (_by_concept.get(concept, []) as Array).map(func(l): return str(l["id"]))
 
 
 ## True when there is a pattern for [param act] answered with [param reply].
+## [param band] is the relationship band, [param kin] the speaker's family role or "".
 func has_grammar(act: String, reply: String, band: String, kin: String = "") -> bool:
 	return not _grammar_for(act, reply, band, kin).is_empty()
 
 
+## The grammar entry for the most specific key that exists (same order as ActRegistry.lines_for); {} if none.
 func _grammar_for(act: String, reply: String, band: String, kin: String = "") -> Dictionary:
 	var keys: Array = ["%s>%s:%s" % [act, reply, kin]] if kin != "" else []
 	keys.append_array(["%s>%s:%s" % [act, reply, band], "%s>%s" % [act, reply], "%s:%s" % [reply, band], reply])
@@ -79,7 +97,9 @@ func _grammar_for(act: String, reply: String, band: String, kin: String = "") ->
 ## mood = {"band": warm/neutral/cold, "hostile": bool, "hurt": bool, "era": int,
 ## "kin": the speaker's role to the player ("" for none), "to": the player's gender};
 ## [param recent] is the speaker's recently used lexeme ids, updated in place.
+## Side effects: draws from [param rng]; [param idio] is read only.
 func realize(act: String, reply: String, mood: Dictionary, idio: Idiolect, rng: KeyedRng, recent: Array) -> String:
+	# Wanted register r_star and warmth w_target, from the speaker's formality, relationship and mood.
 	var band: String = str(mood.get("band", "neutral"))
 	var kin: String = str(mood.get("kin", ""))
 	var g: Dictionary = _grammar_for(act, reply, band, kin)
@@ -95,8 +115,10 @@ func realize(act: String, reply: String, mood: Dictionary, idio: Idiolect, rng: 
 	if hurt:
 		r_star += float(s["register_hurt"])
 	var w_target: float = float(s["warmth_hostile"]) if hostile else (float(s["warmth_warm"]) if band == "warm" else (float(s["warmth_cold"]) if band == "cold" else 0.0))
+	# Pick a sentence pattern by weight, then fill its {concept} slots left to right.
 	var patterns: Array = g.get("patterns", [])
 	var tpl: String = str(patterns[rng.pick_weighted(patterns.map(func(p): return float(p.get("w", 1.0))))]["tpl"])
+	# Chance that an optional {slot?} is spoken: verbose people say more, hostile people say none.
 	var p_optional: float = 0.0 if hostile else float(s["optional_base"]) + float(s["optional_verbosity"]) * idio.verbosity
 	var out: String = ""
 	var i: int = 0
@@ -113,11 +135,16 @@ func realize(act: String, reply: String, mood: Dictionary, idio: Idiolect, rng: 
 		slot = slot.trim_suffix("?")
 		if optional and rng.next_float() >= p_optional:
 			continue
+		# Choose a lexeme of the slot's concept.
 		var word: String = _word(slot, r_star, w_target, idio, rng, recent, int(mood.get("era", 0)), optional, kin, str(mood.get("to", "")))
 		out += word
+	# Clean up spacing and punctuation, then shape by mood.
 	return _finish(out, hostile, hurt)
 
 
+## Picks the surface form for [param concept]: candidates are filtered (the speaker's fillers or saying, family words
+## only for that kin, era limits), scored against the wanted register and warmth, then drawn by softmax.
+## Appends the pick to [param recent] and trims it. Returns "" when nothing fits.
 func _word(concept: String, r_star: float, w_target: float, idio: Idiolect, rng: KeyedRng, recent: Array, era: int, optional: bool, kin: String = "", to: String = "") -> String:
 	var s: Dictionary = settings
 	var cands: Array = []
@@ -144,6 +171,7 @@ func _word(concept: String, r_star: float, w_target: float, idio: Idiolect, rng:
 			cands = family
 	if cands.is_empty():
 		return ""
+	# Score = -register distance + personal preference - warmth distance - repeat penalty.
 	var weights: Array = []
 	var scores: Array = []
 	for l in cands:
@@ -187,6 +215,7 @@ static func _finish(text: String, hostile: bool, hurt: bool) -> String:
 
 
 ## Problems in speech.json data [param d]; empty when usable.
+## Called by Rulesets.gd when a ruleset is loaded.
 static func validate(d: Dictionary) -> Array[String]:
 	var errs: Array[String] = []
 	var lex: Variant = d.get("lexemes", null)

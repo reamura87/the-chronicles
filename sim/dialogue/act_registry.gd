@@ -6,6 +6,14 @@ extends RefCounted
 ## social.json; an act that is not registered does not exist ("NoAct", no effect).
 ##
 ## No Node or scene tree here (sim/ boundary, DIALOGUE_SYSTEM.md 14.1).
+##
+## Runs as: plain data object (RefCounted); one instance is built lazily and cached by Rulesets.social().
+## Uses: ResponseChooser / DictionJudge (their DEFAULTS name the valid "settings" keys in validation).
+## Used by: Rulesets.gd (builds and validates it), NPCDialogueUI.gd (menus, labels, lines, faces),
+## response_chooser.gd and realizer.gd (read definitions and lines).
+## Add here: new fields on an act, new lookup helpers over social.json, new validation rules for it.
+## Not here: the content of acts -> rulesets/*/social.json; picking a reply -> response_chooser.gd;
+## judging the tone -> diction_judge.gd.
 
 ## When a player act is offered: always; on the first turn only; only when the player has
 ## wronged the villager; only to someone not yet in the player's village.
@@ -24,13 +32,19 @@ const ACT_SCHEMA: Dictionary = {"id": "s", "group": "s", "player": "b", "when": 
 	"ends": "b?", "face_threat": "n", "intimacy": "n", "power": "n", "affection": "n?",
 	"responses": "S?", "stance": "o", "uptake": "n?", "face": "?", "kin": "S?"}
 
+## The "settings" object of social.json: coefficient overrides for ResponseChooser and DictionJudge.
 var settings: Dictionary = {}
+## Player-facing menu text per act id (social.json "labels"); "id@role" keys give family wordings.
 var labels: Dictionary = {}
 ## Tones the player can speak in (DictionJudge.TONE_SCHEMA), in menu order; the first is
 ## the everyday one.
 var tones: Array = []
+## Spoken line choices keyed "act>response[:band|:kin]" or "response[:band]" (social.json "lines");
+## each value is a list of choices, each choice a list of text pages.
 var lines: Dictionary = {}
+## Act id -> act definition Dictionary (social.json "acts").
 var _acts: Dictionary = {}
+## Act ids in file order, so menus keep the author's ordering.
 var _order: Array[String] = []
 
 
@@ -47,6 +61,7 @@ static func from_data(d: Dictionary) -> ActRegistry:
 	return r
 
 
+## Whether act [param id] is registered.
 func has(id: String) -> bool:
 	return _acts.has(id)
 
@@ -67,6 +82,7 @@ func player_acts() -> Array[String]:
 
 ## [param kin] (KIN_ROLES, "" for anyone else) picks a family wording when there is one:
 ## "id@<role>", then "id@kin".
+## Returns the player-facing menu text for act [param id] (the id itself when no label exists).
 func label(id: String, kin: String = "") -> String:
 	if kin != "":
 		for k in ["%s@%s" % [id, kin], "%s@kin" % id]:
@@ -96,6 +112,7 @@ func lines_for(act: String, response: String, band: String, kin: String = "") ->
 
 
 ## Face for a response in a band: the act's "face" is one expression or band -> expression.
+## Returns an expression name the portrait can draw (default "netral"); FaceRenderer maps it to a face.
 func face_for(response: String, band: String) -> String:
 	var f: Variant = def(response).get("face", "netral")
 	if f is Dictionary:
@@ -105,6 +122,7 @@ func face_for(response: String, band: String) -> String:
 
 ## Problems in social.json data [param d]; [param expressions] are the face names the
 ## portrait can draw. Empty when usable.
+## Called by Rulesets.gd when a ruleset is loaded.
 static func validate(d: Dictionary, expressions: Array) -> Array[String]:
 	var errs: Array[String] = []
 	var acts: Variant = d.get("acts", null)
@@ -122,6 +140,7 @@ static func validate(d: Dictionary, expressions: Array) -> Array[String]:
 				errs.append("social.json: settings.%s: must be a number" % k)
 	var ids: Dictionary = {}
 	for i in (acts as Array).size():
+		# Pass 1: every act is an object with a unique id.
 		var a: Variant = acts[i]
 		var where: String = "social.json: acts[%d]" % i
 		if not a is Dictionary or not (a as Dictionary).get("id", null) is String:
@@ -132,6 +151,7 @@ static func validate(d: Dictionary, expressions: Array) -> Array[String]:
 		ids[a["id"]] = a
 	var lines: Dictionary = d.get("lines", {}) if d.get("lines", {}) is Dictionary else {}
 	var labels: Dictionary = d.get("labels", {}) if d.get("labels", {}) is Dictionary else {}
+	# Pass 2: per-act checks (field types, enums, faces, player-act requirements).
 	for id in ids:
 		var a: Dictionary = ids[id]
 		var where: String = "social.json: acts[\"%s\"]" % id
@@ -187,6 +207,7 @@ static func validate(d: Dictionary, expressions: Array) -> Array[String]:
 					errs.append(where + ".responses: \"%s\" is not a registered act" % r)
 				elif not _has_line(lines, str(id), str(r)):
 					errs.append("social.json: lines: nothing for \"%s>%s\"" % [id, r])
+	# Pass 3: every line entry is a non-empty list of choices, each a list of strings.
 	for k in lines:
 		var v: Variant = lines[k]
 		var ok: bool = v is Array and not (v as Array).is_empty()
@@ -199,6 +220,7 @@ static func validate(d: Dictionary, expressions: Array) -> Array[String]:
 	return errs
 
 
+## Whether any line key could answer [param act] with [param response] (any band).
 static func _has_line(lines: Dictionary, act: String, response: String) -> bool:
 	for k in ["%s>%s" % [act, response], response]:
 		if lines.has(k):

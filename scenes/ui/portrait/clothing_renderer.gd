@@ -17,15 +17,28 @@ extends RefCounted
 ## Each surface is shaded by a soft pass cut by its own silhouette.
 ##
 ## Story 012 (design/game-brief.md Features item 10).
+##
+## Runs as: helper class (RefCounted) held as [code]clothing[/code] by CharacterComposer.gd;
+##          draws into the portrait's OrganicPathRenderer taken from the [code]ctx[/code] dictionary.
+## Uses: OrganicPathRenderer (paths, ribbons, masks), PainterlyShadingRenderer (colour ramps,
+##       patches, brush strokes), HairRenderer.contour_x (neckline against the hair).
+## Used by: character_composer.gd (draw_cape_back, draw_figure, draw_garment).
+## Add here: new garments per era, body or shoulder shape, necklaces, pendants, cloth patterns.
+## Not here: face and ears -> face_renderer.gd; hair and head accessories -> hair_renderer.gd;
+##           which outfit a villager wears and the colours -> PixelArtFactory.gd
+##           (get_appearance_colors, appearance key baju).
 
+## Horizontal centre of the figure on the 240-wide canvas (SVG units).
 const CX: float = 120.0
 ## Bottom edge the figure runs past (the canvas is 300 tall).
 const BOTTOM: float = 306.0
 ## Neck half width for a woman and a man.
 const NECK_HW_F: float = 14.5
+## Neck half width of a man (SVG units).
 const NECK_HW_M: float = 19.0
 ## Shoulder width multiplier for a woman and a man.
 const SHOULDER_F: float = 0.92
+## Shoulder width multiplier of a man.
 const SHOULDER_M: float = 1.08
 ## Y of the shoulder line where the neck meets the trapezius.
 const NECK_BASE_Y: float = 214.0
@@ -33,6 +46,7 @@ const NECK_BASE_Y: float = 214.0
 const WRAP_TOP_F: float = 258.0
 ## Resolution of the soft shading passes on skin and cloth.
 const SOFT_RES: float = 0.25
+## Resolution of passes shaded halfway between crisp and soft.
 const SEMI_SOFT_RES: float = 0.5
 
 
@@ -45,9 +59,11 @@ func figure_points(ctx: Dictionary) -> PackedVector2Array:
 	var r: OrganicPathRenderer = ctx["r"]
 	var g: Dictionary = ctx["g"]
 	var female: bool = ctx["female"]
+	# neck half width: narrower for a woman, nudged by the jaw width
 	var nw: float = (NECK_HW_F if female else NECK_HW_M) * lerpf(1.0, float(g["jaw"]), 0.3)
 	var sh: float = SHOULDER_F if female else SHOULDER_M
 	var neck_top: float = float(g["chin"].y) - 26.0 + float(ctx["traits"]["head_dy"])
+	# right half of the contour from neck top to the bottom edge; the left half mirrors it
 	var right: PackedVector2Array = [
 		Vector2(CX + nw, neck_top), Vector2(CX + nw + 0.6, NECK_BASE_Y), Vector2(CX + nw + 16.0, 226.0), Vector2(CX + 60.0 * sh, 236.0),
 		Vector2(CX + 80.0 * sh, 248.0), Vector2(CX + 90.0 * sh, 266.0), Vector2(CX + 93.0 * sh, 290.0), Vector2(CX + 94.0 * sh, BOTTOM)]
@@ -73,14 +89,17 @@ func draw_figure(ctx: Dictionary) -> void:
 	var g: Dictionary = ctx["g"]
 	var sk: Dictionary = ctx["skin"]
 	var female: bool = ctx["female"]
+	# one closed contour: neck, shoulders and arms
 	var pts: PackedVector2Array = figure_points(ctx)
 	ctx["figure"] = pts
 	var n: int = pts.size()
 	var ni: int = neck_index(pts)
+	# sharp corners at the neck top and the bottom edge
 	var d: String = OrganicPathRenderer.smooth_closed(pts, [0, ni - 1, ni, n - 1])
 	var chin: Vector2 = g["chin"]
 	var sh: float = SHOULDER_F if female else SHOULDER_M
 	var nw: float = absf(pts[ni].x - CX)
+	# skin base fill, then soft light and shadow cut by the "figure" mask
 	r.begin_crisp()
 	r.fill_masked(d, r.linear(sk["hi"], sk["mid"], Vector2(CX - 70.0, 220.0), Vector2(CX + 60.0, BOTTOM)), "figure")
 	r.begin_soft("figure", SOFT_RES)
@@ -94,6 +113,7 @@ func draw_figure(ctx: Dictionary) -> void:
 		for side: float in [-1.0, 1.0]:
 			s.glow(sk["deep"], Vector2(CX + side * (nw + 8.0), chin.y + 6.0), 9.0, 22.0, 0.0, 0.4 if side > 0.0 else 0.28)
 			s.glow(sk["deep"], Vector2(CX + side * 52.0 * sh, 234.0), 16.0, 6.0, 0.0, 0.28 if side > 0.0 else 0.18)
+	# form shadows under the chin, collarbone and deltoid creases
 	r.begin_soft("figure", SEMI_SOFT_RES)
 	s.contour_strokes(pts, sk["hi"], sk["sh"], CX, 10)
 	s.form_shadow(PackedVector2Array([Vector2(CX - nw - 4.0, chin.y - 30.0), Vector2(CX + nw + 4.0, chin.y - 30.0), Vector2(CX + nw + 3.0, chin.y - 10.0),
@@ -128,6 +148,7 @@ func draw_figure(ctx: Dictionary) -> void:
 func draw_cape_back(ctx: Dictionary) -> void:
 	if not (bool(ctx["chief"]) and int(ctx["era"]) >= 2):
 		return
+	# the chief's cape exists from era 2 only
 	var r: OrganicPathRenderer = ctx["r"]
 	var cape: Dictionary = ctx["cape"]
 	var sh: float = SHOULDER_F if bool(ctx["female"]) else SHOULDER_M
@@ -146,6 +167,7 @@ func draw_garment(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var era: int = ctx["era"]
 	r.begin_crisp()
+	# -> era 0: fur wrap (woman) or pelt (man); later eras: woven tunic
 	if era == 0:
 		if bool(ctx["female"]):
 			_fur_wrap(ctx)
@@ -153,9 +175,11 @@ func draw_garment(ctx: Dictionary) -> void:
 			_fur_pelt(ctx)
 	else:
 		_tunic(ctx)
+	# the chief's cape front goes over the garment
 	if bool(ctx["chief"]) and era >= 2:
 		r.begin_crisp()
 		_cape_front(ctx)
+	# paint the contact shadows collected while drawing
 	_flush_contact_shadows(ctx)
 
 

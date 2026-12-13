@@ -11,6 +11,12 @@ extends RefCounted
 ## "@100.0" so it stays a float; every other number is a plain JSON number. A dictionary key
 ## that is not text is written the same way ("@Vector2i(3, 4)": ...). Text that itself
 ## starts with "@" gets a second "@".
+##
+## Runs as: static helper class, never instanced.
+## Uses: WorldPopulation (scenes/world/WorldPopulation.gd: the world entries inside a save).
+## Used by: autoload/GameManager.gd (save, load and the debug copy).
+## Add here: changes to the save file layout (new top-level fields, new encodable types, format version bumps).
+## Not here: what goes into a save -> GameManager._collect_current_state; the world entries themselves -> scenes/world/WorldPopulation.gd.
 
 ## Version of this layout; a reader refuses a newer one.
 const FORMAT: int = 1
@@ -22,6 +28,7 @@ const TOP_KEYS: Array[String] = ["world_seed", "world_name", "ruleset", "timesta
 ## The world-file document for save [param state] (GameManager._collect_current_state)
 ## and [param pop] (may be null: the world entries are then left out).
 static func from_state(state: Dictionary, pop: WorldPopulation) -> Dictionary:
+	# Top level: identity, date and the world's people and places (readable in a text editor).
 	var doc: Dictionary = {
 		"format": FORMAT,
 		"seed": state.get("world_seed", 0),
@@ -33,6 +40,7 @@ static func from_state(state: Dictionary, pop: WorldPopulation) -> Dictionary:
 		"playtime": state.get("playtime", 0.0),
 		"date": state.get("time_state", {}),
 	}
+	# -> WorldPopulation.gd: to_dict() gives the cultures, villages, characters and player entries.
 	var world: Dictionary = pop.to_dict() if pop != null else {}
 	for k in ["cultures", "religions", "dynasties", "villages", "characters"]:
 		doc[k] = world.get(k, {})
@@ -41,6 +49,7 @@ static func from_state(state: Dictionary, pop: WorldPopulation) -> Dictionary:
 	player["name"] = state.get("player_name", "")
 	player["look"] = state.get("player_appearance", {})
 	doc["player"] = player
+	# Everything else the save holds goes under "game".
 	var game: Dictionary = {}
 	for k in state:
 		if not str(k) in TOP_KEYS:
@@ -69,6 +78,7 @@ static func to_state(doc: Dictionary) -> Dictionary:
 	var player: Dictionary = d.get("player", {})
 	state["player_name"] = player.get("name", "")
 	state["player_appearance"] = player.get("look", {})
+	# Pass the world entries on so WorldPopulation.from_dict can restore them.
 	if not (d.get("villages", {}) as Dictionary).is_empty():
 		state["population"] = {
 			"cultures": d.get("cultures", {}), "religions": d.get("religions", {}),
@@ -161,6 +171,7 @@ const ALLOWED_TYPES: Array[String] = ["Vector2", "Vector2i", "Vector3", "Vector3
 	"PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array", "PackedVector2Array"]
 
 
+## One text value: plain text stays, "@@x" becomes "@x", "@Type(...)" is parsed back to the Godot value (allowed types only).
 static func _decode_text(s: String) -> Variant:
 	if not s.begins_with("@"):
 		return s

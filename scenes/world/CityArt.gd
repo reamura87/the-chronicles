@@ -7,6 +7,17 @@ extends RefCounted
 ##
 ## Every building texture's bottom edge sits a little below its anchor (Building._fit_art
 ## from_bottom); its ground line is GROUND_PAD world pixels above the bottom.
+##
+## Runs as: static helper class, never instanced.
+## Uses: Image / ImageTexture / FastNoiseLite only (no game scripts).
+## Used by: Building.gd (building and statue textures, ground line via GROUND_PAD and CityArt
+##          sizes via FOOT / SHAPE), VillageDiplomacyManager.gd (plaza texture, FOOT),
+##          GameManager.gd (FOOT["patung"]), PixelArtFactory.gd (coin icon, building ids).
+## Add here: a new town building or prop (add its id to IDS, FOOT and SHAPE, a recipe function
+##           and a match arm in [method building]), new material ramps, new drawing helpers.
+## Not here: the buildings of the early eras and village houses -> PixelArtFactory.gd;
+##           placing buildings in the world -> Building.gd / the world scenes; the title
+##           backdrop -> scenes/ui/TitleArt.gd.
 
 ## Texels per world pixel.
 const ART: int = 2
@@ -14,28 +25,49 @@ const ART: int = 2
 const VERSION: int = 1
 ## World pixels between a building's ground line and the bottom of its texture.
 const GROUND_PAD: int = 8
+## 4x4 Bayer matrix (0..15) for ordered dithering between tones.
 const BAYER: Array[float] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+## Direction the light comes from (upper left, a little in front); shadows fall down and right.
 const LIGHT := Vector3(-0.55, -0.62, 0.56)
 
 # Material ramps, dark to light: darks toward purple/blue, lights toward warm yellow.
+## Material ramp: grey stone.
 const STONE: Array[Color] = [Color("#2f2838"), Color("#4b4252"), Color("#6c6270"), Color("#8f8589"), Color("#b3a99f"), Color("#d6ccbb"), Color("#eee5d2")]
+## Material ramp: dark granite.
 const GRANITE: Array[Color] = [Color("#272431"), Color("#3e3a49"), Color("#585461"), Color("#757181"), Color("#97929d"), Color("#bdb6b9")]
+## Material ramp: pale marble.
 const MARBLE: Array[Color] = [Color("#4f4a63"), Color("#7d7891"), Color("#a7a3b5"), Color("#cdcad3"), Color("#e9e6e6"), Color("#fbf8ef")]
+## Material ramp: terracotta roof tile.
 const TERRA: Array[Color] = [Color("#371521"), Color("#622327"), Color("#93362b"), Color("#c25430"), Color("#e07a42"), Color("#f4a865")]
+## Material ramp: teal glazed tile.
 const TEAL: Array[Color] = [Color("#10243a"), Color("#173f55"), Color("#226478"), Color("#318c98"), Color("#55b4b0"), Color("#9ddccb")]
+## Material ramp: wood.
 const WOOD: Array[Color] = [Color("#22141c"), Color("#3f2725"), Color("#613d2e"), Color("#87583a"), Color("#ad7c4c"), Color("#d2a466")]
+## Material ramp: plaster walls.
 const PLASTER: Array[Color] = [Color("#5f5468"), Color("#8f8189"), Color("#b9aba3"), Color("#dbcdb9"), Color("#f2e7d0"), Color("#fff8e4")]
+## Material ramp: red cloth.
 const CLOTH_RED: Array[Color] = [Color("#3e0f22"), Color("#6f1a2b"), Color("#a32a32"), Color("#cf4a3c"), Color("#ec7b56"), Color("#fbb07c")]
+## Material ramp: cream cloth.
 const CLOTH_CREAM: Array[Color] = [Color("#6c5a4e"), Color("#a3907a"), Color("#cfbd9c"), Color("#ecdfbf"), Color("#fdf5df")]
+## Material ramp: blue cloth.
 const CLOTH_BLUE: Array[Color] = [Color("#121d45"), Color("#1c3472"), Color("#2a55a2"), Color("#4380c8"), Color("#79b2e2"), Color("#b8e0f2")]
+## Material ramp: green cloth.
 const CLOTH_GREEN: Array[Color] = [Color("#12302a"), Color("#1c4c35"), Color("#2c6e40"), Color("#4a9450"), Color("#7dbd68"), Color("#bfe28f")]
+## Material ramp: gold.
 const GOLD: Array[Color] = [Color("#4a2c12"), Color("#82541a"), Color("#b8851f"), Color("#e0b53a"), Color("#f7e07a"), Color("#fffbd0")]
+## Material ramp: weathered bronze.
 const BRONZE: Array[Color] = [Color("#16302e"), Color("#22504a"), Color("#33756a"), Color("#4f9a86"), Color("#7fc0a4"), Color("#c4e8cf")]
+## Material ramp: iron.
 const IRON: Array[Color] = [Color("#1d1e28"), Color("#363a48"), Color("#555d6e"), Color("#7f8a9b"), Color("#b4bfcd"), Color("#e6edf3")]
+## Material ramp: foliage.
 const LEAF: Array[Color] = [Color("#142a22"), Color("#1f4228"), Color("#2f5f2e"), Color("#4a8236"), Color("#73a845"), Color("#a8cf62")]
+## Material ramp: window glass.
 const GLASS: Array[Color] = [Color("#141a33"), Color("#1d2b4d"), Color("#2c4570"), Color("#4a6e9a"), Color("#8fb4cf")]
+## Material ramp: lit windows and fire glow.
 const GLOW: Array[Color] = [Color("#5a2a16"), Color("#a3541c"), Color("#e09a34"), Color("#f7cf63"), Color("#fff2b0")]
+## Colour of cast and contact shadows (translucent).
 const SHADOW := Color(0.09, 0.06, 0.15, 0.34)
+## Dark outline colour mixed into edges.
 const INK := Color("#1a1024")
 
 ## World-pixel footprint of each building around its anchor (front middle, on the ground).
@@ -63,15 +95,19 @@ const IDS: Array[String] = ["pasar", "patung", "akademi", "rumah_kota", "barak",
 ## Statue variants: pose (0 orator, 1 warrior, 2 bearer) x material (marble, bronze).
 const STATUE_VARIANTS: int = 6
 
+## Built textures by key (version, id, variant); filled on first request.
 static var _cache: Dictionary = {}
+## Shared simplex noise (seed 9137) used by [method _nz]; created on first use.
 static var _noise: FastNoiseLite = null
 
 
 ## The texture of town building [param id] (one of IDS); [param variant] picks a statue.
 static func building(id: String, variant: int = 0) -> ImageTexture:
+	# cached by version, id and variant
 	var key: String = "b%d|%s|%d" % [VERSION, id, variant]
 	if not _cache.has(key):
 		var img: Image
+		# -> one recipe function per building id (below); unknown ids give a tiny blank canvas
 		match id:
 			"pasar": img = _pasar()
 			"patung": img = _patung(posmod(variant, STATUE_VARIANTS))
@@ -88,6 +124,7 @@ static func building(id: String, variant: int = 0) -> ImageTexture:
 ## A town plaza laid in stone setts: an oval of rings round a rosette, kerbed, 260x196 world
 ## pixels; [param variant] 0..3 shifts the stone and the wear.
 static func plaza(variant: int) -> ImageTexture:
+	# cached by version and variant
 	var key: String = "plaza%d|%d" % [VERSION, variant]
 	if not _cache.has(key):
 		_cache[key] = _tex(_plaza(variant))
@@ -96,9 +133,11 @@ static func plaza(variant: int) -> ImageTexture:
 
 ## A coin stack icon (16x16 world px) for the HUD.
 static func coin_icon() -> ImageTexture:
+	# cached by version
 	var key: String = "koin%d" % VERSION
 	if not _cache.has(key):
 		var img := _canvas(16, 16)
+		# three stacked gold coins, then the front coin face and an outline
 		for i in 3:
 			var cy: int = 24 - i * 5
 			_disc(img, 13.0 + float(i % 2), float(cy), 9.0, 4.0, GOLD, 0.25)
@@ -119,6 +158,7 @@ static func coin_icon() -> ImageTexture:
 ## A market: three stalls under striped awnings (produce, pottery, cloth), with crates,
 ## sacks and barrels round them.
 static func _pasar() -> Image:
+	# canvas size in world px (times ART texels); g is the ground line
 	var img := _canvas(216, 140)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
@@ -142,7 +182,9 @@ static func _pasar() -> Image:
 	return img
 
 
+## Draws one market stall at [param x0] on ground line [param g]: posts, awning in [param cloth], and goods type [param goods] (0 produce, 1 pottery, 2 cloth).
 static func _stall(img: Image, x0: int, g: int, cloth: Array[Color], goods: int) -> void:
+	# stall width in texels
 	var sw: int = 116
 	# back posts and a back cloth in shade
 	for px in [x0 + 6, x0 + sw - 12]:
@@ -601,6 +643,7 @@ static func _plaza(variant: int) -> Image:
 
 # ============================================================ statue figure
 
+## Draws a statue figure of [param pose] (0 orator, 1 warrior, 2 bearer) in material [param mat], centred on [param cx] with its feet at y = [param top].
 static func _figure(img: Image, cx: int, top: int, pose: int, mat: Array[Color]) -> void:
 	var feet: float = float(top)
 	var hip: float = feet - 50.0
@@ -662,6 +705,7 @@ static func _figure(img: Image, cx: int, top: int, pose: int, mat: Array[Color])
 
 # ============================================================ props
 
+## Draws a wooden post of width [param pw] from [param y0] to [param y1] at [param x].
 static func _post(img: Image, x: int, y0: int, y1: int, pw: int) -> void:
 	for y in range(y0, y1):
 		for i in pw:
@@ -669,6 +713,7 @@ static func _post(img: Image, x: int, y0: int, y1: int, pw: int) -> void:
 			_put(img, x + i, y, _ramp(WOOD, t, x + i, y))
 
 
+## Fills a rectangle with wooden planks (vertical or horizontal), varied by [param seed].
 static func _planks(img: Image, x0: int, y0: int, w: int, h: int, vertical: bool, seed: int) -> void:
 	for y in h:
 		for x in w:
@@ -685,6 +730,7 @@ static func _planks(img: Image, x0: int, y0: int, w: int, h: int, vertical: bool
 			_put(img, x0 + x, y0 + y, _ramp(WOOD, t, x0 + x, y0 + y))
 
 
+## Draws a striped awning of [param cloth] over a stall.
 static func _awning(img: Image, x0: int, y0: int, w: int, h: int, cloth: Array[Color]) -> void:
 	var stripe: int = 12
 	for y in h + 6:
@@ -702,6 +748,7 @@ static func _awning(img: Image, x0: int, y0: int, w: int, h: int, cloth: Array[C
 	_rect(img, x0, y0, w, 2, cloth[1])
 
 
+## Draws a basket of fruit in colours [param fruit].
 static func _basket(img: Image, x: int, y: int, fruit: Array[Color]) -> void:
 	_disc(img, float(x + 6), float(y + 2), 7.0, 4.0, WOOD, 0.55)
 	for i in 5:
@@ -710,6 +757,7 @@ static func _basket(img: Image, x: int, y: int, fruit: Array[Color]) -> void:
 		_put(img, x + i * 2, y + 3, WOOD[2])
 
 
+## Draws a pile of produce; [param i] picks the kind.
 static func _produce_pile(img: Image, x: int, y: int, i: int) -> void:
 	var ramps: Array = [CLOTH_RED, LEAF, GOLD, CLOTH_RED, LEAF]
 	var r: Array[Color] = ramps[i % ramps.size()]
@@ -717,6 +765,7 @@ static func _produce_pile(img: Image, x: int, y: int, i: int) -> void:
 		_disc(img, float(x + 2 + (j % 3) * 4), float(y - (j / 3) * 4), 2.8, 2.6, r, 0.55)
 
 
+## Draws a clay amphora.
 static func _amphora(img: Image, x: int, y: int) -> void:
 	_disc(img, float(x), float(y), 5.0, 8.0, TERRA, 0.5)
 	_rect(img, x - 2, y - 12, 4, 5, TERRA[3])
@@ -726,12 +775,14 @@ static func _amphora(img: Image, x: int, y: int) -> void:
 	_put(img, x + 5, y - 9, TERRA[1])
 
 
+## Draws a bowl; [param i] picks the colour.
 static func _bowl(img: Image, x: int, y: int, i: int) -> void:
 	var r: Array[Color] = [TERRA, CLOTH_BLUE, TERRA, CLOTH_CREAM, TERRA][i % 5]
 	_disc(img, float(x), float(y), 7.0, 4.0, r, 0.5)
 	_disc(img, float(x), float(y - 2), 5.0, 1.6, r, 0.15)
 
 
+## Draws a rolled bolt of cloth in ramp [param r].
 static func _cloth_bolt(img: Image, x: int, y: int, r: Array[Color]) -> void:
 	for yy in 18:
 		for xx in 9:
@@ -739,18 +790,21 @@ static func _cloth_bolt(img: Image, x: int, y: int, r: Array[Color]) -> void:
 			_put(img, x + xx, y + yy, _ramp(r, t, x + xx, y + yy))
 
 
+## Draws a folded stack of cloth in ramp [param r].
 static func _folded_cloth(img: Image, x: int, y: int, r: Array[Color]) -> void:
 	for k in 3:
 		_rect(img, x, y - k * 3, 16, 3, r[2 + (k % 2)])
 		_rect(img, x, y - k * 3, 16, 1, r[mini(4, r.size() - 1)])
 
 
+## Draws a sack; [param i] varies its shape.
 static func _sack(img: Image, x: int, y: int, i: int) -> void:
 	_disc(img, float(x), float(y - 8), 8.0, 10.0, CLOTH_CREAM, 0.45 + 0.05 * i)
 	_rect(img, x - 3, y - 20, 6, 3, CLOTH_CREAM[1])
 	_disc(img, float(x), float(y - 21), 4.0, 2.0, GOLD, 0.6)
 
 
+## Draws a wooden crate of size [param w] x [param h].
 static func _crate(img: Image, x: int, y: int, w: int, h: int) -> void:
 	_planks(img, x, y, w, h, false, x + y)
 	_rect(img, x, y, w, 2, WOOD[5])
@@ -760,6 +814,7 @@ static func _crate(img: Image, x: int, y: int, w: int, h: int) -> void:
 		_put(img, x + int(float(i) / float(h) * float(w)), y + i, WOOD[1])
 
 
+## Draws a barrel.
 static func _barrel(img: Image, x: int, y: int) -> void:
 	for yy in 22:
 		var k: float = float(yy) / 21.0
@@ -772,6 +827,7 @@ static func _barrel(img: Image, x: int, y: int) -> void:
 	_disc(img, float(x), float(y - 22), 9.0, 3.0, WOOD, 0.35)
 
 
+## Draws a shrub of radius [param r].
 static func _shrub(img: Image, x: int, y: int, r: int) -> void:
 	_disc(img, float(x), float(y + 1), float(r) * 0.8, 3.0, TERRA, 0.4)
 	for i in 7:
@@ -780,6 +836,7 @@ static func _shrub(img: Image, x: int, y: int, r: int) -> void:
 	_ball(img, float(x - 2), float(y - r - 3), float(r) * 0.55, float(r) * 0.5, LEAF, 0.16)
 
 
+## Draws an olive tree in a pot.
 static func _olive_pot(img: Image, x: int, y: int) -> void:
 	_rect_shaded(img, x - 8, y - 14, 16, 14, TERRA, 0.55, 0.03)
 	_rect(img, x - 9, y - 16, 18, 3, TERRA[4])
@@ -790,6 +847,7 @@ static func _olive_pot(img: Image, x: int, y: int) -> void:
 	_ball(img, float(x - 3), float(y - 50), 5.0, 4.0, LEAF, 0.18)
 
 
+## Draws a fire brazier.
 static func _brazier(img: Image, x: int, y: int) -> void:
 	for sd in [-1, 1]:
 		_limb(img, Vector2(x, y - 18), Vector2(x + sd * 7, y), 1.2, 1.2, BRONZE)
@@ -798,12 +856,14 @@ static func _brazier(img: Image, x: int, y: int) -> void:
 	_disc(img, float(x), float(y - 29), 2.5, 3.5, GLOW, 0.95)
 
 
+## Draws a small stone bust.
 static func _bust(img: Image, x: int, y: int) -> void:
 	_rect_shaded(img, x - 6, y, 12, 14, MARBLE, 0.5, 0.02)
 	_ball(img, float(x), float(y - 6), 9.0, 6.0, MARBLE, 0.05)
 	_ball(img, float(x), float(y - 18), 6.0, 7.0, MARBLE, 0.12)
 
 
+## Draws a carved relief figure of height [param h] on a wall.
 static func _relief_figure(img: Image, x: int, y: int, h: int) -> void:
 	if h < 10:
 		return
@@ -816,6 +876,7 @@ static func _relief_figure(img: Image, x: int, y: int, h: int) -> void:
 			_put(img, x + xx, yy, MARBLE[4] if xx < 0 else MARBLE[3])
 
 
+## Draws a sloped roof edge from [param a] to [param b] in [param mat]; [param lit] picks the lit or the shaded side.
 static func _rake(img: Image, a: Vector2, b: Vector2, mat: Array[Color], lit: bool) -> void:
 	var n: int = int(a.distance_to(b))
 	for i in n:
@@ -827,6 +888,7 @@ static func _rake(img: Image, a: Vector2, b: Vector2, mat: Array[Color], lit: bo
 			_put(img, int(p.x), int(p.y) + k - 4, _ramp(mat, t, int(p.x), int(p.y) + k))
 
 
+## Draws a shaded column of width [param cw] from [param y0] to [param y1].
 static func _column(img: Image, cx: int, y0: int, y1: int, cw: int, mat: Array[Color]) -> void:
 	var hw: int = cw / 2
 	for y in range(y0 + 10, y1 - 6):
@@ -848,6 +910,7 @@ static func _column(img: Image, cx: int, y0: int, y1: int, cw: int, mat: Array[C
 	_rect_shaded(img, cx - hw - 5, y1 - 3, cw + 10, 3, mat, 0.66, 0.03)
 
 
+## Draws a glazed window with a stone surround, a wooden cross and sill; [param shutters] adds shutters coloured by [param frame].
 static func _window(img: Image, x: int, y: int, w: int, h: int, shutters: bool, frame: Array[Color]) -> void:
 	_rect(img, x - 2, y - 2, w + 4, h + 4, STONE[5])
 	_rect(img, x - 2, y + h + 2, w + 4, 3, STONE[4])
@@ -870,6 +933,7 @@ static func _window(img: Image, x: int, y: int, w: int, h: int, shutters: bool, 
 					_put(img, sx + xx, y + yy, _ramp(frame, t2, sx + xx, y + yy))
 
 
+## Draws an arched window with [param glass].
 static func _arched_window(img: Image, x: int, y: int, w: int, h: int, glass: Array[Color]) -> void:
 	_disc(img, float(x + w / 2), float(y + w / 2), float(w / 2 + 3), float(w / 2 + 3), STONE, 0.78, true)
 	_rect(img, x - 3, y + w / 2, w + 6, h - w / 2 + 3, STONE[5])
@@ -883,6 +947,7 @@ static func _arched_window(img: Image, x: int, y: int, w: int, h: int, glass: Ar
 	_rect(img, x - 3, y + h, w + 6, 3, STONE[4])
 
 
+## Draws a gothic pointed window.
 static func _gothic_window(img: Image, cx: int, y: int, w: int, h: int) -> void:
 	_pointed_arch(img, cx, y + w / 2 + 6, w / 2 + 6, w / 2 + 14, STONE, 0.82)
 	_rect_shaded(img, cx - w / 2 - 6, y + w / 2 + 6, w + 12, h - w / 2 - 6, STONE, 0.82, 0.02)
@@ -901,6 +966,7 @@ static func _gothic_window(img: Image, cx: int, y: int, w: int, h: int) -> void:
 	_disc(img, float(cx), float(top - 6), 6.0, 6.0, GOLD, 0.6)
 
 
+## Draws a pointed arch of half width [param hw] and height [param rise]; [param t0] sets the base tone.
 static func _pointed_arch(img: Image, cx: int, base_y: int, hw: int, rise: int, mat: Array[Color], t0: float) -> void:
 	for yy in range(base_y - rise, base_y):
 		var k: float = float(base_y - yy) / float(rise)
@@ -909,6 +975,7 @@ static func _pointed_arch(img: Image, cx: int, base_y: int, hw: int, rise: int, 
 			_put(img, cx + xx, yy, _ramp(mat, t0 - 0.2 * float(xx) / maxf(half, 1.0) * 0.5, cx + xx, yy))
 
 
+## Draws an arched door on ground line [param g].
 static func _arch_door(img: Image, cx: int, g: int, w: int, h: int) -> void:
 	var hw: int = w / 2
 	# voussoirs
@@ -924,6 +991,7 @@ static func _arch_door(img: Image, cx: int, g: int, w: int, h: int) -> void:
 	_disc(img, float(cx + hw - 6), float(g - h / 2), 2.0, 2.0, GOLD, 0.6)
 
 
+## Draws a window flower box.
 static func _flower_box(img: Image, x: int, y: int, w: int) -> void:
 	_rect_shaded(img, x, y, w, 6, WOOD, 0.5, 0.03)
 	for i in w / 3:
@@ -936,6 +1004,7 @@ static func _flower_box(img: Image, x: int, y: int, w: int) -> void:
 			_put(img, fx, y - 3, col[2])
 
 
+## Draws a balcony: a stone slab with an iron railing standing on it.
 static func _balcony(img: Image, x: int, y: int, w: int) -> void:
 	_rect_shaded(img, x, y, w, 5, STONE, 0.66, 0.03)
 	_rect(img, x, y, w, 1, STONE[6])
@@ -945,18 +1014,21 @@ static func _balcony(img: Image, x: int, y: int, w: int) -> void:
 	_rect(img, x, y + 5, w, 2, STONE[1])
 
 
+## Draws a lit wall lamp.
 static func _wall_lamp(img: Image, x: int, y: int) -> void:
 	_rect(img, x, y, 6, 2, IRON[1])
 	_rect(img, x + 4, y, 2, 6, IRON[1])
 	_disc(img, float(x + 5), float(y + 10), 4.0, 5.0, GLOW, 0.65)
 
 
+## Draws a round shield in [param cloth] colours with a gold boss; the rim is bronze for blue cloth, gold otherwise.
 static func _shield(img: Image, x: int, y: int, cloth: Array[Color]) -> void:
 	_disc(img, float(x), float(y), 11.0, 11.0, BRONZE if cloth == CLOTH_BLUE else GOLD, 0.5)
 	_disc(img, float(x), float(y), 9.0, 9.0, cloth, 0.5)
 	_disc(img, float(x), float(y), 3.0, 3.0, GOLD, 0.65)
 
 
+## Draws a hanging swallow-tail banner in [param cloth] colours under a gold rod, with a gold emblem.
 static func _banner(img: Image, x: int, y: int, cloth: Array[Color]) -> void:
 	_rect(img, x - 2, y - 4, 16, 3, GOLD[2])
 	for yy in 54:
@@ -969,6 +1041,7 @@ static func _banner(img: Image, x: int, y: int, cloth: Array[Color]) -> void:
 	_disc(img, float(x + 6), float(y + 20), 4.0, 4.0, GOLD, 0.6)
 
 
+## Draws a rack of spears.
 static func _spear_rack(img: Image, x: int, y: int) -> void:
 	_post(img, x - 10, y - 46, y, 4)
 	_post(img, x + 12, y - 46, y, 4)
@@ -980,6 +1053,7 @@ static func _spear_rack(img: Image, x: int, y: int) -> void:
 		_put(img, sx, y - 67, IRON[5])
 
 
+## Draws a training dummy: a post with a crossbar, a straw-coloured body and a cloth head.
 static func _dummy(img: Image, x: int, y: int) -> void:
 	_post(img, x - 2, y - 52, y, 4)
 	_rect(img, x - 14, y - 40, 28, 3, WOOD[3])
@@ -989,6 +1063,7 @@ static func _dummy(img: Image, x: int, y: int) -> void:
 	_ball(img, float(x), float(y - 52), 6.0, 6.0, CLOTH_CREAM, 0.1)
 
 
+## Draws a round stone turret (block courses, one arched window) of width [param w] and height [param h] on ground line [param g], topped by a teal cone roof.
 static func _turret(img: Image, cx: int, g: int, w: int, h: int) -> void:
 	var hw: int = w / 2
 	for y in range(g - h, g):
@@ -1004,6 +1079,7 @@ static func _turret(img: Image, cx: int, g: int, w: int, h: int) -> void:
 	_cone(img, cx, g - h, hw + 5, 56, TEAL)
 
 
+## Draws a four-sided teal spire seen corner on (lit left face, shaded right face) with a gold finial.
 static func _spire(img: Image, cx: int, base_y: int, hw: int, h: int) -> void:
 	# a four-sided spire seen corner on: the lit left face and the shaded right face
 	for yy in range(base_y - h, base_y):
@@ -1020,6 +1096,7 @@ static func _spire(img: Image, cx: int, base_y: int, hw: int, h: int) -> void:
 	_disc(img, float(cx + 1), float(base_y - h - 10), 3.0, 3.0, GOLD, 0.7)
 
 
+## Draws a shaded cone roof in [param mat] with a gold tip.
 static func _cone(img: Image, cx: int, base_y: int, hw: int, h: int, mat: Array[Color]) -> void:
 	for yy in range(base_y - h, base_y + 3):
 		var k: float = clampf(float(base_y - yy) / float(h), 0.0, 1.0)
@@ -1031,6 +1108,7 @@ static func _cone(img: Image, cx: int, base_y: int, hw: int, h: int, mat: Array[
 	_rect(img, cx, base_y - h - 10, 1, 10, GOLD[3])
 
 
+## Draws a clock face of radius [param r].
 static func _clock(img: Image, cx: int, cy: int, r: int) -> void:
 	_disc(img, float(cx), float(cy), float(r + 4), float(r + 4), GOLD, 0.55)
 	_disc(img, float(cx), float(cy), float(r), float(r), CLOTH_CREAM, 0.7)
@@ -1043,6 +1121,7 @@ static func _clock(img: Image, cx: int, cy: int, r: int) -> void:
 	_disc(img, float(cx), float(cy), 2.0, 2.0, GOLD, 0.7)
 
 
+## Draws a dormer window in a roof.
 static func _dormer(img: Image, cx: int, y: int, w: int, h: int) -> void:
 	_rect_shaded(img, cx - w / 2, y - h, w, h, PLASTER, 0.6, 0.03)
 	_window(img, cx - w / 2 + 8, y - h + 8, w - 16, h - 14, false, WOOD)
@@ -1050,6 +1129,7 @@ static func _dormer(img: Image, cx: int, y: int, w: int, h: int) -> void:
 		return _tile_shade(x, yy, y - h - 22, 0.66 if x < cx else 0.44))
 
 
+## Draws a half-timbered wall section (beams and plaster), varied by [param seed].
 static func _timber_floor(img: Image, x0: int, y0: int, w: int, h: int, seed: int) -> void:
 	_plaster(img, x0, y0, w, h, PLASTER, seed)
 	var beam := func(ax: int, ay: int, bx: int, by: int) -> void:
@@ -1074,6 +1154,7 @@ static func _timber_floor(img: Image, x0: int, y0: int, w: int, h: int, seed: in
 	beam.call(x0 + w - 4, y0, x0 + w - 4, y0 + h - 1)
 
 
+## Draws the edge of a hip roof from [param a] to [param b]; [param lit] picks lit or shaded.
 static func _hip_edge(img: Image, a: Vector2, b: Vector2, mat: Array[Color], lit: bool) -> void:
 	var n: int = int(a.distance_to(b))
 	for i in n:
@@ -1084,6 +1165,7 @@ static func _hip_edge(img: Image, a: Vector2, b: Vector2, mat: Array[Color], lit
 
 # ============================================================ surfaces
 
+## Colour of a roof-tile texel at (x, y), [param y_top] being the roof top and [param base] the base tone.
 static func _tile_shade(x: int, y: int, y_top: int, base: float) -> Color:
 	var row_h: int = 7
 	var tile_w: int = 9
@@ -1100,6 +1182,7 @@ static func _tile_shade(x: int, y: int, y_top: int, base: float) -> Color:
 	return _ramp(TERRA, t + 0.04 * _nz(x * 0.8, y * 0.8), x, y)
 
 
+## Teal slate-roof texel colour at (x, y): rows from [param y_top], tone [param base].
 static func _slate_shade(x: int, y: int, y_top: int, base: float) -> Color:
 	var row_h: int = 6
 	var tile_w: int = 8
@@ -1114,6 +1197,7 @@ static func _slate_shade(x: int, y: int, y_top: int, base: float) -> Color:
 	return _ramp(TEAL, t, x, y)
 
 
+## Fills a rectangle with cut stone blocks of [param bw] x [param bh], varied by [param seed].
 static func _ashlar(img: Image, x0: int, y0: int, w: int, h: int, mat: Array[Color], bw: int, bh: int, base: float, seed: int) -> void:
 	for y in h:
 		var row: int = y / bh
@@ -1138,6 +1222,7 @@ static func _ashlar(img: Image, x0: int, y0: int, w: int, h: int, mat: Array[Col
 			_put(img, x0 + x, y0 + y, _ramp(mat, t, x0 + x, y0 + y))
 
 
+## Fills a rectangle with plaster, varied by [param seed].
 static func _plaster(img: Image, x0: int, y0: int, w: int, h: int, mat: Array[Color], seed: int) -> void:
 	for y in h:
 		for x in w:
@@ -1145,6 +1230,7 @@ static func _plaster(img: Image, x0: int, y0: int, w: int, h: int, mat: Array[Co
 			_put(img, x0 + x, y0 + y, _ramp(mat, t, x0 + x, y0 + y))
 
 
+## Fills a rectangle from ramp [param mat] with tone [param base] and noise [param noise].
 static func _rect_shaded(img: Image, x0: int, y0: int, w: int, h: int, mat: Array[Color], base: float, noise: float) -> void:
 	for y in h:
 		for x in w:
@@ -1152,6 +1238,7 @@ static func _rect_shaded(img: Image, x0: int, y0: int, w: int, h: int, mat: Arra
 			_put(img, x0 + x, y0 + y, _ramp(mat, t, x0 + x, y0 + y))
 
 
+## Darkens the opaque texels of a rectangle toward [constant INK]: strongest at the top (by [param amt]), fading to nothing at the bottom.
 static func _gradient_dark(img: Image, x0: int, y0: int, w: int, h: int, amt: float) -> void:
 	for y in h:
 		var k: float = amt * (1.0 - float(y) / float(h))
@@ -1216,6 +1303,7 @@ static func _limb(img: Image, a: Vector2, b: Vector2, r1: float, r2: float, mat:
 			_put(img, x, y, _ramp(mat, 0.2 + 0.6 * l, x, y))
 
 
+## Fills a trapezoid between [param y_top] and [param y_bot]; [param shade] is a Callable (x, y) -> Color.
 static func _trap(img: Image, y_top: int, y_bot: int, xl_t: int, xr_t: int, xl_b: int, xr_b: int, shade: Callable) -> void:
 	for y in range(y_top, y_bot):
 		var v: float = float(y - y_top) / float(maxi(y_bot - y_top, 1))
@@ -1226,6 +1314,7 @@ static func _trap(img: Image, y_top: int, y_bot: int, xl_t: int, xr_t: int, xl_b
 			_put(img, x, y, shade.call(x, y, u, v))
 
 
+## Fills the quad a-b-c-d; [param shade] is a Callable (x, y) -> Color.
 static func _quad(img: Image, a: Vector2, b: Vector2, c: Vector2, d: Vector2, shade: Callable) -> void:
 	var poly := PackedVector2Array([a, b, c, d])
 	var lo: Vector2 = Vector2(minf(minf(a.x, b.x), minf(c.x, d.x)), minf(minf(a.y, b.y), minf(c.y, d.y)))
@@ -1236,6 +1325,7 @@ static func _quad(img: Image, a: Vector2, b: Vector2, c: Vector2, d: Vector2, sh
 				_put(img, x, y, shade.call(x, y, (float(x) - lo.x) / maxf(hi.x - lo.x, 1.0), (float(y) - lo.y) / maxf(hi.y - lo.y, 1.0)))
 
 
+## Fills the triangle a-b-c; [param shade] is a Callable (x, y) -> Color.
 static func _tri(img: Image, a: Vector2, b: Vector2, c: Vector2, shade: Callable) -> void:
 	var poly := PackedVector2Array([a, b, c])
 	var lo: Vector2 = Vector2(minf(a.x, minf(b.x, c.x)), minf(a.y, minf(b.y, c.y)))
@@ -1246,6 +1336,7 @@ static func _tri(img: Image, a: Vector2, b: Vector2, c: Vector2, shade: Callable
 				_put(img, x, y, shade.call(x, y))
 
 
+## Fills an ellipse; [param shade] is a Callable (x, y) -> Color.
 static func _ellipse_fill(img: Image, cx: float, cy: float, rx: float, ry: float, shade: Callable) -> void:
 	for y in range(int(cy - ry), int(cy + ry) + 1):
 		for x in range(int(cx - rx), int(cx + rx) + 1):
@@ -1256,6 +1347,7 @@ static func _ellipse_fill(img: Image, cx: float, cy: float, rx: float, ry: float
 				_put(img, x, y, shade.call(x, y))
 
 
+## Paints a soft elliptical contact shadow on the ground.
 static func _ground_shadow(img: Image, cx: int, cy: int, rx: int, ry: int) -> void:
 	for y in range(cy - ry, cy + ry + 1):
 		for x in range(cx - rx, cx + rx + 1):
@@ -1269,6 +1361,7 @@ static func _ground_shadow(img: Image, cx: int, cy: int, rx: int, ry: int) -> vo
 			_put(img, x, y, SHADOW)
 
 
+## Fills a rectangle with flat colour [param c].
 static func _rect(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
 	var r := Rect2i(x, y, w, h).intersection(Rect2i(0, 0, img.get_width(), img.get_height()))
 	if r.has_area():
@@ -1298,20 +1391,25 @@ static func _outline(img: Image) -> void:
 
 # ============================================================ low level
 
+## New transparent image of [param w] x [param h] world pixels (times [constant ART] texels).
 static func _canvas(w: int, h: int) -> Image:
 	return Image.create_empty(w * ART, h * ART, false, Image.FORMAT_RGBA8)
 
 
+## Wraps [param img] as an ImageTexture carrying the meta "art_scale" = [constant ART] (Building.gd reads it to size the sprite).
 static func _tex(img: Image) -> ImageTexture:
+	# -> Building.gd reads the "art_scale" meta to size the sprite
 	var t := ImageTexture.create_from_image(img)
 	t.set_meta("art_scale", ART)
 	return t
 
 
+## True when (x, y) lies inside [param img].
 static func _in(img: Image, x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height()
 
 
+## Sets one texel, alpha-blending when [param c] is translucent; ignores texels outside the image.
 static func _put(img: Image, x: int, y: int, c: Color) -> void:
 	if not _in(img, x, y):
 		return
@@ -1330,6 +1428,7 @@ static func _put(img: Image, x: int, y: int, c: Color) -> void:
 ## A tone of [param tones] at 0..1 [param t]: hard steps with a narrow ordered dither only
 ## at each step.
 static func _ramp(tones: Array[Color], t: float, x: int, y: int) -> Color:
+	# pick a tone; the dither only shows near the boundary between two tones
 	var n: int = tones.size()
 	var v: float = clampf(t, 0.0, 0.999) * float(n - 1)
 	var i: int = int(v)
@@ -1340,17 +1439,22 @@ static func _ramp(tones: Array[Color], t: float, x: int, y: int) -> Color:
 	return tones[mini(i, n - 1)]
 
 
+## Ordered-dither threshold (0..1) for texel (x, y), from [constant BAYER].
 static func _dith(x: int, y: int) -> float:
 	return (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16.0
 
 
+## Deterministic pseudo-random 0..1 from integer [param n].
 static func _hash(n: int) -> float:
+	# integer hash scrambled to 0..1, deterministic
 	var h: int = (n * 374761393 + 668265263) & 0x7fffffff
 	h = (h ^ (h >> 13)) * 1274126177
 	return float((h ^ (h >> 16)) & 0xffff) / 65535.0
 
 
+## Shared simplex noise (-1..1) at (x, y).
 static func _nz(x: float, y: float) -> float:
+	# lazy-create the shared noise on first use
 	if _noise == null:
 		_noise = FastNoiseLite.new()
 		_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX

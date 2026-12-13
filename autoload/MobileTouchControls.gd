@@ -1,39 +1,67 @@
 extends CanvasLayer
+## On-screen touch controls: a virtual joystick (left) and two round buttons, ACTION and EAT (right).
+## They feed the normal input system by injecting fake key presses and pressing InputMap actions, so
+## Chief.gd and the HUD need no touch-specific code. Hidden on desktop unless [F9] toggles a preview.
+##
+## Runs as: autoload "MobileTouchControls" (project.godot), a CanvasLayer drawn above the HUD (layer 22).
+## Uses: GameManager (is_in_world, is_building_mode, is_dead, get_resource("makanan") for the stock badge),
+## NPCDialogueUI (autoload, hides the controls while its panel is open), hud.gd overlays (group "hud").
+## Used by: nobody calls it (Chief.gd just reads the injected ui_* actions and WASD keys); Chief.gd reads the injected ui_* actions and WASD keys; it reacts to touch events and to GameManager state every frame.
+## Add here: more touch buttons, a different joystick behaviour, rules for when the controls hide.
+## Not here: the real key bindings -> project.godot InputMap; movement itself -> scenes/player/Chief.gd;
+## desktop HUD buttons -> scenes/ui/hud.gd.
 
-# ==============================================================================
-# MOBILE TOUCH CONTROLS (VIRTUAL JOYSTICK + TOMBOL GABUNGAN [AKSI] & [MAKAN])
-# - Terhubung langsung ke GameManager.is_building_mode (otomatis hilang saat Build)
-# - Tombol AKSI menggabungkan Tebang/Serang [F] dan Bicara/Interaksi [E]
-# - Tekan [F9] di PC untuk simulasi tampilan & kontrol sentuh
-# ==============================================================================
-
+# ---- Joystick geometry ----
+## Radius of the joystick ring, in px (zone-local).
 const JOY_OUTER_RADIUS: float = 68.0
+## Radius of the draggable knob, in px.
 const JOY_KNOB_RADIUS: float = 28.0
+## Knob displacement (0..1 of the ring) below which the input counts as zero.
 const JOY_DEADZONE: float = 0.16
 
+# ---- State ----
+## True on mobile or touchscreen devices (set in _ready).
 var _is_mobile_device: bool = false
+## True while the [F9] desktop preview is on.
 var _pc_preview_enabled: bool = false
 
+# ---- Nodes built in code by _build_touch_ui ----
+## Full-screen container of all touch controls; its visibility is the on/off switch.
 var _root: Control
+## Touch-sensitive area at the bottom-left that receives the joystick events.
 var _joy_zone: Control
+## Child Control that draws the ring and knob (see _draw_joystick).
 var _joy_visual: Control
+## Resting ring centre as (x from left, y offset from the zone's bottom), in px.
 var _joy_base_default: Vector2 = Vector2(126.0, -126.0)
+## Current ring centre in zone-local px; follows the first touch while dragging.
 var _joy_center: Vector2 = Vector2.ZERO
+## Knob displacement from the ring centre, in px, limited to JOY_OUTER_RADIUS.
 var _joy_knob_offset: Vector2 = Vector2.ZERO
+## Touch finger index that owns the joystick; -1 = none, -2 = driven by the mouse.
 var _joy_touch_index: int = -1
+## Last movement vector sent out, each axis -1..1 (zero inside the deadzone).
 var _joy_vector: Vector2 = Vector2.ZERO
 
+## Big ACTION button (acts as [E] and [F]).
 var _btn_action: PanelContainer
+## EAT button (acts as [H]); dimmed when there is no food.
 var _btn_eat: PanelContainer
+## Badge label on the EAT button showing the food stock.
 var _eat_stock_lbl: Label
 
+## Keycode -> true while we hold that fake key down (so it can be released later).
 var _held_keys: Dictionary = {}
+## InputMap action name -> true while we hold it pressed.
 var _held_actions: Dictionary = {}
 
+## Detects touch hardware, builds the controls and sets their first visibility.
 func _ready() -> void:
+	# Above the HUD; keep working while the game is paused.
 	layer = 22
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
+	# Mobile export features or any touchscreen turn the controls on.
 	_is_mobile_device = (
 		OS.has_feature("mobile")
 		or OS.has_feature("android")
@@ -44,25 +72,31 @@ func _ready() -> void:
 	_build_touch_ui()
 	_update_visibility_state()
 
+## Handles the [F9] desktop shortcut that shows or hides the touch-control preview.
 func _unhandled_input(event: InputEvent) -> void:
-	# Pintasan F9 di PC untuk menampilkan/menyembunyikan simulasi kontrol HP
+	# [F9] on desktop toggles the touch-control preview.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
 		_pc_preview_enabled = not _pc_preview_enabled
 		_update_visibility_state()
 		get_viewport().set_input_as_handled()
 
+## Each frame: re-evaluates visibility and, when shown, refreshes the food count on the EAT button.
 func _process(_delta: float) -> void:
 	_update_visibility_state()
 	if not _root.visible:
 		return
 
-	# Perbarui jumlah stok makanan pada tombol Makan [H]
+	# Refresh the food count on the EAT button.
+	# -> GameManager.gd: current food stock ("makanan").
 	if is_instance_valid(_eat_stock_lbl):
 		var food_count: int = GameManager.get_resource("makanan")
 		_eat_stock_lbl.text = str(food_count)
 		_btn_eat.modulate = Color(1.0, 1.0, 1.0, 1.0) if food_count > 0 else Color(0.65, 0.65, 0.65, 0.78)
 
+## Shows the controls only on a touch platform (or preview), inside the world, outside build mode and
+## with no dialogue, overlay or death screen open. Releases every held input when they hide.
 func _update_visibility_state() -> void:
+	# -> GameManager.gd: world / build / death flags.
 	var enabled_platform: bool = _is_mobile_device or _pc_preview_enabled
 	var in_world: bool = GameManager.is_in_world
 	var build_active: bool = GameManager.is_building_mode
@@ -77,16 +111,17 @@ func _update_visibility_state() -> void:
 		if not should_show:
 			_release_all_inputs()
 
+## True while something covers the world: the death screen, the NPC dialogue or a HUD overlay.
 func _is_any_modal_open() -> bool:
 	if GameManager.is_dead:
 		return true
 
-	# Cek NPCDialogueUI autoload
+	# -> NPCDialogueUI.gd: its root panel is visible while a conversation is open.
 	var dlg := get_node_or_null("/root/NPCDialogueUI")
 	if dlg and dlg.get("_root") is Control and (dlg.get("_root") as Control).visible:
 		return true
 
-	# Cek overlay di HUD.gd (dialog NPC, menu save, death overlay)
+	# -> hud.gd (group "hud"): its dialog, save-menu and death overlays.
 	for hud in get_tree().get_nodes_in_group("hud"):
 		if not is_instance_valid(hud):
 			continue
@@ -96,16 +131,16 @@ func _is_any_modal_open() -> bool:
 				return true
 	return false
 
-# ==============================================================================
-# PEMBANGUNAN ANTARMUKA SENTUH (JOYSTICK KIRI & 2 TOMBOL AKSI KANAN)
-# ==============================================================================
+## Builds every control node in code (no scene file): joystick zone, ACTION and EAT buttons, stock badge.
 func _build_touch_ui() -> void:
+	# ---- Layout: joystick left, buttons right ----
+	# Root container; ignores the mouse itself so only its children take touches.
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
-	# 1. Area Sentuh Virtual Joystick (Pojok Kiri Bawah Layar)
+	# Joystick touch zone, bottom-left of the screen.
 	_joy_zone = Control.new()
 	_joy_zone.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_joy_zone.offset_left = 0
@@ -123,7 +158,7 @@ func _build_touch_ui() -> void:
 	_joy_zone.resized.connect(_reset_joystick_position)
 	call_deferred("_reset_joystick_position")
 
-	# 2. Wadah Tombol Aksi di Pojok Kanan Bawah (Hanya AKSI & MAKAN)
+	# Anchor for the two buttons, bottom-right of the screen.
 	var right_anchor := Control.new()
 	right_anchor.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	right_anchor.offset_left = -220
@@ -133,7 +168,7 @@ func _build_touch_ui() -> void:
 	right_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(right_anchor)
 
-	# Tombol Utama Gabungan: Aksi / Tebang [F] + Bicara / Interaksi [E]
+	# ACTION button: presses both [E] (talk / interact) and [F] (chop / attack), plus the matching actions.
 	_btn_action = _create_circle_button(
 		"", "AKSI", Color("#b45309"), Color("#fde68a"), 92.0,
 		func(pressed: bool) -> void:
@@ -146,7 +181,7 @@ func _build_touch_ui() -> void:
 	_btn_action.position = Vector2(96, 134)
 	right_anchor.add_child(_btn_action)
 
-	# Tombol Makan Pulihkan Stamina [H] + Lencana Stok
+	# EAT button: [H] restores stamina.
 	_btn_eat = _create_circle_button(
 		"", "MAKAN", Color("#15803d"), Color("#bbf7d0"), 68.0,
 		func(pressed: bool) -> void:
@@ -156,6 +191,7 @@ func _build_touch_ui() -> void:
 	_btn_eat.position = Vector2(124, 48)
 	right_anchor.add_child(_btn_eat)
 
+	# Food-stock badge on the EAT button.
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.position = Vector2(44, -4)
@@ -175,6 +211,9 @@ func _build_touch_ui() -> void:
 	_eat_stock_lbl.add_theme_color_override("font_color", Color("#fef08a"))
 	badge.add_child(_eat_stock_lbl)
 
+## Builds a round touch button of [param diameter] px with a big [param icon_txt] and a small [param sub_txt],
+## coloured by [param bg_col] / [param border_col]. [param on_toggle] is called with true on press and false on release.
+## Handles both real touches and the mouse (for the desktop preview). Returns the button.
 func _create_circle_button(icon_txt: String, sub_txt: String, bg_col: Color, border_col: Color, diameter: float, on_toggle: Callable) -> PanelContainer:
 	var btn := PanelContainer.new()
 	btn.custom_minimum_size = Vector2(diameter, diameter)
@@ -220,6 +259,7 @@ func _create_circle_button(icon_txt: String, sub_txt: String, bg_col: Color, bor
 	lbl.add_theme_constant_override("outline_size", 2)
 	vbox.add_child(lbl)
 
+	# Meta "_touch_idx": finger index holding the button, -1 = mouse, -99 = not pressed.
 	btn.set_meta("_touch_idx", -99)
 	btn.gui_input.connect(func(event: InputEvent) -> void:
 		if not _root.visible:
@@ -255,9 +295,7 @@ func _create_circle_button(icon_txt: String, sub_txt: String, bg_col: Color, bor
 
 	return btn
 
-# ==============================================================================
-# LOGIKA VIRTUAL JOYSTICK & SIMULASI INPUT ARAH
-# ==============================================================================
+## Puts the ring back at its resting spot and the knob at its centre; called on resize and on release.
 func _reset_joystick_position() -> void:
 	if not is_instance_valid(_joy_zone):
 		return
@@ -265,6 +303,8 @@ func _reset_joystick_position() -> void:
 	_joy_knob_offset = Vector2.ZERO
 	_joy_visual.queue_redraw()
 
+## Joystick input: a touch (or the left mouse button) starts a drag, drag events move the knob, release resets it.
+## The ring centre is placed where the finger first lands, kept inside the zone.
 func _on_joy_zone_gui_input(event: InputEvent) -> void:
 	if not _root.visible:
 		return
@@ -307,6 +347,7 @@ func _on_joy_zone_gui_input(event: InputEvent) -> void:
 		_update_joystick_drag(event.position)
 		get_viewport().set_input_as_handled()
 
+## Moves the knob toward [param touch_pos] (zone-local), limits it to the ring, applies the deadzone and sends the vector out.
 func _update_joystick_drag(touch_pos: Vector2) -> void:
 	var delta_vec: Vector2 = touch_pos - _joy_center
 	var dist: float = delta_vec.length()
@@ -322,6 +363,7 @@ func _update_joystick_drag(touch_pos: Vector2) -> void:
 	_apply_movement_vector(norm_vec)
 	_joy_visual.queue_redraw()
 
+## Draw callback of _joy_visual: ring, direction dots and knob; brighter while touched.
 func _draw_joystick() -> void:
 	var is_active: bool = (_joy_touch_index != -1)
 	var ring_alpha: float = 0.55 if is_active else 0.34
@@ -338,6 +380,8 @@ func _draw_joystick() -> void:
 	_joy_visual.draw_circle(knob_pos, JOY_KNOB_RADIUS, Color(0.85, 0.66, 0.42, knob_alpha))
 	_joy_visual.draw_arc(knob_pos, JOY_KNOB_RADIUS, 0.0, TAU, 36, Color(1.0, 0.96, 0.86, knob_alpha), 2.5, true)
 
+## Turns the joystick vector [param vec] (-1..1 per axis) into analog presses of ui_* and move_* actions,
+## plus WASD fake keys past a 0.25 threshold, so both action-based and key-based code see the movement.
 func _apply_movement_vector(vec: Vector2) -> void:
 	_joy_vector = vec
 
@@ -361,6 +405,7 @@ func _apply_movement_vector(vec: Vector2) -> void:
 	_set_virtual_key(KEY_W, up_str > 0.25)
 	_set_virtual_key(KEY_S, down_str > 0.25)
 
+## Presses [param action_name] with [param strength] (0..1), or releases it if we held it and strength is ~0.
 func _set_analog_action(action_name: String, strength: float) -> void:
 	if not InputMap.has_action(action_name):
 		return
@@ -371,6 +416,7 @@ func _set_analog_action(action_name: String, strength: float) -> void:
 		Input.action_release(action_name)
 		_held_actions[action_name] = false
 
+## Fully presses or releases [param action_name]; ignored if the action is not in the InputMap.
 func _set_virtual_action(action_name: String, pressed: bool) -> void:
 	if not InputMap.has_action(action_name):
 		return
@@ -381,6 +427,7 @@ func _set_virtual_action(action_name: String, pressed: bool) -> void:
 		Input.action_release(action_name)
 		_held_actions[action_name] = false
 
+## Sends a fake key event for [param keycode] to the engine, only when its state changes.
 func _set_virtual_key(keycode: Key, pressed: bool) -> void:
 	var was_pressed: bool = bool(_held_keys.get(keycode, false))
 	if was_pressed == pressed:
@@ -394,6 +441,7 @@ func _set_virtual_key(keycode: Key, pressed: bool) -> void:
 	ev.echo = false
 	Input.parse_input_event(ev)
 
+## Resets the joystick and releases every fake key and action we still hold (used when the controls hide).
 func _release_all_inputs() -> void:
 	_joy_touch_index = -1
 	_reset_joystick_position()

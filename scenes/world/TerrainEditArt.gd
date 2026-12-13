@@ -7,6 +7,13 @@ extends RefCounted
 ## Ground marks are decals with transparent edges laid over the world's own ground; their
 ## shapes follow a 4-bit mask of the neighbours doing the same (N=1, E=2, S=4, W=8), so a
 ## row of ditch tiles reads as one channel and a block of field tiles as one field.
+##
+## Runs as: static helper class, never instanced (all functions are static; textures are cached in [member _cache]).
+## Uses: Image / ImageTexture / FastNoiseLite / Geometry2D (pure pixel drawing, no other scripts).
+## Used by: WorldEnvironment.gd (ground decals and plants for each edited tile), Chief.gd (the work-tile marker).
+## Add here: pixel art for a new ground mark or plant stage; a new material ramp.
+## Not here: what edits exist and how they change over time -> sim/world/terrain_edits.gd; where edits are stored,
+##           placed and saved -> WorldEnvironment.gd; the natural ground and biome art -> BiomeArt.gd.
 
 ## Texels per world pixel.
 const ART: int = 2
@@ -14,30 +21,46 @@ const ART: int = 2
 const S: int = 32
 ## Bump when the art changes.
 const VERSION: int = 7
+## Direction the light comes from (x, y on screen, z up); the world is lit from the upper left.
 const LIGHT := Vector3(-0.62, -0.62, 0.48)
+## 4x4 Bayer ordered-dither matrix (values 0..15) used to blend between two palette tones.
 const BAYER: Array[float] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 ## Material ramps, dark to light, darks toward purple and lights toward yellow.
+## Dry soil ramp.
 const SOIL: Array[Color] = [Color("#2b1b1d"), Color("#45291f"), Color("#633e27"), Color("#835a33"), Color("#a27744"), Color("#c19a5c")]
+## Wet soil ramp (damp ground beside water).
 const SOIL_WET: Array[Color] = [Color("#1f1519"), Color("#311f1e"), Color("#472d24"), Color("#61412d"), Color("#7c5737")]
+## Water ramp for a flooded ditch.
 const WATER: Array[Color] = [Color("#1b4670"), Color("#256f9c"), Color("#3497c2"), Color("#55bcdb"), Color("#8fdaea"), Color("#e2f8f5")]
+## Grass ramp (also young crops and leaves).
 const GRASS: Array[Color] = [Color("#22371f"), Color("#2f5226"), Color("#44712f"), Color("#5f913b"), Color("#86b04c"), Color("#b6cf6a")]
+## Ramp for growing stalks.
 const STALK: Array[Color] = [Color("#3b4a1f"), Color("#5a6a26"), Color("#7f8a31"), Color("#a9a63f"), Color("#d0c25a")]
+## Ramp for ripe grain heads.
 const GRAIN: Array[Color] = [Color("#6b4317"), Color("#94631d"), Color("#bf8c27"), Color("#deb23e"), Color("#f4d974")]
+## Ramp for tree bark and the sapling stake.
 const BARK: Array[Color] = [Color("#2a1c1b"), Color("#45302a"), Color("#654634"), Color("#866143")]
+## Ramp for fence planks.
 const PLANK: Array[Color] = [Color("#3a2620"), Color("#5e4130"), Color("#87613f"), Color("#b08656"), Color("#d2ae78")]
+## Ramp for pebbles and stone.
 const STONE: Array[Color] = [Color("#3a3640"), Color("#5c5860"), Color("#837d7c"), Color("#aaa196")]
+## Ramp for paved (stone) roads.
 const PAVE: Array[Color] = [Color("#2e2a36"), Color("#4a4550"), Color("#6b6468"), Color("#8f877f"), Color("#b3a998"), Color("#d3c9b2")]
 
+## Finished textures by key (kind, mask, seed ...); key includes [constant VERSION] so old art is never reused.
 static var _cache: Dictionary = {}
+## Shared noise used by every painter; built on first use by [method _n].
 static var _noise: FastNoiseLite = null
 
 
-## The ground mark of [param kind] ("parit", "gundukan", "ladang", "bibit") with neighbour
-## [param mask]; [param wet] fills a ditch with water; [param seed] 0..3 varies it.
+## The ground mark of [param kind] with neighbour [param mask]; [param wet] fills a ditch with water; [param seed] 0..3 varies it.
+## [param kind] values are data ids: "parit" ditch, "gundukan" mound, "ladang" tilled field, "bibit" planting hole,
+## "jalan" earth road, "jalan_batu" stone road, "pagar" trampled ground under a fence. Returns a cached 32x32 texture.
 static func ground(kind: String, mask: int, wet: bool, seed: int) -> ImageTexture:
 	var key: String = "g%d|%s|%d|%s|%d" % [VERSION, kind, mask, wet, seed]
 	if not _cache.has(key):
 		var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+		# one painter per kind; each draws into the empty image
 		match kind:
 			"parit":
 				_paint_ditch(img, mask, wet, seed)
@@ -53,6 +76,7 @@ static func ground(kind: String, mask: int, wet: bool, seed: int) -> ImageTextur
 				_paint_stone_road(img, mask, seed)
 			"pagar":
 				_paint_trampled(img, seed)
+		# keep the finished texture (tagged with its art scale)
 		_cache[key] = _tex(img)
 	return _cache[key]
 
@@ -62,6 +86,7 @@ static func ground(kind: String, mask: int, wet: bool, seed: int) -> ImageTextur
 static func plant(kind: String, stage: int, seed: int) -> ImageTexture:
 	var key: String = "p%d|%s|%d|%d" % [VERSION, kind, stage, seed]
 	if not _cache.has(key):
+		# plants are 44 texels tall so a ripe crop can stand above its tile
 		var img := Image.create(S, 44, false, Image.FORMAT_RGBA8)
 		if kind == "bibit":
 			_paint_sapling(img, seed)
@@ -96,12 +121,14 @@ static func marker() -> ImageTexture:
 
 # ------------------------------------------------------------------ helpers
 
+## Wraps [param img] in a texture and tags it with the art scale (ART texels per world pixel) so callers can scale it down.
 static func _tex(img: Image) -> ImageTexture:
 	var t := ImageTexture.create_from_image(img)
 	t.set_meta("art_scale", ART)
 	return t
 
 
+## The shared noise generator, created on first use (fixed seed so art is identical every run).
 static func _n() -> FastNoiseLite:
 	if _noise == null:
 		_noise = FastNoiseLite.new()
@@ -111,10 +138,12 @@ static func _n() -> FastNoiseLite:
 	return _noise
 
 
+## Ordered-dither threshold 0..1 for texel ([param x], [param y]).
 static func _dith(x: int, y: int) -> float:
 	return (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16.0
 
 
+## Picks a colour from the ramp [param tones] (dark to light) at position [param t] 0..1, dithering between two neighbouring tones at texel ([param x], [param y]); [param sharp] makes the blend band narrower.
 static func _ramp(tones: Array, t: float, x: int, y: int, sharp: float = 2.8) -> Color:
 	var n: int = tones.size() - 1
 	var f: float = clampf(t, 0.0, 0.9999) * n
@@ -125,6 +154,7 @@ static func _ramp(tones: Array, t: float, x: int, y: int, sharp: float = 2.8) ->
 	return tones[i]
 
 
+## Sets a pixel, ignoring coordinates outside the image.
 static func _put(img: Image, x: int, y: int, c: Color) -> void:
 	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
 		img.set_pixel(x, y, c)
@@ -176,12 +206,14 @@ static func _band_dist(x: float, y: float, mask: int) -> float:
 
 # ------------------------------------------------------------------ ditch
 
+## Paints a ditch (dry, or filled with water if [param wet]) joined to neighbours by [param mask]: a distance field of the band gives the cut, the thrown-up bank and the lighting.
 static func _paint_ditch(img: Image, mask: int, wet: bool, seed: int) -> void:
 	var n: FastNoiseLite = _n()
 	var ox: float = seed * 37.0
 	var inner: float = 7.2
 	var lip: float = 11.5
 	var d: PackedFloat32Array = PackedFloat32Array()
+	# distance field of the ditch band with a ragged edge
 	d.resize(S * S)
 	for y in S:
 		for x in S:
@@ -229,10 +261,12 @@ static func _paint_ditch(img: Image, mask: int, wet: bool, seed: int) -> void:
 			_pebble(img, px, py, rng.randi_range(0, 1))
 
 
+## Reads a value of the S x S field [param d] at ([param x], [param y]), clamping to the edges.
 static func _dget(d: PackedFloat32Array, x: int, y: int) -> float:
 	return d[clampi(y, 0, S - 1) * S + clampi(x, 0, S - 1)]
 
 
+## Draws a small pebble at ([param x], [param y]); [param big] 1 adds a second row of texels.
 static func _pebble(img: Image, x: int, y: int, big: int) -> void:
 	_put(img, x, y, STONE[2])
 	_put(img, x + 1, y, STONE[1])
@@ -245,6 +279,7 @@ static func _pebble(img: Image, x: int, y: int, big: int) -> void:
 
 # ------------------------------------------------------------------ mound
 
+## Paints a heap of earth: a height field from the band distance, a cast shadow to the lower right, then lit soil with grass at the foot and a few pebbles.
 static func _paint_mound(img: Image, mask: int, seed: int) -> void:
 	var n: FastNoiseLite = _n()
 	var ox: float = seed * 51.0
@@ -292,6 +327,7 @@ static func _paint_mound(img: Image, mask: int, seed: int) -> void:
 
 # ------------------------------------------------------------------ field
 
+## Paints a tilled field piece: furrows run east-west, edges fray where [param mask] has no neighbouring field, clods sit on the ridges.
 static func _paint_field(img: Image, mask: int, seed: int) -> void:
 	var n: FastNoiseLite = _n()
 	var ox: float = seed * 23.0
@@ -329,6 +365,7 @@ static func _paint_field(img: Image, mask: int, seed: int) -> void:
 			_put(img, px + 1, py + 1, SOIL[1])
 
 
+## Paints the small hole in which a sapling is planted, centred low in the tile.
 static func _paint_planting_hole(img: Image, seed: int) -> void:
 	var n: FastNoiseLite = _n()
 	for y in S:
@@ -497,6 +534,7 @@ static func _paint_crop(img: Image, stage: int, seed: int) -> void:
 			x += rng.randi_range(5, 7) if stage >= 2 else rng.randi_range(4, 6)
 
 
+## Draws a freshly sown spot: two or three green dots at ([param x], [param y]); crop stage 0.
 static func _seedling_dots(img: Image, x: int, y: int, rng: RandomNumberGenerator) -> void:
 	_put(img, x, y, GRASS[3])
 	_put(img, x, y - 1, GRASS[4])
@@ -504,6 +542,7 @@ static func _seedling_dots(img: Image, x: int, y: int, rng: RandomNumberGenerato
 		_put(img, x + 1, y - 1, GRASS[2])
 
 
+## Draws a young sprout at ([param x], [param y]) with two leaves; crop stage 1.
 static func _sprout(img: Image, x: int, y: int, rng: RandomNumberGenerator) -> void:
 	var tall: int = rng.randi_range(6, 8)
 	for i in tall:
@@ -552,6 +591,7 @@ static func _tillers(img: Image, x: int, y: int, rng: RandomNumberGenerator, rip
 				_put(img, top.x + dir2 * (j + 1), top.y + 2 + j / 2, GRASS[4 if dir2 < 0 else 2])
 
 
+## Paints a sapling: shadow, a thin kinked trunk, a supporting stake and overlapping leaf clumps at the top.
 static func _paint_sapling(img: Image, seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2100 + seed
@@ -579,6 +619,7 @@ static func _paint_sapling(img: Image, seed: int) -> void:
 		_leaf_clump(img, tip.x + float(c[0]), tip.y + float(c[1]), float(c[2]), float(c[3]), seed)
 
 
+## Draws one lit leaf clump of radius [param r] centred at ([param cx], [param cy]); [param bias] shifts its tone (negative = darker, back clumps).
 static func _leaf_clump(img: Image, cx: float, cy: float, r: float, bias: float, seed: int) -> void:
 	var n: FastNoiseLite = _n()
 	for y in range(int(cy - r * 1.4) - 1, int(cy + r * 1.4) + 2):

@@ -1,39 +1,55 @@
 extends CanvasLayer
 
-# ==============================================================================
-# JRPG / VISUAL-NOVEL NPC DIALOGUE OVERLAY  v2  (ERA-AWARE)
-# ------------------------------------------------------------------------------
-# - Tema visual otomatis mengikuti zaman: PALEOLITIKUM (gua, api, oker, tulang)
-#   dan NEOLITIKUM (ladang, gandum, tembikar, sinar matahari).
-# - Semua dekorasi digambar lewat kode (tanpa aset tambahan): lukisan gua yang
-#   "hidup", stalaktit, bara api, anyaman, gandum bergoyang, sinar matahari.
-# - Potret bernapas / berbicara / "pop" saat ekspresi berubah.
-# - Typewriter dengan jeda tanda baca + blip suara prosedural.
-# - Dialog bercabang: halaman bertingkat, topik, sub-topik, kondisi stok sumber
-#   daya, tingkat hubungan, sifat NPC, kisah leluhur per zaman, diplomasi desa.
-#
-# DETEKSI ZAMAN (otomatis): membaca GameManager.<current_era | era | current_age |
-# zaman | current_zaman | era_name | current_epoch>. Boleh berupa String
-# ("Paleolitikum", "Neolitikum") atau int (0 = paleo, >=1 = neo).
-# Jika ada signal era_changed / age_changed / zaman_changed, tema ikut berganti.
-# Untuk menambah zaman baru: tambah entri di _build_themes() + _normalize_era().
-# ==============================================================================
+## Full-screen visual-novel style dialogue overlay shown when the player talks to a villager: a
+## portrait of the speaker, a typewriter text box, and choice buttons that branch through the
+## conversation menus (greeting, hub, social acts, jobs, gifts, duties, band orders, village politics).
+##
+## Everything is drawn in code (no extra art): the look follows the era (paleolithic cave and fire,
+## neolithic field and sunlight, chosen by _detect_era / _build_themes), the portrait breathes, talks
+## and blinks, text types out with a procedural blip sound.
+##
+## Runs as: autoload "NPCDialogueUI" (project.godot), a CanvasLayer at layer 30 that works while paused.
+## Uses: GameManager (npc_interaction_requested / conversation_interrupted signals, stock, bag, jobs,
+##       houses, bands, markets, affection), NPCPortraitGenerator (portrait frames per expression),
+##       Rulesets (social acts, speech, cultures), VillageDiplomacyManager (village relations),
+##       TimeManager (season), AudioManager is not used (blips are generated here).
+## Used by: nobody calls it directly; it opens itself when GameManager emits npc_interaction_requested
+##          (sent by the villager scripts in scenes/world when the player presses the talk key).
+## Add here: a new conversation menu or node (see _get_node and the _node_* functions), a new action
+##           (_on_choice_pressed / _do_*), new dialogue lines (the data consts above), new theme colours
+##           (_build_themes), or new decoration drawing.
+## Not here: villager behaviour, mood and needs (scenes/world VillagerNPC scripts); the rules of
+##           gifts/jobs/bonds themselves (GameManager.gd); social act definitions (rulesets social.json);
+##           the face drawing (NPCPortraitGenerator / FaceRenderer).
+##
+## Era detection reads GameManager.current_era (int: 0 = paleolithic, 1+ = neolithic; or an era name).
+## To add a new era theme: add an entry in _build_themes() and handle it in _normalize_era().
 
+## Whether the typewriter plays its procedural talking blip.
 const ENABLE_BLIP := true
+## Theme key of the paleolithic look (cave, fire, ochre).
 const ERA_PALEO := "paleolitikum"
+## Theme key of the neolithic look (field, wheat, pottery, sunlight).
 const ERA_NEO := "neolitikum"
 
+## Left edge (px) of the portrait frame.
 const PORTRAIT_L := 20.0
+## Right edge (px) of the portrait frame.
 const PORTRAIT_R := 330.0
+## Top of the dialogue card, in px relative to the bottom of the screen (negative = above it).
 const BOX_TOP := -146.0
+## Bottom of the dialogue card, in px relative to the bottom of the screen.
 const BOX_BOTTOM := -22.0
 ## Top of the portrait frame; its bottom tucks a few pixels behind the dialogue card
 ## (story 012: no gap between the portrait and the card).
 const PORTRAIT_TOP := -500.0
 const PORTRAIT_BOTTOM := BOX_TOP + 6.0
+## Menu node ids that are never pushed onto the back-navigation stack (they are one-step pages).
 const NO_PUSH := ["lore_next", "lore_moral"]
+## Groups of sibling menu nodes: moving between nodes of the same family does not grow the back stack.
 const NAV_FAMILIES := [["news_food", "news_safe", "news_season"], ["fv_history", "fv_customs", "fv_threat"]]
 
+## Legacy job menu data: era -> job kind (food, wood, stone, guard, craft) -> {name, icon, desc} shown to the player.
 const JOBS := {
 	"paleolitikum": {
 		"food": {"name": "Pemburu", "icon": "", "desc": "berburu dan mengumpulkan makanan"},
@@ -51,6 +67,7 @@ const JOBS := {
 	}
 }
 
+## Duties the player can ask of a villager: id -> {min_rel (relationship needed), <era>: {name, desc}}.
 const DUTIES := {
 	"watch": {"min_rel": 15,
 		"paleolitikum": {"name": "Giliran Jaga Malam", "desc": "berjaga di api dan mulut gua setiap malam"},
@@ -66,6 +83,8 @@ const DUTIES := {
 		"neolitikum": {"name": "Ajari Anak-anak", "desc": "mengajari anak-anak menanam, menenun, dan membuat tembikar"}}
 }
 
+## How a villager answers a hostile social act (scold, punish, insult, threat, hostile, apology),
+## by temperament (fierce, meek, calm). Text uses {name}; [i]..[/i] is narration.
 const REACT := {
 	"scold": {
 		"fierce": "“Kau menegurku? Baik, kudengar. Tapi jangan kira aku akan diam kalau terus begini.”",
@@ -99,6 +118,8 @@ const REACT := {
 	}
 }
 
+## How a village answers the player's demands and insults: era -> reaction kind -> list of lines
+## (uses {name} and {village}).
 const VREACT := {
 	"paleolitikum": {
 		"demand_ok": ["[i]{name} memberi isyarat; para pemburu menyeret beberapa bungkus daging kering ke hadapanmu.[/i]", "“Ambillah. Tapi daging ini kami berikan karena takut, bukan karena hormat. Ingat itu.”"],
@@ -114,6 +135,7 @@ const VREACT := {
 	}
 }
 
+## What a villager says about their dream and their fear, per era: list of [dream line, fear line].
 const DREAMS := {
 	"paleolitikum": [
 		["“Impianku? Menjatuhkan seekor mamut sendirian—dan membuat semua orang bernyanyi di sekeliling api.”", "“Yang kutakutkan hanya satu: suatu malam api padam dan tak ada yang terbangun menyalakannya.”"],
@@ -127,6 +149,7 @@ const DREAMS := {
 	]
 }
 
+## Farewell lines when the player expels a follower, per era.
 const EXPEL := {
 	"paleolitikum": ["[i]{name} memandangmu lama, lalu memungut kapak batu dan sehelai kulit.[/i]", "“Jadi begini akhirnya. Api yang kita nyalakan bersama kini kau pisahkan. Aku akan pergi... tapi bumi ini luas.”"],
 	"neolitikum": ["[i]{name} meletakkan kunci lumbung dan menutup pintu gubuknya perlahan.[/i]", "“Ladang yang kutanam akan kutinggalkan. Semoga kau tak menyesali hari ini.”"]
@@ -134,8 +157,8 @@ const EXPEL := {
 
 
 # ------------------------------------------------------------------------------
-# DATABASE DIALOG (placeholder: {name} {trait} {village} {food} {wood})
-# Tag [i]...[/i] = narasi, kutipan “...” = ucapan.
+# ---- Dialogue data. Placeholders in lines: {name} {trait} {village} {food} {wood}.
+# [i]...[/i] is narration, text in curly quotes is speech. ----
 # ------------------------------------------------------------------------------
 ## Greetings that replace the usual one while the villager's mood says more than the
 ## relationship does (VillagerNPC.mood_expression). "%s" is the one they grieve or hold a
@@ -163,6 +186,7 @@ const MOOD_GREETINGS := {
 	],
 }
 
+## Opening lines per era and standing ("stranger" for non-followers, "friend" for recruited villagers): lists of [narration, speech] pairs.
 const GREETINGS := {
 	"paleolitikum": {
 		"stranger": [
@@ -214,6 +238,7 @@ const GREETINGS := {
 	}
 }
 
+## Lines shown when the player returns to the main topic menu, per era.
 const HUB_PROMPTS := {
 	"paleolitikum": [
 		"“Hm. Ada lagi yang ingin kau bicarakan? Api masih cukup besar.”",
@@ -227,6 +252,7 @@ const HUB_PROMPTS := {
 	]
 }
 
+## Villager talk about the weather and season, per era: list of [narration, speech] pairs.
 const SEASON_LINES := {
 	"paleolitikum": [
 		["[i]{name} menengadah, membaui angin.[/i]", "“Angin berbau salju. Para tetua bilang musim dingin akan datang lebih awal. Kita harus menimbun kulit dan daging.”"],
@@ -240,6 +266,7 @@ const SEASON_LINES := {
 	]
 }
 
+## Ancestor stories per era: list of {title, pages, moral}, told in the lore menu.
 const LORE := {
 	"paleolitikum": [
 		{
@@ -319,6 +346,8 @@ const LORE := {
 	]
 }
 
+## Personality lines: entries {keys: [trait words], <era>: line}; the first entry whose keys match the
+## villager's trait is used by _trait_line().
 const TRAIT_FLAVOR := [
 	{"keys": ["ramah", "ceria", "periang"],
 		"paleolitikum": "“Aku suka berbagi daging di sekitar api. Wajah-wajah yang tertawa membuat malam terasa lebih pendek.”",
@@ -350,62 +379,110 @@ const TRAIT_FLAVOR := [
 ]
 
 # ------------------------------------------------------------------------------
-# NODE UI
+# ---- UI nodes (created in _build_dialogue_ui) ----
 # ------------------------------------------------------------------------------
+## Root Control of the whole overlay; hidden while no conversation is open.
 var _root: Control
+## Full-screen dark overlay behind the portrait and card.
 var _dim_bg: ColorRect
+## Dark-edge vignette texture.
 var _vignette: TextureRect
+## Control that draws the era scenery (cave paintings, wheat, ...) via _draw_scene.
 var _scene_deco: Control
+## Soft coloured glow (fire or sun) in one corner.
 var _glow: TextureRect
+## Drifting embers (paleo) or pollen/leaves (neo).
 var _particles: CPUParticles2D
+## Container that moves/scales the portrait for the open and "pop" animations.
 var _portrait_holder: Control
+## Control that draws the frame around the portrait.
 var _portrait_deco: Control
+## TextureRect showing the current portrait frame of the speaker.
 var _portrait_rect: TextureRect
+## Small debug-style label at the top left: the composite portrait recipe badge.
 var _recipe_lbl: Label
+## Banner showing the era name when the conversation opens.
 var _era_banner: PanelContainer
+## Text of the era banner.
 var _era_banner_lbl: Label
+## The dialogue card holding the name tab, text and choices.
 var _dialogue_box: PanelContainer
+## Decoration drawn behind the card contents.
 var _deco_back: Control
+## Decoration drawn over the card contents.
 var _deco_front: Control
+## Tab above the card with the speaker's name.
 var _name_tab: PanelContainer
+## Era icon next to the name.
 var _era_icon_lbl: Label
+## Speaker's name.
 var _name_lbl: Label
+## Speaker's trait line.
 var _trait_lbl: Label
+## Text of the relationship line ("Relasi <value> · <status>").
 var _rel_lbl: Label
+## Relationship bar (0..100).
 var _rel_bar: ProgressBar
+## Rich text with the typewriter text of the current page.
 var _dialogue_text: RichTextLabel
+## Blinking marker shown when the player can advance to the next page.
 var _next_indicator: Label
+## Column holding the choice buttons.
 var _choices_vbox: VBoxContainer
+## Key hint line (advance, choose, close).
 var _hint_lbl: Label
+## Plays the talking blip.
 var _blip_player: AudioStreamPlayer
 
+## Theme table built by _build_themes(): era key -> colours and style values.
 var _themes: Dictionary = {}
+## The theme of the current era (an entry of _themes).
 var _theme: Dictionary = {}
+## Current era key (ERA_PALEO or ERA_NEO).
 var _era: String = ERA_PALEO
+## StyleBoxFlat of the dialogue card, rebuilt by _apply_era_theme.
 var _box_style: StyleBoxFlat
+## Generated blip sounds, by voice type (see _build_blip_streams).
 var _blip_streams: Dictionary = {}
 
 # ------------------------------------------------------------------------------
-# STATE
+# ---- Conversation state ----
 # ------------------------------------------------------------------------------
+## The villager being talked to (null when closed).
 var _current_npc: Node2D = null
+## Name of the expression shown on the portrait ("netral" = neutral).
 var _current_expression: String = "netral"
+## Cached NPCPortraitGenerator autoload (see _get_portrait_gen).
 var _portrait_gen_cache: Node = null
 
+## Pages (BBCode strings) of the node being shown.
 var _pages: Array = []
+## Index of the page now typing/shown.
 var _page_idx: int = 0
+## Choices of the current node, built into buttons after the last page.
 var _pending_choices: Array = []
+## The current page without BBCode tags (for counting typed letters).
 var _plain_text: String = ""
+## Float count of letters already revealed by the typewriter.
 var _visible_chars: float = 0.0
+## Whole letters shown last frame (to play one blip per new letter).
 var _last_count: int = 0
+## Seconds left of the pause after punctuation.
 var _pause_t: float = 0.0
+## True while the typewriter is still revealing the page.
 var _is_typing: bool = false
+## The choice buttons now on screen.
 var _choice_buttons: Array[Button] = []
+## Index of the keyboard-highlighted choice.
 var _selected_choice_idx: int = 0
+## Engine time (ms) before which choice input is ignored (stops an accidental click-through).
 var _choice_ready_ms: int = 0
 
+## Once-per-conversation flags (praise, rest, alliance, duty asked, conflict...); cleared when a conversation opens.
 var _flags: Dictionary = {}
+## Index of the ancestor story being told (-1 = none).
 var _lore_idx: int = -1
+## Menu node ids visited, for the Back choice.
 var _nav_stack: Array = []
 ## Turn counter of the social acts made in this conversation (keys the reply RNG).
 var _social_turn: int = 0
@@ -417,34 +494,57 @@ var last_social_trace: Dictionary = {}
 ## Person key -> the lexeme ids they said lately, so they do not repeat a word at once
 ## (DIALOGUE_SYSTEM.md 10.7). Kept for the play session only.
 var _recent_words: Dictionary = {}
+## Id of the menu node shown now ("hub" is the main topic menu).
 var _current_node_id: String = "hub"
+## Prompt text of the current menu node.
 var _menu_text: String = ""
+## Label showing the menu title.
 var _menu_title: Label
+## True while the close animation plays.
 var _closing: bool = false
+## Blip pitch multiplier of the current speaker (1.25 for women, 0.9 for men).
 var _voice_pitch: float = 1.0
 
+## Running time (s) for the breathing/idle animations.
 var _anim_time: float = 0.0
+## 0..1 how much the portrait is "talking" right now (eases up while typing).
 var _talk: float = 0.0
 ## Portrait frames: the mouth follows the typed letters (vowels open it wider), eyes blink
 ## at random. The frame shown is always one the generator already has built.
+## Seconds the mouth stays on one frame while talking.
 const MOUTH_STEP_SEC: float = 0.09
+## Seconds a blink lasts.
 const BLINK_TIME: float = 0.13
+## Shortest wait (s) between blinks.
 const BLINK_GAP_MIN: float = 2.8
+## Longest wait (s) between blinks.
 const BLINK_GAP_MAX: float = 6.0
+## Letters that open the mouth wider while typing.
 const VOWELS: String = "aiueoAIUEOéèàâ"
+## Mouth frame shown now ("" = closed).
 var _mouth_variant: String = ""
+## Seconds until the mouth frame may change.
 var _mouth_t: float = 0.0
+## Seconds left of the current blink (0 = eyes open).
 var _blink_left: float = 0.0
+## Seconds until the next blink.
 var _blink_cd: float = 3.5
+## Key of the portrait frame last applied (to skip redundant texture changes).
 var _frame_key: String = ""
+## 0..1 "pop" impulse that scales the portrait when the expression changes.
 var _punch: float = 0.0
+## Tween of the open animation.
 var _open_tween: Tween
+## Tween of the close animation.
 var _close_tween: Tween
+## Tween of the era banner fade.
 var _banner_tween: Tween
 
 # ==============================================================================
 # LIFECYCLE
 # ==============================================================================
+## Builds the whole overlay UI and blip sounds (hidden), then listens to GameManager: a talk request opens the
+## conversation, an interruption closes it, era-change signals (if any) retheme it, and a viewport resize re-lays the scene.
 func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -463,6 +563,7 @@ func _ready() -> void:
 			GameManager.connect(sig, Callable(self, "_on_era_signal"))
 	get_viewport().size_changed.connect(_layout_scene)
 
+## Re-applies the era theme when GameManager reports an era change while the overlay is open.
 func _on_era_signal(_a = null, _b = null) -> void:
 	if _root.visible:
 		_apply_era_theme(_detect_era())
@@ -470,6 +571,7 @@ func _on_era_signal(_a = null, _b = null) -> void:
 # ==============================================================================
 # ERA & THEME
 # ==============================================================================
+## The era key for the theme: reads the first era-like property GameManager has (current_era, era, ...).
 func _detect_era() -> String:
 	for prop in ["current_era", "era", "current_age", "zaman", "current_zaman", "era_name", "current_epoch"]:
 		var v: Variant = GameManager.get(prop)
@@ -477,6 +579,7 @@ func _detect_era() -> String:
 			return _normalize_era(v)
 	return ERA_PALEO
 
+## Maps an era given as number or text ("neo", "perunggu"...) to ERA_PALEO or ERA_NEO.
 func _normalize_era(v: Variant) -> String:
 	if v is int or v is float:
 		return ERA_PALEO if int(v) <= 0 else ERA_NEO
@@ -490,6 +593,7 @@ func _normalize_era(v: Variant) -> String:
 			return ERA_NEO
 	return ERA_PALEO
 
+## The visual theme table: era key -> colours, label, particle speed, corner radii and border width.
 func _build_themes() -> Dictionary:
 	return {
 		ERA_PALEO: {
@@ -538,19 +642,22 @@ func _build_themes() -> Dictionary:
 		}
 	}
 
+## Colour (or value) [param key] of the current theme; white when missing.
 func _c(key: String) -> Color:
 	return _theme.get(key, Color.WHITE)
 
+## [param paleo] in the paleolithic era, otherwise [param neo].
 func _pick(paleo: Variant, neo: Variant) -> Variant:
 	return paleo if _era == ERA_PALEO else neo
 
+## Restyles the whole overlay (card, name tab, relationship bar, banner, glow, particles) for [param era].
 func _apply_era_theme(era: String) -> void:
 	_era = era
 	_theme = _themes.get(era, _themes[ERA_PALEO])
 
 	_dim_bg.color = _c("dim")
 
-	# Kotak dialog
+	# Dialogue card style
 	_box_style = StyleBoxFlat.new()
 	_box_style.bg_color = _c("bg")
 	_box_style.border_color = _c("border")
@@ -600,7 +707,7 @@ func _apply_era_theme(era: String) -> void:
 	_rel_bar.add_theme_stylebox_override("background", bar_bg)
 	_rel_bar.add_theme_stylebox_override("fill", bar_fill)
 
-	# Banner zaman
+	# Era banner style
 	var bn := StyleBoxFlat.new()
 	bn.bg_color = _c("tab_bg")
 	bn.border_color = _c("accent")
@@ -624,6 +731,7 @@ func _apply_era_theme(era: String) -> void:
 	_layout_scene()
 	_configure_particles()
 
+## Positions the glow and the particle emitter for the current era and screen size.
 func _layout_scene() -> void:
 	if _glow == null:
 		return
@@ -638,13 +746,14 @@ func _layout_scene() -> void:
 		_particles.position = Vector2(vp.x * 0.5, vp.y + 6.0) if _era == ERA_PALEO else Vector2(vp.x * 0.5, -8.0)
 		_particles.emission_rect_extents = Vector2(vp.x * 0.5, 4.0)
 
+## Sets up the drifting particles: rising embers (paleo) or falling pollen and leaves (neo), then restarts them.
 func _configure_particles() -> void:
 	var p := _particles
 	p.local_coords = false
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	p.amount = 46
 	p.preprocess = 4.0
-	if _era == ERA_PALEO:   # bara api naik
+	if _era == ERA_PALEO:   # embers rise
 		p.lifetime = 5.5
 		p.direction = Vector2(0.25, -1.0)
 		p.spread = 22.0
@@ -655,7 +764,7 @@ func _configure_particles() -> void:
 		p.scale_amount_max = 3.2
 		p.angular_velocity_min = -60.0
 		p.angular_velocity_max = 60.0
-	else:                   # serbuk sari / daun melayang turun
+	else:                   # pollen and leaves drift down
 		p.lifetime = 8.0
 		p.direction = Vector2(-0.5, 1.0)
 		p.spread = 30.0
@@ -673,12 +782,14 @@ func _configure_particles() -> void:
 # ==============================================================================
 # BUILD UI
 # ==============================================================================
+## A radial gradient texture: a vignette (clear centre, dark edge) when [param inverted], else a glow (bright
+## centre, clear edge).
 func _make_radial(inverted: bool) -> GradientTexture2D:
 	var g := Gradient.new()
-	if inverted:   # vinyet: tengah bening, tepi gelap
+	if inverted:   # vignette: clear centre, dark edge
 		g.offsets = PackedFloat32Array([0.45, 1.0])
 		g.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.78)])
-	else:          # cahaya: tengah terang, tepi bening
+	else:          # light: bright centre, clear edge
 		g.offsets = PackedFloat32Array([0.0, 1.0])
 		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
 	var gt := GradientTexture2D.new()
@@ -690,13 +801,15 @@ func _make_radial(inverted: bool) -> GradientTexture2D:
 	gt.height = 256
 	return gt
 
+## Creates every UI node of the overlay in code (portrait on the left, choices on the right, dialogue card with
+## name tab at the bottom, era banner at the top, blip player) and stores them in the _ vars above.
 func _build_dialogue_ui() -> void:
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)
 
-	# ---- Latar: peredup, vinyet, dekor adegan, cahaya, partikel ----
+	# ---- Background: dimmer, vignette, scene decoration, glow, particles ----
 	_dim_bg = ColorRect.new()
 	_dim_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim_bg.color = Color(0.05, 0.04, 0.03, 0.4)
@@ -767,7 +880,7 @@ func _build_dialogue_ui() -> void:
 	_recipe_lbl.add_theme_constant_override("outline_size", 3)
 	_root.add_child(_recipe_lbl)
 
-	# ---- Pilihan (kanan) ----
+	# ---- Choices (right) ----
 	_choices_vbox = VBoxContainer.new()
 	_choices_vbox.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_choices_vbox.offset_left = -392
@@ -787,7 +900,7 @@ func _build_dialogue_ui() -> void:
 	_menu_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_choices_vbox.add_child(_menu_title)
 
-	# ---- Kotak dialog ----
+	# ---- Dialogue card ----
 	_dialogue_box = PanelContainer.new()
 	_dialogue_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_dialogue_box.offset_left = 24
@@ -883,7 +996,7 @@ func _build_dialogue_ui() -> void:
 	_rel_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tab_hbox.add_child(_rel_bar)
 
-	# ---- Banner zaman (atas tengah) ----
+	# ---- Era banner (top centre) ----
 	_era_banner = PanelContainer.new()
 	_era_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_era_banner.offset_left = -165
@@ -906,8 +1019,10 @@ func _build_dialogue_ui() -> void:
 	_apply_era_theme(ERA_PALEO)
 
 # ==============================================================================
-# AUDIO PROSEDURAL
+# PROCEDURAL AUDIO
 # ==============================================================================
+## Builds a short mono 16-bit tone [param dur] seconds long at [param freq] Hz (square wave when [param square],
+## else a soft sine) with a fading envelope; used as the talking blip.
 func _make_blip(freq: float, dur: float, square: bool) -> AudioStreamWAV:
 	var rate: int = 22050
 	var n: int = int(float(rate) * dur)
@@ -925,10 +1040,12 @@ func _make_blip(freq: float, dur: float, square: bool) -> AudioStreamWAV:
 	w.data = data
 	return w
 
+## Creates the blip of each era (low square for paleo, higher soft tone for neo).
 func _build_blip_streams() -> void:
 	_blip_streams[ERA_PALEO] = _make_blip(150.0, 0.05, true)
 	_blip_streams[ERA_NEO] = _make_blip(260.0, 0.05, false)
 
+## Plays the era's blip at [param pitch] (slightly randomised); does nothing when blips are off.
 func _play_blip(pitch: float = 1.0) -> void:
 	if not ENABLE_BLIP or _blip_player == null:
 		return
@@ -940,11 +1057,13 @@ func _play_blip(pitch: float = 1.0) -> void:
 	_blip_player.play()
 
 # ==============================================================================
-# GAMBAR DEKORASI (semua prosedural)
+# DECORATION DRAWING (all procedural)
 # ==============================================================================
+## Cheap deterministic pseudo-random 0..1 from integer [param i] (stable decoration shapes).
 func _hash(i: int) -> float:
 	return fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
 
+## Polygon points of an ellipse at [param center] with [param radii], rotated by [param rot], using [param n] points.
 func _ellipse_pts(center: Vector2, radii: Vector2, rot: float = 0.0, n: int = 22) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in range(n):
@@ -952,14 +1071,16 @@ func _ellipse_pts(center: Vector2, radii: Vector2, rot: float = 0.0, n: int = 22
 		pts.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y).rotated(rot))
 	return pts
 
+## Draws a filled ellipse on canvas item [param c].
 func _fill_ellipse(c: CanvasItem, center: Vector2, radii: Vector2, col: Color, rot: float = 0.0) -> void:
 	c.draw_colored_polygon(_ellipse_pts(center, radii, rot), col)
 
+## Draws the era scenery on _scene_deco every frame: cave stalactites (paleo) or sun rays (neo).
 func _draw_scene() -> void:
 	var sz: Vector2 = _scene_deco.size
 	var t: float = _anim_time
 	if _era == ERA_PALEO:
-		# Stalaktit gua menggantung di langit-langit
+		# Cave stalactites hang from the ceiling
 		var col := Color(0.035, 0.025, 0.02, 0.78)
 		var x: float = -20.0
 		var i: int = 0
@@ -971,7 +1092,7 @@ func _draw_scene() -> void:
 			x += w * 0.78
 			i += 1
 	else:
-		# Matahari + berkas sinar bergoyang pelan
+		# Sun and slowly swaying light rays
 		var origin := Vector2(sz.x * 0.86, -60.0)
 		for k in range(6):
 			var a: float = PI * 0.5 + 0.18 + float(k) * 0.16 + sin(t * 0.35 + float(k)) * 0.025
@@ -984,16 +1105,18 @@ func _draw_scene() -> void:
 		_scene_deco.draw_circle(Vector2(sz.x * 0.86, 10.0), 52.0, Color(1.0, 0.9, 0.5, 0.10))
 		_scene_deco.draw_circle(Vector2(sz.x * 0.86, 10.0), 34.0, Color(1.0, 0.92, 0.55, 0.14))
 
+## Draws the frame around the portrait every frame: a cave mouth with a flickering fire (paleo) or a wreath of
+## leaves and wheat (neo), over a ground shadow.
 func _draw_portrait_frame() -> void:
 	var c: Control = _portrait_deco
 	var sz: Vector2 = c.size
 	var t: float = _anim_time
 	var cx: float = sz.x * 0.5
-	# Bayangan tanah
+	# Ground shadow
 	_fill_ellipse(c, Vector2(cx, sz.y - 12.0), Vector2(sz.x * 0.30, 10.0), Color(0, 0, 0, 0.40))
 
 	if _era == ERA_PALEO:
-		# Lengkung mulut gua + api unggun berkedip
+		# Cave-mouth arch and flickering campfire
 		var center := Vector2(cx, sz.y * 0.46)
 		var r: float = sz.x * 0.46
 		var pts := PackedVector2Array()
@@ -1007,20 +1130,20 @@ func _draw_portrait_frame() -> void:
 		for k in range(6):
 			var rad: float = 30.0 + 26.0 * float(k)
 			c.draw_circle(Vector2(cx, sz.y - 28.0), rad, Color(1.0, 0.45, 0.12, 0.045 * flick * (1.0 - float(k) * 0.12)))
-		# Batu pada tepi lengkung
+		# Stones along the arch
 		for i in range(26):
 			var a2: float = PI + PI * float(i) / 25.0
 			var pos: Vector2 = center + Vector2(cos(a2), sin(a2)) * (r + 2.0)
 			var rad2: float = 5.0 + 4.0 * _hash(i + 5)
 			var sh: float = 0.30 + 0.35 * _hash(i + 21)
 			c.draw_circle(pos, rad2, Color(0.32 + sh * 0.3, 0.26 + sh * 0.24, 0.20 + sh * 0.18))
-		# Dua api kecil di kaki lengkung
+		# Two small fires at the foot of the arch
 		for side in [-1.0, 1.0]:
 			var fx: float = cx + side * (r - 14.0)
 			var fh: float = 14.0 + 5.0 * sin(t * 11.0 + side)
 			c.draw_colored_polygon(PackedVector2Array([Vector2(fx - 6, sz.y - 10), Vector2(fx + 6, sz.y - 10), Vector2(fx + sin(t * 8.0 + side) * 3.0, sz.y - 10 - fh)]), Color(1.0, 0.6, 0.15, 0.85))
 	else:
-		# Karangan melingkar dari daun & gandum yang berputar pelan
+		# Slowly turning wreath of leaves and wheat
 		var center2 := Vector2(cx, sz.y * 0.48)
 		var r2: float = sz.x * 0.42
 		c.draw_circle(center2, r2, Color(0.20, 0.33, 0.16, 0.55))
@@ -1032,6 +1155,7 @@ func _draw_portrait_frame() -> void:
 			var col: Color = Color(0.45, 0.68, 0.22, 0.95) if i % 2 == 0 else Color(0.90, 0.72, 0.30, 0.95)
 			_fill_ellipse(c, pos2, Vector2(12.0, 4.5), col, a3 + PI * 0.5 * (1.0 if i % 2 == 0 else 0.0) + 0.5)
 
+## Draws decoration behind the dialogue card contents (ochre cave paintings or woven patterns).
 func _draw_box_back() -> void:
 	var c: Control = _deco_back
 	var sz: Vector2 = c.size
@@ -1057,7 +1181,7 @@ func _draw_box_back() -> void:
 				x += 12.0
 				up = not up
 			c.draw_polyline(pts, col, 2.0)
-		# Spiral berputar pelan
+		# Slowly turning spiral
 		var sp := PackedVector2Array()
 		var ctr := Vector2(sz.x - 90.0, sz.y * 0.5)
 		var th: float = 0.0
@@ -1066,13 +1190,14 @@ func _draw_box_back() -> void:
 			sp.append(ctr + Vector2(cos(th + t * 0.25), sin(th + t * 0.25)) * rr)
 			th += 0.3
 		c.draw_polyline(sp, col, 2.0)
-		# Matahari kecil bergaris
+		# Small sun with rays
 		var sun := Vector2(sz.x - 330.0, sz.y * 0.32)
 		c.draw_arc(sun, 14.0, 0.0, TAU, 24, col, 2.0)
 		for k in range(10):
 			var a: float = TAU * float(k) / 10.0 + t * 0.2
 			c.draw_line(sun + Vector2(cos(a), sin(a)) * 20.0, sun + Vector2(cos(a), sin(a)) * 30.0, col, 2.0)
 
+## Draws a cave-painting handprint at [param p], scaled by [param s], rotated by [param rot].
 func _draw_hand(c: CanvasItem, p: Vector2, s: float, col: Color, rot: float) -> void:
 	c.draw_circle(p, 12.0 * s, col)
 	var angs: Array = [-160.0, -115.0, -90.0, -65.0, -30.0]
@@ -1083,6 +1208,7 @@ func _draw_hand(c: CanvasItem, p: Vector2, s: float, col: Color, rot: float) -> 
 		c.draw_line(p + dir * 6.0 * s, tip, col, 5.0 * s)
 		c.draw_circle(tip, 2.6 * s, col)
 
+## Draws a cave-painting bison at [param p] (scale [param s]); [param t] animates it.
 func _draw_bison(c: CanvasItem, p: Vector2, s: float, col: Color, t: float) -> void:
 	_fill_ellipse(c, p, Vector2(46, 24) * s, col)
 	_fill_ellipse(c, p + Vector2(-16, -14) * s, Vector2(26, 22) * s, col)
@@ -1094,6 +1220,7 @@ func _draw_bison(c: CanvasItem, p: Vector2, s: float, col: Color, t: float) -> v
 		c.draw_line(p + Vector2(float(xs[i]), 18.0) * s, p + Vector2(float(xs[i]) + ph, 44.0) * s, col, 6.0 * s)
 	c.draw_line(p + Vector2(-46, -4) * s, p + Vector2(-60.0, 8.0 + sin(t * 5.0) * 4.0) * s, col, 3.0)
 
+## Draws a cave-painting hunter figure at [param p]; [param t] animates it.
 func _draw_hunter(c: CanvasItem, p: Vector2, col: Color, t: float) -> void:
 	var s: float = 1.2
 	c.draw_circle(p + Vector2(0, -30) * s, 5.0 * s, col)
@@ -1104,6 +1231,7 @@ func _draw_hunter(c: CanvasItem, p: Vector2, col: Color, t: float) -> void:
 	c.draw_line(p, p + Vector2(-8.0 + sw, 18) * s, col, 3.0)
 	c.draw_line(p, p + Vector2(10.0 - sw, 18) * s, col, 3.0)
 
+## Draws a bone between points [param a] and [param b].
 func _draw_bone(c: CanvasItem, a: Vector2, b: Vector2, col: Color) -> void:
 	c.draw_line(a, b, col, 5.0)
 	var perp: Vector2 = (b - a).normalized().rotated(PI * 0.5) * 3.2
@@ -1111,6 +1239,7 @@ func _draw_bone(c: CanvasItem, a: Vector2, b: Vector2, col: Color) -> void:
 		c.draw_circle(e + perp, 4.0, col)
 		c.draw_circle(e - perp, 4.0, col)
 
+## Draws a wheat stalk from [param base] at angle [param ang], length [param ln].
 func _draw_wheat(c: CanvasItem, base: Vector2, ang: float, ln: float, col: Color) -> void:
 	var dir := Vector2.from_angle(ang)
 	var tip: Vector2 = base + dir * ln
@@ -1123,6 +1252,7 @@ func _draw_wheat(c: CanvasItem, base: Vector2, ang: float, ln: float, col: Color
 		_fill_ellipse(c, pos - perp * 4.5, Vector2(7.5, 3.0), col, ang + 0.6)
 	_fill_ellipse(c, tip, Vector2(7.0, 3.0), col, ang)
 
+## Draws decoration over the card (edge ornaments: tooth/bone border for paleo, woven or wheat border for neo).
 func _draw_box_front() -> void:
 	if _dialogue_box == null:
 		return
@@ -1161,13 +1291,15 @@ func _draw_box_front() -> void:
 		_draw_wheat(c, Vector2(r.end.x - 30.0, top + 2.0), -PI * 0.50 + sway, 40.0, Color("#d4aa45"))
 
 # ==============================================================================
-# KONTEKS NPC
+# NPC CONTEXT (read from the villager being talked to)
 # ==============================================================================
+## Name of the current villager ("Warga" when none).
 func _npc_name() -> String:
 	if not is_instance_valid(_current_npc): return "Warga"
 	var v: Variant = _current_npc.get("npc_name")
 	return str(v) if v != null else "Warga"
 
+## Trait text of the current villager ("Ramah" when none).
 func _npc_trait() -> String:
 	if not is_instance_valid(_current_npc): return "Ramah"
 	var v: Variant = _current_npc.get("trait_name")
@@ -1189,27 +1321,34 @@ func _kin_role() -> String:
 func _player_gender() -> String:
 	return str(GameManager.player_appearance.get("gender", "laki"))
 
+## True when the villager has joined the player's band or village.
 func _is_recruited() -> bool:
 	return is_instance_valid(_current_npc) and _current_npc.get("is_recruited") == true
 
+## True when the villager is the chief of their village.
 func _is_chief() -> bool:
 	if not is_instance_valid(_current_npc): return false
 	return (_current_npc.get_meta("is_village_chief", false) == true) or _current_npc.is_in_group("village_chiefs")
 
+## Id of the villager's village in VillageDiplomacyManager ("" when none).
 func _village_id() -> String:
 	return str(_current_npc.get_meta("village_id", "")) if is_instance_valid(_current_npc) else ""
 
+## Name of the villager's village ("Tetangga" when unknown).
 func _village_name() -> String:
 	return str(_current_npc.get_meta("village_name", "Tetangga")) if is_instance_valid(_current_npc) else "Tetangga"
 
+## The VillageDiplomacyManager autoload, or null.
 func _vmgr() -> Node:
 	return get_node_or_null("/root/VillageDiplomacyManager")
 
+## The villager's personal relationship with the player (0..100; 15 when unset).
 func _relationship() -> int:
 	if not is_instance_valid(_current_npc): return 0
 	var v: Variant = _current_npc.get("relationship")
 	return int(v) if v != null else 15
 
+## Relation of the villager's village with the player (falls back to the personal relationship).
 func _village_relation() -> int:
 	var rel: int = _relationship()
 	var vm: Node = _vmgr()
@@ -1219,12 +1358,15 @@ func _village_relation() -> int:
 		rel = int(vd.get("relation", rel))
 	return rel
 
+## The relationship number to show and act on: village relation for foreigners, personal otherwise.
 func _rel_value() -> int:
 	return _village_relation() if _is_foreign() else _relationship()
 
+## Amount of resource [param key] the player can use (GameManager.get_resource: stock plus bag).
 func _res(key: String) -> int:
 	return GameManager.get_resource(key)
 
+## Placeholder values for dialogue text: {name}, {trait}, {village}, {food}, {wood}.
 func _ctx() -> Dictionary:
 	return {
 		"name": _npc_name(),
@@ -1234,6 +1376,7 @@ func _ctx() -> Dictionary:
 		"wood": _res("kayu")
 	}
 
+## Fills the {placeholders} of every page text in [param pages] and returns the new array.
 func _fmt_pages(pages: Array) -> Array:
 	var ctx: Dictionary = _ctx()
 	var out: Array = []
@@ -1241,6 +1384,7 @@ func _fmt_pages(pages: Array) -> Array:
 		out.append(str(p).format(ctx))
 	return out
 
+## One line of speech matching the villager's trait (TRAIT_FLAVOR), or a generic line.
 func _trait_line() -> String:
 	var tl: String = _npc_trait().to_lower()
 	for entry in TRAIT_FLAVOR:
@@ -1250,8 +1394,11 @@ func _trait_line() -> String:
 	return str(_pick("“Aku hanyalah salah satu dari sekian yang berusaha bertahan hari ini.”", "“Aku hanyalah satu dari sekian yang berusaha menumbuhkan hidup di tanah ini.”"))
 
 # ==============================================================================
-# MEMBUKA / MENUTUP
+# OPEN / CLOSE
 # ==============================================================================
+## Opens a conversation with [param npc] (connected to GameManager.npc_interaction_requested): refuses if the
+## villager hates the player, resets the conversation state, themes the UI, shows the portrait, plays the open
+## animation and shows the greeting node with the hub choices.
 func _open_dialogue_for_npc(npc: Node2D) -> void:
 	if not is_instance_valid(npc):
 		return
@@ -1304,6 +1451,7 @@ func _greeting_expression(rel: int) -> String:
 		return "kesakitan"
 	return "senang" if rel >= 50 else "netral"
 
+## Tweens the dim layer, portrait, card, name tab and era banner into place.
 func _play_open_animation() -> void:
 	if _open_tween and _open_tween.is_valid():
 		_open_tween.kill()
@@ -1334,7 +1482,7 @@ func _play_open_animation() -> void:
 	tw.tween_property(_name_tab, "offset_left", 30.0, 0.38).set_delay(0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_name_tab, "offset_right", 540.0, 0.38).set_delay(0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
-	# Banner zaman: turun, tampil sebentar, lalu pudar
+	# Era banner: slides down, stays briefly, then fades
 	if _banner_tween and _banner_tween.is_valid():
 		_banner_tween.kill()
 	var bt := create_tween()
@@ -1351,6 +1499,7 @@ func _on_conversation_interrupted(npc_node: Node) -> void:
 	if npc_node == null or npc_node == _current_npc:
 		close_dialogue()
 
+## Ends the conversation: forgets the villager and fades the overlay out. Safe to call when already closed.
 func close_dialogue() -> void:
 	_current_npc = null
 	if _closing or not _root.visible:
@@ -1371,8 +1520,9 @@ func close_dialogue() -> void:
 	)
 
 # ==============================================================================
-# HAPUS POPUP LAMA DARI HUD
+# REMOVE OLD HUD POPUPS
 # ==============================================================================
+## The NPCPortraitGenerator autoload (cached); creates a fallback instance from its script when not registered.
 func _get_portrait_gen() -> Node:
 	if is_instance_valid(_portrait_gen_cache):
 		return _portrait_gen_cache
@@ -1388,6 +1538,7 @@ func _get_portrait_gen() -> Node:
 			add_child(_portrait_gen_cache)
 	return _portrait_gen_cache
 
+## Hides and frees any older NPC dialog panel a HUD or the scene might still hold, so only this overlay shows.
 func _hide_legacy_npc_popups() -> void:
 	for hud in get_tree().get_nodes_in_group("hud"):
 		if is_instance_valid(hud):
@@ -1400,6 +1551,7 @@ func _hide_legacy_npc_popups() -> void:
 	if scene_root:
 		_scan_and_hide_old_dialog(scene_root)
 
+## Recursively hides visible Controls whose names look like an old NPC dialog panel/box/popup under [param node].
 func _scan_and_hide_old_dialog(node: Node) -> void:
 	if node == self or not is_instance_valid(node):
 		return
@@ -1422,6 +1574,8 @@ func _shown_face(expr: String) -> String:
 # ==============================================================================
 # HEADER & POTRET
 # ==============================================================================
+## Fills the name tab, trait, relationship line and bar, and the portrait texture for the current expression;
+## also asks the portrait generator to prebuild variants.
 func _refresh_npc_header_and_portrait() -> void:
 	if not is_instance_valid(_current_npc):
 		return
@@ -1455,11 +1609,13 @@ func _refresh_npc_header_and_portrait() -> void:
 	var tw := create_tween()
 	tw.tween_property(_rel_bar, "value", float(rel_shown), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
+## Gives the portrait a short "pop" (scale punch) when its expression changes.
 func _pop_portrait() -> void:
 	_punch = 1.0
 	var tw := create_tween()
 	tw.tween_property(self, "_punch", 0.0, 0.40).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
+## Shows a floating text [param txt] in colour [param col] over the portrait (relationship change feedback).
 func _spawn_float(txt: String, col: Color) -> void:
 	var lbl := Label.new()
 	lbl.text = txt
@@ -1477,14 +1633,18 @@ func _spawn_float(txt: String, col: Color) -> void:
 	tw.chain().tween_callback(lbl.queue_free)
 
 # ==============================================================================
-# SISTEM DIALOG: NODE, HALAMAN, PILIHAN
+# DIALOGUE SYSTEM: NODES, PAGES, CHOICES
 # ==============================================================================
+## Builds a choice button that goes to menu node [param node_id]. [param hint] is the tooltip line (why disabled).
 func _go(label: String, node_id: String, enabled: bool = true, hint: String = "") -> Dictionary:
 	return {"label": label, "goto": node_id, "enabled": enabled, "hint": hint}
 
+## Builds a choice button that runs action [param action] in _on_choice_pressed ("name|argument" form for some).
 func _act(label: String, action: String, enabled: bool = true, hint: String = "") -> Dictionary:
 	return {"label": label, "action": action, "enabled": enabled, "hint": hint}
 
+## The opening pages: a mood greeting if the villager's mood calls for it, a family greeting for kin, else a
+## GREETINGS line picked by standing (stranger/friend or foreign chief/citizen) and relationship tier.
 func _get_greeting_pages() -> Array:
 	var mood_pages: Array = _mood_greeting()
 	if not mood_pages.is_empty():
@@ -1815,6 +1975,8 @@ func _node_statue() -> Dictionary:
 	var cost: Dictionary = (GameManager.jobs().get("pemahat", {}) as Dictionary).get("statue_cost", {})
 	return {"pages": _fmt_pages(["“Batu yang bagus bisa kujadikan rupa apa saja. Aku butuh %d batu.”" % int(cost.get("batu", 0))]), "expr": "senang", "choices": c, "menu": "Pahat Patung", "menu_only": true}
 
+## Runs a band order [param what] on the current follower (house, rehouse, wait, follow, trade, job:<id>,
+## statue:<id>), then re-shows the services menu with the result message. Rules live in GameManager.gd.
 func _do_band(what: String) -> void:
 	var nm: String = _npc_name()
 	var info: Dictionary = _current_npc.get("info")
@@ -1857,6 +2019,7 @@ func _do_band(what: String) -> void:
 	var nd: Dictionary = _node_services()
 	_show_node({"pages": _fmt_pages([msg]), "expr": expr, "choices": nd["choices"], "menu": nd["menu"]})
 
+## The old fixed topic menu, used only when the ruleset has no social acts.
 func _legacy_hub_choices() -> Array:
 	var c: Array = []
 	if _is_foreign():
@@ -1881,13 +2044,16 @@ func _legacy_hub_choices() -> Array:
 	c.append(_act("Keluar", "close"))
 	return c
 
+## The "Kembali" (back) choice, which pops the menu stack.
 func _back_choice() -> Dictionary:
 	return _go("Kembali", "__back")
 
+## A menu node with an era-dependent prompt ([param p_paleo] / [param p_neo]), [param choices] and title [param menu].
 func _menu_node(p_paleo: String, p_neo: String, choices: Array, menu: String) -> Dictionary:
 	return {"pages": _fmt_pages([str(_pick(p_paleo, p_neo))]), "expr": "netral", "choices": choices, "menu": menu, "menu_only": true}
 
-# ---------------------------------------------------------------- helper data
+# ---- Helper data ----
+## The villager's temperament from their trait words: "fierce", "meek" or "calm" (keys of REACT).
 func _trait_kind() -> String:
 	var tl: String = _npc_trait().to_lower()
 	for k in ["marah", "keras", "galak", "berani", "gagah", "tangguh"]:
@@ -1898,6 +2064,7 @@ func _trait_kind() -> String:
 			return "meek"
 	return "calm"
 
+## First non-null property of the current villager among [param names] (tolerates different NPC scripts), or null.
 func _prop(names: Array) -> Variant:
 	if not is_instance_valid(_current_npc):
 		return null
@@ -1907,6 +2074,7 @@ func _prop(names: Array) -> Variant:
 			return v
 	return null
 
+## Maps free job text (Indonesian/English words like "buru", "kayu") to a legacy job kind: food, wood, stone, guard, craft or "".
 func _job_from_text(txt: String) -> String:
 	var t: String = txt.to_lower()
 	if "buru" in t or "tani" in t or "makan" in t or "food" in t or "gembala" in t:
@@ -1921,6 +2089,7 @@ func _job_from_text(txt: String) -> String:
 		return "craft"
 	return ""
 
+## The legacy job kind of the current villager (from meta "job_id" or a job-like property), or "".
 func _get_job_id() -> String:
 	if not is_instance_valid(_current_npc):
 		return ""
@@ -1930,10 +2099,13 @@ func _get_job_id() -> String:
 	var v: Variant = _prop(["job", "profession", "pekerjaan", "role", "current_job", "occupation"])
 	return _job_from_text(str(v)) if v != null else ""
 
+## Display name of legacy job kind [param jid] in the current era, or [param fallback].
 func _job_name(jid: String, fallback: String) -> String:
 	var jobs: Dictionary = JOBS[_era]
 	return str((jobs[jid] as Dictionary)["name"]) if jobs.has(jid) else fallback
 
+## Gives the villager legacy job/task [param job_id] by calling whichever setter their script has, falling back
+## to setting a property; [param permanent] = a job, else the day's task. Emits a GameManager signal if it exists.
 func _assign_job(job_id: String, permanent: bool) -> void:
 	var npc: Node2D = _current_npc
 	var methods: Array = ["set_job", "change_job", "assign_job", "assign_task"] if permanent else ["assign_task", "set_task", "set_job"]
@@ -1954,6 +2126,8 @@ func _assign_job(job_id: String, permanent: bool) -> void:
 	if GameManager.has_signal(sig):
 		GameManager.emit_signal(sig, npc, job_id)
 
+## Expels the villager from the village: calls their expel method if any, clears recruited, marks them expelled,
+## drops the relationship by 40.
 func _expel_npc() -> void:
 	var npc: Node2D = _current_npc
 	for m in ["expel_from_village", "kick_out", "leave_village", "remove_from_village", "expel"]:
@@ -1967,7 +2141,8 @@ func _expel_npc() -> void:
 	if GameManager.has_signal("npc_expelled"):
 		GameManager.emit_signal("npc_expelled", npc)
 
-# ---------------------------------------------------------------- MENU NODES
+# ---- Menu nodes: each returns {pages, expr, choices, menu, ...} for _show_node ----
+## Casual-talk menu: background, status, dreams, news, ancestor stories.
 func _node_casual() -> Dictionary:
 	var c: Array = [
 		_go("Latar Belakang", "about"),
@@ -1979,6 +2154,7 @@ func _node_casual() -> Dictionary:
 	]
 	return _menu_node("“Mau mengobrol? Duduklah dekat api, kita bicara santai.”", "“Santai saja. Mau bicara soal apa?”", c, "Berbicara Santai")
 
+## Casual-talk menu with someone from a foreign village: village chat, history, customs, threats, a story.
 func _node_fv_casual() -> Dictionary:
 	var c: Array = [
 		_act("Berbincang Keadaan Desa (+4)", "village_chat"),
@@ -1991,6 +2167,7 @@ func _node_fv_casual() -> Dictionary:
 	]
 	return _menu_node("“Kau ingin bertukar kabar? Silakan, tamu.”", "“Mari bercakap-cakap. Apa yang ingin kau tahu?”", c, "Berbicara Santai")
 
+## Village matters menu for a follower: tasks, job changes, duties, reports, advice, praise. Mentions a recent death first.
 func _node_village() -> Dictionary:
 	var c: Array = [
 		_go("Beri Tugas Hari Ini", "task"),
@@ -2007,6 +2184,7 @@ func _node_village() -> Dictionary:
 		return _menu_node("“%s”" % death_line, "“%s”" % death_line, c, "Tentang Desa")
 	return _menu_node("“Urusan suku, ya? Katakan, Kepala Desa.”", "“Soal desa? Aku siap menerima perintahmu.”", c, "Tentang Desa")
 
+## Foreign village menu: barter, alliance talk, knowledge exchange.
 func _node_fv_village() -> Dictionary:
 	var kn: String = str(_pick("Bertukar Pengetahuan: Api & Buru (+6)", "Bertukar Pengetahuan: Benih (+6)"))
 	var c: Array = [
@@ -2050,6 +2228,7 @@ func _node_player_job() -> Dictionary:
 	return {"pages": _fmt_pages([page]), "expr": "netral", "choices": c, "menu": "Pekerjaan"}
 
 
+## Short resource suffixes used in compact button text (_res_icons).
 const RES_ICONS: Dictionary = {"kayu": " kayu", "makanan": " makanan", "batu": " batu"}
 
 
@@ -2069,6 +2248,7 @@ static func _res_list(d: Dictionary) -> String:
 	return ", ".join(parts)
 
 
+## Gift menu: gifts for a villager, or tribute for a foreign village; options are disabled when the stock is short.
 func _node_gift() -> Dictionary:
 	var f: int = _res("makanan")
 	var w: int = _res("kayu")
@@ -2095,6 +2275,7 @@ func _node_gift() -> Dictionary:
 	]
 	return _menu_node("[i]{name} melirik tanganmu, penasaran.[/i] “Kau membawa sesuatu?”", "[i]{name} mengangkat alis, tersenyum.[/i] “Apa itu untukku?”", c, "Memberi Hadiah")
 
+## Menu to give a follower today's task (legacy job kinds) or let them rest.
 func _node_task() -> Dictionary:
 	var c: Array = []
 	for jid in ["food", "wood", "stone", "guard", "craft"]:
@@ -2104,6 +2285,7 @@ func _node_task() -> Dictionary:
 	c.append(_back_choice())
 	return _menu_node("“Tugas apa yang kau berikan untukku hari ini?”", "“Apa yang harus kukerjakan hari ini?”", c, "Beri Tugas Hari Ini")
 
+## Menu to change a follower's permanent legacy job.
 func _node_transfer() -> Dictionary:
 	var cur: String = _get_job_id()
 	var c: Array = []
@@ -2114,6 +2296,7 @@ func _node_transfer() -> Dictionary:
 	var title: String = "Mutasi • Kini: " + _job_name(cur, "belum ada")
 	return _menu_node("“Mau memindahkan tugas tetapku?”", "“Kau ingin aku berganti pekerjaan?”", c, title)
 
+## Menu of village duties a follower can be asked to take on (needs enough relationship).
 func _node_duty() -> Dictionary:
 	var c: Array = []
 	for did in DUTIES.keys():
@@ -2126,6 +2309,7 @@ func _node_duty() -> Dictionary:
 	c.append(_back_choice())
 	return _menu_node("“Kewajiban apa yang kau tetapkan untukku?”", "“Kewajiban desa apa yang harus kupikul?”", c, "Kewajiban Desa")
 
+## The follower's report: their job, duties, the village stores and what is most needed.
 func _node_report() -> Dictionary:
 	var jid: String = _get_job_id()
 	var jname: String = _job_name(jid, "belum ditetapkan")
@@ -2145,6 +2329,7 @@ func _node_report() -> Dictionary:
 	]
 	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("Minta Nasihat / Usul", "advice"), _back_choice()], "menu": "Laporan Kinerja"}
 
+## The villager's status page: name, trait, job, relationship and any health/energy/hunger/mood values they expose.
 func _node_status() -> Dictionary:
 	var jid: String = _get_job_id()
 	var rel: int = _relationship()
@@ -2165,12 +2350,14 @@ func _node_status() -> Dictionary:
 	var p2: String = ("Kondisi: " + ", ".join(lines) + ".") if lines.size() > 0 else _npc_name() + " tampak sehat dan cukup bertenaga hari ini."
 	return {"pages": [p1, p2, _trait_line()], "expr": "netral", "choices": [_go("Latar Belakang", "about"), _back_choice()], "menu": "Status & Kondisi"}
 
+## A random dream and fear of the villager (DREAMS).
 func _node_dream() -> Dictionary:
 	var db: Array = DREAMS[_era]
 	var pair: Array = db[randi() % db.size()]
 	var pages: Array = [str(_pick("[i]{name} menatap api cukup lama sebelum menjawab.[/i]", "[i]{name} menatap cakrawala cukup lama sebelum menjawab.[/i]")), pair[0], pair[1]]
 	return {"pages": _fmt_pages(pages), "expr": "termenung", "choices": [_go("Dengar Yang Lain", "dream"), _back_choice()], "menu": "Impian & Kekhawatiran"}
 
+## Conflict menu: scold, punish, insult, threaten, declare hostility, apologise, expel (different for foreign villages).
 func _node_conflict() -> Dictionary:
 	var apology_ok: bool = _flags.get("conflict", false) == true
 	var c: Array = []
@@ -2196,6 +2383,7 @@ func _node_conflict() -> Dictionary:
 		c.append(_back_choice())
 	return _menu_node("[i]Suasana mendadak menegang.[/i]", "[i]Udara terasa lebih berat.[/i]", c, "Konflik")
 
+## Confirmation page before declaring hostility.
 func _node_confirm_hostile() -> Dictionary:
 	var pages: Array
 	if _is_foreign():
@@ -2204,11 +2392,14 @@ func _node_confirm_hostile() -> Dictionary:
 		pages = ["[i]Kata-kata ini tak mudah ditarik kembali.[/i]", "Menyatakan permusuhan pada {name} akan menghancurkan hubungan kalian. Lanjutkan?"]
 	return {"pages": _fmt_pages(pages), "expr": "cemas", "choices": [_act("Ya, Nyatakan Permusuhan", "conflict|hostile"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
 
+## Confirmation page before expelling a follower.
 func _node_confirm_expel() -> Dictionary:
 	var pages: Array = ["[i]Keputusan ini akan mengubah hidup {name}.[/i]", "{name} akan diusir dari desa dan hubungan akan rusak parah. Yakin?"]
 	return {"pages": _fmt_pages(pages), "expr": "cemas", "choices": [_act("Ya, Usir dari Desa", "expel"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
 
-# ---------------------------------------------------------------- AKSI BERPARAMETER
+# ---- Parameterised actions: each returns {msg, expr} for the result page ----
+## Gives [param amt] of [param res_key] to the villager (through their interact_gift if present, else a plain
+## transfer from the player's stock and a small relationship gain). Returns {msg, expr}.
 func _do_gift(res_key: String, amt: int) -> Dictionary:
 	if _res(res_key) < amt:
 		return {"msg": ["Stok %s tidak cukup untuk hadiah ini." % res_key], "expr": "ragu"}
@@ -2228,10 +2419,12 @@ func _do_gift(res_key: String, amt: int) -> Dictionary:
 		txt = "{name} menerima pemberianmu."
 	return {"msg": _fmt_pages([txt]), "expr": _gift_face(r.get("ok", false) == true, amt, rel_before)}
 
-## Face on receiving a gift: surprise from someone who expected nothing from the player
-## (suspicious) or at a large gift, shyness from a close friend, else a smile.
+## Gift size from which the receiver is surprised.
 const GIFT_LARGE: int = 10
+## Relationship from which a close friend is shy when given a gift.
 const GIFT_SHY_FROM: int = 70
+## Face on receiving a gift: surprise from someone who expected nothing from the player (suspicious) or at a large
+## gift, shyness from a close friend, doubt when the gift failed, else a smile.
 func _gift_face(ok: bool, amt: int, rel_before: int) -> String:
 	if not ok:
 		return "ragu"
@@ -2241,6 +2434,7 @@ func _gift_face(ok: bool, amt: int, rel_before: int) -> String:
 		return "malu"
 	return "senang"
 
+## Pays tribute of [param amt] [param res_key] to the foreign village and raises its relation by [param gain].
 func _do_tribute(res_key: String, amt: int, gain: int) -> Dictionary:
 	GameManager.spend_resource(res_key, amt)
 	GameManager.resources_changed.emit()
@@ -2251,6 +2445,7 @@ func _do_tribute(res_key: String, amt: int, gain: int) -> Dictionary:
 	return {"msg": ["[i]Upeti diletakkan di hadapan utusan desa.[/i]",
 		"Desa %s menyambut baik upetimu! Hubungan antar desa kini %d/100 (%s)." % [_village_name(), new_rel, st]], "expr": "senang"}
 
+## Gives the villager task [param tid] ("rest" gives a day off, +1 relationship). Reply depends on temperament.
 func _do_task(tid: String) -> Dictionary:
 	if tid == "rest":
 		_flags["rest"] = true
@@ -2265,6 +2460,7 @@ func _do_task(tid: String) -> Dictionary:
 	}
 	return {"msg": _fmt_pages(["[i]{name} mengangguk mantap.[/i]", "“Hari ini aku bertugas sebagai [b]%s[/b]: %s.”" % [j["name"], j["desc"]], str(tones[_trait_kind()])]), "expr": "senang"}
 
+## Gives the villager the permanent legacy job [param jid]; they like it less when the relationship is below 30.
 func _do_job(jid: String) -> Dictionary:
 	var j: Dictionary = (JOBS[_era] as Dictionary)[jid]
 	var rel: int = _relationship()
@@ -2275,6 +2471,7 @@ func _do_job(jid: String) -> Dictionary:
 	_change_rel(-2, false)
 	return {"msg": _fmt_pages(["[i]{name} mengerutkan dahi.[/i]", "“Pindah lagi...? Baiklah, aku jadi [b]%s[/b]. Tapi lain kali tanyakan pendapatku dulu.”" % j["name"]]), "expr": "ragu"}
 
+## Asks the villager to take duty [param did]; accepted when the relationship reaches the duty's min_rel.
 func _do_duty(did: String) -> Dictionary:
 	_flags["duty_asked_" + did] = true
 	var d: Dictionary = DUTIES[did]
@@ -2285,6 +2482,8 @@ func _do_duty(did: String) -> Dictionary:
 		return {"msg": _fmt_pages(["[i]{name} mengangguk tanpa membantah.[/i]", "“Baik, Kepala Desa. Mulai sekarang aku akan %s.”" % info["desc"]]), "expr": "senang"}
 	return {"msg": _fmt_pages(["[i]{name} bergeming.[/i]", "“Untuk %s... aku belum cukup percaya. Beri aku waktu, dan tunjukkan dulu kepedulianmu.”" % info["desc"]]), "expr": "ragu"}
 
+## Carries out conflict action [param kind] (demand, insult, hostile, apology, scold, punish, threat): changes
+## relations (village or personal) and returns the reaction {msg, expr}.
 func _do_conflict(kind: String) -> Dictionary:
 	var vm: Node = _vmgr()
 	var vid: String = _village_id()
@@ -2326,11 +2525,15 @@ func _do_conflict(kind: String) -> Dictionary:
 			expr = "netral"
 	return {"msg": _fmt_pages(msg), "expr": expr}
 
+## Expels the villager and shows the farewell lines.
 func _expel_flow() -> void:
 	_expel_npc()
 	var pages: Array = _pick(EXPEL["paleolitikum"], EXPEL["neolitikum"])
 	_show_node({"pages": _fmt_pages(pages), "expr": "berduka", "choices": [_act("Tinggalkan Percakapan", "close")], "menu": ""})
 
+## The menu node for [param id]: a Dictionary {pages, expr, choices, menu, menu_only?, rel_delta?, once?}.
+## Most ids call a _node_* function; the others (hub, news*, work, lore*, advice, about, fv_*) are built inline below.
+## To add a new topic: add a case here and a _go(label, id) choice in one of the menus.
 func _get_node(id: String) -> Dictionary:
 	var f: int = _res("makanan")
 	var w: int = _res("kayu")
@@ -2358,7 +2561,7 @@ func _get_node(id: String) -> Dictionary:
 			var lines: Array = HUB_PROMPTS[_era]
 			return {"pages": _fmt_pages([lines[randi() % lines.size()]]), "expr": "netral", "choices": _hub_choices(), "menu": "Pilih Percakapan", "menu_only": true}
 
-		# ------------------------------ KABAR ------------------------------
+		# ---- News ----
 		"news":
 			var q: String = str(_pick("[i]{name} mengangguk, memberi isyarat agar kau bertanya.[/i]", "[i]{name} menepuk debu dari tangan dan menoleh padamu.[/i]"))
 			return {"pages": _fmt_pages([q, str(_pick("“Kabar tentang apa yang ingin kau dengar?”", "“Kabar apa yang kau cari?”"))]), "expr": "netral",
@@ -2399,7 +2602,7 @@ func _get_node(id: String) -> Dictionary:
 			return {"pages": _fmt_pages(pages), "expr": "netral",
 				"choices": [_go("Soal Persediaan Makanan", "news_food"), _go("Soal Keamanan & Kayu", "news_safe"), _back_choice()]}
 
-		# ----------------------------- PEKERJAAN ---------------------------
+		# ---- Work ----
 		"work":
 			var need: String = "food" if f < 15 else ("wood" if w < 15 else "none")
 			var txt: Dictionary = {
@@ -2421,7 +2624,7 @@ func _get_node(id: String) -> Dictionary:
 					_act("Suruh Beristirahat Sejenak (+1 relasi)", "work_rest", not _flags.get("rest", false), "Hanya sekali per percakapan"),
 					_back_choice()]}
 
-		# ------------------------------ KISAH ------------------------------
+		# ---- Ancestor stories ----
 		"lore", "lore_next":
 			var db: Array = LORE[_era]
 			var pick: int = randi() % db.size()
@@ -2438,7 +2641,7 @@ func _get_node(id: String) -> Dictionary:
 				"rel_delta": 2, "once": "lore_bonus",
 				"choices": [_go("Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
 
-		# ------------------------------ NASIHAT ----------------------------
+		# ---- Advice ----
 		"advice":
 			var pages2: Array
 			if w < 10:
@@ -2456,7 +2659,7 @@ func _get_node(id: String) -> Dictionary:
 			return {"pages": _fmt_pages(pages2), "expr": "bangga",
 				"choices": [_go("Dengar Kisah Leluhur", "lore"), _back_choice()]}
 
-		# ---------------------------- ORANG ASING --------------------------
+		# ---- Getting to know someone ----
 		"about":
 			var back_story: String = str(_pick(
 				"“Aku lahir saat salju terakhir mencair. Sukuku terpecah oleh kawanan serigala. Sejak itu aku berkelana, mencari api yang tak akan padam.”",
@@ -2467,7 +2670,7 @@ func _get_node(id: String) -> Dictionary:
 			ch.append(_back_choice())
 			return {"pages": _fmt_pages(["[i]{name} berpikir sejenak, memilih kata-kata.[/i]", _trait_line(), back_story]), "expr": "termenung", "choices": ch}
 
-		# ----------------------------- DESA ASING --------------------------
+		# ---- Foreign village talk ----
 		"fv_about":
 			return {"pages": _fmt_pages([str(_pick("“Apa yang ingin kau ketahui tentang Desa {village}? Tanyakan, tapi hati-hati dengan kata-katamu.”", "“Silakan tanya soal Desa {village}. Kami tak punya banyak rahasia—kecuali jumlah isi lumbung.”"))]), "expr": "netral",
 				"choices": [_go("Sejarah Desa", "fv_history"), _go("Adat & Kebiasaan", "fv_customs"), _go("Ancaman di Sekitar", "fv_threat"), _back_choice()]}
@@ -2515,6 +2718,9 @@ func _get_node(id: String) -> Dictionary:
 	return {"pages": ["..."], "expr": "netral", "choices": [_back_choice()]}
 
 # ------------------------------------------------------------------------------
+## Shows menu node [param node]: sets pages, choices, menu title and expression, refreshes the header, plays the
+## portrait pop and starts typing page 0. A "menu_only" node presents its choices at once. [param node] may carry
+## rel_delta (relationship change) with an optional "once" flag name.
 func _show_node(node: Dictionary) -> void:
 	_pages = node.get("pages", ["..."])
 	_page_idx = 0
@@ -2529,6 +2735,7 @@ func _show_node(node: Dictionary) -> void:
 	if node.get("menu_only", false) == true:
 		_present_choices()
 
+## Applies a node's relationship change (rel_delta), once per conversation when it has a "once" flag.
 func _apply_node_effects(node: Dictionary) -> void:
 	var d: int = int(node.get("rel_delta", 0))
 	if d == 0:
@@ -2540,6 +2747,8 @@ func _apply_node_effects(node: Dictionary) -> void:
 		_flags[once] = true
 	_change_rel(d)
 
+## Changes the relationship by [param d]: the village relation for a foreigner (VillageDiplomacyManager), else the
+## villager's own. With [param show] a floating +/- number appears.
 func _change_rel(d: int, show: bool = true) -> void:
 	if not is_instance_valid(_current_npc):
 		return
@@ -2554,18 +2763,21 @@ func _change_rel(d: int, show: bool = true) -> void:
 	if show:
 		_show_rel_delta(after - before)
 
+## Floating number for a relationship change [param delta] (pink for gains, red for losses).
 func _show_rel_delta(delta: int) -> void:
 	if delta > 0:
 		_spawn_float("+%d" % delta, Color("#fda4af"))
 	elif delta < 0:
 		_spawn_float("%d" % delta, Color("#f87171"))
 
+## Shows page [param i] and starts typing it; the hint line says how to advance or, on the last page, choose.
 func _show_page(i: int) -> void:
 	_page_idx = i
 	var is_last: bool = (i >= _pages.size() - 1)
 	_hint_lbl.text = ("[Klik / Spasi] Lanjut" if not is_last else "[↑↓] Pilih  •  [Enter] Konfirmasi  •  [1-9] Pintasan  •  [Esc] Tutup")
 	_start_typewriter(str(_pages[i]))
 
+## Starts revealing [param text_str] letter by letter.
 func _start_typewriter(text_str: String) -> void:
 	_dialogue_text.text = text_str
 	_dialogue_text.visible_characters = 0
@@ -2575,15 +2787,18 @@ func _start_typewriter(text_str: String) -> void:
 	_pause_t = 0.0
 	_is_typing = true
 
+## Reveals the whole page at once and runs the end-of-typing step.
 func _finish_typing() -> void:
 	_dialogue_text.visible_characters = -1
 	_is_typing = false
 	_on_typing_finished()
 
+## After the last page has been typed, shows the choices.
 func _on_typing_finished() -> void:
 	if _page_idx >= _pages.size() - 1 and _choice_buttons.is_empty():
 		_present_choices()
 
+## Click/Space: finishes typing the page, or goes to the next page.
 func _advance() -> void:
 	if _is_typing:
 		_finish_typing()
@@ -2592,8 +2807,9 @@ func _advance() -> void:
 		_show_page(_page_idx + 1)
 
 # ------------------------------------------------------------------------------
-# PILIHAN
+# CHOICES
 # ------------------------------------------------------------------------------
+## Removes all choice buttons (the menu title label is kept).
 func _clear_choices() -> void:
 	for child in _choices_vbox.get_children():
 		if child == _menu_title:
@@ -2602,6 +2818,8 @@ func _clear_choices() -> void:
 	_choice_buttons.clear()
 	_menu_title.visible = false
 
+## Builds a button for each pending choice with a staggered fade-in, highlights the first enabled one, and ignores
+## input for 250 ms so a click on the last page does not pick a choice.
 func _present_choices() -> void:
 	_clear_choices()
 	var list: Array = _pending_choices.duplicate()
@@ -2637,6 +2855,7 @@ func _present_choices() -> void:
 	_choice_ready_ms = Time.get_ticks_msec() + 250
 	_refresh_choice_highlights()
 
+## One styled choice button ([param label_txt], [param is_enabled], 0-based [param idx]) in the current era's look.
 func _create_choice_button(label_txt: String, is_enabled: bool, idx: int) -> Button:
 	var btn := Button.new()
 	btn.set_meta("label", label_txt)
@@ -2689,6 +2908,7 @@ func _create_choice_button(label_txt: String, is_enabled: bool, idx: int) -> But
 	btn.add_theme_color_override("font_disabled_color", Color("#8b8f98"))
 	return btn
 
+## Marks the keyboard/mouse-selected choice with an arrow and the hover style.
 func _refresh_choice_highlights() -> void:
 	for i in range(_choice_buttons.size()):
 		var btn: Button = _choice_buttons[i]
@@ -2699,8 +2919,9 @@ func _refresh_choice_highlights() -> void:
 		btn.text = "%s%d  %s" % ["▶ " if sel else "   ", i + 1, str(btn.get_meta("label"))]
 
 # ------------------------------------------------------------------------------
-# AKSI
+# ACTIONS
 # ------------------------------------------------------------------------------
+## A choice button was pressed: "goto" choices change menu node, others run their action string.
 func _on_choice_pressed(ch: Dictionary) -> void:
 	if _closing:
 		return
@@ -2710,12 +2931,14 @@ func _on_choice_pressed(ch: Dictionary) -> void:
 		return
 	_run_action(str(ch.get("action", "")))
 
+## True when menu nodes [param a] and [param b] belong to the same NAV_FAMILIES group.
 func _in_same_family(a: String, b: String) -> bool:
 	for fam in NAV_FAMILIES:
 		if a in fam and b in fam:
 			return true
 	return false
 
+## Goes to menu node [param target] ("__back" pops the stack, "hub" clears it) and shows it.
 func _navigate(target: String) -> void:
 	if target == "__back":
 		target = str(_nav_stack.pop_back()) if not _nav_stack.is_empty() else "hub"
@@ -2726,6 +2949,8 @@ func _navigate(target: String) -> void:
 	_current_node_id = "lore" if target == "lore_next" else target
 	_show_node(_get_node(target))
 
+## Shows the result [param msg_pages] of an action, then the choices of the menu it came from (confirm pages
+## fall back to the conflict menu).
 func _show_result(msg_pages: Array, expr: String) -> void:
 	var nid: String = _current_node_id
 	if nid == "confirm_hostile" or nid == "confirm_expel":
@@ -2736,6 +2961,9 @@ func _show_result(msg_pages: Array, expr: String) -> void:
 	var nd: Dictionary = _get_node(nid)
 	_show_node({"pages": msg_pages, "expr": expr, "choices": nd.get("choices", []), "menu": nd.get("menu", "")})
 
+## Runs action string [param action] ("name" or "name|arg|arg"): social acts, band orders, tone switch, expel,
+## village trade/chat/knowledge/alliance, player jobs, recruit, praise, and the parameterised _do_* actions.
+## Shows the result with the relationship change.
 func _run_action(action: String) -> void:
 	if not is_instance_valid(_current_npc):
 		close_dialogue()
@@ -2851,7 +3079,7 @@ func _run_action(action: String) -> void:
 	_show_result(msg, expr)
 
 # ==============================================================================
-# PROSES PER FRAME
+# PER-FRAME PROCESSING
 # ==============================================================================
 ## Pick the frame to show: a blink while the eyes are closed, else the mouth frame for the
 ## letter being typed, else the expression's still face. Only frames already built are
@@ -2898,6 +3126,8 @@ func _update_portrait_frame(delta: float) -> void:
 	_frame_key = want
 	_portrait_rect.texture = tex
 
+## Per frame while the overlay is visible: animates the portrait (breathing, talking bounce, blinks), flickers the
+## glow, redraws the decorations, bobs the "next page" marker and runs the typewriter with punctuation pauses and blips.
 func _process(delta: float) -> void:
 	if not _root.visible:
 		return
@@ -2905,7 +3135,7 @@ func _process(delta: float) -> void:
 	_anim_time += delta
 	var t: float = _anim_time
 
-	# Potret: napas, bicara, goyang
+	# Portrait: breathe, talk, sway
 	_talk = lerpf(_talk, 1.0 if _is_typing else 0.0, minf(1.0, delta * 8.0))
 	_update_portrait_frame(delta)
 	_portrait_rect.pivot_offset = Vector2(_portrait_rect.size.x * 0.5, _portrait_rect.size.y)
@@ -2914,7 +3144,7 @@ func _process(delta: float) -> void:
 	_portrait_rect.position.y = -absf(sin(t * 14.0)) * 2.2 * _talk + sin(t * 2.6) * 1.5
 	_portrait_rect.rotation = sin(t * 1.3) * 0.004 + sin(t * 11.0) * 0.006 * _talk
 
-	# Cahaya: api berkedip (paleo) / matahari bernapas (neo)
+	# Light: flickering fire (paleo) or breathing sun (neo)
 	var flick: float
 	if _era == ERA_PALEO:
 		flick = 0.78 + 0.14 * sin(t * 7.3) + 0.08 * sin(t * 13.1 + 1.3) + 0.05 * sin(t * 23.7)
@@ -2925,13 +3155,13 @@ func _process(delta: float) -> void:
 	if _box_style:
 		_box_style.shadow_size = int(10.0 + 5.0 * flick)
 
-	# Dekorasi digambar ulang tiap frame (animasi)
+	# Decorations are redrawn every frame (they animate)
 	_scene_deco.queue_redraw()
 	_portrait_deco.queue_redraw()
 	_deco_back.queue_redraw()
 	_deco_front.queue_redraw()
 
-	# Indikator lanjut
+	# "More pages" indicator
 	var more: bool = (not _is_typing) and (_page_idx < _pages.size() - 1)
 	_next_indicator.visible = more
 	if more:
@@ -2939,7 +3169,7 @@ func _process(delta: float) -> void:
 		_next_indicator.offset_top = -52.0 + bob
 		_next_indicator.offset_bottom = -30.0 + bob
 
-	# Typewriter dengan jeda tanda baca + blip
+	# Typewriter: pauses after punctuation, a blip every second letter
 	if _is_typing:
 		if _pause_t > 0.0:
 			_pause_t -= delta
@@ -2968,11 +3198,13 @@ func _process(delta: float) -> void:
 # ==============================================================================
 # INPUT
 # ==============================================================================
+## A left click on the dialogue card advances the text.
 func _on_dialogue_box_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_advance()
 		get_viewport().set_input_as_handled()
 
+## Presses the highlighted choice (ignored in the first 250 ms after the choices appear).
 func _activate_selected() -> void:
 	if Time.get_ticks_msec() < _choice_ready_ms:
 		return
@@ -2981,6 +3213,8 @@ func _activate_selected() -> void:
 		if is_instance_valid(btn) and not btn.disabled:
 			btn.pressed.emit()
 
+## Keyboard control while open: Esc closes, Up/W and Down/S move the highlight, Space/Enter/E advance or confirm,
+## 1-9 pick a choice directly (once the text is fully shown).
 func _input(event: InputEvent) -> void:
 	if not _root.visible or _closing:
 		return

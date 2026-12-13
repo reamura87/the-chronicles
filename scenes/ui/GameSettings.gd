@@ -2,8 +2,17 @@ class_name GameSettings
 extends RefCounted
 ## The player's settings (music and sound volume, mute, full screen), kept in
 ## user://settings.cfg so they last between sessions.
+##
+## Runs as: static helper class, never instanced (all functions are static).
+## Uses: AudioManager (bgm/sfx volume and mute), DisplayServer (window mode).
+## Used by: MainMenu.gd (applies saved settings at startup, reads/writes them from the settings panel).
+## Add here: new persisted player options (add a key to DEFAULTS and handle it in apply()).
+## Not here: the settings panel UI -> MainMenu.gd; audio playback itself -> AudioManager.gd.
 
+## Where the settings file lives (per-user data folder).
 const PATH: String = "user://settings.cfg"
+## Default value for every setting key; also the list of keys that get saved.
+## music/sfx are 0..1 volumes, muted and fullscreen are flags.
 const DEFAULTS: Dictionary = {"music": 0.28, "sfx": 1.0, "muted": false, "fullscreen": false}
 
 

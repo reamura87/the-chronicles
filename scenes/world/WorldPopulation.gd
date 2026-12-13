@@ -12,9 +12,22 @@ extends RefCounted
 ##
 ## Characters keep their look in the in-memory form the renderers read (positions and
 ## recipes, see Rulesets.LOOK_KEYS); to_dict() writes it by id, as the world file does.
+##
+## Runs as: RefCounted object built once per new world (`build`) or restored from a save (`from_dict`); GameManager.gd
+##          keeps it as `GameManager.population`. Never a node.
+## Uses: Rulesets.gd (cultures, races, name picking, look <-> id conversion), CultureMap.gd (which culture and
+##       religion a village site gets, world-file entries).
+## Used by: GameManager.gd (owns and saves it), WorldFile.gd (world-file layout), VillageDiplomacyManager.gd,
+##          NPCDialogueUI.gd, hud.gd, NpcInfoCard.gd, VillageAlmanac.gd, PlayerAffection.gd, VillagerNPC.gd,
+##          WorldEnvironment.gd (reading villages, chiefs, families, kin to the player).
+## Add here: anything about who exists at world start: village records, chiefs, families, dynasties, ages,
+##           how looks are inherited, kin relations to the player.
+## Not here: villagers' live behaviour and spawning -> VillagerNPC.gd / WorldEnvironment.gd; culture and
+##           religion rules -> CultureMap.gd and data/ (Rulesets.gd); dynasty traits over time -> design/dynasty-traits-eras.md.
 
 ## Age range of a village chief when the world begins.
 const CHIEF_AGE_MIN: int = 22
+## Oldest age of a chief at world start (see [constant CHIEF_AGE_MIN]).
 const CHIEF_AGE_MAX: int = 55
 ## Chance a chief old enough has a spouse.
 const SPOUSE_CHANCE: float = 0.85
@@ -25,11 +38,13 @@ const PARENT_AGE_MIN: int = 16
 ## Engine constant (CANON.md §4): no culture, scenario or mod changes it. Only people this
 ## old stand in the world as villagers, so no child is ever there to be struck.
 const ADULT_AGE: int = 18
-## Age range of a father and a mother when the chief was born.
+## Age range of a father when the chief was born (years): x = min, y = max.
 const FATHER_AGE_AT_BIRTH: Vector2i = Vector2i(18, 38)
+## Age range of a mother when the chief was born (years): x = min, y = max.
 const MOTHER_AGE_AT_BIRTH: Vector2i = Vector2i(16, 34)
 ## A parent of this age or younger is alive; from here to OLD_AGE the chance falls to 0.
 const SURE_ALIVE_AGE: int = 45
+## Age at and above which a parent is surely dead.
 const OLD_AGE: int = 75
 ## Residents of a village besides the chief's family, when the world begins.
 const RESIDENTS: Vector2i = Vector2i(4, 12)
@@ -40,28 +55,39 @@ const SKIN_DRIFT_CHANCE: float = 0.2
 ## The player's brothers and sisters: 0..SIBLINGS_MAX, born up to SIBLING_SPREAD years
 ## before or after the player, while the mother was MOTHER_AGE_AT_BIRTH old.
 const SIBLINGS_MAX: int = 3
+## Largest age gap in years between the player and a sibling.
 const SIBLING_SPREAD: int = 10
 
+## The world seed this population was built for; every random draw derives from it.
 var world_seed: int = 0
-## World entries: {"cul_0001": {"def", "name", "forgotten"}}; {"rel_0001": {"def", "name"}}.
+## World culture entries: {"cul_0001": {"def", "name", "forgotten"}} (see CultureMap.world_entries).
 var cultures: Dictionary = {}
+## World religion entries by world id: {"rel_0001": {"def", "name"}}.
 var religions: Dictionary = {}
-## {"dyn_0001": {"id", "name", "founder", "head", "culture"}}
+## Dynasties by id: {"dyn_0001": {"id", "name", "founder", "head", "culture"}}
 var dynasties: Dictionary = {}
 ## {"vil_0001": {"id", "name", "region", "tile", "pos", "biome", "culture", "religion",
 ##  "culture_def", "religion_def", "race", "chief", "people", "tier", "status", "founded"}}
+## ([member villages] is keyed by village id; "people" counts residents besides the chief's family.)
 var villages: Dictionary = {}
 ## {"chr_000001": {"id", "name", "gender", "born", "died", "race", "culture", "religion",
 ##  "dynasty", "village", "father", "mother", "spouse", "children", "look", "role"}}
+## (Keyed by character id: chiefs, their families, the player and their kin.)
 var characters: Dictionary = {}
-## The player's character and home village ids.
+## Id of the player's character.
 var player_character: String = ""
+## Id of the player's home village.
 var home_village: String = ""
 
+## Village id by centre tile, for [method village_at_tile].
 var _by_tile: Dictionary = {}
+## Culture lookup for the world seed; decides each village's culture and religion.
 var _culture_map: CultureMap
+## Last used village number (ids count up from vil_0001).
 var _next_village: int = 0
+## Last used character number (ids count up from chr_000001).
 var _next_character: int = 0
+## Last used dynasty number (ids count up from dyn_0001).
 var _next_dynasty: int = 0
 
 
@@ -343,9 +369,13 @@ func kin_role(id: String) -> String:
 	return ""
 
 
+## Creates a village at [param site] (see [method build]) with its chief, the chief's parents, spouse and children.
+## Draws only from an rng keyed on the site's region, so the result is the same on every run. Returns the village record.
 func _add_village(site: Dictionary) -> Dictionary:
+	# deterministic rng keyed on the region of this site
 	var rng := _rng("village:%d:%d" % [site["region"].x, site["region"].y])
 	var v: Dictionary = _new_village(site, rng)
+	# -> Rulesets.gd: culture and race data of this village
 	var culture: Dictionary = Rulesets.culture(str(v["culture_def"]))
 	var race: Dictionary = Rulesets.race(str(v["race"]))
 
@@ -438,6 +468,7 @@ static func village_name(culture: Dictionary, rng: RandomNumberGenerator) -> Str
 	return pre + suf if suf == suf.to_lower() else "%s %s" % [pre, suf]
 
 
+## Creates and registers a character named [param nm] born in year [param born] (negative = before world start) living in village [param v]; race, culture and religion come from the village. Returns the record.
 func _new_character(nm: String, gender: String, born: int, v: Dictionary, look: Dictionary) -> Dictionary:
 	_next_character += 1
 	var id: String = "chr_%06d" % _next_character
@@ -455,6 +486,7 @@ func _new_character(nm: String, gender: String, born: int, v: Dictionary, look: 
 	return c
 
 
+## Creates a dynasty named after [param founder] in village [param v]'s culture. Returns its id.
 func _new_dynasty(founder: Dictionary, v: Dictionary) -> String:
 	_next_dynasty += 1
 	var id: String = "dyn_%04d" % _next_dynasty
@@ -463,11 +495,13 @@ func _new_dynasty(founder: Dictionary, v: Dictionary) -> String:
 	return id
 
 
+## Marries [param a] and [param b] (sets each other's spouse id).
 func _marry(a: Dictionary, b: Dictionary) -> void:
 	a["spouse"] = b["id"]
 	b["spouse"] = a["id"]
 
 
+## Records [param kid] as the child of [param father] and [param mother] (both sides).
 func _add_child(father: Dictionary, mother: Dictionary, kid: Dictionary) -> void:
 	kid["father"] = father["id"]
 	kid["mother"] = mother["id"]
@@ -548,10 +582,12 @@ static func _hairs_for_age(race: Dictionary, age: int) -> Array[int]:
 	return out
 
 
+## A personal name for someone of [param culture] and [param race]; [param female] picks the gender pool. -> Rulesets.person_name.
 static func _pick_name(culture: Dictionary, race: Dictionary, female: bool, rng: RandomNumberGenerator) -> String:
 	return Rulesets.person_name(culture, race, female, rng)
 
 
+## A random generator seeded from the world seed and [param key], so each purpose gets its own repeatable stream.
 func _rng(key: String) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("population:%d:%s" % [world_seed, key])

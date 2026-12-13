@@ -1,15 +1,41 @@
 extends Node
 
+## Global game state and rules hub: the player's session data (name, world, era, health, chief line,
+## band, settlement), the village stock and personal bag, buildings and eras, saving/loading, jobs,
+## markets, houses, statues, villages and affection helpers.
+##
+## Runs as: autoload "GameManager" (project.godot), after Rulesets and TimeManager.
+## Uses: Rulesets (content data), TimeManager (calendar, ages; connected in _ready),
+##       SurvivalTechSystem (tech gates, damage reduction, reset), WorldFile (save format),
+##       WorldPopulation, JobBoard, VillagerBonds, PlayerAffection (state objects kept here),
+##       UniqueResources (unique resource ids).
+## Used by: almost every scene script: HUD and menus (resources, saves), Chief.gd (health, bag),
+##          NPC/village scripts (jobs, houses, markets, affection), the world scenes (spawn, chunks).
+## Add here: new global player/session state, economy rules (stock, bag, costs), save/load fields,
+##           and rules queried from many places (markets, jobs, houses, villages).
+## Not here: content data (ruleset json via Rulesets.gd); tech/crafting (survival_tech_system.gd);
+##           the calendar (TimeManager.gd); how a villager walks or talks (scenes/world NPC scripts,
+##           NPCDialogueUI.gd); drawing anything.
+
+## Emitted when the village stock or the bag changed (HUD refreshes its resource chips).
 signal resources_changed
 ## The player's band settled down: [param pos] is the village centre, [param name] its name.
 signal settlement_founded(pos: Vector2, name: String)
+## Emitted after the era index changed (upgrade or debug jump).
 signal era_upgraded
+## Emitted after the timed autosave succeeded; [param message] is shown to the player.
 signal autosave_triggered(message: String)
+## Emitted when the player's health changes.
 signal health_changed(current_hp: int, max_hp: int)
+## Emitted when the player's health reaches 0 (the chief fell).
 signal player_died
+## Emitted after the player was brought back at the respawn position.
 signal player_respawned
+## Emitted when the player claims or loses a home tent; [param pos] is its world position (px).
 signal home_tent_changed(has_home: bool, pos: Vector2)
+## Emitted when the set of villagers or their data changed (recruited, born, died).
 signal villagers_changed
+## Emitted when the player asks to talk to [param npc_node] (NPCDialogueUI opens the conversation).
 signal npc_interaction_requested(npc_node: Node)
 ## Emitted when a conversation must end by itself (story-010): the player took damage
 ## ([param npc_node] = null, ends any conversation) or the villager being talked to was
@@ -28,47 +54,65 @@ signal job_changed
 ## A line about the player's job for the HUD to show (pay, a missed quota, dismissal).
 signal job_notice(message: String)
 
+## Saved profile of every villager (appearance, name, job, bag...) as Dictionaries; the live NPC nodes read and write these.
 var villagers_data: Array[Dictionary] = []
 ## Story 011: bonds between villagers (by npc_id) and recent deaths the others talk about,
 ## each {"name", "cause", "day"} where day is TimeManager's absolute day count.
 var villager_bonds: VillagerBonds = VillagerBonds.new()
 ## How much each person likes the player, and who holds a grudge (social-ladder.md piece 3).
 var affection: PlayerAffection = PlayerAffection.new()
+## Recent villager deaths the others talk about, each {"name", "cause", "day"} (see villager_bonds above).
 var recent_deaths: Array[Dictionary] = []
+## Counter used to give each newly generated villager a unique id.
 var _npc_spawn_counter: int = 0
 
+## The player's maximum health.
 var max_health: int = 100
+## The player's current health, 0..max_health.
 var health: int = 100
+## True while the chief is dead (TimeManager stops the calendar, the death screen shows).
 var is_dead: bool = false
 
 ## The chief's line (story 003). Birth date as {"day","month","year"}, the age the chief dies of
 ## old age (drawn from TimeManager.LIFESPAN_MIN..MAX), how many chiefs have led (1 = the first),
 ## the heir waiting to take over ({} until one is needed) and how the last chief died.
+## Birth date of the current chief as {"day","month","year"} (TimeManager.age_of turns it into an age).
 var chief_birth: Dictionary = {}
+## Age (years) at which the current chief dies of old age.
 var chief_death_age: int = 0
+## Number of chiefs so far (1 = the first).
 var chief_generation: int = 1
+## The heir waiting to take over ({} until needed); see ensure_heir().
 var heir: Dictionary = {}
+## How the last chief died ("usia_tua" old age, "tempur" fighting).
 var last_death_cause: String = ""
 
+## True when the player has claimed a home tent (it becomes the respawn point).
 var has_home_tent: bool = false
+## World position (px) of the claimed home tent.
 var home_tent_pos: Vector2 = Vector2.ZERO
 
 ## The player starts as the leader of a wandering band: recruited people follow them. Once
 ## they find good land they may found a village there (found_village), and the band settles.
 var settled: bool = false
+## World position (px) of the village centre once settled.
 var settlement_pos: Vector2 = Vector2.ZERO
+## Name of the player's village once settled.
 var settlement_name: String = ""
 
+## Defaults of rules.json "settlement": followers needed to found a village, reach of houses (px),
+## band follow speed (px/s), follow gap (px) and catch-up distance (px).
 const SETTLEMENT_DEFAULTS: Dictionary = {"min_followers": 4, "house_reach": 520.0,
 	"follow_speed": 152.0, "follow_gap": 46.0, "catch_up": 1100.0}
 
-# Versi generator dunia. Save lama (versi < 2) berasal dari dunia tak terbatas lama:
-# era & resource dipertahankan, tetapi dunia dibuat ulang dengan titik awal baru.
+## World generator version stored in saves. Saves older than 2 came from the old endless world:
+## era and resources are kept, but the world is rebuilt with a new start point.
 const WORLD_GEN_VERSION: int = 3
 
-# Titik awal pemain (acak tiap dunia baru) = lokasi Desa Utama & titik respawn bila belum klaim tenda.
+## Where the player starts (random per new world) = the main village and the respawn point until a home tent is claimed.
 var spawn_pos: Vector2 = Vector2.ZERO
-var spawn_pending: bool = true   # true = WorldManager akan memilih titik awal acak
+## True until WorldManager picks the random start point after the world map is built.
+var spawn_pending: bool = true
 ## Everyone who exists in this world (villages, chiefs, families, dynasties); built by the
 ## world scene once the start is known (WorldEnvironment._build_population).
 var population: WorldPopulation = null
@@ -80,46 +124,57 @@ var job: JobBoard = JobBoard.new()
 ## Fractions of extra yield from job skill, per resource, carried until they make a whole one.
 var _skill_yield_carry: Dictionary = {}
 
+## Folder of save files.
 const SAVE_DIR: String = "user://saves/"
 ## Saves are world files (readable JSON, scenes/world/WorldFile.gd). Saves from before
 ## that are .dat files; they still load, and the next save of that slot writes JSON.
 const AUTOSAVE_PATH: String = "user://saves/autosave.json"
+## Path of the old-format (.dat) autosave; still loaded while no JSON autosave exists.
 const AUTOSAVE_PATH_OLD: String = "user://saves/autosave.dat"
 ## Start with `godot --path . -- --debug-world` to have the world file written to
 ## user://debug/<world>/world.json on every save and every DEBUG_WORLD_INTERVAL seconds.
 const DEBUG_WORLD_INTERVAL: float = 30.0
-const AUTOSAVE_INTERVAL: float = 300.0 # 5 menit (300 detik) waktu bermain aktif
+## Seconds of active play between autosaves (5 minutes).
+const AUTOSAVE_INTERVAL: float = 300.0
 
 ## Era names, upgrade costs and buildings come from the active ruleset (rules.json).
 var era_names: Array[String] = _rule_era_names()
 
-# Biaya resource naik zaman. Syarat TEKNOLOGI dicek oleh SurvivalTechSystem.
+## Resource cost to leave each era (index = current era), from rules.json. The tech gate is checked by SurvivalTechSystem.
 var era_upgrade_costs: Array[Dictionary] = _rule_era_costs()
 
-# Jalur budaya (story 002): "logam" = jalan baku dengan resource unik, "lokal" = jalan bahan lokal.
+## Cultural path id (story 002): the standard road to the next era (needs a unique resource).
 const PATH_LOGAM: String = "logam"
+## Cultural path id: the local-material road to the next era (no unique resource).
 const PATH_LOKAL: String = "lokal"
 
-# Biaya alternatif naik zaman tanpa resource unik (jalur lokal). era index -> {cost, slot}.
-# "slot" = nama pilihan jalur yang dicatat di path_choices saat zaman dinaikkan.
+## Cost of the local-road era upgrade: era index -> {cost, slot}. [code]slot[/code] is the name under which the
+## road taken is recorded in [member path_choices] when the era is raised.
 var era_upgrade_alt_costs: Dictionary = _rule_era_alt_costs()
 
-# Pilihan jalur budaya yang sudah diambil: slot -> "logam" | "lokal". Disimpan di save.
+## Cultural path choices taken so far: slot -> PATH_LOGAM | PATH_LOKAL. Saved.
 var path_choices: Dictionary = {}
 
-# "req_tech" = teknologi yang membuka bangunan ini ("" = langsung tersedia).
-# "kategori" = "rumah" untuk bentuk rumah, "fasilitas" untuk lainnya.
-# CATATAN: id baru (rumah_panggung, rumah_batu, lumbung_desa, rumah_joglo,
-# rumah_bangsawan, benteng_desa) perlu visual/handler di sistem Build Anda.
+## Building definitions from rules.json "buildings": id -> {nama, era, kategori, req_tech, cost, ...}.
+## "req_tech" is the tech that unlocks it ("" = available at once); "kategori" is "rumah" (house form) or
+## "fasilitas". A new id needs a visual and a handler in the build system (scenes/world build scripts).
 var buildings: Dictionary = (Rulesets.rules()["buildings"] as Dictionary).duplicate(true)
 
-# Data Sesi Permainan Aktif
+# ---- Active play session ----
+## True while a world is loaded and being played (false in menus). TimeManager only runs when true.
 var is_in_world: bool = false
+## True while the world scene should delay building the first terrain chunks (loading screen).
 var defer_initial_chunks: bool = false
+## True while the player is placing a building.
 var is_building_mode: bool = false
+## Name of the current world (also names its save and debug folder).
 var world_name: String = "Nusantara Purba"
+## Seed of the current world; the map, peoples and chief lifespans derive from it.
 var world_seed: int = 20260513
+## Name of the player's chief.
 var player_name: String = "Kepala Desa"
+## Look of the chief in the in-memory form (positions in the race lists: kulit skin, rambut hair,
+## gaya hair style, wajah face, baju outfit). Saved as ids via Rulesets.look_to_ids.
 var player_appearance: Dictionary = {
 	"kulit": 1,
 	"rambut": 0,
@@ -128,22 +183,33 @@ var player_appearance: Dictionary = {
 	"baju": 0
 }
 
+## Index of the current era (0 = first). SurvivalTechSystem.current_era reads and writes this.
 var current_era: int = 0
+## The village stock: resource id -> amount. The player's own carried goods are in [member bag].
 var resources: Dictionary = _default_resources()
 ## id -> true once the player has ever owned any of that unique resource (drives HUD chip visibility).
 var unique_seen: Dictionary = {}
+## Grid cells taken by player buildings: cell -> building id. Saved.
 var occupied_cells: Dictionary = {}
+## Player position (px) read from a save, or to be saved; applied by the world scene on load.
 var saved_player_pos: Vector2 = Vector2.ZERO
+## Saved terrain chunk data waiting for the world manager to rebuild the world from.
 var pending_chunks_data: Dictionary = {}
+## True right after load_from_path(): the world scene must apply the loaded state.
 var has_pending_load: bool = false
 
+## Seconds of active play in this world (saved).
 var playtime_seconds: float = 0.0
+## Seconds since the last autosave.
 var _autosave_timer: float = 0.0
+## True when started with the user argument --debug-world (writes readable world files to user://debug).
 var debug_world: bool = "--debug-world" in OS.get_cmdline_user_args()
+## Seconds since the last debug world file was written.
 var _debug_world_timer: float = 0.0
 ## Whether this world has been saved since it was started or loaded; a debug world file of
 ## a session that never saved is removed when the player leaves (prune_debug_worlds).
 var _saved_this_session: bool = false
+## Folder of the debug world files.
 const DEBUG_DIR: String = "user://debug/"
 
 ## The game's name, shown in the window title, the main menu and the loading screen.
@@ -154,6 +220,8 @@ const GAME_TITLE: String = "The Chronicles"
 const GAME_CREDIT: String = "The Chronicles (Base Game) by : Komang Satria Bagas Bramantara"
 
 
+## Creates the save folder, sets the window title and listens to the calendar (month closes the job
+## month and checks the chief's old age; day updates villagers).
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	get_window().title = GAME_TITLE
@@ -163,6 +231,7 @@ func _ready() -> void:
 		tm.month_passed.connect(_on_month_passed)
 		tm.day_passed.connect(_on_day_passed_villagers)
 
+## On a window close request: autosave when possible, tidy debug files, then quit (auto-quit is off).
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if _can_save_now():
@@ -170,6 +239,7 @@ func _notification(what: int) -> void:
 		prune_debug_worlds(true)
 		get_tree().quit()
 
+## Counts play time while in a world and fires the timed autosave and the debug world dump.
 func _process(delta: float) -> void:
 	if not is_in_world:
 		return
@@ -188,19 +258,26 @@ func _process(delta: float) -> void:
 			_debug_world_timer = 0.0
 			write_debug_world()
 
+## True when a save makes sense: a world is loaded, or a player node exists.
 func _can_save_now() -> bool:
 	if is_in_world:
 		return true
 	return get_tree().get_first_node_in_group("player") != null
 
-# ---------- AKSES SurvivalTechSystem ----------
+# ---------- Access to SurvivalTechSystem ----------
+## The SurvivalTechSystem autoload (or the node in its group); null if missing. Looked up by name so
+## this script does not depend on load order.
 func _tech() -> Node:
 	var n: Node = get_node_or_null("/root/SurvivalTechSystem")
 	if n != null:
 		return n
 	return get_tree().get_first_node_in_group("survival_tech_system")
 
-# ---------- INISIALISASI DUNIA BARU ----------
+# ---------- New world setup ----------
+## Resets all session state for a brand new world and marks the game as in-world.
+## [param p_name] chief name, [param appearance] chief look, [param w_name] world name (default from the
+## ruleset), [param w_seed] world seed. Calls Rulesets.prepare_world (peoples), SurvivalTechSystem.reset_state
+## and init_chief_line. Called by the new-world menu.
 func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_seed: int) -> void:
 	player_name = p_name.strip_edges() if p_name.strip_edges() != "" else "Kepala Desa"
 	player_appearance = appearance.duplicate(true)
@@ -231,7 +308,7 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	occupied_cells = {}
 	saved_player_pos = Vector2.ZERO
 	spawn_pos = Vector2.ZERO
-	spawn_pending = true        # titik awal acak dipilih WorldManager setelah peta dunia dibuat
+	spawn_pending = true        # the world manager picks a random start once the map exists
 	population = null
 	known_npcs = {}
 	job = JobBoard.new()
@@ -248,11 +325,12 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 		tech.reset_state()
 	init_chief_line()
 
-# ---------- EKONOMI ----------
+# ---------- Economy ----------
 ## What the player can use of [param res_type]: the village stock plus their own bag.
 func get_resource(res_type: String) -> int:
 	return int(resources.get(res_type, 0)) + int(bag.get(res_type, 0))
 
+## True when stock plus bag cover every resource of [param cost] (resource id -> amount).
 func has_resources(cost: Dictionary) -> bool:
 	for k in cost.keys():
 		if get_resource(str(k)) < int(cost[k]):
@@ -269,6 +347,7 @@ func pay(cost: Dictionary) -> bool:
 	resources_changed.emit()
 	return true
 
+## Removes [param amount] of [param res_type]: from the village stock first, then the bag.
 func _take(res_type: String, amount: int) -> void:
 	var from_stock: int = mini(amount, int(resources.get(res_type, 0)))
 	resources[res_type] = int(resources.get(res_type, 0)) - from_stock
@@ -285,6 +364,7 @@ func _default_resources() -> Dictionary:
 			d[id] = 0
 	return d
 
+## Era display names from rules.json "eras".
 func _rule_era_names() -> Array[String]:
 	var out: Array[String] = []
 	for e in Rulesets.rules()["eras"]:
@@ -316,11 +396,12 @@ func add_resource(res_type: String, amount: int) -> void:
 		unique_seen[res_type] = true
 	resources_changed.emit()
 
+## Pays a single resource: [param amount] of [param res_type] (see [method pay]). False when short.
 func spend_resource(res_type: String, amount: int) -> bool:
 	return pay({res_type: amount})
 
 
-# ---------- TAS PRIBADI & STOK DESA ----------
+# ---------- Personal bag and village stock ----------
 # [member resources] is the village stock (the band's camp before a village stands); [member bag]
 # is what the player carries. Gathering fills the bag; standing near one of the player's
 # storage buildings (rules.json inventory.storage_buildings) or the village puts it in stock.
@@ -332,8 +413,11 @@ var bag: Dictionary = {}
 var friendly_fire: bool = true
 ## True while the player picks a beast for the band to attack (next click).
 var band_target_mode: bool = false
+## Emitted when an order is given to the band (wait/follow).
 signal band_changed
 
+## Defaults of rules.json "inventory": bag sizes, deposit/porter reach (px), storage building ids and
+## the by-product rates of hunting.
 const INVENTORY_DEFAULTS: Dictionary = {"bag_capacity": 40, "npc_bag_capacity": 25, "deposit_reach": 180.0,
 	"storage_buildings": ["api_unggun", "tenda_purba", "lumbung_desa"], "dig_clay": 1,
 	"kulit_per_food": 0.2, "tulang_per_food": 0.15, "porter_reach": 320.0}
@@ -363,12 +447,14 @@ func resource_ids() -> Array[String]:
 			out.append(str(k))
 	return out
 
+## Total number of items in a bag-like dictionary [param b] (resource -> amount).
 static func load_of(b: Dictionary) -> int:
 	var n: int = 0
 	for k in b:
 		n += int(b[k])
 	return n
 
+## Maximum items the player's bag holds (rules.json inventory.bag_capacity).
 func bag_capacity() -> int:
 	return int(inventory_rules()["bag_capacity"])
 
@@ -392,8 +478,11 @@ func pick_up(res_type: String, amount: int) -> int:
 		bag_full.emit(res_type, left)
 	return amount - left
 
+## Emitted when gathered goods did not fit anywhere: [param lost] items of [param res_type] were left behind.
 signal bag_full(res_type: String, lost: int)
 
+## Hands up to [param amount] of [param res_type] to followers near the player that have bag room.
+## Returns how many were taken.
 func _give_to_porters(res_type: String, amount: int) -> int:
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if player == null:
@@ -455,7 +544,7 @@ func deposit_bags(at: Vector2) -> Dictionary:
 	return moved
 
 
-# ---------- ROMBONGAN: PERINTAH ----------
+# ---------- Band orders ----------
 ## Order of follower [param npc]: "" (follow while the band wanders, stay home once
 ## settled), "wait" (stay where told) or "follow" (follow even from the village).
 func band_order(npc: Node) -> String:
@@ -499,8 +588,8 @@ func may_strike(npc: Node) -> bool:
 func band_size() -> int:
 	return 1 + followers().size()
 
-# ---------- BANGUNAN (era + teknologi) ----------
-# Mengembalikan "" jika terbuka, selain itu alasan terkunci.
+# ---------- Buildings (era + technology) ----------
+## Why building [param b_id] cannot be built now (era, technology, village or people missing), or "" when it is open.
 func get_building_lock_reason(b_id: String) -> String:
 	if not buildings.has(b_id):
 		return "Bangunan tidak dikenal"
@@ -521,9 +610,11 @@ func get_building_lock_reason(b_id: String) -> String:
 		return "Perlu %d orang" % need_people
 	return ""
 
+## True when [method get_building_lock_reason] has nothing to report.
 func is_building_unlocked(b_id: String) -> bool:
 	return get_building_lock_reason(b_id) == ""
 
+## True when building [param b_id] is unlocked and the stock plus bag pay its cost.
 func can_afford_building(b_id: String) -> bool:
 	if not buildings.has(b_id):
 		return false
@@ -531,6 +622,8 @@ func can_afford_building(b_id: String) -> bool:
 		return false
 	return has_resources(buildings[b_id].get("cost", {}))
 
+## Pays the cost of [param b_id] and marks grid [param cell] as occupied by it. False when not allowed.
+## The building node itself is spawned by the build scripts.
 func purchase_building(b_id: String, cell: Vector2i) -> bool:
 	if not can_afford_building(b_id):
 		return false
@@ -556,7 +649,7 @@ func can_afford_era_cost(path: String = PATH_LOGAM) -> bool:
 		return false
 	return has_resources(cost)
 
-# Syarat teknologi zaman (diisi SurvivalTechSystem). {ok, reason}
+## {ok, reason}: whether the tech gate of the next era is met (asks SurvivalTechSystem.check_era_techs).
 func get_era_tech_gate() -> Dictionary:
 	var tech: Node = _tech()
 	if tech != null and tech.has_method("check_era_techs"):
@@ -596,13 +689,13 @@ func get_culture_path() -> String:
 		return PATH_LOGAM
 	return ""
 
-# Dipakai tombol debug (tanpa biaya & syarat)
+## Debug: jumps to era [param idx] without cost or requirements (used by SurvivalTechSystem debug helpers).
 func debug_set_era(idx: int) -> void:
 	current_era = clampi(idx, 0, era_names.size() - 1)
 	resources_changed.emit()
 	era_upgraded.emit()
 
-# ---------- SISTEM SAVE & LOAD (MANUAL VS AUTOSAVE TERPISAH) ----------
+# ---------- Save and load (manual slots and autosave kept apart) ----------
 ## The file of manual slot [param slot_idx]: its world file, or its old .dat save while
 ## the slot has not been saved since.
 func get_manual_slot_path(slot_idx: int) -> String:
@@ -612,6 +705,7 @@ func get_manual_slot_path(slot_idx: int) -> String:
 func autosave_path() -> String:
 	return _existing_save(AUTOSAVE_PATH, AUTOSAVE_PATH_OLD)
 
+## [param json_path] unless only the old-format [param old_path] exists, then that.
 func _existing_save(json_path: String, old_path: String) -> String:
 	if not FileAccess.file_exists(json_path) and FileAccess.file_exists(old_path):
 		return old_path
@@ -709,11 +803,14 @@ func _save_world_name(path: String) -> String:
 		return str(JSON.parse_string('"%s"' % m.get_string(1))) if m else ""
 	return str(read_save_metadata(path).get("world_name", ""))
 
+## Gathers everything to save into one flat Dictionary (WorldFile.from_state turns it into the
+## world file). [param save_label] is the name shown in the slot list, [param is_auto] marks autosaves.
+## Reads the live player, world manager chunks, SurvivalTechSystem and TimeManager.
 func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 	var p_pos: Vector2 = saved_player_pos
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if player:
-		# Dunia melingkar: simpan selalu dalam koordinat terbungkus (-16000..15999 tile)
+		# The world wraps around: always save positions in wrapped coordinates (-16000..15999 tiles).
 		p_pos = WorldGen.wrap_pos(player.global_position)
 		if "kustom_penampilan" in player:
 			player_appearance = player.kustom_penampilan.duplicate(true)
@@ -778,12 +875,14 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		},
 	}
 
+## Writes the autosave. False when nothing can be saved now.
 func save_autosave() -> bool:
 	if not _can_save_now():
 		return false
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	return _write_world_file(AUTOSAVE_PATH, "Autosave", true)
 
+## Writes manual slot [param slot_idx] (1-based). False when nothing can be saved now.
 func save_manual(slot_idx: int) -> bool:
 	if not _can_save_now():
 		return false
@@ -791,6 +890,7 @@ func save_manual(slot_idx: int) -> bool:
 	var normalized_slot: int = maxi(1, slot_idx)
 	return _write_world_file("%smanual_%d.json" % [SAVE_DIR, normalized_slot], "Slot Manual %d" % normalized_slot, false)
 
+## Same as [method save_manual]; kept for older callers.
 func save_game(slot_idx: int = 1) -> bool:
 	return save_manual(slot_idx)
 
@@ -809,7 +909,7 @@ func read_save_metadata(path: String) -> Dictionary:
 	if data is Dictionary and not data.is_empty():
 		return data
 
-	# Cadangan jika file save disimpan dalam format teks JSON
+	# Fallback: the file may be a JSON text save.
 	var txt: String = FileAccess.get_file_as_string(path)
 	if txt.strip_edges() != "":
 		var parsed: Variant = JSON.parse_string(txt)
@@ -817,6 +917,7 @@ func read_save_metadata(path: String) -> Dictionary:
 			return parsed
 	return {}
 
+## Save files in the save folder or user:// that are not the autosave or a standard slot (imported or renamed saves).
 func get_extra_save_files() -> Array[String]:
 	var known_paths: Array[String] = [AUTOSAVE_PATH, AUTOSAVE_PATH_OLD]
 	for i in range(1, 4):
@@ -841,6 +942,9 @@ func get_extra_save_files() -> Array[String]:
 		dir.list_dir_end()
 	return extras
 
+## Loads the save at [param path] into the session state (era, stock, bag, villagers, tech, calendar, chief line,
+## bonds, affection, job...) and sets has_pending_load so the world scene applies it. Returns false when the
+## file is missing or empty. Saves from an older world generator keep era/resources but drop the map.
 func load_from_path(path: String) -> bool:
 	var data: Dictionary = read_save_metadata(path)
 	if data.is_empty():
@@ -879,8 +983,8 @@ func load_from_path(path: String) -> bool:
 
 	var save_ver: int = int(data.get("world_gen_version", 1))
 	if save_ver < WORLD_GEN_VERSION:
-		# Save dari dunia lama: peta berbeda total. Era, resource, kustomisasi dipertahankan;
-		# bangunan/chunk/warga dibuang dan titik awal baru dipilih.
+		# Save from an old world generator: the map is totally different. Era, resources and look are kept;
+		# buildings, chunks and villagers are dropped and a new start point is chosen.
 		pending_chunks_data = {}
 		occupied_cells = {}
 		has_home_tent = false
@@ -910,7 +1014,7 @@ func load_from_path(path: String) -> bool:
 		if data.get("population") is Dictionary:
 			population = WorldPopulation.from_dict(world_seed, data["population"])
 
-	# Progress teknologi (save lama tanpa "tech_state" -> tech zaman sebelumnya dianggap dikuasai)
+	# Tech progress (an old save without "tech_state" counts the techs of earlier eras as known).
 	var tech: Node = _tech()
 	if tech != null:
 		var ts: Variant = data.get("tech_state", {})
@@ -946,8 +1050,6 @@ func load_from_path(path: String) -> bool:
 	is_in_world = true
 	return true
 
-## Deletes the save at [param path]. Deleting a slot's world file also deletes that slot's
-## old .dat save, which would otherwise show in the emptied slot again.
 ## Remembers that the player has talked with villager [param npc_id].
 func mark_npc_known(npc_id: String) -> void:
 	if npc_id != "":
@@ -972,6 +1074,8 @@ func years_since_start() -> int:
 	return int(tm.year) - TimeManager.START_YEAR if tm != null else 0
 
 
+## Deletes the save at [param path]. Deleting a slot's world file also deletes that slot's
+## old .dat save, which would otherwise show in the emptied slot again.
 func delete_save_file(path: String) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
@@ -981,20 +1085,23 @@ func delete_save_file(path: String) -> void:
 			DirAccess.remove_absolute(old)
 	prune_debug_worlds()
 
+## Autosaves if possible, tidies debug files and quits the game.
 func quit_game_with_autosave() -> void:
 	if _can_save_now():
 		save_autosave()
 	prune_debug_worlds(true)
 	get_tree().quit()
 
-# ---------- HEALTH, KLAIM TENDA & RESPAWN ----------
+# ---------- Health, home tent and respawn ----------
+## Hurts the player by [param amount]: armor reduces it (SurvivalTechSystem), an active conversation ends,
+## and at 0 health the chief dies (chief_dies("tempur")).
 func take_player_damage(amount: int) -> void:
 	if is_dead or not is_in_world:
 		return
 	var dmg: int = amount
 	var tech: Node = _tech()
 	if tech != null and tech.has_method("modify_incoming_damage"):
-		dmg = tech.modify_incoming_damage(amount)   # pelindung mengurangi damage
+		dmg = tech.modify_incoming_damage(amount)
 	health = maxi(0, health - dmg)
 	if dmg > 0:
 		conversation_interrupted.emit(null)
@@ -1002,12 +1109,14 @@ func take_player_damage(amount: int) -> void:
 	if health <= 0:
 		chief_dies("tempur")
 
+## Restores [param amount] health, capped at max_health.
 func heal_player(amount: int) -> void:
 	if is_dead:
 		return
 	health = mini(max_health, health + amount)
 	health_changed.emit(health, max_health)
 
+## Eats 2 food (bag first, then village stock) to heal 25. False when full health, dead or too little food.
 func eat_food_to_heal() -> bool:
 	if is_dead or health >= max_health:
 		return false
@@ -1023,23 +1132,28 @@ func eat_food_to_heal() -> bool:
 	heal_player(25)
 	return true
 
+## Makes the tent at [param tent_world_pos] the respawn point.
 func claim_home_tent(tent_world_pos: Vector2) -> void:
 	has_home_tent = true
 	home_tent_pos = tent_world_pos
 	home_tent_changed.emit(true, home_tent_pos)
 
+## True when [param tent_world_pos] is the tent already claimed (within 18 px, world wrap aware).
 func is_claimed_home_tent(tent_world_pos: Vector2) -> bool:
 	return has_home_tent and WorldGen.torus_dist_px(home_tent_pos, tent_world_pos) < 18.0
 
+## Where the player returns after death: beside the home tent, else the start point.
 func get_respawn_position() -> Vector2:
 	if has_home_tent:
 		return home_tent_pos + Vector2(0.0, 26.0)
 	return spawn_pos
 
-# ---------- GARIS KETURUNAN KEPALA SUKU (story 003) ----------
+# ---------- The chief's line (story 003) ----------
+## The TimeManager autoload, or null.
 func _time() -> Node:
 	return get_node_or_null("/root/TimeManager")
 
+## Calendar state for the save file ({} when there is no clock).
 func _time_state() -> Dictionary:
 	var tm: Node = _time()
 	return tm.export_state() if tm != null else {}
@@ -1056,6 +1170,7 @@ func init_chief_line() -> void:
 	chief_birth = tm.birth_date_for_age(TimeManager.CHIEF_START_AGE) if tm != null else {}
 	chief_death_age = _draw_death_age()
 
+## Restores birth, generation, heir and age of death from a save's "chief_line" [param raw]; missing parts get defaults.
 func _import_chief_line(raw: Variant) -> void:
 	var tm: Node = _time()
 	var line: Dictionary = raw if raw is Dictionary else {}
@@ -1087,6 +1202,7 @@ func get_chief_age() -> int:
 		return 0
 	return tm.age_of(chief_birth)
 
+## Month tick from TimeManager: closes the job month, and kills the chief of old age at the drawn age.
 func _on_month_passed(_month: int, _year: int) -> void:
 	if is_in_world and not is_dead:
 		_close_job_month()
@@ -1094,7 +1210,7 @@ func _on_month_passed(_month: int, _year: int) -> void:
 		chief_dies("usia_tua")
 
 
-# ---------- PEKERJAAN (design/social-ladder.md §2) ----------
+# ---------- Jobs (design/social-ladder.md section 2) ----------
 ## Takes job [param job_id] from village [param village_id]; false when the village will not
 ## hire the player (relation below jobs.json settings.min_relation) or a job is held.
 func take_job(job_id: String, village_id: String) -> bool:
@@ -1141,6 +1257,8 @@ func skilled_yield(res: String, amount: int, source: String) -> int:
 	return amount + whole
 
 
+## Month end for the player's job (called from the month tick): pays the wage, or records a missed quota /
+## dismissal, shows a job_notice, and changes the home village's opinion of the player.
 func _close_job_month() -> void:
 	var v_id: String = job.village_id
 	var r: Dictionary = job.month_end()
@@ -1161,6 +1279,7 @@ func _close_job_month() -> void:
 	job_changed.emit()
 
 
+## Changes the relation of village [param village_id] (VillageDiplomacyManager) by [param delta].
 func _job_relation(village_id: String, delta: int) -> void:
 	var vdm: Node = get_node_or_null("/root/VillageDiplomacyManager")
 	if delta != 0 and vdm != null and vdm.villages.has(village_id):
@@ -1215,13 +1334,14 @@ func continue_as_heir() -> void:
 	respawn_player()
 	chief_succeeded.emit(old_name, player_name, last_death_cause)
 
+## Brings the player back to life at full health (the world scene moves them to get_respawn_position).
 func respawn_player() -> void:
 	health = max_health
 	is_dead = false
 	health_changed.emit(health, max_health)
 	player_respawned.emit()
 
-# ---------- IKATAN, DUKA & MOGOK WARGA (story 011) ----------
+# ---------- Bonds, grief and strikes of villagers (story 011) ----------
 ## Living villagers in play.
 func living_villagers() -> Array:
 	var out: Array = []
@@ -1237,6 +1357,7 @@ func game_day() -> int:
 		return 0
 	return (int(tm.year) * TimeManager.MONTHS_PER_YEAR + int(tm.month) - 1) * TimeManager.DAYS_PER_MONTH + int(tm.day) - 1
 
+## Day tick from TimeManager: grows villager bonds, lets villagers recover morale and forgets old deaths.
 func _on_day_passed_villagers(_d: int, _m: int, _y: int) -> void:
 	if not is_in_world:
 		return
@@ -1387,7 +1508,7 @@ func death_talk_line() -> String:
 			return "%s gugur di tangan kita sendiri. Darah di tanah itu belum kering; siapa yang menyaksikannya tak akan melupakannya." % who
 	return "%s gugur karena lukanya tak sempat dirawat. Kita harus lebih cepat menolong yang terluka." % who
 
-# ---------- SISTEM POPULASI & NPC PERADABAN ----------
+# ---------- Population and NPC helpers ----------
 ## Given names of [param race] (a races.json entry) for one gender.
 static func race_names(race: Dictionary, female: bool) -> Array[String]:
 	return Rulesets.strings((race["names"] as Dictionary)["female" if female else "male"])
@@ -1447,7 +1568,6 @@ func player_houses_near(at: Vector2) -> Array[Node2D]:
 	return out
 
 
-## True when [param b] belongs to an NPC village rather than to the player.
 # ============================== MARKET, JOBS, STATUES (town eras) ==============================
 ## rules.json "market": lot size, base values in coins, rates.
 func market_rules() -> Dictionary:
@@ -1670,6 +1790,7 @@ func carve_statue(npc: Node2D, subject: String) -> Dictionary:
 	return {"ok": true, "msg": "%s selesai memahat %s." % [str(npc.get("npc_name")), label.to_lower()]}
 
 
+## True when [param b] is a building of an NPC village (in a village_entity_* group), not the player's.
 func _village_owned(b: Node) -> bool:
 	for gname in b.get_groups():
 		if str(gname).begins_with("village_entity_"):
@@ -1795,6 +1916,7 @@ func found_village(at: Vector2, village_name: String) -> Dictionary:
 	return r
 
 
+## Number of living villagers that have joined the player.
 func get_recruited_villager_count() -> int:
 	var count: int = 0
 	for npc in get_tree().get_nodes_in_group("npc"):
@@ -1802,6 +1924,8 @@ func get_recruited_villager_count() -> int:
 			count += 1
 	return count
 
+## A new random villager profile Dictionary (id, name, gender, trait, relationship, look) for a
+## villager born at [param origin_type]; [param forced_gender] is "laki", "perempuan" or "" to alternate.
 func generate_npc_profile(forced_gender: String = "", origin_type: String = "debug_house") -> Dictionary:
 	_npc_spawn_counter += 1
 	var gender: String = forced_gender
@@ -1839,6 +1963,7 @@ static func _looks_in_profiles(profiles: Array, to_ids: bool) -> Array[Dictionar
 		out.append(d)
 	return out
 
+## Save data of every living villager node (to_save_dict), or the last known villagers_data when none are loaded.
 func serialize_all_active_npcs() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for npc in get_tree().get_nodes_in_group("npc"):
@@ -1846,11 +1971,16 @@ func serialize_all_active_npcs() -> Array[Dictionary]:
 			out.append(npc.to_save_dict())
 	return out if not out.is_empty() else villagers_data.duplicate(true)
 
+## Size of one terrain tile in px.
 const TILE_PX: float = 16.0
-const MIN_VILLAGE_DIST_M: float = 200.0   # Minimal 200 meter (3.200 px) antar desa
-const MAX_VILLAGE_DIST_M: float = 400.0   # Maksimal 400 meter (6.400 px) dari desa tetangga
+## Minimum distance between two villages: 200 tiles (3,200 px).
+const MIN_VILLAGE_DIST_M: float = 200.0
+## Maximum distance of a new village from the village it is placed beside: 400 tiles (6,400 px).
+const MAX_VILLAGE_DIST_M: float = 400.0
 
-# Daftar desa yang tersebar rapi. Dunia melingkar: jarak dihitung lewat tepi dunia (torus).
+## A list of evenly spread villages [{name, pos, is_home}], the first being the player's home village at
+## spawn_pos. The world wraps, so distances go over the world edge (torus). [param total_villages] is how
+## many to make, [param seed_val] the world seed, [param world_env] the world scene used to reject water/cliffs.
 func generate_spaced_villages(total_villages: int, seed_val: int, world_env: Node = null) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val + 4040
@@ -1873,13 +2003,13 @@ func generate_spaced_villages(total_villages: int, seed_val: int, world_env: Nod
 	while villages.size() < total_villages and attempts < 400:
 		attempts += 1
 
-		# Pilih salah satu desa yang sudah ada sebagai titik acuan (anchor)
+		# Pick an existing village as the anchor and place the candidate at a random distance and angle from it.
 		var anchor: Vector2 = villages[rng.randi() % villages.size()]["pos"]
 		var angle: float = rng.randf() * TAU
 		var dist_px: float = rng.randf_range(MIN_VILLAGE_DIST_M, MAX_VILLAGE_DIST_M) * TILE_PX
 		var candidate_pos: Vector2 = WorldGen.wrap_pos(anchor + Vector2(cos(angle), sin(angle)) * dist_px)
 
-		# 1. Pastikan jarak ke SEMUA desa lain minimal 200 meter
+		# 1. Keep at least the minimum distance from ALL other villages.
 		var too_close: bool = false
 		for v in villages:
 			if WorldGen.torus_dist_px(candidate_pos, v["pos"]) < MIN_VILLAGE_DIST_M * TILE_PX:
@@ -1888,12 +2018,12 @@ func generate_spaced_villages(total_villages: int, seed_val: int, world_env: Nod
 		if too_close:
 			continue
 
-		# 2. Pastikan lokasi berada di daratan (bukan laut/sungai/tebing)
+		# 2. The spot must be land (not sea, river or cliff).
 		if world_env and world_env.has_method("_classify_tile"):
 			var tx: int = int(floor(candidate_pos.x / TILE_PX))
 			var ty: int = int(floor(candidate_pos.y / TILE_PX))
 			var code: int = world_env._classify_tile(tx, ty)
-			if not (code in [0, 1, 3]): # Hanya lahan terbuka, berhutan, atau dataran tinggi
+			if not (code in [0, 1, 3]): # only open ground, forest or highland
 				continue
 
 		var v_name: String = nama_desa[(villages.size() - 1) % nama_desa.size()]

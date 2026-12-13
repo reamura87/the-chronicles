@@ -14,6 +14,15 @@ extends RefCounted
 ## eye, a wide mouth or a high brow of any people by their own amount.
 ##
 ## Pure math: no Node, no drawing.
+##
+## Runs as: static helper class (RefCounted), never instanced.
+## Uses: KeyedRng (per-person deterministic random numbers), data/portrait/expressions.json
+##       (the expression ranges, loaded once into [member _data]).
+## Used by: face_renderer.gd (turns controls into face geometry), NPCDialogueUI.gd,
+##          Rulesets.gd (validate), VillagerNPC.gd / npc_affect.gd (shown_name for display).
+## Add here: new expression controls, muscle coupling rules, display-rule maths.
+## Not here: drawing the face -> face_renderer.gd; the expression numbers themselves ->
+##           data/portrait/expressions.json.
 
 ## Every control and its meaning at -100 / +100.
 const CONTROLS: Dictionary = {
@@ -39,8 +48,11 @@ const CONTROLS: Dictionary = {
 }
 ## Controls a face has twice, once per side ("_l" the face's left, "_r" its right).
 const SIDED: Array[String] = ["brow_inner", "brow_outer", "lid", "cheek", "corner"]
+## Path of the expression data file.
 const DATA_PATH: String = "res://data/portrait/expressions.json"
 
+
+## Cached parsed content of [constant DATA_PATH]; filled by [method data] on first use.
 static var _data: Dictionary = {}
 
 
@@ -68,18 +80,22 @@ static func names() -> Array:
 ## A name made by [method shown_name] ("~...") is a face shown through a culture's display
 ## rules, from an affect state or from a named expression.
 static func controls(expression: String, person_seed: int, overrides: Dictionary = {}, moment: int = 0) -> Dictionary:
+	# pick the raw numbers: culture-filtered ("~...") or a plain named expression
 	var out: Dictionary
 	if expression.begins_with(SHOWN_PREFIX):
 		out = _shown(expression, person_seed)
 	else:
 		out = _raw(expression, person_seed, moment)
+	# overrides (talking frames) replace values before coupling
 	for k in overrides:
 		out[k] = float(overrides[k])
+	# muscle coupling reads the coefficients from the "coupling" section of expressions.json
 	return couple(out, data().get("coupling", {}))
 
 
 ## Controls before muscle coupling.
 static func _raw(expression: String, person_seed: int, moment: int) -> Dictionary:
+	# expression ranges and person parameters from data/portrait/expressions.json
 	var d: Dictionary = data()
 	var exprs: Dictionary = d["expressions"]
 	var ex: Dictionary = exprs.get(expression, exprs.get("netral", {}))
@@ -90,6 +106,7 @@ static func _raw(expression: String, person_seed: int, moment: int) -> Dictionar
 	# a person mirrors one-sided expressions to their own favourite side
 	var flip: bool = bool(ex.get("mirror", false)) and favourite_side(person_seed) < 0.0
 	var out: Dictionary = {}
+	# -> KeyedRng: deterministic random numbers keyed by person and control
 	for c in CONTROLS:
 		var style: float = KeyedRng.for_keys([person_seed, "style", c]).next_float()
 		var own_keys: Array = [person_seed, "expr", expression, c]
@@ -146,6 +163,7 @@ static func nearest(valence: float, arousal: float, dominance: float) -> Array:
 	var aw: Array = bl.get("axis_weight", [1.0, 0.8, 0.6])
 	var width: float = float(bl.get("width", 0.18))
 	var mix: int = int(bl.get("mix", 2))
+	# squared distance of every named expression anchor to the given affect state
 	var scored: Array = []
 	for name in names():
 		var a: Array = anchor(name)
@@ -159,6 +177,7 @@ static func nearest(valence: float, arousal: float, dominance: float) -> Array:
 		var w: float = exp(-(float(scored[i][1]) - float(scored[0][1])) / (width * width))
 		out.append([scored[i][0], w])
 		total += w
+	# normalise so the mixing weights sum to 1
 	for o in out:
 		o[1] = float(o[1]) / total
 	return out
@@ -183,6 +202,7 @@ static func shown_name(base: String, vad: Array, display: Dictionary, moment: in
 ## expressiveness; a bad feeling is held back by mask_negative, and part of what is held
 ## back leaks out on the person's favourite side only, an uneven, half-hidden face.
 static func _shown(spec: String, person_seed: int) -> Dictionary:
+	# the "~" name encodes: base|expressiveness|mask|leak|moment|pain (see shown_name)
 	var parts: PackedStringArray = spec.substr(SHOWN_PREFIX.length()).split("|")
 	var base: String = parts[0]
 	var expressive: float = float(parts[1]) / 20.0 if parts.size() > 1 else 1.0
@@ -193,6 +213,7 @@ static func _shown(spec: String, person_seed: int) -> Dictionary:
 	var felt: Dictionary
 	var valence: float
 	var arousal: float
+	# affect mix: blend the nearest named expressions by weight
 	if base.contains(","):
 		var v: PackedStringArray = base.split(",")
 		valence = float(v[0]) / 10.0
@@ -206,6 +227,7 @@ static func _shown(spec: String, person_seed: int) -> Dictionary:
 		felt = _raw(base, person_seed, moment)
 		valence = float(anchor(base)[0])
 		arousal = float(anchor(base)[1])
+	# body pain pulls the face toward the pain expression
 	if pain > 0.0:
 		var hurt: Dictionary = _raw(PAIN_EXPRESSION, person_seed, moment)
 		for k in felt:
@@ -219,6 +241,7 @@ static func _shown(spec: String, person_seed: int) -> Dictionary:
 	var seen: float = expressive * (1.0 - held)
 	var leaked: float = expressive * held * leak
 	var side_key: String = "_l" if favourite_side(person_seed) > 0.0 else "_r"
+	# scale each control from the neutral face by what is shown, plus the leak on the favourite side
 	var out: Dictionary = {}
 	for k in felt:
 		var amt: float = seen
@@ -239,6 +262,7 @@ static func _range(ex: Dictionary, key: String, base: String) -> Array:
 ## Tie the parts together like the muscles under them do. Coefficients come from the
 ## file's "coupling" section; every result is clamped to -100..100.
 static func couple(c: Dictionary, k: Dictionary) -> Dictionary:
+	# coupling: copy, then tie parts together like muscles
 	var o: Dictionary = c.duplicate()
 	var kv := func(name: String, dflt: float) -> float: return float(k.get(name, dflt))
 	var wr: float = maxf(float(o["nose_wrinkle"]), 0.0)
@@ -263,6 +287,7 @@ static func couple(c: Dictionary, k: Dictionary) -> Dictionary:
 	else:
 		# nearly shut: only what a lifted lip or a grin bares
 		o["teeth"] = maxf(minf(float(o["teeth"]), op * 3.0), minf(bare, 100.0))
+	# clamp every result to -100..100
 	for key in o:
 		o[key] = clampf(float(o[key]), -100.0, 100.0)
 	return o
@@ -270,6 +295,7 @@ static func couple(c: Dictionary, k: Dictionary) -> Dictionary:
 
 ## Problems in expression data [param d]; empty when usable.
 static func validate(d: Dictionary) -> Array[String]:
+	# checks used by Rulesets.gd when data is loaded
 	var errs: Array[String] = []
 	var exprs: Variant = d.get("expressions", null)
 	if not exprs is Dictionary or not (exprs as Dictionary).has("netral"):
