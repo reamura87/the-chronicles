@@ -83,15 +83,6 @@ const TARGET_SEARCH_JITTER: float = 0.2
 ## Aggro memory: a beast forgets it was alerted only beyond aggro_range * this factor.
 const AGGRO_RESET_FACTOR: float = 1.3
 
-# Spawn weights (total 100: 92% harmless animals, 8% predators), used by [method pick_weighted_species].
-const SPAWN_WEIGHTS: Dictionary = {
-	"kelinci": 38,
-	"ayam": 34,
-	"rusa": 20,
-	"babi": 4,
-	"serigala": 3,
-	"harimau": 1
-}
 
 # Chance (0..1) that a predator spawn is turned into a harmless animal, which makes real predators very rare.
 const HOSTILE_DOWNGRADE_CHANCE: float = 0.82
@@ -160,19 +151,6 @@ const VARIANT_TINTS: Array[Color] = [
 	Color(1.06, 0.96, 0.88, 1.0)
 ]
 
-## Rolls a species id using [constant SPAWN_WEIGHTS]; used by the world spawner. Returns "kelinci" as a fallback.
-static func pick_weighted_species() -> String:
-	var total_weight: int = 0
-	for w in SPAWN_WEIGHTS.values():
-		total_weight += int(w)
-	var roll: int = randi() % maxi(1, total_weight)
-	var acc: int = 0
-	for key in SPAWN_WEIGHTS.keys():
-		acc += int(SPAWN_WEIGHTS[key])
-		if roll < acc:
-			return str(key)
-	return "kelinci"
-
 ## Picks one of the three harmless species (rabbit, chicken, deer) to replace a predator spawn.
 static func _pick_non_hostile_species() -> String:
 	var r: float = randf()
@@ -224,6 +202,8 @@ func _ready() -> void:
 		size_var = 0.92 + (size_var - 0.9) * 0.4   # giants vary little
 		add_to_group("megafauna")
 	var tint_idx: int = int(get_meta("tint_var", randi() % VARIANT_TINTS.size()))
+	# kept so the hurt flash can return to this animal's own tint
+	set_meta("tint_var", tint_idx)
 
 	# Sprite from PixelArtFactory; offset lifts the feet to the node origin.
 	sprite = Sprite2D.new()
@@ -407,12 +387,12 @@ func _physics_process(delta: float) -> void:
 	_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO, 320.0 * delta)
 	move_and_slide()
 
-	# Face the direction of travel and walk-cycle between two frames.
-	if absf(velocity.x) > 3.0:
+	# Face the direction of travel and walk-cycle between two frames; the wound overlay is
+	# redrawn only when the frame or the facing changes.
+	var redraw_wounds: bool = false
+	if absf(velocity.x) > 3.0 and sprite.flip_h != (velocity.x < 0.0):
 		sprite.flip_h = (velocity.x < 0.0)
-	if absf(velocity.x) > 3.0:
-		sprite.flip_h = (velocity.x < 0.0)
-		_refresh_wounds()
+		redraw_wounds = true
 	if velocity.length() > 5.0:
 		_anim_timer += delta
 		var interval: float = 0.14 if velocity.length() > 65.0 else 0.24
@@ -420,15 +400,13 @@ func _physics_process(delta: float) -> void:
 			_anim_timer = 0.0
 			_anim_frame = 1 - _anim_frame
 			sprite.texture = PixelArtFactory.get_sprite("fauna_%s_%d" % [species_id, _anim_frame + 1])
-		if absf(velocity.x) > 3.0:
-			sprite.flip_h = (velocity.x < 0.0)
-			_refresh_wounds()
+			redraw_wounds = true
 	elif _anim_frame != 0:
 		_anim_frame = 0
 		sprite.texture = PixelArtFactory.get_sprite("fauna_%s_1" % species_id)
-		if absf(velocity.x) > 3.0:
-			sprite.flip_h = (velocity.x < 0.0)
-			_refresh_wounds()
+		redraw_wounds = true
+	if redraw_wounds:
+		_refresh_wounds()
 
 ## True while the beast is not dying; villagers use it to drop dead targets (story-010).
 func is_alive() -> bool:

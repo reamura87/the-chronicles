@@ -133,12 +133,6 @@ static func apply_sway(sprite: Sprite2D) -> void:
 	sprite.material = grass_material
 
 
-## Gives [param sprite] the tree sway material.
-static func apply_tree_sway(sprite: Sprite2D) -> void:
-	_ensure_resources()
-	sprite.material = tree_material
-
-
 ## Draws the cliffs of one chunk: adds a "TerrainOverlay" sprite to [param chunk_node] whose shader rounds the edges of high ground.
 ## [param elev] is the elevation grid, 18x22 (x -1..16, y -5..17); [param codes] the terrain-code grid, 18x18 (x, y -1..16);
 ## [param biome_id] picks the rock look from ROCK_STYLE. Called by WorldEnvironment.gd when it builds a chunk.

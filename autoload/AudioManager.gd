@@ -121,21 +121,9 @@ var _was_in_world: bool = false
 ## Era (0..3) the music and prebuilt sounds were last set for; -1 outside the world.
 var _last_era: int = -1
 
-## Player position last frame (px), for footstep distance.
-var _last_player_pos: Vector2 = Vector2.ZERO
-## False until _last_player_pos holds a valid sample.
-var _has_last_player_pos: bool = false
-## Distance walked since the last footstep (px); a step plays at 36 px.
-var _step_dist_accum: float = 0.0
-## Whether the player was mid-action last frame (to play the swing once per action).
-var _was_acting: bool = false
 
 ## Resource node instance id -> last seen hp; a drop means it was hit, so its hit sound plays.
 var _tracked_res_hp: Dictionary = {}
-## Copy of GameManager.resources at the last resources_changed signal.
-var _prev_resources: Dictionary = { "kayu": 0, "makanan": 0, "batu": 0 }
-## Set on an era upgrade so the next resources_changed signal is skipped.
-var _ignore_next_res_signal: bool = false
 ## Seconds until the next ambient animal cry.
 var _fauna_voice_timer: float = 1.2
 
@@ -203,8 +191,6 @@ func _connect_game_signals() -> void:
 	for sig_name in ["era_upgraded", "era_changed"]:
 		if GameManager.has_signal(sig_name):
 			GameManager.connect(sig_name, _on_era_upgraded)
-	if GameManager.has_signal("resources_changed"):
-		GameManager.resources_changed.connect(_on_resources_changed)
 	if GameManager.has_signal("player_died"):
 		GameManager.player_died.connect(func() -> void: play_sfx("death", 1.0, 3.0))
 	if GameManager.has_signal("player_respawned"):
@@ -239,16 +225,11 @@ func _physics_process(delta: float) -> void:
 
 	if in_world and not _was_in_world:
 		_last_era = era
-		_has_last_player_pos = false
-		_step_dist_accum = 0.0
 		_tracked_res_hp.clear()
-		if is_instance_valid(GameManager):
-			_prev_resources = GameManager.resources.duplicate(true)
 		_prebuild_era_sfx(era)
 		play_bgm("era_%d" % era)
 	elif not in_world and _was_in_world:
 		_last_era = -1
-		_has_last_player_pos = false
 		_tracked_res_hp.clear()
 		if is_instance_valid(_water_player) and _water_player.playing:
 			_water_player.stop()
@@ -275,51 +256,13 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(GameManager) and bool(GameManager.is_dead):
 		return
 
-	_monitor_player_physics(player, wm)
+	# footsteps and swings are played by Chief.gd itself, where the step happens
 	_monitor_nearby_resources(player)
 
 	_fauna_voice_timer -= delta
 	if _fauna_voice_timer <= 0.0:
 		_fauna_voice_timer = randf_range(FAUNA_AMBIENT_INTERVAL_MIN, FAUNA_AMBIENT_INTERVAL_MAX)
 		_trigger_nearby_fauna_voice(player)
-
-## Plays the swing sound when the player starts an action (Chief.gd "sedang_aksi") and a footstep (land or water) every 36 px walked.
-func _monitor_player_physics(player: Node2D, wm: Node) -> void:
-	var acting: bool = bool(player.get("sedang_aksi")) if "sedang_aksi" in player else false
-	if acting and not _was_acting:
-		play_sfx("swing", randf_range(0.95, 1.06), 3.0)
-	_was_acting = acting
-
-	var cur_pos: Vector2 = player.global_position
-	if not _has_last_player_pos:
-		_last_player_pos = cur_pos
-		_has_last_player_pos = true
-		return
-
-	var step_delta: float = cur_pos.distance_to(_last_player_pos)
-	_last_player_pos = cur_pos
-
-	if step_delta > 0.35 and step_delta < 60.0:
-		_step_dist_accum += step_delta
-		if _step_dist_accum >= 36.0:
-			_step_dist_accum = 0.0
-			# Water check: tile in wm.water_cells, or a water code from wm._classify_tile (4-6, 11-13) -> world_manager script.
-			var on_water: bool = false
-			if is_instance_valid(wm):
-				var tx: int = int(floor(cur_pos.x / 16.0))
-				var ty: int = int(floor(cur_pos.y / 16.0))
-				if "water_cells" in wm and wm.water_cells.has(Vector2i(tx, ty)):
-					on_water = true
-				elif wm.has_method("_classify_tile"):
-					var c_code: int = int(wm._classify_tile(tx, ty))
-					if c_code in [4, 5, 6, 11, 12, 13]:
-						on_water = true
-			if on_water:
-				play_sfx("step_water", randf_range(0.92, 1.10), 3.5)
-			else:
-				play_sfx("step", randf_range(0.90, 1.12), 4.0)
-	elif step_delta <= 0.1:
-		_step_dist_accum = 24.0
 
 ## Watches gatherable nodes within 135 px of [param player]; when one loses hp, plays the matching hit sound at its position (stone, food or wood; the felling sound when hp reaches 0).
 func _monitor_nearby_resources(player: Node2D) -> void:
@@ -360,26 +303,6 @@ func _monitor_nearby_resources(player: Node2D) -> void:
 	for old_id in _tracked_res_hp.keys():
 		if not seen.has(old_id):
 			_tracked_res_hp.erase(old_id)
-
-## Keeps [member _prev_resources] in sync with GameManager; it makes no sound itself (harvest sounds are played where the node stands).
-func _on_resources_changed() -> void:
-	if not is_instance_valid(GameManager):
-		return
-	var cur: Dictionary = GameManager.resources
-	var d_kayu: int = int(cur.get("kayu", 0)) - int(_prev_resources.get("kayu", 0))
-	var d_makanan: int = int(cur.get("makanan", 0)) - int(_prev_resources.get("makanan", 0))
-	var d_batu: int = int(cur.get("batu", 0)) - int(_prev_resources.get("batu", 0))
-	_prev_resources = cur.duplicate(true)
-
-	if _ignore_next_res_signal:
-		_ignore_next_res_signal = false
-		return
-
-	# No sound here: the harvested node plays its own sound where it stands (play_sfx_at).
-	# Playing one per stockpile gain made villagers' work far away sound like it was next
-	# to the player.
-	if d_kayu > 0 or d_batu > 0 or d_makanan > 0:
-		return
 
 ## Picks one animal within HEAR_FAR of [param player] (group "fauna", property species_id) and plays its cry at its position.
 func _trigger_nearby_fauna_voice(player: Node2D) -> void:
@@ -581,7 +504,6 @@ func _on_era_upgraded(_arg1 = null) -> void:
 	var new_era: int = clampi(int(GameManager.current_era), 0, 3)
 	if new_era == _last_era:
 		return
-	_ignore_next_res_signal = true
 	_last_era = new_era
 	_prebuild_era_sfx(new_era)
 	play_sfx("era_up", 1.0, 3.0)

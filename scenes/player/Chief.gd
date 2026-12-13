@@ -17,16 +17,6 @@ const MOVE_SPEED: float = 138.0
 const WEAPON_DAMAGE_SCALE: float = 2.0
 ## Base power sent to harvestable nodes (divided by the tool's time multiplier).
 const GATHER_BASE_POWER: int = 20
-## Candidate paths for survival_tech_system.gd when it is not registered as an autoload.
-const TECH_SYSTEM_PATHS: Array[String] = [
-	"res://autoload/survival_tech_system.gd", "res://scripts/survival_tech_system.gd",
-	"res://survival_tech_system.gd", "res://systems/survival_tech_system.gd"
-]
-## Candidate paths for the tech/crafting UI script.
-const TECH_UI_PATHS: Array[String] = [
-	"res://ui/survival_tech_ui.gd", "res://autoload/survival_tech_ui.gd",
-	"res://scripts/survival_tech_ui.gd", "res://survival_tech_ui.gd"
-]
 ## Base HP of a harvestable node (when the node has no meta "hp") per gather kind, before the tool's time multiplier; used only by the fallback harvest.
 const BASE_NODE_HP := {
 	"pohon": 3, "pohon_besar": 6, "batu_besar": 3, "batu_keras": 6,
@@ -124,10 +114,8 @@ func _ready() -> void:
 		add_child(cam)
 	cam.make_current()
 
-	# Initial sprite, then set up tech nodes next frame and drop starter branches/pebbles after 1.5 s (when chunks are loaded).
+	# Initial sprite, then drop starter branches/pebbles after 1.5 s (when chunks are loaded).
 	_update_visual()
-	call_deferred("_ensure_tech_nodes")
-	call_deferred("_check_tech_version")
 	get_tree().create_timer(1.5).timeout.connect(_try_spawn_starter_forage.bind(0))
 
 ## Returns the SurvivalTechSystem node (autoload first, then group "survival_tech_system"), or null if it does not exist.
@@ -137,54 +125,6 @@ func _tech() -> Node:
 		return n
 	return get_tree().get_first_node_in_group("survival_tech_system")
 
-## Returns the first path in [param paths] that exists as a resource, or "".
-func _find_existing_path(paths: Array[String]) -> String:
-	for p in paths:
-		if ResourceLoader.exists(p):
-			return p
-	return ""
-
-## Makes sure the tech system and its UI exist: if SurvivalTechSystem is not an autoload it is created from TECH_SYSTEM_PATHS (with a warning), and the UI from TECH_UI_PATHS. Registering the autoload is preferred.
-func _ensure_tech_nodes() -> void:
-	if _tech() == null:
-		var sp: String = _find_existing_path(TECH_SYSTEM_PATHS)
-		if sp != "":
-			var node := Node.new()
-			node.name = "SurvivalTechSystem"
-			node.set_script(load(sp))
-			get_tree().root.add_child(node)
-			push_warning("SurvivalTechSystem dibuat otomatis oleh Chief. Lebih baik daftarkan sebagai Autoload.")
-		else:
-			push_warning("SurvivalTechSystem tidak ditemukan. Daftarkan sebagai Autoload atau sesuaikan TECH_SYSTEM_PATHS.")
-			return
-	if get_tree().get_first_node_in_group("survival_tech_ui") == null:
-		var up: String = _find_existing_path(TECH_UI_PATHS)
-		if up != "":
-			var ui := CanvasLayer.new()
-			ui.name = "SurvivalTechUI"
-			ui.set_script(load(up))
-			get_tree().current_scene.add_child(ui)
-		else:
-			push_warning("survival_tech_ui.gd tidak ditemukan. Sesuaikan TECH_UI_PATHS atau tambahkan manual ke scene dunia.")
-
-## Methods SurvivalTechSystem must have; checked by [method _check_tech_version].
-const REQUIRED_TECH_METHODS: Array[String] = [
-	"check_gather", "wear_tool_for", "get_tool_power", "cycle_weapon",
-	"get_held_visual_key", "get_attack_damage", "use_weapon"
-]
-
-## Reports an error and an on-screen popup when SurvivalTechSystem lacks any of REQUIRED_TECH_METHODS (an outdated script).
-func _check_tech_version() -> void:
-	var tech: Node = _tech()
-	if tech == null:
-		return
-	var missing: Array[String] = []
-	for m in REQUIRED_TECH_METHODS:
-		if not tech.has_method(m):
-			missing.append(m)
-	if not missing.is_empty():
-		push_error("survival_tech_system.gd versi LAMA - fungsi tidak ada: %s. Ganti dengan versi terbaru." % ", ".join(missing))
-		_spawn_gather_popup("survival_tech_system.gd versi lama!\nGanti dengan versi terbaru.", global_position, Color("#f87171"), true)
 
 ## Starter help: for a player without tools or techs, drops branches and pebbles near the chief so a first tool can be made. Retries up to 8 times once, per second, until world chunks are loaded.
 ## [param attempt] counts the retries.
@@ -914,6 +854,8 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 func _on_player_respawned() -> void:
 	var target_spawn: Vector2 = GameManager.get_respawn_position()
 	global_position = target_spawn
+	# back on the ground: no deck height or deck collision exceptions carried over
+	reset_elevation()
 	_invuln_timer = 2.0
 	_hurt_flash_timer = 0.0
 	sprite.modulate = Color.WHITE

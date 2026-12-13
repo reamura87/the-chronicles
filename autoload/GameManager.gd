@@ -890,10 +890,6 @@ func save_manual(slot_idx: int) -> bool:
 	var normalized_slot: int = maxi(1, slot_idx)
 	return _write_world_file("%smanual_%d.json" % [SAVE_DIR, normalized_slot], "Slot Manual %d" % normalized_slot, false)
 
-## Same as [method save_manual]; kept for older callers.
-func save_game(slot_idx: int = 1) -> bool:
-	return save_manual(slot_idx)
-
 ## The save at [param path] as one flat dictionary (the shape _collect_current_state
 ## makes), from a world file or an old .dat save; a world file adds "population".
 func read_save_metadata(path: String) -> Dictionary:
@@ -1973,64 +1969,3 @@ func serialize_all_active_npcs() -> Array[Dictionary]:
 
 ## Size of one terrain tile in px.
 const TILE_PX: float = 16.0
-## Minimum distance between two villages: 200 tiles (3,200 px).
-const MIN_VILLAGE_DIST_M: float = 200.0
-## Maximum distance of a new village from the village it is placed beside: 400 tiles (6,400 px).
-const MAX_VILLAGE_DIST_M: float = 400.0
-
-## A list of evenly spread villages [{name, pos, is_home}], the first being the player's home village at
-## spawn_pos. The world wraps, so distances go over the world edge (torus). [param total_villages] is how
-## many to make, [param seed_val] the world seed, [param world_env] the world scene used to reject water/cliffs.
-func generate_spaced_villages(total_villages: int, seed_val: int, world_env: Node = null) -> Array[Dictionary]:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_val + 4040
-
-	var villages: Array[Dictionary] = [
-		{
-			"name": "Desa Muara Kertajaya",
-			"pos": spawn_pos,
-			"is_home": true
-		}
-	]
-
-	var nama_desa: Array[String] = [
-		"Desa Wana Lestari", "Desa Bukit Surya", "Desa Lembah Tirta",
-		"Desa Rimba Jati", "Desa Karang Agung", "Desa Teluk Permai",
-		"Desa Padang Mekar", "Desa Sumber Wening"
-	]
-
-	var attempts: int = 0
-	while villages.size() < total_villages and attempts < 400:
-		attempts += 1
-
-		# Pick an existing village as the anchor and place the candidate at a random distance and angle from it.
-		var anchor: Vector2 = villages[rng.randi() % villages.size()]["pos"]
-		var angle: float = rng.randf() * TAU
-		var dist_px: float = rng.randf_range(MIN_VILLAGE_DIST_M, MAX_VILLAGE_DIST_M) * TILE_PX
-		var candidate_pos: Vector2 = WorldGen.wrap_pos(anchor + Vector2(cos(angle), sin(angle)) * dist_px)
-
-		# 1. Keep at least the minimum distance from ALL other villages.
-		var too_close: bool = false
-		for v in villages:
-			if WorldGen.torus_dist_px(candidate_pos, v["pos"]) < MIN_VILLAGE_DIST_M * TILE_PX:
-				too_close = true
-				break
-		if too_close:
-			continue
-
-		# 2. The spot must be land (not sea, river or cliff).
-		if world_env and world_env.has_method("_classify_tile"):
-			var tx: int = int(floor(candidate_pos.x / TILE_PX))
-			var ty: int = int(floor(candidate_pos.y / TILE_PX))
-			var code: int = world_env._classify_tile(tx, ty)
-			if not (code in [0, 1, 3]): # only open ground, forest or highland
-				continue
-
-		var v_name: String = nama_desa[(villages.size() - 1) % nama_desa.size()]
-		villages.append({
-			"name": v_name,
-			"pos": candidate_pos.snapped(Vector2(TILE_PX, TILE_PX)),
-			"is_home": false
-		})
-
-	return villages

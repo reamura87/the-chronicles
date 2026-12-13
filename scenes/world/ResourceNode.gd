@@ -346,14 +346,6 @@ func _db_outline(im: Image) -> void:
 					im.set_pixel(x, y, oc)
 					break
 
-## Gentle brightness pulse on the sprite so new players notice branches and pebbles (not called anywhere right now).
-func _pulse_hint() -> void:
-	if not is_instance_valid(sprite):
-		return
-	var tw := create_tween().set_loops()
-	tw.tween_property(sprite, "modulate", Color(_base_tint.r * 1.28, _base_tint.g * 1.28, _base_tint.b * 1.28, 1.0), 0.9).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(sprite, "modulate", _base_tint, 0.9).set_trans(Tween.TRANS_SINE)
-
 ## Spawns 1-2 branches around a tree or 1-3 pebbles around a rock (flagged as debris so they do not spawn more).
 func _scatter_forage_debris() -> void:
 	if get_parent() == null:

@@ -80,10 +80,6 @@ const CRIPPLED_TINT: Color = Color(0.42, 0.36, 0.36, 1.0)
 const CRIPPLED_SPRITE_POS: Vector2 = Vector2(0, -3)
 ## Sprite colour flashed on a hit.
 const HURT_TINT: Color = Color(1.0, 0.35, 0.35, 1.0)
-## Name label y (px) when standing.
-const NAME_Y_HEALTHY: float = -68.0
-## Name label y (px) when lying wounded.
-const NAME_Y_WOUNDED: float = -42.0
 ## HP bar y (px) when standing.
 const BAR_Y_HEALTHY: float = -50.0
 ## HP bar y (px) when lying wounded.
@@ -134,8 +130,6 @@ const PLAYER_HIT_BLEED: float = 1.0
 const HIT_KNOCKBACK: float = 120.0
 ## Speed (px/s) the knockback loses per second.
 const HIT_KNOCKBACK_DECAY: float = 420.0
-## How far (px, from home) a hurt villager runs before giving up the chase.
-const FLEE_DISTANCE: float = 150.0
 ## How close (px) the player must stand for a hurt villager to turn on them.
 const RETALIATE_RANGE: float = 110.0
 ## Seconds a retaliation lasts without a new blow before the villager calms down.
@@ -984,10 +978,6 @@ func _pick_crawl_target() -> void:
 			best_d = d
 			best = other as Node2D
 	_crawl_target = best
-
-## True once the villager is crippled: down and below CRAWL_HP, dragging itself on stumps.
-func is_crippled() -> bool:
-	return _is_dead or (is_wounded and hp <= CRAWL_HP)
 
 ## Crossed CRAWL_HP while down: loses the legs, blood gushes, it keeps breathing.
 func _maybe_cripple() -> void:

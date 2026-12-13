@@ -70,13 +70,6 @@ func _process(delta: float) -> void:
 		_accum = 0.0
 
 
-## Advance the calendar by [param n] days at once (for sleeping, debugging and tests).
-## Emits the usual day/month/year signals for each day.
-func advance_days(n: int) -> void:
-	for i in range(maxi(n, 0)):
-		_advance_day()
-
-
 ## Moves the date forward one day, rolling month and year, then emits the signals
 ## (day always, month and year only when they rolled over).
 func _advance_day() -> void:
@@ -105,11 +98,6 @@ func reset() -> void:
 	month = 1
 	year = START_YEAR
 	_accum = 0.0
-
-
-## The current date as {"day", "month", "year"}.
-func get_date() -> Dictionary:
-	return {"day": day, "month": month, "year": year}
 
 
 ## The date as shown to the player: month and day only. The year is kept internally for the

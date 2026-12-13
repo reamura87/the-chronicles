@@ -93,7 +93,6 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 | `NPCPortraitGenerator.gd` | Portrait cache and wounds | Caching, wound stages, frame variants |
 | `PixelArtFactory.gd` | Code-drawn world sprites | New sprite or icon (`_build_sprite`, `HD_SPRITES` / `HD_BUILDINGS`), clothes, hair, faces, terrain tiles |
 | `Rulesets.gd` | Ruleset loading and validation | A new content file type (`FILES`, a getter, a `validate` hook) |
-| `ShallowRiverSystem.gd` | Unused stub (not registered as an autoload) | Shallow-water crossing, if it is ever built |
 | `TimeManager.gd` | Calendar | Calendar rules, date text, age maths |
 | `VillageDiplomacyManager.gd` | Other villages and towns | Where villages are, how they grow, what they trade, how they feel about the player |
 | `WorldGraphicsFX.gd` | Global look | Lighting presets, post effects, shadow rules, light sources |
@@ -121,8 +120,6 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 | `UniqueResources.gd` | Data table of copper, iron and gold | A new unique resource (`IDS` and `DATA`) |
 | `CityArt.gd` | Town-era buildings, statues, plaza, coin icon | A new town building: id in `IDS` / `FOOT` / `SHAPE`, a recipe function, a `match` arm in `building()` |
 | `Building.gd` | A building in the world: sprite, collision, x-ray, stairs/decks, [E] prompts (tent, market) | Per-building visuals, collision, interaction prompts |
-| `BuildSlot.gd`, `build_pad.gd` | Construction pads | Pad costs and locks |
-| `PlacedBuilding.gd` | Decorative placed building (currently unused) | — |
 | `ResourceNode.gd` | Trees, rocks, branches, pebbles, bushes, ore: HP, yield, fall/shatter | New gatherables, hit reactions, yields |
 | `Fauna.gd` | Wild animals: species table, AI, damage, meat | New species, animal AI |
 | `MeatDrop.gd` | Meat pickup flying to the player | Pickup behaviour |

@@ -617,18 +617,6 @@ func elevation(cx_f: float, cy_f: float) -> float:
 	return e
 
 
-## Unused leftover of the old generator; always empty because biomes are continuous now.
-var region_counts: Dictionary = {}
-
-## Land biome for latitude [param lat] and moisture [param m] with no mountains.
-static func climate_biome(lat: float, m: float) -> int:
-	return classify(lat, m, 0.0)
-
-## Land biome at world tile [param x], [param y] (wraps the input, then samples).
-func lbiome_at(x: float, y: float) -> int:
-	return biome_at_tile(fposmod(x, SIZE_F) - 0.5, fposmod(y, SIZE_F) - 0.5)
-
-
 ## Land biome of the tile last passed to [method sample] / [method elevation] (with small border jitter).
 func biome_here(cx_f: float, cy_f: float) -> int:
 	return classify(s_lat, s_mois + 0.03 * pn(_nbio, cx_f, cy_f), s_mt)
@@ -645,13 +633,6 @@ func ocean_biome_at(x: float, y: float) -> int:
 	var i: int = posmod(int(floor(fposmod(x, SIZE_F) / CELL)), R)
 	var j: int = posmod(int(floor(fposmod(y, SIZE_F) / CELL)), R)
 	return obiome[j * R + i]
-
-
-## True when the macro cell containing tile [param x], [param y] is land.
-func cell_is_land(x: float, y: float) -> bool:
-	var i: int = posmod(int(floor(fposmod(x, SIZE_F) / CELL)), R)
-	var j: int = posmod(int(floor(fposmod(y, SIZE_F) / CELL)), R)
-	return landc[j * R + i] == 1
 
 
 ## A random start tile (-16000..15999) on friendly land (temperate, grassland, tropical, taiga or rainforest)

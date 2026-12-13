@@ -241,10 +241,6 @@ func get_held_visual_key(item_id: String) -> String:
 func get_equipped_recipe() -> Dictionary:
 	return _find_recipe(equipped_tool)
 
-## Display name of the equipped axe/pickaxe.
-func get_equipped_name() -> String:
-	return get_item_name(equipped_tool)
-
 ## True when the player owns any working axe.
 func has_axe() -> bool:
 	return _best_item("axe") != ""
@@ -260,20 +256,6 @@ func get_tool_power(category: String = "") -> int:
 		return _power_of(get_equipped_recipe())
 	var tid: String = _best_item(category)
 	return _power_of(_find_recipe(tid)) if tid != "" else 1
-
-## Wears the equipped tool by [param wear] uses (no-op for bare hands).
-func use_equipped_tool(wear: int = 1) -> void:
-	if equipped_tool != "tangan_kosong":
-		_wear_item(equipped_tool, wear)
-
-## Equips axe/pickaxe [param tool_id], or goes back to bare hands with "tangan_kosong". Emits tool_changed and state_changed.
-func equip_tool(tool_id: String) -> void:
-	if tool_id == "tangan_kosong":
-		equipped_tool = "tangan_kosong"
-		tool_changed.emit("tangan_kosong", 0, 0)
-		state_changed.emit()
-	else:
-		equip_item(tool_id)
 
 ## True when [param item_id] is the equipped tool, weapon or armor.
 func is_equipped(item_id: String) -> bool:
@@ -378,22 +360,6 @@ func check_gather(kind: String) -> Dictionary:
 	return {"ok": true, "reason": "", "time_mult": mult, "resource": res_name,
 		"amount": base_yield + floori(float(power) / 4.0), "tool_id": tid}
 
-## Finishes a gather of [param kind]: wears the tool by 1 and returns the yield (0 when not allowed,
-## with a message). With [param auto_add] the resource is also added to the stockpile (GameManager).
-func complete_gather(kind: String, auto_add: bool = false) -> int:
-	var chk: Dictionary = check_gather(kind)
-	if not chk["ok"]:
-		status_message.emit(str(chk["reason"]), Color("#fbbf24"))
-		return 0
-	var amount: int = int(chk["amount"])
-	var tid: String = str(chk["tool_id"])
-	if tid != "":
-		equipped_tool = tid
-		_wear_item(tid, 1)
-	if auto_add and str(chk["resource"]) != "":
-		GameManager.add_resource(str(chk["resource"]), amount)
-	return amount
-
 # ---- Villagers (NPC workers) ----
 ## True once the division-of-labour tech is known: villagers may chop trees.
 func villagers_can_chop() -> bool:
@@ -430,10 +396,6 @@ func get_attack_damage() -> int:
 ## True when the equipped weapon is ranged (bow).
 func is_weapon_ranged() -> bool:
 	return get_weapon_recipe().get("ranged", false) == true
-
-## Display name of the equipped weapon.
-func get_weapon_name() -> String:
-	return get_item_name(equipped_weapon)
 
 ## Wears the weapon by [param wear]; call once per attack that hits an enemy.
 func use_weapon(wear: int = 1) -> void:
@@ -558,14 +520,6 @@ func _gate_name(tech_id: String) -> String:
 		names.append(get_tech_name(alt_id))
 	return " / ".join(names)
 
-## "Butuh: ..." text listing the prerequisites of [param tech] ("" if none).
-func get_tech_requires_text(tech: Dictionary) -> String:
-	var names: Array[String] = []
-	for rid in tech.get("requires", []):
-		var done: bool = is_requirement_met(tech, str(rid))
-		names.append("%s%s" % ["" if done else "", get_requirement_name(tech, str(rid))])
-	return "Butuh: " + ", ".join(names) if not names.is_empty() else ""
-
 ## {ok, reason}: whether tech [param tech_id] can be researched now (not known, era reached,
 ## prerequisites met, cost affordable).
 func can_research(tech_id: String) -> Dictionary:
@@ -629,23 +583,6 @@ func can_upgrade_era(path: String = "logam") -> Dictionary:
 	if not _has_costs(get_era_upgrade_cost(path)):
 		return {"ok": false, "reason": "Sumber daya upgrade zaman kurang"}
 	return {"ok": true, "reason": "Siap naik zaman!"}
-
-## What an era upgrade by [param path] still needs, one entry per research gate (with the
-## accepted alternatives named) and per resource (have/need): {"ok": bool, "text": String,
-## "kind": "riset" | "sumber"}.
-## The tech panel lists these so a locked road says exactly what is missing.
-func get_era_upgrade_checklist(path: String = "logam") -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if current_era >= ERAS.size() - 1:
-		return out
-	for req_t in ERAS[current_era]["req_techs"]:
-		out.append({"ok": is_gate_met(str(req_t)), "text": _gate_name(str(req_t)), "kind": "riset"})
-	var cost: Dictionary = get_era_upgrade_cost(path)
-	for k in cost.keys():
-		var have: int = GameManager.get_resource(str(k))
-		var need: int = int(cost[k])
-		out.append({"ok": have >= need, "text": "%s %d/%d" % [str(k).capitalize(), have, need], "kind": "sumber"})
-	return out
 
 ## Upgrades the era by [param path]; when the era has two roads, records the road taken
 ## as a cultural path choice (GameManager.set_path_choice).
@@ -775,11 +712,6 @@ func import_state(d: Dictionary) -> void:
 		equipped_weapon = ew if tool_durabilities.has(ew) else "tangan_kosong"
 		equipped_armor = ea if tool_durabilities.has(ea) else ""
 	state_changed.emit()
-
-# ---- GameManager helpers ----
-## Stockpile amount of resource [param res_name] (GameManager).
-func get_resource_amount(res_name: String) -> int:
-	return GameManager.get_resource(res_name)
 
 ## True when the stockpile covers every entry of [param cost_dict] (GameManager.has_resources).
 func _has_costs(cost_dict: Dictionary) -> bool:

@@ -211,8 +211,6 @@ var _nodes: Dictionary = {}
 var _edges: Array[Dictionary] = []
 ## tech_id -> true for techs that gate an era advance (or satisfy such a gate); they show a star.
 var _era_gate_ids: Dictionary = {}
-## tech_id -> grey version of the icon; only cleared in _build() (the nodes hold their own copy).
-var _locked_icons: Dictionary = {}
 ## Era column title labels, one per column.
 var _headers: Array[Label] = []
 ## Overlay that draws the arrows above the nodes.
@@ -325,7 +323,6 @@ func _build() -> void:
 	_cells.clear()
 	_edges.clear()
 	_headers.clear()
-	_locked_icons.clear()
 	_techs.clear()
 	_era_gate_ids.clear()
 	for t in _sys.TECH_TREE:

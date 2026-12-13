@@ -417,12 +417,6 @@ func _raster(svg: String, scale: float) -> Image:
 	return img
 
 
-## One layer as an SVG string (for debugging a single pass).
-func layer_svg(index: int) -> String:
-	var L: Dictionary = _layers[index]
-	return _doc(L["defs"], L["body"], str(L.get("xf", "")))
-
-
 ## Rasterize every layer and composite them; `scale` 1.0 gives width x height pixels.
 ## Returns null if the base layer cannot be rasterized.
 func rasterize(scale: float = 1.0) -> Image:

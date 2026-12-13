@@ -8,7 +8,7 @@ extends StaticBody2D
 ##       is_dead, home_tent_changed), Chief.gd (set_elevation, enter_deck, leave_deck, elevation), hud.gd (open_market).
 ## Used by: GameManager.gd, VillageDiplomacyManager.gd, WorldEnvironment.gd, hud.gd (they spawn it).
 ## Add here: per-building visuals, collision sizes, interaction prompts, stairs/deck behaviour.
-## Not here: costs and construction progress -> BuildSlot.gd / build_pad.gd; sprite drawing -> PixelArtFactory.gd / CityArt.gd; trading UI -> hud.gd.
+## Not here: building costs and paying for them -> GameManager.gd (buildings, can_afford_building, purchase_building); sprite drawing -> PixelArtFactory.gd / CityArt.gd; trading UI -> hud.gd.
 
 
 ## Which building this is; key into PixelArtFactory.get_sprite(), BUILDING_SHAPES and building plans.

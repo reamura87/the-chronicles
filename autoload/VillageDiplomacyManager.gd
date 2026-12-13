@@ -502,9 +502,9 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 		layout.append({ "id": town_house, "offset": Vector2(118.0, -92.0) })
 		# the town takes its ground: no tree or rock is left standing in its streets
 		if not bool(v.get("town_cleared", false)):
-			var wm: Node = get_tree().get_first_node_in_group("world_manager")
-			if wm != null and wm.has_method("clear_area"):
-				wm.clear_area(center, float(gs.get("town_clear_radius", 420.0)))
+			var town_wm: Node = get_tree().get_first_node_in_group("world_manager")
+			if town_wm != null and town_wm.has_method("clear_area"):
+				town_wm.clear_area(center, float(gs.get("town_clear_radius", 420.0)))
 				v["town_cleared"] = true
 	else:
 		layout.append({ "id": "api_unggun", "offset": Vector2(0.0, 0.0) })
@@ -526,7 +526,6 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 		layout.append({ "id": "gubuk_kayu", "offset": Vector2(-76.0, 62.0) })
 		layout.append({ "id": "gubuk_kayu", "offset": Vector2(76.0, 62.0) })
 	# What the village has built for itself since (VillageGrowth, saved by the world manager).
-	# what the village has built for itself since (VillageGrowth)
 	var wm: Node = get_tree().get_first_node_in_group("world_manager")
 	if is_instance_valid(wm) and wm.has_method("village_store") and not _player_leads(v):
 		var g: Dictionary = wm.village_store(center)

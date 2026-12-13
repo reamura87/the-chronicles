@@ -110,26 +110,6 @@ var _loc_village_id: String = ""
 var npc_card: NpcInfoCard
 ## Number of recruited villagers.
 var warga_label: Label
-## Full-screen overlay of the older built-in villager interaction panel (_build_npc_dialog_ui); also cleared by NPCDialogueUI.
-var npc_dialog_overlay: ColorRect
-## Villager the built-in interaction panel is about.
-var active_npc: Node = null
-## Portrait image in the built-in interaction panel.
-var npc_portrait: TextureRect
-## Villager name and sex.
-var npc_title_lbl: Label
-## Villager trait and status.
-var npc_sub_lbl: Label
-## Relationship bar (0..100).
-var npc_rel_bar: ProgressBar
-## Relationship number and title.
-var npc_rel_lbl: Label
-## Recruit chance / status line.
-var npc_chance_lbl: Label
-## What the villager says.
-var npc_speech_lbl: Label
-## Recruit button.
-var npc_recruit_btn: Button
 
 ## Id of the building being dragged from a card ('' = not dragging).
 var dragging_building_id: String = ""
@@ -222,8 +202,6 @@ func _ready() -> void:
 	# -> GameManager: health, interrupted conversation and death.
 	if GameManager.has_signal("health_changed"):
 		GameManager.health_changed.connect(_on_health_changed)
-	if GameManager.has_signal("conversation_interrupted"):
-		GameManager.conversation_interrupted.connect(_on_conversation_interrupted)
 	if GameManager.has_signal("player_died"):
 		GameManager.player_died.connect(_on_player_died)
 	# Date and the chief's age follow the one game clock (TimeManager), once per game day
@@ -800,8 +778,6 @@ func _input(event: InputEvent) -> void:
 func _is_screen_pos_over_hud(screen_pos: Vector2) -> bool:
 	if save_menu_overlay and save_menu_overlay.visible:
 		return true
-	if npc_dialog_overlay and npc_dialog_overlay.visible:
-		return true
 	if top_bar and top_bar.visible and top_bar.get_global_rect().has_point(screen_pos):
 		return true
 	if build_panel and build_panel.visible and build_panel.get_global_rect().has_point(screen_pos):
@@ -820,8 +796,6 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 ## Converts a world position to screen coordinates.
 func _world_to_screen(world_pos: Vector2) -> Vector2:
 	return get_viewport().get_canvas_transform() * world_pos
-
-
 
 
 ## Grid cells covered by building [param b_id] when its anchor (bottom-centre) cell is [param anchor_cell].
@@ -1010,7 +984,6 @@ func _debug_spawn_house_npcs(house_pos: Vector2) -> void:
 
 		var npc := CharacterBody2D.new()
 		npc.set_script(npc_script)
-		npc.setup_from_profile(profile, spawn_pos)
 		root_scene.add_child(npc)
 		npc.setup_from_profile(profile, spawn_pos)
 
@@ -1193,9 +1166,6 @@ func _flash_label(lbl: Label) -> void:
 		if is_instance_valid(lbl):
 			lbl.add_theme_color_override("font_color", _th["text"])
 	)
-
-
-
 
 
 ## Shows [param msg] as a toast at the top centre for about 3 seconds.
@@ -1457,221 +1427,6 @@ func _on_player_died() -> void:
 		lead_in, str(next_chief.get("name", "Pewaris")), int(next_chief.get("age", 20)), where]
 	death_overlay.visible = true
 
-
-# ============================== NPC INTERACTION PANEL ==============================
-## Story-010: closes the HUD-side conversation when the player was hurt (npc_node null)
-## or when the villager in conversation was attacked or died.
-func _on_conversation_interrupted(npc_node: Node) -> void:
-	if npc_node == null or npc_node == active_npc:
-		if npc_dialog_overlay:
-			npc_dialog_overlay.visible = false
-		active_npc = null
-
-
-## Opens the built-in interaction panel for [param npc_node].
-func _open_npc_interaction(npc_node: Node) -> void:
-	if not is_instance_valid(npc_node):
-		return
-	active_npc = npc_node
-	if not npc_dialog_overlay:
-		_build_npc_dialog_ui()
-	_refresh_npc_dialog()
-	npc_dialog_overlay.visible = true
-
-
-## Builds the built-in interaction panel: profile header, speech box and buttons (chat, gifts, recruit).
-func _build_npc_dialog_ui() -> void:
-	npc_dialog_overlay = ColorRect.new()
-	npc_dialog_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	npc_dialog_overlay.color = Color(0, 0, 0, 0.55)
-	add_child(npc_dialog_overlay)
-
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	npc_dialog_overlay.add_child(center)
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(470, 0)
-	_reg_panel(panel, 0.97, 18.0, 14.0, 4, 16)
-	center.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	panel.add_child(vbox)
-
-	# Profile header: portrait, name, trait, relationship
-	var head_row := HBoxContainer.new()
-	head_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(head_row)
-
-	var portrait_box := PanelContainer.new()
-	portrait_box.custom_minimum_size = Vector2(64, 74)
-	portrait_box.add_theme_stylebox_override("panel", UIStyle.box(Color(0.16, 0.2, 0.13, 0.9), _th["accent"], 1, int(_th["radius"])))
-	head_row.add_child(portrait_box)
-
-	npc_portrait = TextureRect.new()
-	npc_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	npc_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	npc_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	portrait_box.add_child(npc_portrait)
-
-	var info_col := VBoxContainer.new()
-	info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info_col.add_theme_constant_override("separation", 4)
-	head_row.add_child(info_col)
-
-	npc_title_lbl = _make_label("", 16, _th["accent"])
-	npc_title_lbl.clip_text = true
-	info_col.add_child(npc_title_lbl)
-
-	npc_sub_lbl = _make_label("", 12, Color("#d6cfc2"))
-	npc_sub_lbl.clip_text = true
-	info_col.add_child(npc_sub_lbl)
-
-	var rel_row := HBoxContainer.new()
-	rel_row.add_theme_constant_override("separation", 6)
-	info_col.add_child(rel_row)
-
-	var rel_ic := TextureRect.new()
-	rel_ic.texture = PixelArtFactory.get_sprite("icon_relasi")
-	rel_ic.custom_minimum_size = Vector2(16, 16)
-	rel_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rel_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	rel_ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	rel_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rel_row.add_child(rel_ic)
-
-	npc_rel_bar = ProgressBar.new()
-	npc_rel_bar.custom_minimum_size = Vector2(120, 14)
-	npc_rel_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	npc_rel_bar.max_value = 100
-	npc_rel_bar.show_percentage = false
-	npc_rel_bar.add_theme_stylebox_override("background", UIStyle.box(Color(0.06, 0.04, 0.05, 0.9), Color(0.3, 0.15, 0.22, 0.9), 1, 4))
-	npc_rel_bar.add_theme_stylebox_override("fill", UIStyle.box(Color("#ec4899"), Color(0, 0, 0, 0), 0, 3))
-	rel_row.add_child(npc_rel_bar)
-
-	npc_rel_lbl = _make_label("", 12, _th["text"])
-	rel_row.add_child(npc_rel_lbl)
-
-	npc_chance_lbl = _make_label("", 12, Color("#86efac"))
-	npc_chance_lbl.clip_text = true
-	info_col.add_child(npc_chance_lbl)
-
-	var close_btn := Button.new()
-	close_btn.text = "✕"
-	close_btn.custom_minimum_size = Vector2(30, 30)
-	close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	close_btn.pressed.connect(func() -> void:
-		npc_dialog_overlay.visible = false
-		active_npc = null
-	)
-	_reg_btn(close_btn)
-	head_row.add_child(close_btn)
-
-	# Speech box
-	var speech_panel := PanelContainer.new()
-	speech_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	speech_panel.add_theme_stylebox_override("panel", UIStyle.box(Color(0.05, 0.04, 0.03, 0.9), Color(0.4, 0.3, 0.18, 0.7), 1, int(_th["radius"]), 12.0, 10.0))
-	vbox.add_child(speech_panel)
-
-	npc_speech_lbl = _make_label("", 13, Color("#fef3c7"))
-	npc_speech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	npc_speech_lbl.custom_minimum_size = Vector2(0, 48)
-	speech_panel.add_child(npc_speech_lbl)
-
-	# Action buttons
-	var act_grid := GridContainer.new()
-	act_grid.columns = 2
-	act_grid.add_theme_constant_override("h_separation", 8)
-	act_grid.add_theme_constant_override("v_separation", 8)
-	vbox.add_child(act_grid)
-
-	var chat_btn := Button.new()
-	chat_btn.text = "Mengobrol (+Rel)"
-	chat_btn.custom_minimum_size = Vector2(0, 34)
-	chat_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	chat_btn.pressed.connect(func() -> void:
-		if is_instance_valid(active_npc):
-			var reply: String = active_npc.interact_chat()
-			_refresh_npc_dialog(reply)
-	)
-	_reg_btn(chat_btn)
-	act_grid.add_child(chat_btn)
-
-	var gift_food_btn := Button.new()
-	gift_food_btn.text = "Beri 3 Makanan (+18)"
-	gift_food_btn.custom_minimum_size = Vector2(0, 34)
-	gift_food_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gift_food_btn.pressed.connect(func() -> void:
-		if is_instance_valid(active_npc):
-			var res: Dictionary = active_npc.interact_gift("makanan", 3)
-			_refresh_npc_dialog(res["msg"])
-			_refresh_ui()
-	)
-	_reg_btn(gift_food_btn)
-	act_grid.add_child(gift_food_btn)
-
-	var gift_wood_btn := Button.new()
-	gift_wood_btn.text = "Beri 3 Kayu (+15)"
-	gift_wood_btn.custom_minimum_size = Vector2(0, 34)
-	gift_wood_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gift_wood_btn.pressed.connect(func() -> void:
-		if is_instance_valid(active_npc):
-			var res: Dictionary = active_npc.interact_gift("kayu", 3)
-			_refresh_npc_dialog(res["msg"])
-			_refresh_ui()
-	)
-	_reg_btn(gift_wood_btn)
-	act_grid.add_child(gift_wood_btn)
-
-	npc_recruit_btn = Button.new()
-	npc_recruit_btn.custom_minimum_size = Vector2(0, 34)
-	npc_recruit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	npc_recruit_btn.pressed.connect(func() -> void:
-		if is_instance_valid(active_npc):
-			var res: Dictionary = active_npc.attempt_recruit()
-			_refresh_npc_dialog(res["msg"])
-			_refresh_ui()
-	)
-	_reg_btn(npc_recruit_btn, true)
-	act_grid.add_child(npc_recruit_btn)
-
-
-## Refills the interaction panel from [member active_npc]; [param custom_speech] replaces the default greeting.
-func _refresh_npc_dialog(custom_speech: String = "") -> void:
-	if not is_instance_valid(active_npc):
-		return
-	var is_fem: bool = (active_npc.gender == "perempuan")
-	var gender_txt: String = "Perempuan" if is_fem else "Laki-laki"
-	var status_txt: String = ("Warga Desa" if GameManager.settled else "Pengikut") if active_npc.is_recruited else "Kandidat Warga"
-
-	var gen: Node = get_node_or_null("/root/NPCPortraitGenerator")
-	if gen != null:
-		npc_portrait.texture = gen.get_npc_portrait(active_npc)
-	else:
-		npc_portrait.texture = PixelArtFactory.gambar_npc(
-			"bawah", 0, false, GameManager.current_era, active_npc.appearance
-		)
-	npc_title_lbl.text = "%s (%s)" % [active_npc.npc_name, gender_txt]
-	npc_sub_lbl.text = "Sifat: %s  |  Status: %s" % [active_npc.trait_name, status_txt]
-	npc_rel_bar.value = active_npc.relationship
-	npc_rel_lbl.text = "%d/100 (%s)" % [active_npc.relationship, active_npc.get_relationship_title()]
-
-	var chance: int = active_npc.get_recruit_chance_percent()
-	if active_npc.is_recruited:
-		npc_chance_lbl.text = "Sudah menetap di desamu & membantu mengumpulkan resource." if GameManager.settled \
-			else "Berjalan bersamamu & ikut mengumpulkan resource."
-		npc_recruit_btn.text = "Sudah Warga Desa" if GameManager.settled else "Sudah Pengikut"
-		npc_recruit_btn.disabled = true
-	else:
-		npc_chance_lbl.text = "Peluang diajak ke desa: %d%%" % chance
-		npc_recruit_btn.text = "Ajak ke Desa (%d%%)" % chance
-		npc_recruit_btn.disabled = false
-
-	if custom_speech != "":
-		npc_speech_lbl.text = custom_speech
-	else:
-		npc_speech_lbl.text = "%s: \"Halo Kepala Desa! Ada yang bisa kita bicarakan?\"" % active_npc.npc_name
 
 ## Footprint in grid cells (width, height) per building id; unlisted buildings use 2x2.
 const FOOTPRINTS := {

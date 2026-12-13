@@ -36,10 +36,6 @@ const TILE_PX: int = 16
 const LOAD_RADIUS: int = 3       # 7x7 chunks
 ## Chunks farther than this from the player (per axis) are unloaded.
 const UNLOAD_RADIUS: int = 4
-## Legacy standalone world file (see _save_world_to_disk); the normal save goes through GameManager.
-const SAVE_PATH: String = "user://infinite_world.dat"
-## Version stamp of the world file; a file with another version is ignored.
-const SAVE_VERSION: int = 6
 ## Radius (px) around the home village where no wild resources or fauna spawn (the player's start).
 const HOME_VILLAGE_CLEAR_RADIUS: float = 320.0         # clearing at the home village (player start)
 ## Radius (px) around each neighbour village where no wild resources or fauna spawn.
@@ -50,8 +46,6 @@ const VILLAGE_REGION_CHUNKS: int = 25                  # 2000 chunks / 25 = 80 r
 const VILLAGE_REGION_MARGIN: int = 6
 ## Minimum distance (px) of a neighbour village from the home village (300 m).
 const MIN_DISTANCE_FROM_HOME_PX: float = 4800.0        # at least 300 m from the home village
-## Minimum distance (px) between villages (declared for tuning; region layout already spaces them).
-const MIN_DISTANCE_BETWEEN_VILLAGES_PX: float = 5600.0
 
 ## World width/height in tiles.
 const WORLD_TILES: int = 32000
@@ -124,32 +118,22 @@ var active_chunks: Dictionary = {}   # Vector2i (unwrapped) -> Node2D
 var saved_chunks: Dictionary = {}    # Vector2i (canonical) -> Dictionary
 ## Tiles (unwrapped) of loaded chunks that are water; read by Chief.gd and AudioManager.gd.
 var water_cells: Dictionary = {}     # Vector2i -> true
-## Tiles where a bridge lets the player cross water. Nothing writes it at present, so it is always empty.
-var bridge_cells: Dictionary = {}
 ## Cache of terrain code per unwrapped tile (see _classify_tile for the codes); cleared when it grows large.
 var _code_cache: Dictionary = {}     # unwrapped tile -> terrain code
 ## Cache of village center per village region (region key -> {chunk, tile}, or {} when the region has none).
 var _village_cache: Dictionary = {}
 
-## Water animation frame index; only used by _animate_active_water, which nothing calls now.
-var water_anim_frame: int = 0
-## Timer for the water animation (unused at present).
-var water_anim_timer: float = 0.0
-## Autosave timer (unused here; GameManager.gd runs the autosave).
-var autosave_timer: float = 0.0
 ## Unwrapped chunk the player stood in last frame; a change triggers chunk streaming.
 var last_player_chunk := Vector2i(999999, 999999)
 
-## Coordinate label (unused here; the HUD draws the coordinate text, see set_coord_text).
-var coord_label: Label
 ## Chunks waiting to be loaded one per frame (outer ring around the player).
 var _chunk_load_queue: Array[Vector2i] = []
 ## Last tile X sent to the HUD text (to update it only when it changes).
 var _last_hud_tx: int = 999999
 ## Last tile Y sent to the HUD text.
 var _last_hud_ty: int = 999999
-## Whether the player was moving or acting at the last HUD text update.
-var _last_hud_moving: bool = false
+## Status word ("Diam", "Berjalan", "Mengumpulkan") at the last HUD text update.
+var _last_hud_status: String = ""
 
 
 ## Sets the node up when the world scene loads: keeps only one world manager, loads the saved
@@ -316,41 +300,9 @@ func _ensure_player_safe_spawn() -> void:
 		_update_chunks_around(GameManager.spawn_pos)
 
 
-## Nothing to clean up: chunk nodes are children and are freed with this node.
-func _exit_tree() -> void:
-	pass
-
-
-## Where the player starts (pixels); set once by _ensure_spawn.
-func get_spawn_pos() -> Vector2:
-	return GameManager.spawn_pos
-
-
 ## Deep copy of every saved chunk, for GameManager.gd when it writes a save file.
 func export_chunks_data() -> Dictionary:
 	return saved_chunks.duplicate(true)
-
-
-## Replaces the world with a loaded save: [param new_chunks] and [param new_seed] from the
-## save file. Frees all loaded chunks, clears caches, and reloads chunks at the saved player position.
-func import_chunks_data(new_chunks: Dictionary, new_seed: int) -> void:
-	world_seed = new_seed
-	_setup_noises()
-	for c_coord in active_chunks.keys():
-		active_chunks[c_coord].queue_free()
-	active_chunks.clear()
-	water_cells.clear()
-	_code_cache.clear()
-	_village_cache.clear()
-	_chunk_load_queue.clear()
-	saved_chunks = new_chunks.duplicate(true)
-	_reindex_edits()
-
-	var player := get_tree().get_first_node_in_group("player") as Node2D
-	var target_pos: Vector2 = GameManager.saved_player_pos
-	if player:
-		player.global_position = target_pos
-	_update_chunks_around(target_pos)
 
 
 # ============================== WRAPPED COORDINATES ==============================
@@ -510,18 +462,6 @@ func _setup_tileset() -> void:
 	tile_set.add_source(atlas_src, 0)
 
 
-## Returns the 4-bit corner mask of tile ([param wx], [param wy]): bit 1 top-left, 2 top-right,
-## 4 bottom-left, 8 bottom-right, set when [param pred] (Callable(x, y) -> bool) holds there.
-## Not used inside this file at present.
-func _calc_dual_mask(wx: int, wy: int, pred: Callable) -> int:
-	var m: int = 0
-	if pred.call(wx - 1, wy - 1): m |= 1
-	if pred.call(wx,     wy - 1): m |= 2
-	if pred.call(wx - 1, wy    ): m |= 4
-	if pred.call(wx,     wy    ): m |= 8
-	return m
-
-
 ## Removes a leftover coordinate HUD layer node if the scene has one; the HUD draws the text now.
 func _setup_coordinate_hud() -> void:
 	var old_layer := get_node_or_null("CoordHUDLayer")
@@ -571,10 +511,10 @@ func _process(_delta: float) -> void:
 			status_str = "Berjalan"
 
 		# Rebuild the HUD text only when the tile or status changed
-		if tx != _last_hud_tx or ty != _last_hud_ty or status_str != str(_last_hud_moving):
+		if tx != _last_hud_tx or ty != _last_hud_ty or status_str != _last_hud_status:
 			_last_hud_tx = tx
 			_last_hud_ty = ty
-			_last_hud_moving = (status_str != "Diam")
+			_last_hud_status = status_str
 			var bioma_nama: String = _get_biome_name_at(tx, ty)
 			# The coordinates shown are always wrapped: -16000..15999
 			var wtx: int = WorldGen.wrap_tile(tx)
@@ -587,14 +527,6 @@ func _process(_delta: float) -> void:
 			var hud_node := get_tree().get_first_node_in_group("hud")
 			if hud_node and hud_node.has_method("set_coord_text"):
 				hud_node.set_coord_text(hud_text)
-
-
-# ============================== ELEVATION & TERRAIN ==============================
-## Elevation at tile ([param wx], [param wy]) (unwrapped). Kept for other scripts.
-func _eval_elevation(wx: int, wy: int) -> float:
-	var cx_f: float = float(posmod(wx + WORLD_HALF, WORLD_TILES))
-	var cy_f: float = float(posmod(wy + WORLD_HALF, WORLD_TILES))
-	return gen.elevation(cx_f, cy_f)
 
 
 ## True when the river tile ([param cx_i], [param cy_i]) is a shallow ford the player can wade (code 13), false when deep (code 6).
@@ -987,8 +919,6 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 	cliff_map.z_index = -11
 	chunk_node.add_child(cliff_map)
 
-	var anim_cells: Array[Dictionary] = []
-	var cliff_anim_cells: Array[Dictionary] = []
 
 	# One static body holds the merged colliders of water, cliff and waterfall tiles
 	var col_body := StaticBody2D.new()
@@ -1083,7 +1013,7 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 			if is_water:
 				water_cells[world_cell] = true
 
-			var block_now: bool = is_solid and not bridge_cells.has(world_cell)
+			var block_now: bool = is_solid
 			if block_now and solid_run_start == -1:
 				solid_run_start = lx
 			elif not block_now and solid_run_start != -1:
@@ -1095,8 +1025,6 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 			_add_merged_collider(col_body, solid_run_start, CHUNK_SIZE - 1, ly)
 
 	# Keep the animation lists and tile maps on the node for _animate_active_water
-	chunk_node.set_meta("anim_cells", anim_cells)
-	chunk_node.set_meta("cliff_anim_cells", cliff_anim_cells)
 	chunk_node.set_meta("tmap", tmap)
 	chunk_node.set_meta("cliff_map", cliff_map)
 
@@ -1762,23 +1690,6 @@ func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: Ra
 			_add_resource(resources, cc, "kayu", pos, 1, small_sc)
 
 
-## Redraws the animated water/waterfall tiles of loaded chunks for the current [member water_anim_frame]. Nothing calls it at present (the animation lists are empty).
-func _animate_active_water() -> void:
-	for chunk_node in active_chunks.values():
-		var tmap: TileMap = chunk_node.get_meta("tmap")
-		var anim_cells: Array = chunk_node.get_meta("anim_cells")
-		for item in anim_cells:
-			if item["animated_row"]:
-				tmap.set_cell(item["layer"], item["pos"], 0, Vector2i(item["col"] + water_anim_frame, item["row"]))
-			else:
-				tmap.set_cell(item["layer"], item["pos"], 0, Vector2i(item["col"], item["row"] + water_anim_frame))
-
-		var cliff_map: TileMap = chunk_node.get_meta("cliff_map")
-		var cliff_anim_cells: Array = chunk_node.get_meta("cliff_anim_cells")
-		for c_item in cliff_anim_cells:
-			cliff_map.set_cell(0, c_item["pos"], 0, Vector2i(c_item["base_col"] + water_anim_frame, 13))
-
-
 ## Removes harvested resource [param resource_uid] from chunk [param c_coord]'s saved data so it does not come back. Called by ResourceNode.gd after harvest.
 func record_resource_harvested(c_coord: Vector2i, resource_uid: String) -> void:
 	var cc: Vector2i = _canon_chunk(c_coord)
@@ -1812,34 +1723,6 @@ func register_building(building_id: String, world_pos: Vector2, cell: Vector2i, 
 		"cell": cell,
 		"meta": meta
 	})
-	# writes the standalone world file as well
-	_save_world_to_disk()
-
-
-## Writes the chunks to the standalone world file (SAVE_PATH). Called after each building is registered.
-func _save_world_to_disk() -> void:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_var({
-			"version": SAVE_VERSION,
-			"seed": world_seed,
-			"chunks": saved_chunks
-		})
-
-
-## Reads the standalone world file when its version matches, then reindexes edits. Nothing calls it at present (GameManager.gd restores chunks on load).
-func _load_world_save() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file:
-		var data: Variant = file.get_var()
-		if data is Dictionary and data.get("version", 1) == SAVE_VERSION:
-			world_seed = data.get("seed", world_seed)
-			saved_chunks = data.get("chunks", {})
-		else:
-			saved_chunks = {}
-	_reindex_edits()
 
 
 # ============================== NEIGHBOUR VILLAGES ==============================
@@ -1976,20 +1859,6 @@ func _set_edit(tx: int, ty: int, e: Dictionary) -> void:
 		_wet_tiles[key] = true
 	else:
 		_wet_tiles.erase(key)
-
-
-## Rebuild the wet-ditch and edited-chunk indexes from the saved chunks.
-func _reindex_edits() -> void:
-	_wet_tiles.clear()
-	_edit_chunks.clear()
-	for cc in saved_chunks:
-		var ed: Dictionary = (saved_chunks[cc] as Dictionary).get("edits", {})
-		if ed.is_empty():
-			continue
-		_edit_chunks[cc] = true
-		for lt in ed:
-			if str(ed[lt].get("k", "")) == "parit" and bool(ed[lt].get("w", false)):
-				_wet_tiles[(cc as Vector2i) * CHUNK_SIZE + (lt as Vector2i)] = true
 
 
 ## Terrain code of a tile as nature made it (edits never change it).

@@ -1424,7 +1424,6 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 	_root.visible = true
 
 	_apply_era_theme(_detect_era())
-	call_deferred("_hide_legacy_npc_popups")
 
 	var gender: String = str(npc.get("gender") if npc.get("gender") != null else "perempuan")
 	_voice_pitch = 1.25 if gender == "perempuan" else 0.9
@@ -1537,31 +1536,6 @@ func _get_portrait_gen() -> Node:
 			_portrait_gen_cache.name = "NPCPortraitGeneratorFallback"
 			add_child(_portrait_gen_cache)
 	return _portrait_gen_cache
-
-## Hides and frees any older NPC dialog panel a HUD or the scene might still hold, so only this overlay shows.
-func _hide_legacy_npc_popups() -> void:
-	for hud in get_tree().get_nodes_in_group("hud"):
-		if is_instance_valid(hud):
-			var old_ov = hud.get("npc_dialog_overlay")
-			if old_ov is CanvasItem:
-				(old_ov as CanvasItem).visible = false
-				(old_ov as Node).queue_free()
-				hud.set("npc_dialog_overlay", null)
-	var scene_root: Node = get_tree().current_scene
-	if scene_root:
-		_scan_and_hide_old_dialog(scene_root)
-
-## Recursively hides visible Controls whose names look like an old NPC dialog panel/box/popup under [param node].
-func _scan_and_hide_old_dialog(node: Node) -> void:
-	if node == self or not is_instance_valid(node):
-		return
-	if node is Control and (node as Control).visible:
-		var nm: String = node.name.to_lower()
-		if ("npc" in nm or "dialog" in nm or "interact" in nm) and ("panel" in nm or "box" in nm or "popup" in nm or "modal" in nm):
-			(node as Control).visible = false
-			return
-	for child in node.get_children():
-		_scan_and_hide_old_dialog(child)
 
 ## The face a dialogue node's expression [param expr] is drawn with: for a villager, that
 ## expression shown through their culture's display rules (VillagerNPC.face_expression);

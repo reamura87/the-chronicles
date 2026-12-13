@@ -75,8 +75,6 @@ var ui_root: Control
 var char_preview: TextureRect
 ## Strip the character runs along; its width maps to 0..100% progress.
 var char_track: Control
-## Unused label slot (the world info is shown as pills instead).
-var world_info_lbl: Label
 ## Text of what is being loaded right now.
 var status_lbl: Label
 ## Progress percentage text.
