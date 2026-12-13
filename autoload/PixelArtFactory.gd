@@ -760,7 +760,7 @@ const HM_KERJA_ALAT: Dictionary = {"prajurit": "spear:besi", "cendekiawan": "scr
 ## read as a malformed model, so it is no longer used for close-ups; [param arah] is kept for
 ## callers and ignored (the painted portrait faces the viewer).
 func gambar_potret(tampilan: Dictionary, era_idx: int = 0, arah: String = "serong_bawah", skala: int = 6, chief: bool = true, ekspresi: String = "netral") -> ImageTexture:
-	var key: String = "potret2|%s|%d|%d|%s|%s" % [str(tampilan.hash()), era_idx, skala, str(chief), ekspresi]
+	var key: String = "potret2|%d|%s|%d|%d|%s|%s" % [Rulesets.stamp, str(tampilan.hash()), era_idx, skala, str(chief), ekspresi]
 	if _cache.has(key):
 		return _cache[key]
 	# -> character_composer.gd paints the portrait; the pixel rig is only the fallback
@@ -774,7 +774,8 @@ func gambar_potret(tampilan: Dictionary, era_idx: int = 0, arah: String = "seron
 ## Cache wrapper around _hm_render: builds the cache key from every argument, renders the figure with
 ## the pose from _hm_pose when it is not cached yet, and returns the texture.
 func _hm_buat(arah: String, fase: int, phi: float, aksi: bool, era: int, tampilan: Dictionary, female: bool, chief: bool, skala: int, crop: Rect2i, held: String = "", ekspresi: String = "netral") -> ImageTexture:
-	var key: String = "hm4|%s|%d|%.3f|%s|%d|%s|%s|%s|%d|%s|%s|%s" % [arah, fase, phi, str(aksi), era, str(tampilan.hash()), str(female), str(chief), skala, str(crop), held, ekspresi]
+	# Rulesets.stamp: the same look is drawn in other colours under another ruleset
+	var key: String = "hm4|%d|%s|%d|%.3f|%s|%d|%s|%s|%s|%d|%s|%s|%s" % [Rulesets.stamp, arah, fase, phi, str(aksi), era, str(tampilan.hash()), str(female), str(chief), skala, str(crop), held, ekspresi]
 	if _cache.has(key):
 		return _cache[key]
 	# Not cached yet: pose for this frame, then draw and downsample

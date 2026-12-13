@@ -380,7 +380,8 @@ func _held_key() -> String:
 ## Rebuilds the sprite texture from PixelArtFactory (direction, step, action, era, appearance, held item) and caches it.
 func _update_visual() -> void:
 	var held: String = _held_key() if _factory_supports_held() else ""
-	var key: String = "%s_%d_%s_%d_%d_%s" % [
+	var key: String = "%d_%s_%d_%s_%d_%d_%s" % [
+		Rulesets.stamp,   # a look is drawn in other colours under another ruleset
 		arah_hadap,
 		fase_langkah,
 		str(sedang_aksi),

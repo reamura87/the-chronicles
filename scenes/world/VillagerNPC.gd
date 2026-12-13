@@ -1409,8 +1409,8 @@ func _update_direction_from_vec(v: Vector2) -> void:
 ## Picks the sprite texture for facing, step, action pose, era and look; builds it with PixelArtFactory only when the cache has no entry.
 func _update_visual() -> void:
 	# Cache key: anything that changes the picture is part of it.
-	var key: String = "%s_%s_%d_%s_%d_%d" % [
-		gender, arah_hadap, fase_langkah, str(sedang_aksi), GameManager.current_era, appearance.hash()
+	var key: String = "%d_%s_%s_%d_%s_%d_%d" % [
+		Rulesets.stamp, gender, arah_hadap, fase_langkah, str(sedang_aksi), GameManager.current_era, appearance.hash()
 	]
 	if key == _last_tex_key and sprite.texture != null:
 		return

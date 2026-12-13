@@ -49,6 +49,10 @@ var info: Dictionary = {}
 var data: Dictionary = {}
 ## Problems found while loading the active ruleset: "file: path: problem".
 var errors: Array[String] = []
+## Goes up by one each time a ruleset is activated. Caches of pictures drawn from a look
+## (PixelArtFactory, Chief.gd, VillagerNPC.gd, NPCPortraitGenerator) put it in their keys: the
+## same look indices mean other colours in another ruleset (e.g. Hutan Elf vs Dunia Purba).
+var stamp: int = 0
 
 
 ## Engine constructor: loads the base ruleset, then the one named by the command line
@@ -84,6 +88,7 @@ func activate(id: String) -> bool:
 	_world_seed = -1
 	_social = null
 	_speech = null
+	stamp += 1
 	return true
 
 

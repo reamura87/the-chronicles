@@ -128,7 +128,7 @@ func _era() -> int:
 
 ## Cache key of one portrait: appearance hash, era, expression (with frame), wound stage and renderer.
 func _cache_key(app: Dictionary, era: int, expression: String, wounds: int) -> String:
-	return "%d|%d|%s|%d|%s" % [app.hash(), era, expression, wounds, ("organic%.2f" % ORGANIC_RENDER_SCALE) if USE_ORGANIC_RENDERER else str(PORTRAIT_SCALE)]
+	return "%d|%d|%d|%s|%d|%s" % [Rulesets.stamp, app.hash(), era, expression, wounds, ("organic%.2f" % ORGANIC_RENDER_SCALE) if USE_ORGANIC_RENDERER else str(PORTRAIT_SCALE)]
 
 
 ## Wound stage the NPC's portrait is drawn at. 0 healthy, 1..2 hurt (the further the HP has

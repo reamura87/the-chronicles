@@ -32,7 +32,13 @@ const LAYER_IDLE: int = 15
 ## so HUD bars do not cover the tech tree headers or the crafting list.
 const LAYER_PANEL_OPEN: int = 21
 ## Gap in px between the tech panel and the top edge of the viewport.
-const TECH_PANEL_TOP: float = 6.0   # jarak panel pohon teknologi dari tepi atas viewport
+const TECH_PANEL_TOP: float = 6.0   # gap between the tech panel and the top of the viewport
+## Pixels the tree scrolls per mouse-wheel notch or arrow-key press.
+const TECH_SCROLL_STEP: int = 90
+## Pixels the pointer must move with the button held before a press on the tree becomes a drag.
+const TECH_DRAG_START: float = 8.0
+## Space kept free around the tech window on each side of the screen (px).
+const TECH_SCREEN_MARGIN: float = 24.0
 ## Crafting categories in tab order (matches the tabs built in _build_ui()).
 const CRAFT_TAB_KEYS: Array[String] = ["tools", "weapons", "armor", "buildings"]
 
@@ -46,6 +52,14 @@ var _tech_panel: PanelContainer
 var _craft_lists: Dictionary = {}
 ## The tech tree drawing/interaction widget.
 var _tech_tree: TechTreeScreen
+## Scroll area around the tech tree: the tree is wider than the screen once there are many eras.
+var _tech_scroll: ScrollContainer
+## Where the left button went down on the tree (for drag-to-pan); x < 0 when not pressed.
+var _tech_drag_from: Vector2 = Vector2(-1.0, -1.0)
+## Scroll position when the drag started.
+var _tech_drag_scroll: Vector2i = Vector2i.ZERO
+## True once the pointer moved past TECH_DRAG_START while pressed: the release is not a click.
+var _tech_dragging: bool = false
 ## The compact era-advance panel under the tree.
 var _roads_panel: EraRoadsPanel
 ## One-line title of the tech window; also shows setup problems in red.
@@ -81,6 +95,79 @@ func _ready() -> void:
 func _on_resources_changed() -> void:
 	if _craft_panel.visible or _tech_panel.visible:
 		_refresh_all()
+
+## Sizes the tree's scroll area to the tree, but never wider or taller than the screen allows
+## (the header and the era panel under it keep their room). Called when the tech window
+## refreshes and when the window is resized.
+func _fit_tech_scroll() -> void:
+	if _tech_scroll == null or _tech_tree == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var tree: Vector2 = _tech_tree.custom_minimum_size
+	var bar: float = 12.0   # room for a scrollbar
+	var below: float = _roads_panel.get_combined_minimum_size().y + 70.0   # header, era panel, padding
+	var w: float = minf(tree.x, vp.x - TECH_SCREEN_MARGIN * 2.0)
+	var h: float = minf(tree.y + (bar if tree.x > w else 0.0), vp.y - TECH_PANEL_TOP - below)
+	_tech_scroll.custom_minimum_size = Vector2(maxf(w, 200.0), maxf(h, 160.0))
+
+## Scrolls the tech tree by ([param dx], [param dy]) px.
+func _scroll_tech(dx: int, dy: int) -> void:
+	_tech_scroll.scroll_horizontal += dx
+	_tech_scroll.scroll_vertical += dy
+
+## Scrolling the tech tree, ahead of the tree's own nodes (they stop mouse events, so a plain
+## ScrollContainer never sees the wheel over them): wheel = left/right (Shift+wheel = up/down),
+## touchpad pan, dragging with the left button, and the arrow / Home / End keys.
+func _input(event: InputEvent) -> void:
+	if _tech_panel == null or not _tech_panel.visible or _tech_scroll == null:
+		return
+	var over: bool = _tech_scroll.get_global_rect().has_point(get_viewport().get_mouse_position())
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if over and mb.pressed and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+			var dir_sign: int = -1 if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_LEFT] else 1
+			var step: int = int(float(TECH_SCROLL_STEP) * maxf(mb.factor, 1.0)) * dir_sign
+			if mb.shift_pressed and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				_scroll_tech(0, step)
+			else:
+				_scroll_tech(step, 0)
+			get_viewport().set_input_as_handled()
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and over:
+				_tech_drag_from = mb.position
+				_tech_drag_scroll = Vector2i(_tech_scroll.scroll_horizontal, _tech_scroll.scroll_vertical)
+				_tech_dragging = false
+			elif not mb.pressed:
+				# a drag ends without clicking the node it stopped on
+				if _tech_dragging:
+					get_viewport().set_input_as_handled()
+				_tech_drag_from = Vector2(-1.0, -1.0)
+				_tech_dragging = false
+	elif event is InputEventMouseMotion and _tech_drag_from.x >= 0.0:
+		var moved: Vector2 = (event as InputEventMouseMotion).position - _tech_drag_from
+		if not _tech_dragging and moved.length() >= TECH_DRAG_START:
+			_tech_dragging = true
+		if _tech_dragging:
+			_tech_scroll.scroll_horizontal = _tech_drag_scroll.x - int(moved.x)
+			_tech_scroll.scroll_vertical = _tech_drag_scroll.y - int(moved.y)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventPanGesture and over:
+		var pan: Vector2 = (event as InputEventPanGesture).delta
+		_scroll_tech(int(pan.x * 40.0), int(pan.y * 40.0))
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed:
+		match (event as InputEventKey).keycode:
+			KEY_LEFT:
+				_scroll_tech(-TECH_SCROLL_STEP, 0)
+			KEY_RIGHT:
+				_scroll_tech(TECH_SCROLL_STEP, 0)
+			KEY_HOME:
+				_tech_scroll.scroll_horizontal = 0
+			KEY_END:
+				_tech_scroll.scroll_horizontal = int(_tech_tree.custom_minimum_size.x)
+			_:
+				return
+		get_viewport().set_input_as_handled()
 
 ## Keyboard shortcuts: [C] crafting, [T] technology, Esc closes both, F8/F9 debug (only when SurvivalTechSystem.is_debug()).
 func _unhandled_input(event: InputEvent) -> void:
@@ -324,9 +411,16 @@ func _build_ui() -> void:
 	)
 	title_row.add_child(_debug_toggle)
 
+	# The tree sits in a scroll area no wider than the screen; _fit_tech_scroll() sizes it and
+	# _input() turns the wheel, drag and arrow keys into scrolling.
+	_tech_scroll = ScrollContainer.new()
+	_tech_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_tech_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_tech_scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	t_vbox.add_child(_tech_scroll)
 	_tech_tree = TechTreeScreen.new()
-	_tech_tree.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	t_vbox.add_child(_tech_tree)
+	_tech_scroll.add_child(_tech_tree)
+	get_viewport().size_changed.connect(_fit_tech_scroll)
 
 	# Compact era-advance panel: research gates once, the two roads as side-by-side cards. Presses go to SurvivalTechSystem.upgrade_era().
 	_roads_panel = EraRoadsPanel.new()
@@ -570,6 +664,7 @@ func _refresh_tech(sys: Node) -> void:
 	_roads_panel.visible = true
 	_roads_panel.setup(sys)
 	_roads_panel.refresh()
+	_fit_tech_scroll()
 
 	var dbg: bool = sys.is_debug()
 	_debug_toggle.visible = dbg

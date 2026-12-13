@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: autoload/Rulesets.gd 1ec0d0e08ce8671aede02edf41154843674bc452
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 938c83fca37d57686dab121239c0205281c97d7e
+Reviewed-Content-Hash: scenes/player/Chief.gd f3613f934c711f1d979f5a8fbeea8419d6f88aee
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd a31cd78521f77ac49f7bbd0fd1d64057e8bb75f8
+Reviewed-Content-Hash: autoload/NPCPortraitGenerator.gd 7a9f18d85c2e4918a722e6a9c0b54aa946ba608e
