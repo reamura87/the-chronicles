@@ -184,9 +184,12 @@ func _setup_building_visuals() -> void:
 		z_index = -2
 		set_process(false)
 	else:
-		var sz: Vector2 = BUILDING_SHAPES.get(building_id, CityArt.SHAPE.get(building_id, Vector2(40, 22)))
+		var sz: Vector2 = BUILDING_SHAPES.get(building_id, CityArt.shape_of(building_id, lot_variant()))
 		shape.size = sz
 		collision.position = Vector2(0, -sz.y * 0.3)
+		if building_id == "rumah_tingkat":
+			# a deep town house: its body stands wholly behind its front wall
+			collision.position = Vector2(0, -sz.y * 0.5 - 2.0)
 		# Big buildings get the x-ray hole so the player stays visible when walking behind them.
 		if sprite.texture and float(sprite.texture.get_height()) * sprite.scale.y >= 64.0:
 			_attach_xray_shader(sprite)
@@ -196,6 +199,7 @@ func _setup_building_visuals() -> void:
 
 	collision.shape = shape
 	set_physics_process(false)
+	_request_house_look()
 
 ## Sets up a stair/deck building: ground-level body from the plan's footprint, side blockers by the stairs, roof layer, deck fence and x-ray shaders.
 func _setup_planned_building() -> void:
@@ -230,6 +234,30 @@ func _setup_planned_building() -> void:
 	_attach_xray_shader(roof_sprite)
 	set_process(true)
 	set_physics_process(true)
+	_request_house_look()
+
+## This lot's look number: the "variant" meta when the spawner set one, else a hash of where
+## the building stands, so the same lot always shows the same house.
+func lot_variant() -> int:
+	return int(get_meta("variant", absi(hash(Vector2i(global_position.round())))))
+
+## Houses with a look per lot (PixelArtFactory.HOUSE_LOOKS) ask for this lot's look; it
+## replaces the base art now if it is painted already, or when its worker thread finishes.
+func _request_house_look() -> void:
+	if not PixelArtFactory.HOUSE_LOOKS.has(building_id):
+		return
+	# -> PixelArtFactory.gd: painted off the main thread, cached per look
+	var pair: Array = PixelArtFactory.house_look(building_id, lot_variant(), _apply_house_look)
+	if not pair.is_empty():
+		_apply_house_look(pair)
+
+## Shows the look [param pair] ([body, roof or null]); same canvas size as the base art, so
+## the fit and the x-ray shaders stay as they are.
+func _apply_house_look(pair: Array) -> void:
+	if sprite and pair[0] != null:
+		sprite.texture = pair[0]
+	if roof_sprite and pair[1] != null:
+		roof_sprite.texture = pair[1]
 
 ## Adds a rectangle collider covering [param r] (in [param parent]'s local px) as a child of [param parent].
 func _add_rect_shape(parent: Node, r: Rect2) -> void:

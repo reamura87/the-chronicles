@@ -1,6 +1,6 @@
 extends Node
 ## Procedural, era-adaptive audio: every sound is synthesised in code at 22050 Hz mono (no audio files needed) and
-## cached. Music is a 4-era soundtrack plus a menu theme; effects use resonant filters, modal synthesis (wood, stone,
+## cached. Music is a 7-era soundtrack (one track per era, Stone Age to Middle Ages) plus a menu theme; effects use resonant filters, modal synthesis (wood, stone,
 ## metal) and formant voices for animals. Files in res://audio/ win over synthesis: bgm_<key>.ogg|mp3|wav, amb_water.*
 ## and sfx_<name>_e<era>.wav|ogg. [M] mutes everything.
 ##
@@ -16,6 +16,8 @@ extends Node
 
 ## Sample rate of every synthesised sound, in Hz.
 const MIX_RATE: int = 22050
+## Last era with its own music track (era_0..era_6); later eras keep the last one.
+const MUSIC_LAST_ERA: int = 6
 ## Number of AudioStreamPlayers used round-robin for effects (max simultaneous SFX).
 const SFX_POOL_SIZE: int = 12
 
@@ -84,8 +86,10 @@ var _bgm_player_a: AudioStreamPlayer
 var _bgm_player_b: AudioStreamPlayer
 ## True when player A is the one currently carrying the music.
 var _active_bgm_is_a: bool = true
-## Key of the track playing ("menu", "era_0".."era_3"); "" before the first.
+## Key of the track playing ("menu", "era_0".."era_6"); "" before the first.
 var _current_bgm_key: String = ""
+## Music tracks building on worker threads: key -> WorkerThreadPool task id.
+var _bgm_tasks: Dictionary = {}
 ## Running crossfade tween, killed when a new track starts.
 var _bgm_fade_tween: Tween
 
@@ -220,13 +224,13 @@ func _physics_process(delta: float) -> void:
 
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	var in_world: bool = is_instance_valid(player)
-	# -> GameManager.gd: current era, clamped to the four sound sets.
-	var era: int = clampi(int(GameManager.current_era) if is_instance_valid(GameManager) else 0, 0, 3)
+	# -> GameManager.gd: current era; every era up to MUSIC_LAST_ERA has its own music.
+	var era: int = _music_era()
 
 	if in_world and not _was_in_world:
 		_last_era = era
 		_tracked_res_hp.clear()
-		_prebuild_era_sfx(era)
+		_prebuild_era_sfx(_sfx_era())
 		play_bgm("era_%d" % era)
 	elif not in_world and _was_in_world:
 		_last_era = -1
@@ -236,7 +240,7 @@ func _physics_process(delta: float) -> void:
 		play_bgm("menu")
 	elif in_world and era != _last_era:
 		_last_era = era
-		_prebuild_era_sfx(era)
+		_prebuild_era_sfx(_sfx_era())
 		play_bgm("era_%d" % era)
 
 	_was_in_world = in_world
@@ -420,16 +424,27 @@ func _apply_volume_levels() -> void:
 		if is_instance_valid(p):
 			p.volume_db = target_sfx_db
 
-## Crossfades (1.15 s) to the music for [param track_key] ("menu", "era_0".."era_3"); does nothing if it is already playing.
+## Crossfades (1.15 s) to the music for [param track_key] ("menu", "era_0".."era_6"); does nothing if it is already playing.
 func play_bgm(track_key: String) -> void:
 	if _current_bgm_key == track_key:
 		return
 	_current_bgm_key = track_key
-
-	var stream: AudioStream = _get_or_build_bgm(track_key)
-	if not stream:
+	# the next era's music is built ahead in the background, ready for the era-up
+	if track_key.begins_with("era_"):
+		var nxt: int = int(track_key.trim_prefix("era_")) + 1
+		if nxt <= MUSIC_LAST_ERA:
+			_build_bgm_async.call_deferred("era_%d" % nxt)
+	var stream: AudioStream = _bgm_cache.get(track_key, null)
+	if stream == null:
+		stream = _custom_bgm(track_key)
+	if stream == null:
+		# not built yet: the music playing now goes on until it is ready (_on_bgm_built)
+		_build_bgm_async(track_key)
 		return
+	_crossfade_to(stream)
 
+## Crossfades from the music playing to [param stream].
+func _crossfade_to(stream: AudioStream) -> void:
 	var incoming: AudioStreamPlayer = _bgm_player_b if _active_bgm_is_a else _bgm_player_a
 	var outgoing: AudioStreamPlayer = _bgm_player_a if _active_bgm_is_a else _bgm_player_b
 	_active_bgm_is_a = not _active_bgm_is_a
@@ -466,11 +481,13 @@ func play_sfx(sfx_name: String, pitch_scale: float = 1.0, db_offset: float = 0.0
 	if is_fauna:
 		_fauna_last_play_ms = now_ms
 
-	var era: int = clampi(int(GameManager.current_era) if is_instance_valid(GameManager) else 0, 0, 3)
-	var stream: AudioStream = _get_or_build_sfx(sfx_name, era)
+	var stream: AudioStream = _get_or_build_sfx(sfx_name, _sfx_era())
 	if not stream:
 		return
+	_sfx_player_play(stream, pitch_scale, db_offset)
 
+## Plays [param stream] on the next player of the effect pool.
+func _sfx_player_play(stream: AudioStream, pitch_scale: float, db_offset: float) -> void:
 	var player: AudioStreamPlayer = _sfx_pool[_sfx_cursor]
 	_sfx_cursor = (_sfx_cursor + 1) % SFX_POOL_SIZE
 	player.stop()
@@ -501,13 +518,35 @@ func play_sfx_at(sfx_name: String, world_pos: Vector2, pitch_scale: float = 1.0,
 
 ## Era change: prebuilds the new era's sounds, plays the era-up jingle and switches music.
 func _on_era_upgraded(_arg1 = null) -> void:
-	var new_era: int = clampi(int(GameManager.current_era), 0, 3)
+	var new_era: int = _music_era()
 	if new_era == _last_era:
 		return
 	_last_era = new_era
-	_prebuild_era_sfx(new_era)
-	play_sfx("era_up", 1.0, 3.0)
+	_prebuild_era_sfx(_sfx_era())
+	# the fanfare is built for the real era: each age sounds grander than the last
+	_play_era_fanfare(int(GameManager.current_era))
 	play_bgm("era_%d" % new_era)
+
+## The current era as a music track index (0..MUSIC_LAST_ERA).
+func _music_era() -> int:
+	return clampi(int(GameManager.current_era) if is_instance_valid(GameManager) else 0, 0, MUSIC_LAST_ERA)
+
+## The current era as an effect sound set (effects have four sets, 0..3).
+func _sfx_era() -> int:
+	return clampi(int(GameManager.current_era) if is_instance_valid(GameManager) else 0, 0, 3)
+
+## Plays the era-up fanfare of era [param era] (built once per era and cached).
+func _play_era_fanfare(era: int) -> void:
+	if is_muted or sfx_volume_linear <= 0.001:
+		return
+	var key: String = "fanfare_e%d" % era
+	if not _sfx_cache.has(key):
+		var dur: float = float(SFX_DURATIONS["era_up"]) + 0.32 * float(maxi(0, era - 2))
+		var buf := PackedFloat32Array()
+		buf.resize(int(dur * float(MIX_RATE)))
+		_sfx_era_up(buf, era)
+		_sfx_cache[key] = _pack_sfx(buf, float(SFX_PEAKS["era_up"]))
+	_sfx_player_play(_sfx_cache[key], 1.0, 3.0)
 
 ## Hooks the click sound onto every BaseButton that enters the tree.
 func _on_node_added(node: Node) -> void:
@@ -534,7 +573,15 @@ func _on_any_ui_button_pressed() -> void:
 func _get_or_build_bgm(track_key: String) -> AudioStream:
 	if _bgm_cache.has(track_key):
 		return _bgm_cache[track_key]
+	var custom: AudioStream = _custom_bgm(track_key)
+	if custom != null:
+		return custom
+	var stream: AudioStreamWAV = _synthesize_bgm(track_key)
+	_bgm_cache[track_key] = stream
+	return stream
 
+## Loads (and caches) res://audio/bgm_<key>.ogg|mp3|wav when the game ships one; null otherwise.
+func _custom_bgm(track_key: String) -> AudioStream:
 	for ext in ["ogg", "mp3", "wav"]:
 		var custom_path: String = "res://audio/bgm_%s.%s" % [track_key, ext]
 		if ResourceLoader.exists(custom_path):
@@ -542,7 +589,39 @@ func _get_or_build_bgm(track_key: String) -> AudioStream:
 			if loaded:
 				_bgm_cache[track_key] = loaded
 				return loaded
+	return null
 
+## Builds track [param track_key] on a worker thread (a long track takes a second or two to
+## synthesise, which would freeze the game); [method _on_bgm_built] caches it and, when it
+## is still the track wanted, fades it in. Does nothing when it is cached or already building.
+func _build_bgm_async(track_key: String) -> void:
+	if _bgm_cache.has(track_key) or _bgm_tasks.has(track_key):
+		return
+	if _custom_bgm(track_key) != null:
+		return
+	_bgm_tasks[track_key] = WorkerThreadPool.add_task(func() -> void:
+		var built: AudioStreamWAV = _synthesize_bgm(track_key)
+		_on_bgm_built.call_deferred(track_key, built), false, "bgm " + track_key)
+
+## Main thread, after a worker built [param track_key]: caches [param stream] and plays it
+## when it is the track the game wants now.
+func _on_bgm_built(track_key: String, stream: AudioStreamWAV) -> void:
+	if _bgm_tasks.has(track_key):
+		WorkerThreadPool.wait_for_task_completion(int(_bgm_tasks[track_key]))
+		_bgm_tasks.erase(track_key)
+	_bgm_cache[track_key] = stream
+	if _current_bgm_key == track_key:
+		_crossfade_to(stream)
+
+## Waits for music still building when the game closes, so no worker outlives the node.
+func _exit_tree() -> void:
+	for k in _bgm_tasks:
+		WorkerThreadPool.wait_for_task_completion(int(_bgm_tasks[k]))
+	_bgm_tasks.clear()
+
+## The synthesised music for [param track_key] (pure: no cache, no scene access, so it can
+## run on a worker thread). Unknown keys get the Stone Age theme.
+func _synthesize_bgm(track_key: String) -> AudioStreamWAV:
 	var stream: AudioStreamWAV
 	match track_key:
 		"menu":
@@ -555,10 +634,14 @@ func _get_or_build_bgm(track_key: String) -> AudioStream:
 			stream = _synthesize_era2_bronze_age_bgm()
 		"era_3":
 			stream = _synthesize_era3_iron_kingdom_bgm()
+		"era_4":
+			stream = _synthesize_era4_axial_bgm()
+		"era_5":
+			stream = _synthesize_era5_classical_bgm()
+		"era_6":
+			stream = _synthesize_era6_medieval_bgm()
 		_:
 			stream = _synthesize_era0_stone_age_bgm()
-
-	_bgm_cache[track_key] = stream
 	return stream
 
 ## Packs float [param samples] into a mono 16-bit AudioStreamWAV, lightly low-passed, looping when [param loop]. Used for music and water ambience; effects use [method _pack_sfx].
@@ -623,13 +706,15 @@ func _synthesize_water_ambient_loop() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
-## Adds one note into [param buf] from [param start_sec] for [param dur_sec] at [param freq] Hz and amplitude [param amp]. [param inst] picks the instrument: bone_flute, wood_marimba, bronze_saron, royal_gong, kecapi_pluck, tribal_drum, or a soft pad by default.
+## Adds one note into [param buf] from [param start_sec] for [param dur_sec] at [param freq] Hz and amplitude [param amp]. [param inst] picks the instrument: bone_flute, wood_marimba, bronze_saron, royal_gong, kecapi_pluck, tribal_drum, harp, chant, horn, organ, bell, lute, frame_drum, or a soft pad by default. A note longer than the loop wraps to its start.
 func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: float, amp: float, inst: String) -> void:
 	if freq <= 1.0:
 		return
 	var start_idx: int = maxi(0, int(start_sec * float(MIX_RATE)))
 	var len_idx: int = int(dur_sec * float(MIX_RATE))
-	var end_idx: int = mini(buf.size(), start_idx + len_idx)
+	# a note that rings past the end of the loop wraps round to its start, so the loop has no seam
+	var end_idx: int = start_idx + mini(len_idx, buf.size())
+	var size: int = buf.size()
 	var inv_sr: float = 1.0 / float(MIX_RATE)
 
 	for i in range(start_idx, end_idx):
@@ -660,6 +745,40 @@ func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: 
 				var env_k: float = minf(1.0, t * 120.0) * exp(-t * 3.4)
 				var ph_k: float = TAU * freq * t
 				val = (sin(ph_k) * 0.62 + sin(ph_k * 2.0) * 0.26 + sin(ph_k * 3.0) * 0.12) * env_k
+			"harp":
+				# bright pluck that rings long: lyres and harps of the Axial age
+				var env_h: float = minf(1.0, t * 160.0) * exp(-t * 1.9)
+				var ph_h: float = TAU * freq * t
+				val = (sin(ph_h) * 0.6 + sin(ph_h * 2.0) * 0.25 * exp(-t * 3.0) + sin(ph_h * 3.0) * 0.12 * exp(-t * 6.0)) * env_h
+			"chant":
+				# a held voice: soft attack, vibrato, the vowel "a" formants weighted on the harmonics
+				var env_c: float = sin(minf(1.0, norm * 5.0) * PI * 0.5) * minf(1.0, (1.0 - norm) * 6.0)
+				var ph_c: float = TAU * (freq + sin(TAU * 5.2 * t) * freq * 0.006) * t
+				val = (sin(ph_c) * 0.55 + sin(ph_c * 2.0) * 0.35 + sin(ph_c * 3.0) * 0.22 + sin(ph_c * 4.0) * 0.08) * env_c
+			"horn":
+				# brass: slow swell, rich odd and even harmonics, a little breath in the attack
+				var env_o: float = minf(1.0, t * 14.0) * minf(1.0, (1.0 - norm) * 8.0)
+				var bright: float = 0.35 + 0.4 * minf(1.0, t * 6.0)
+				var ph_o: float = TAU * freq * t
+				val = (sin(ph_o) * 0.6 + sin(ph_o * 2.0) * 0.4 * bright + sin(ph_o * 3.0) * 0.28 * bright + sin(ph_o * 4.0) * 0.14 * bright) * env_o
+			"organ":
+				# pipe organ: steady stops (8', 4', 2 2/3') with a slow tremulant
+				var env_r: float = minf(1.0, t * 25.0) * minf(1.0, (1.0 - norm) * 10.0)
+				var ph_r: float = TAU * freq * t
+				val = (sin(ph_r) * 0.55 + sin(ph_r * 2.0) * 0.3 + sin(ph_r * 3.0) * 0.16 + sin(ph_r * 4.0) * 0.08) * env_r * (1.0 + 0.05 * sin(TAU * 5.5 * t))
+			"bell":
+				# church bell: inharmonic partials (hum, prime, tierce, fifth, nominal) ringing out
+				var ph_l: float = TAU * freq * t
+				val = (sin(ph_l * 0.5) * 0.35 * exp(-t * 0.6) + sin(ph_l) * 0.5 * exp(-t * 1.0) + sin(ph_l * 1.19) * 0.3 * exp(-t * 1.4) + sin(ph_l * 1.5) * 0.18 * exp(-t * 1.8) + sin(ph_l * 2.0) * 0.35 * exp(-t * 2.2)) * minf(1.0, t * 300.0)
+			"lute":
+				var env_u: float = minf(1.0, t * 200.0) * exp(-t * 4.2)
+				var ph_u: float = TAU * freq * t
+				val = (sin(ph_u) * 0.5 + sin(ph_u * 2.0) * 0.3 + sin(ph_u * 3.0) * 0.18 * exp(-t * 8.0) + sin(ph_u * 5.0) * 0.06 * exp(-t * 14.0)) * env_u
+			"frame_drum":
+				# a hand drum with a skin buzz: higher and drier than the tribal drum
+				var env_f: float = minf(1.0, t * 200.0) * exp(-t * 14.0)
+				var f_f: float = freq * (1.0 + 0.4 * exp(-t * 40.0))
+				val = (sin(TAU * f_f * t) * 0.8 + sin(TAU * f_f * 2.3 * t) * 0.25 * exp(-t * 30.0)) * env_f
 			"tribal_drum":
 				var env_d: float = minf(1.0, t * 140.0) * exp(-t * 9.5)
 				var f_sweep: float = freq * (1.0 + 0.65 * exp(-t * 28.0))
@@ -668,7 +787,7 @@ func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: 
 				var env_p: float = sin(norm * PI)
 				val = (sin(TAU * freq * t) * 0.75 + sin(TAU * freq * 1.5 * t) * 0.25) * env_p
 
-		buf[i] += val * amp
+		buf[i % size] += val * amp
 
 ## 12.8 s menu theme: slow pad chords with a bone-flute melody.
 func _synthesize_menu_bgm() -> AudioStreamWAV:
@@ -799,6 +918,96 @@ func _synthesize_era3_iron_kingdom_bgm() -> AudioStreamWAV:
 	for rm in royal_melody:
 		_mix_note(buf, float(rm[0]), float(rm[1]), float(rm[2]), 0.17, "bronze_saron")
 
+	return _pack_pcm16_loop(buf, true)
+
+## Axial Age theme (D dorian, unhurried): a sung drone, a harp rolling broken chords and a
+## chanted melody answered by the flute: the age of sages and temples.
+func _synthesize_era4_axial_bgm() -> AudioStreamWAV:
+	var dur: float = 16.0
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * float(MIX_RATE)))
+	# drone on D and A, changing to C and G halfway like a slow breath
+	_mix_note(buf, 0.0, 8.0, 73.42, 0.10, "chant")
+	_mix_note(buf, 0.0, 8.0, 110.00, 0.07, "chant")
+	_mix_note(buf, 8.0, 8.0, 65.41, 0.10, "chant")
+	_mix_note(buf, 8.0, 8.0, 98.00, 0.07, "chant")
+	var harp_a: Array[float] = [146.83, 220.00, 293.66, 349.23, 440.00, 349.23, 293.66, 220.00]
+	var harp_b: Array[float] = [130.81, 196.00, 261.63, 329.63, 392.00, 329.63, 261.63, 196.00]
+	for step in range(32):
+		var t0: float = float(step) * 0.5
+		var arp: Array[float] = harp_a if step < 16 else harp_b
+		_mix_note(buf, t0, 1.6, arp[step % arp.size()], 0.09, "harp")
+		if step % 8 == 0:
+			_mix_note(buf, t0, 0.5, 70.0, 0.12, "frame_drum")
+	var chant: Array[Array] = [
+		[0.5, 1.5, 293.66], [2.0, 1.0, 329.63], [3.0, 2.5, 349.23], [6.0, 1.5, 329.63],
+		[8.5, 1.5, 261.63], [10.0, 1.0, 293.66], [11.0, 2.0, 329.63], [13.5, 2.0, 293.66]
+	]
+	for c in chant:
+		_mix_note(buf, float(c[0]), float(c[1]), float(c[2]), 0.13, "chant")
+	var answer: Array[Array] = [[5.0, 0.8, 587.33], [5.6, 1.2, 523.25], [12.8, 0.6, 659.25], [13.2, 0.9, 587.33]]
+	for a in answer:
+		_mix_note(buf, float(a[0]), float(a[1]), float(a[2]), 0.09, "bone_flute")
+	return _pack_pcm16_loop(buf, true)
+
+## Classical theme (G mixolydian march): frame drums in step, a lyre strumming chords and
+## a horn call answered by the lyre: legions, forums and roads.
+func _synthesize_era5_classical_bgm() -> AudioStreamWAV:
+	var dur: float = 14.4
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * float(MIX_RATE)))
+	var beat: float = 0.45
+	# march: BOOM . tak tak | BOOM . tak .
+	for b in range(32):
+		var t0: float = float(b) * beat
+		match b % 4:
+			0: _mix_note(buf, t0, 0.5, 62.0, 0.24, "tribal_drum")
+			2: _mix_note(buf, t0, 0.3, 180.0, 0.12, "frame_drum")
+			3:
+				if b % 8 == 3:
+					_mix_note(buf, t0, 0.3, 180.0, 0.10, "frame_drum")
+	var chords: Array[Array] = [[196.00, 246.94, 293.66], [174.61, 220.00, 261.63], [196.00, 246.94, 293.66], [146.83, 220.00, 261.63]]
+	for c_idx in range(8):
+		var t1: float = float(c_idx) * beat * 4.0
+		var ch: Array = chords[c_idx % chords.size()]
+		for k in range(ch.size()):
+			_mix_note(buf, t1 + float(k) * 0.03, 1.4, float(ch[k]), 0.06, "harp")
+		_mix_note(buf, t1, beat * 4.0, float(ch[0]) * 0.5, 0.07, "horn")
+	var call: Array[Array] = [
+		[0.0, 0.45, 392.00], [0.45, 0.45, 392.00], [0.9, 0.9, 493.88], [1.8, 1.35, 587.33],
+		[3.6, 0.45, 523.25], [4.05, 0.45, 493.88], [4.5, 0.9, 440.00], [5.4, 1.35, 392.00],
+		[7.2, 0.45, 392.00], [7.65, 0.45, 440.00], [8.1, 0.9, 493.88], [9.0, 1.35, 587.33],
+		[10.8, 0.9, 698.46], [11.7, 0.45, 587.33], [12.15, 1.8, 392.00]
+	]
+	for n in call:
+		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.12, "horn")
+	return _pack_pcm16_loop(buf, true)
+
+## Middle Ages theme (A aeolian): a bell tolls, an organ holds the chords, a lute picks
+## a dance line over a tabor: abbeys, castles and market towns.
+func _synthesize_era6_medieval_bgm() -> AudioStreamWAV:
+	var dur: float = 16.0
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * float(MIX_RATE)))
+	_mix_note(buf, 0.0, 6.0, 220.00, 0.16, "bell")
+	_mix_note(buf, 8.0, 6.0, 196.00, 0.13, "bell")
+	var chords: Array[Array] = [[110.00, 164.81, 220.00], [98.00, 146.83, 196.00], [87.31, 130.81, 174.61], [82.41, 123.47, 164.81]]
+	for c_idx in range(4):
+		for f in chords[c_idx]:
+			_mix_note(buf, float(c_idx) * 4.0, 4.0, float(f), 0.05, "organ")
+	var lute: Array[float] = [440.00, 523.25, 587.33, 659.25, 587.33, 523.25, 493.88, 440.00,
+		392.00, 493.88, 587.33, 523.25, 493.88, 440.00, 392.00, 349.23]
+	for step in range(64):
+		var t0: float = float(step) * 0.25
+		if step % 2 == 0 or step % 8 == 7:
+			_mix_note(buf, t0, 0.5, lute[(step / 2 + (step / 16) * 2) % lute.size()], 0.08, "lute")
+		if step % 4 == 0:
+			_mix_note(buf, t0, 0.3, 150.0, 0.13, "frame_drum")
+		elif step % 8 == 6:
+			_mix_note(buf, t0, 0.2, 210.0, 0.08, "frame_drum")
+	var tune: Array[Array] = [[2.0, 1.5, 659.25], [3.5, 0.5, 587.33], [4.0, 2.0, 523.25], [10.0, 1.5, 587.33], [11.5, 0.5, 523.25], [12.0, 2.5, 440.00]]
+	for n in tune:
+		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.09, "chant")
 	return _pack_pcm16_loop(buf, true)
 
 # ---- SFX cache and pre-build queue (one sound built per physics frame to avoid hitches) ----
@@ -1189,14 +1398,36 @@ func _sfx_ui_click(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int
 func _add_chime(buf: PackedFloat32Array, start: float, f: float, decay: float, gain: float) -> void:
 	_add_modes(buf, start, f, [1.0, 2.0, 2.76, 5.4], [decay, decay * 1.5, decay * 2.0, decay * 3.5], [1.0, 0.35, 0.28, 0.12], gain)
 
-## Era-up jingle: drum and four rising chimes.
+## Era-up fanfare for [param era] (0..6): drum rolls and four rising chimes, a whole tone
+## higher each era. Later eras add more: a held chord (Iron Age), a deep gong and a high
+## octave (Axial), a second rising phrase (Classical), slow bell tolls (Middle Ages).
 func _sfx_era_up(buf: PackedFloat32Array, era: int) -> void:
-	var mul: float = 1.0 if era < 2 else 1.122
+	var mul: float = pow(2.0, float(mini(era, 6)) * 2.0 / 12.0)
 	var notes: Array[float] = [261.63, 329.63, 392.00, 523.25]
-	_add_drum(buf, 0.0, 68.0, 8.0, 1.0)
+	# one drum stroke per era reached, the last one landing with the top chime
+	var hits: int = 1 + mini(era, 4)
+	for h in hits:
+		_add_drum(buf, float(h) * 0.11, 68.0 + float(h % 2) * 14.0, 8.0, 1.0 - float(h) * 0.08)
+	var t0: float = float(hits - 1) * 0.11
 	for k in range(notes.size()):
 		var dec: float = 2.2 if k == notes.size() - 1 else 4.2
-		_add_chime(buf, float(k) * 0.22, notes[k] * mul, dec, 0.8)
+		_add_chime(buf, t0 + float(k) * 0.22, notes[k] * mul, dec, 0.8)
+	var top: float = t0 + 0.66
+	if era >= 3:
+		# the whole chord held under the last chime
+		for f in [261.63, 329.63, 392.00]:
+			_add_chime(buf, top, f * mul, 1.4, 0.45)
+	if era >= 4:
+		_add_chime(buf, top, 65.41 * mul, 0.55, 0.9)
+		_add_chime(buf, top + 0.22, 1046.5 * mul, 2.6, 0.35)
+	if era >= 5:
+		var answer: Array[float] = [392.00, 440.00, 523.25, 659.25]
+		for k in range(answer.size()):
+			_add_chime(buf, top + 0.44 + float(k) * 0.16, answer[k] * mul, 3.0, 0.5)
+		_add_drum(buf, top + 0.44, 58.0, 6.0, 0.8)
+	if era >= 6:
+		for k in 3:
+			_add_chime(buf, top + 0.2 + float(k) * 0.55, 196.0 * mul, 0.9, 0.55)
 
 ## Two soft notes played when a conversation opens; pitch rises with era.
 func _sfx_dialogue(buf: PackedFloat32Array, era: int) -> void:

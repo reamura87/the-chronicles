@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: autoload/AudioManager.gd 20dddfb36d2c76acb8ab4b7778aed2a3616b9cee
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd dcec73fc1fbeea1e8cae59af02402e8536800a49
+Reviewed-Content-Hash: sim/world/village_growth.gd 3bfbd585eec538244093cbd9eef4818a7d1ceb97
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd b38b53fa8b1a9da6f05dab201db3265acca2fb5b
+Reviewed-Content-Hash: rulesets/dunia_purba/rules.json 0f008ae2299fbb6f03a98306768c3e9bee252e47

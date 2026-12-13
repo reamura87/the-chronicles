@@ -87,12 +87,12 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 
 | File | Role | Add here |
 |---|---|---|
-| `AudioManager.gd` | Procedural music, SFX, animal voices, water ambience, volume | A new SFX: key in `SFX_DURATIONS`, `SFX_PEAKS`, `PREBUILD_KEYS`, a `_sfx_<name>` function, a `match` arm in `_synthesize_era_sfx` |
+| `AudioManager.gd` | Procedural music (one track per era, built on a worker thread), SFX, animal voices, water ambience, volume | A new SFX: key in `SFX_DURATIONS`, `SFX_PEAKS`, `PREBUILD_KEYS`, a `_sfx_<name>` function, a `match` arm in `_synthesize_era_sfx` |
 | `GameManager.gd` | Global state and shared rules (see Autoloads) | Global player/session state, economy, save fields, rules many scripts ask |
 | `MobileTouchControls.gd` | Touch joystick and buttons | Touch buttons, joystick behaviour |
 | `NPCDialogueUI.gd` | Conversation overlay | Menu nodes, topics, actions, dialogue constants, era colour themes |
 | `NPCPortraitGenerator.gd` | Portrait cache and wounds | Caching, wound stages, frame variants |
-| `PixelArtFactory.gd` | Code-drawn world sprites | New sprite or icon (`_build_sprite`, `HD_SPRITES` / `HD_BUILDINGS`), clothes, hair, faces, terrain tiles |
+| `PixelArtFactory.gd` | Code-drawn world sprites; each house lot's own look painted on a worker thread (`house_look`) | New sprite or icon (`_build_sprite`, `HD_SPRITES` / `HD_BUILDINGS`), clothes, hair, faces, terrain tiles, a house's look options (`_hmain` / `_hsecond` / `_hpick`, `HOUSE_LOOKS`) |
 | `Rulesets.gd` | Ruleset loading and validation | A new content file type (`FILES`, a getter, a `validate` hook) |
 | `TimeManager.gd` | Calendar | Calendar rules, date text, age maths |
 | `VillageDiplomacyManager.gd` | Other villages and towns | Where villages are, how they grow, what they trade, how they feel about the player |
@@ -110,17 +110,17 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 
 | File | Role | Add here |
 |---|---|---|
-| `WorldEnvironment.gd` | The world manager: chunk load/save, terrain, edit layers, resources, buildings, fauna, clearing | Chunk content, what is saved per chunk, applying ground work |
+| `WorldEnvironment.gd` | The world manager: chunk load/save, terrain, edit layers, river bridges (`build_bridge`), resources, buildings, fauna, clearing | Chunk content, what is saved per chunk, applying ground work |
 | `WorldGen.gd` | Seeded torus world generator and map preview: land and sea, climate, biome, elevation | Map shape, biome rules, elevation, world-map colours, spawn spots |
 | `WorldFile.gd` | The world save file as readable JSON | Save layout, new encodable types, format version |
 | `WorldPopulation.gd` | The people at world start: villages, chiefs, families, dynasties, the player's kin | Village and character records, dynasties, inherited looks, kin |
 | `BiomeArt.gd` | Ground tiles and decoration for the newer biomes | Tiles and decoration for a new biome |
 | `EnvironmentFX.gd` | Per-chunk cliffs, grass tufts and tree sway | Per-chunk effects, per-biome grass or cliff style |
-| `TerrainEditArt.gd` | Art of ditches, mounds, fields, roads (dirt and stone), fences, crops, saplings | Art of a new ground mark or plant stage |
+| `TerrainEditArt.gd` | Art of ditches, mounds, fields, roads (dirt and stone), plank bridges, fences, crops, saplings | Art of a new ground mark or plant stage |
 | `CultureMap.gd` | Where each culture and faith lies on the map | Culture and faith placement |
 | `UniqueResources.gd` | Data table of copper, iron and gold | A new unique resource (`IDS` and `DATA`) |
-| `CityArt.gd` | Town-era buildings, statues, plaza, coin icon | A new town building: id in `IDS` / `FOOT` / `SHAPE`, a recipe function, a `match` arm in `building()` |
-| `Building.gd` | A building in the world: sprite, collision, x-ray, stairs/decks, [E] prompts (tent, market) | Per-building visuals, collision, interaction prompts |
+| `CityArt.gd` | Town-era buildings, statues, plaza, coin icon; town houses assembled per lot from `house_params` | A new town building: id in `IDS` / `FOOT` / `SHAPE`, a recipe function, a `match` arm in `build_image()`; a new house option in `house_params` |
+| `Building.gd` | A building in the world: sprite, collision, x-ray, stairs/decks, [E] prompts (tent, market), its lot's house look (`lot_variant`) | Per-building visuals, collision, interaction prompts |
 | `ResourceNode.gd` | Trees, rocks, branches, pebbles, bushes, ore: HP, yield, fall/shatter | New gatherables, hit reactions, yields |
 | `Fauna.gd` | Wild animals: species table, AI, damage, meat | New species, animal AI |
 | `MeatDrop.gd` | Meat pickup flying to the player | Pickup behaviour |
@@ -167,7 +167,7 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 | `dialogue/response_chooser.gd` | Picks a reply and the change in affection | Reply drives |
 | `dialogue/realizer.gd` | Turns a reply into words from `speech.json` | Wording rules |
 | `dialogue/idiolect.gd` | Each person's own way of speaking | Speech habits |
-| `world/village_growth.gd` | How a village grows on its own, towns, civic buildings | Growth rules (values in `rules.json` `village_growth`) |
+| `world/village_growth.gd` | How a village grows on its own, towns, civic buildings, the street grid (blocks, 5-tile roads with full crossroads, lots) | Growth rules (values in `rules.json` `village_growth`) |
 | `world/terrain_edits.gd` | Rules of ditches, fields, mounds, roads | Ground work rules |
 | `world/fertility.gd` | Land fertility and how a village makes its living | Fertility rules |
 | `world/culture_forge.gd` | Generates a world's cultures from its seed | Culture generation |

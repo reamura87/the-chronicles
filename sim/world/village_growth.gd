@@ -10,6 +10,12 @@ extends RefCounted
 ## - everyone treads a road out of the village, and builds houses for its people and a
 ##   granary for its harvest once they have the wood and stone for it.
 ##
+## From "grid_era" a village lays itself out as a street grid (like the zoning of a city
+## builder): a plaza block in the middle, roads 5 tiles wide round every block, and houses
+## standing side by side on lots that front the road below their block. When every open
+## block is full the village opens the next block out, nearest first, and lays its roads.
+## Fields and pens move outside the blocks the grid keeps for itself.
+##
 ## A village the player leads is never grown here: the player decides what it builds.
 ## Rules only, no Node: VillageDiplomacyManager places the work in the world.
 ##
@@ -77,6 +83,22 @@ const DEFAULTS: Dictionary = {
 	## Buildings that already stand in a town of an era when it is first seen: [id, x, y]
 	## around the plaza centre.
 	"town_layout": {},
+	## Street grid (tiles): from this era the village is laid out in blocks; road corridor
+	## width (its middle "grid_road_lanes" are paved road, the rest a cleared verge); block
+	## length along the road and depth from the road back; gap between neighbouring lots;
+	## corridor tiles laid per step; and how many rings of blocks round the plaza it may fill.
+	"grid_era": 2,
+	"grid_road_width": 5,
+	"grid_road_lanes": 3,
+	"grid_block_len": 38,
+	"grid_block_depth": 17,
+	"grid_lot_gap": 3,
+	"grid_road_per_step": 90,
+	"grid_rings": 2,
+	## Tiles south of a block's front road kept clear of trees (tall crowns hide the houses).
+	"grid_clear_south": 10,
+	## Houses a grid village already has when the player first sees it.
+	"grid_seed_houses": 3,
 	# Granary: building id, first era, and fields needed before it is built.
 	"granary": "lumbung_desa",
 	"granary_era": 1,
@@ -155,6 +177,19 @@ static func town_layout(era: int, s: Dictionary) -> Array[Dictionary]:
 		best = (s["town_layout"] as Dictionary).get(str(e), best)
 	for row in best:
 		out.append({"id": str(row[0]), "offset": Vector2(float(row[1]), float(row[2]))})
+	return out
+
+
+## A building cost as a village pays it: a village keeps only wood, stone and food, so fibre
+## and resin count as wood, clay as stone and coin as food (what it trades for them).
+static func village_cost(cost: Dictionary) -> Dictionary:
+	var as_stock: Dictionary = {"serat": "kayu", "getah": "kayu", "kulit": "kayu", "tanah_liat": "batu", "batu_api": "batu", "tulang": "batu", "koin": "makanan"}
+	var out: Dictionary = {}
+	for k in cost:
+		var key: String = str(as_stock.get(str(k), str(k)))
+		if not key in ["kayu", "batu", "makanan"]:
+			key = "kayu"
+		out[key] = int(out.get(key, 0)) + int(cost[k])
 	return out
 
 
@@ -300,6 +335,150 @@ static func l_path(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 		out.append(p)
 		p.y += signi(b.y - p.y)
 	return out
+
+
+# ---- Street grid ----
+## True when a village of [param era] lays itself out as a street grid.
+static func is_grid(era: int, s: Dictionary) -> bool:
+	return era >= int(s["grid_era"])
+
+
+## The grid of a village whose centre is tile [param ct]: {"o" (tile where corridor 0 of
+## both directions starts), "px", "py" (pitch: corridor + block, across and down), "rw"
+## (corridor width), "lanes", "bl", "bd" (block length and depth)}. Block (0, 0) is the
+## plaza, centred on [param ct].
+static func grid(ct: Vector2i, s: Dictionary) -> Dictionary:
+	var rw: int = int(s["grid_road_width"])
+	var bl: int = int(s["grid_block_len"])
+	var bd: int = int(s["grid_block_depth"])
+	return {"o": ct - Vector2i(rw + bl / 2, rw + bd / 2), "px": rw + bl, "py": rw + bd, "rw": rw,
+		"lanes": clampi(int(s["grid_road_lanes"]), 1, rw), "bl": bl, "bd": bd}
+
+
+## The tiles inside block [param b] (no corridor), as a rect of tiles.
+static func block_rect(gr: Dictionary, b: Vector2i) -> Rect2i:
+	var o: Vector2i = gr["o"]
+	return Rect2i(o.x + b.x * int(gr["px"]) + int(gr["rw"]), o.y + b.y * int(gr["py"]) + int(gr["rw"]), int(gr["bl"]), int(gr["bd"]))
+
+
+## The ground the grid keeps for its blocks out to "grid_rings" (and their outer roads),
+## where no field or pen is put: a rect of tiles.
+static func reserve_rect(gr: Dictionary, s: Dictionary) -> Rect2i:
+	var r: int = int(s["grid_rings"])
+	var a: Rect2i = block_rect(gr, Vector2i(-r, -r))
+	var b: Rect2i = block_rect(gr, Vector2i(r, r))
+	var rw: int = int(gr["rw"])
+	return Rect2i(a.position - Vector2i(rw, rw), b.end - a.position + Vector2i(rw * 2, rw * 2))
+
+
+## The blocks round the plaza out to "grid_rings", ring by ring (the eight round the plaza,
+## then the sixteen round those), nearest first within a ring (the plaza itself left out):
+## the order the village opens them, so it grows out evenly on every side. Ties go north
+## before south, west before east.
+static func block_order(gr: Dictionary, s: Dictionary) -> Array[Vector2i]:
+	var r: int = int(s["grid_rings"])
+	var out: Array[Vector2i] = []
+	for k in range(-r, r + 1):
+		for i in range(-r, r + 1):
+			if i != 0 or k != 0:
+				out.append(Vector2i(i, k))
+	var dist := func(b: Vector2i) -> float:
+		return Vector2(float(b.x * int(gr["px"])), float(b.y * int(gr["py"]))).length()
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var ra: int = maxi(absi(a.x), absi(a.y))
+		var rb: int = maxi(absi(b.x), absi(b.y))
+		if ra != rb:
+			return ra < rb
+		var da: float = dist.call(a)
+		var db: float = dist.call(b)
+		if absf(da - db) > 0.01:
+			return da < db
+		return a.y < b.y if a.y != b.y else a.x < b.x)
+	return out
+
+
+## The corridor tiles that serve block [param b]: the road along its front (below it) and
+## the roads down both its sides, crossings included; with [param with_top] the road along
+## its back too (blocks of the plaza row and north of it, whose back faces away from the
+## roads already laid). Returns {"road": paved tiles, "verge":
+## cleared tiles at the corridor edges}, each in the order they are laid (outward from the
+## plaza side).
+static func block_roads(gr: Dictionary, b: Vector2i, with_top: bool = false) -> Dictionary:
+	var o: Vector2i = gr["o"]
+	var px: int = int(gr["px"])
+	var py: int = int(gr["py"])
+	var rw: int = int(gr["rw"])
+	var road: Array[Vector2i] = []
+	var verge: Array[Vector2i] = []
+	var seen: Dictionary = {}
+	# a tile is paved when it lies in the lanes of either road through it, so two roads that
+	# cross make a full crossroads instead of each one's verge cutting the other's lanes
+	var add := func(t: Vector2i, _across: int) -> void:
+		if seen.has(t):
+			return
+		seen[t] = true
+		if lane_axis(gr, t) == 0:
+			verge.append(t)
+		else:
+			road.append(t)
+	# the two side roads, top to bottom (the north one first, so the plaza ring closes early)
+	for side in [b.x, b.x + 1]:
+		var x0: int = o.x + side * px
+		for y in range(o.y + b.y * py, o.y + (b.y + 1) * py + rw):
+			for a in rw:
+				add.call(Vector2i(x0 + a, y), a)
+	# the front road, west to east
+	var y0: int = o.y + (b.y + 1) * py
+	for x in range(o.x + b.x * px, o.x + (b.x + 1) * px + rw):
+		for a in rw:
+			add.call(Vector2i(x, y0 + a), a)
+	if with_top:
+		var y1: int = o.y + b.y * py
+		for x in range(o.x + b.x * px, o.x + (b.x + 1) * px + rw):
+			for a in rw:
+				add.call(Vector2i(x, y1 + a), a)
+	return {"road": road, "verge": verge}
+
+
+## Which roads of grid [param gr] have a lane on tile [param t]: bit 1 a north-south road,
+## bit 2 an east-west road (3 at a crossroads), 0 for a verge or a block.
+static func lane_axis(gr: Dictionary, t: Vector2i) -> int:
+	var o: Vector2i = gr["o"]
+	var rw: int = int(gr["rw"])
+	var lanes: int = int(gr["lanes"])
+	var edge: int = (rw - lanes) / 2
+	var lx: int = posmod(t.x - o.x, int(gr["px"]))
+	var ly: int = posmod(t.y - o.y, int(gr["py"]))
+	var axis: int = 0
+	if lx < rw and lx >= edge and lx < edge + lanes:
+		axis |= 1
+	if ly < rw and ly >= edge and ly < edge + lanes:
+		axis |= 2
+	return axis
+
+
+## Where a building [param w_tiles] wide may stand in block [param b], west to east with
+## "grid_lot_gap" tiles left at each end: the tile x of its west edge for each place.
+static func lot_columns(gr: Dictionary, b: Vector2i, w_tiles: int, s: Dictionary) -> Array[int]:
+	var r: Rect2i = block_rect(gr, b)
+	var gap: int = int(s["grid_lot_gap"])
+	var out: Array[int] = []
+	for x in range(r.position.x + gap, r.end.x - gap - w_tiles + 1):
+		out.append(x)
+	return out
+
+
+## The world px anchor (front middle) of a building whose footprint is [param fp] (px,
+## round its anchor) standing with its west edge at tile column [param col] in block
+## [param b]: its front (stair included) on the edge of the road below the block. A
+## Vector2.INF when the building is deeper than the block.
+static func lot_anchor(gr: Dictionary, b: Vector2i, col: int, fp: Rect2, tile_px: float) -> Vector2:
+	var r: Rect2i = block_rect(gr, b)
+	var front: float = float(r.end.y) * tile_px
+	var ay: float = front - fp.end.y - 1.0
+	if ay + fp.position.y < float(r.position.y) * tile_px:
+		return Vector2.INF
+	return Vector2(float(col) * tile_px - fp.position.x, ay)
 
 
 ## Problems in rules.json "village_growth" [param d]; empty when usable.

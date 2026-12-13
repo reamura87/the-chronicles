@@ -1,0 +1,3 @@
+Reviewed-Content-Hash: scenes/world/CityArt.gd bdc63c0425cf8f8ce0cb4c2cf8135100b734cd5e
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd b3e9a94d987b59c41662c52ad5056a0d77096eb8
+Reviewed-Content-Hash: scenes/world/Building.gd 12c5c73579ffb4fc83002a555c86aee63c7ae69f

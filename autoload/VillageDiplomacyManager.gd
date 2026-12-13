@@ -79,6 +79,7 @@ func reset_villages() -> void:
 	_culture_map = null
 	_scanned_sectors.clear()
 	_initial_village_created = false
+	_road_jobs.clear()
 
 ## [F8]: teleports the player next to the nearest village (shortcut for checking villages).
 func _unhandled_input(event: InputEvent) -> void:
@@ -99,6 +100,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_compass_layer):
 		_compass_layer.visible = true
 
+	_lay_pending_roads()
 	_scan_timer += delta
 	if _scan_timer >= 0.6:
 		_scan_timer = 0.0
@@ -494,7 +496,17 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 
 	var gs: Dictionary = VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))
 	var layout: Array[Dictionary] = []
-	if VillageGrowth.is_town(era, gs):
+	var wm: Node = get_tree().get_first_node_in_group("world_manager")
+	var grid_on: bool = is_instance_valid(wm) and wm.has_method("village_store") and _grid_mode(v, era, gs)
+	if grid_on:
+		# a street grid: the plaza holds the fire or the statue (and the smithy); every house and
+		# hall stands on a lot of its block, kept in the village's store (_grid_seed)
+		layout.append_array(_grid_plaza_layout(v, era, gs))
+		if VillageGrowth.is_town(era, gs) and not bool(v.get("town_cleared", false)) and wm.has_method("clear_area"):
+			wm.clear_area(center, float(gs.get("town_clear_radius", 420.0)))
+			v["town_cleared"] = true
+		_grid_seed(v, wm.village_store(center), gs, wm, era)
+	elif VillageGrowth.is_town(era, gs):
 		# a town: its civic buildings round a paved plaza, houses of its era behind them
 		layout.append_array(VillageGrowth.town_layout(era, gs))
 		var town_house: String = VillageGrowth.house_for(era, gs)
@@ -509,7 +521,7 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 	else:
 		layout.append({ "id": "api_unggun", "offset": Vector2(0.0, 0.0) })
 
-	if VillageGrowth.is_town(era, gs):
+	if grid_on or VillageGrowth.is_town(era, gs):
 		pass
 	elif era == 0:
 		layout.append({ "id": "tenda_purba", "offset": Vector2(-78.0, -36.0) })
@@ -526,7 +538,6 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 		layout.append({ "id": "gubuk_kayu", "offset": Vector2(-76.0, 62.0) })
 		layout.append({ "id": "gubuk_kayu", "offset": Vector2(76.0, 62.0) })
 	# What the village has built for itself since (VillageGrowth, saved by the world manager).
-	var wm: Node = get_tree().get_first_node_in_group("world_manager")
 	if is_instance_valid(wm) and wm.has_method("village_store") and not _player_leads(v):
 		var g: Dictionary = wm.village_store(center)
 		for b in g.get("built", []):
@@ -1045,6 +1056,8 @@ func open_trade_window(village_id: String) -> void:
 # ==============================================================================
 ## Fixed-layout houses a village of each era already has (_spawn_village_buildings_for_era).
 const LAYOUT_HOUSES: Array[int] = [2, 2, 3, 3]
+## Grid road tiles a village lays per frame while catching up (_lay_pending_roads).
+const ROAD_TILES_PER_FRAME: int = 220
 ## The eight directions around a tile (E, SE, S, SW, W, NW, N, NE).
 const DIRS8: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
 
@@ -1119,12 +1132,8 @@ func _grow_villages() -> void:
 			continue
 		# First visit: the village record in the world store starts with its stock, people and empty lists.
 		var g: Dictionary = wm.village_store(v["center_pos"])
-		if g.is_empty():
-			g["last"] = day
-			g["stock"] = (s["start_stock"] as Dictionary).duplicate()
-			g["people"] = VillageGrowth.people(int(v["era"]), s)
-			g["built"] = []
-			g["fields"] = []
+		if not g.has("stock"):
+			_init_store(v, g, s)
 			continue
 		# Catch up on missed steps, at most 3 per tick.
 		var every: int = maxi(1, int(s["every_days"]))
@@ -1137,6 +1146,16 @@ func _grow_villages() -> void:
 			grow_step(v, g, s, wm)
 		# -> WorldEnvironment.gd: redraw the ground tiles the village changed this tick.
 		wm.flush_ground_refresh()
+
+
+## A village's store record when it is first seen: today's day, its start stock and people,
+## nothing built and no fields yet.
+func _init_store(v: Dictionary, g: Dictionary, s: Dictionary) -> void:
+	g["last"] = GameManager.game_day()
+	g["stock"] = (s["start_stock"] as Dictionary).duplicate()
+	g["people"] = VillageGrowth.people(int(v["era"]), s)
+	g["built"] = []
+	g["fields"] = []
 
 
 ## One step of village [param v]'s own work ([param g] its saved record): gather, harvest,
@@ -1165,9 +1184,13 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 		stock["makanan"] = int(stock.get("makanan", 0)) + int(r.get("food", 0))
 	# Population grows by 1 when food allows, up to what its houses hold.
 	var cap: int = VillageGrowth.max_houses(era, s) * int(s["people_per_house"])
-	# a town lays streets out in all four directions from its plaza
-	# A town lays streets out in all four directions from its plaza.
-	if VillageGrowth.is_town(era, s) and not bool(g.get("town_roads", false)):
+	var grid_on: bool = _grid_mode(v, era, s)
+	if grid_on:
+		# a street grid: its roads are the village's road work (_grow_grid_roads)
+		_grid_start(v, g, s)
+		g["road_done"] = _grid_roads_done(g)
+	elif VillageGrowth.is_town(era, s) and not bool(g.get("town_roads", false)):
+		# A town lays streets out in all four directions from its plaza.
 		_plan_town_roads(v, g, s)
 	if int(stock.get("makanan", 0)) >= n * 4 and n < cap:
 		stock["makanan"] = int(stock["makanan"]) - n * 2
@@ -1182,16 +1205,19 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 		"ditch_done": bool(g.get("ditch_done", false)), "road_done": bool(g.get("road_done", false)),
 		"pen_done": bool(g.get("pen_done", false)), "fields_full": bool(g.get("fields_full", false)),
 		"no_room": int(g.get("no_room_until", -1)) >= int(g.get("last", 0)),
-		"houses": LAYOUT_HOUSES[clampi(era, 0, LAYOUT_HOUSES.size() - 1)] + _built_count(g, "rumah"),
+		"houses": (0 if grid_on else LAYOUT_HOUSES[clampi(era, 0, LAYOUT_HOUSES.size() - 1)]) + _built_count(g, "rumah"),
 		"granary": _built_count(g, "lumbung") > 0, "stock": stock,
-		"house_cost": (bdefs.get(house, {}) as Dictionary).get("cost", {}),
-		"granary_cost": (bdefs.get(str(s["granary"]), {}) as Dictionary).get("cost", {}),
+		# -> village_growth.gd: village_cost turns fibre, resin, clay and coin into the wood,
+		# stone and food a village keeps (else no village could ever afford its houses)
+		"house_cost": VillageGrowth.village_cost((bdefs.get(house, {}) as Dictionary).get("cost", {})),
+		"granary_cost": VillageGrowth.village_cost((bdefs.get(str(s["granary"]), {}) as Dictionary).get("cost", {})),
 	}
 	var built_ids: Array = []
 	for b in g.get("built", []):
 		built_ids.append(str(b["id"]))
-	# Civic buildings of a town count as already built when VillageGrowth chooses the next civic building.
-	for item in VillageGrowth.town_layout(era, s):
+	# Civic buildings of a town count as already built when VillageGrowth chooses the next
+	# civic building (on a grid only the plaza's: the rest stand on lots, in "built").
+	for item in (_grid_plaza_layout(v, era, s) if grid_on else VillageGrowth.town_layout(era, s)):
 		built_ids.append(str(item["id"]))
 	var civic: String = VillageGrowth.next_civic(era, built_ids, s) if VillageGrowth.is_town(era, s) else ""
 	st["civic_next"] = civic
@@ -1203,7 +1229,7 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 		match p:
 			"fields": _grow_fields(v, g, s, wm)
 			"ditch": _grow_ditch(v, g, s, wm)
-			"road": _grow_road(v, g, s, wm)
+			"road": _grow_grid_roads(v, g, s, wm, int(s["grid_road_per_step"])) if grid_on else _grow_road(v, g, s, wm)
 			"pen": _grow_pen(v, g, s, wm)
 			"house": _grow_building(v, g, house, st["house_cost"], s)
 			"granary": _grow_building(v, g, str(s["granary"]), st["granary_cost"], s)
@@ -1296,13 +1322,21 @@ func _grow_fields(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void
 	var ct: Vector2i = _tile_of(v["center_pos"])
 	# First call: plan field tiles on the best side, close to water (VillageGrowth.plan_fields).
 	if not g.has("field_plan"):
-		var reach: int = int(s["field_ring"][1]) + 8
+		# on a street grid the fields lie beyond the blocks the grid keeps for itself
+		var fs: Dictionary = s
+		var keep_out := Rect2i()
+		if bool(g.get("grid_on", false)):
+			keep_out = VillageGrowth.reserve_rect(VillageGrowth.grid(ct, s), s)
+			var near: int = mini(keep_out.size.x, keep_out.size.y) / 2 + 1
+			fs = s.duplicate()
+			fs["field_ring"] = [near, near + int(s["field_ring"][1]) - int(s["field_ring"][0]) + 4]
+		var reach: int = int(fs["field_ring"][1]) + 8
 		# Distance-to-water map around the village, used to prefer wet ground.
 		var water: Dictionary = _water_steps(ct, reach + 10, wm)
 		var ok := func(t: Vector2i) -> bool:
-			return wm.natural_code(t.x, t.y) in TerrainEdits.WORKABLE_CODES and wm.edit_at_tile(t.x, t.y).is_empty()
+			return not keep_out.has_point(t) and wm.natural_code(t.x, t.y) in TerrainEdits.WORKABLE_CODES and wm.edit_at_tile(t.x, t.y).is_empty()
 		# -> village_growth.gd: plan_fields orders the field tiles from the plan settings.
-		g["field_plan"] = VillageGrowth.plan_fields(ct, g["best_dir"], int(s["field_plan"]), ok, water, hash(str(v["village_id"])), s)
+		g["field_plan"] = VillageGrowth.plan_fields(ct, g["best_dir"], int(s["field_plan"]), ok, water, hash(str(v["village_id"])), fs)
 		g["field_cursor"] = 0
 	# Lay out a few fields per step, clearing trees round each (their wood goes to the stock); each field costs 1 food as seed.
 	var plan: Array = g["field_plan"]
@@ -1450,8 +1484,15 @@ func _grow_pen(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 	# Try each side of the village for a free pen site (no building, workable ground, nothing already worked).
 	var size := Vector2i(int(s["pen_size"][0]), int(s["pen_size"][1]))
 	var ring: int = int(s["pen_ring"])
+	# on a street grid the pen stands just outside the blocks the grid keeps
+	var keep_out := Rect2i()
+	if bool(g.get("grid_on", false)):
+		keep_out = VillageGrowth.reserve_rect(VillageGrowth.grid(ct, s), s)
 	for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var origin: Vector2i = ct + d * ring - size / 2
+		if keep_out.has_area():
+			var reach: int = (keep_out.size.x if d.x != 0 else keep_out.size.y) / 2 + 3
+			origin = ct + d * (reach + (size.x if d.x != 0 else size.y) / 2) - size / 2
 		var ok: bool = true
 		var pen_rect := Rect2(Vector2(origin) * TILE_PX, Vector2(size) * TILE_PX).grow(16)
 		for fp in wm.building_footprints(pen_rect.get_center(), 200.0):
@@ -1519,11 +1560,346 @@ func footprint(id: String) -> Rect2:
 	return r
 
 
+
+## Villages whose grid roads are being laid a stretch per frame: village id -> true.
+var _road_jobs: Dictionary = {}
+
+## Lays ROAD_TILES_PER_FRAME queued grid tiles of one village waiting in [member _road_jobs]
+## and redraws the ground they changed.
+func _lay_pending_roads() -> void:
+	if _road_jobs.is_empty():
+		return
+	var v_id: String = str(_road_jobs.keys()[0])
+	var wm: Node = get_tree().get_first_node_in_group("world_manager")
+	if not villages.has(v_id) or not is_instance_valid(wm):
+		_road_jobs.erase(v_id)
+		return
+	var v: Dictionary = villages[v_id]
+	var g: Dictionary = wm.village_store(v["center_pos"])
+	var s: Dictionary = VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))
+	if not g.has("grid_road") or _grid_roads_done(g):
+		_road_jobs.erase(v_id)
+		return
+	_grow_grid_roads(v, g, s, wm, ROAD_TILES_PER_FRAME)
+	wm.flush_ground_refresh()
+
+
+## Spawns building [param id] the village just raised at [param pos]: Building.gd on a
+## StaticBody2D, tagged with its village.
+func _spawn_grown_building(v: Dictionary, id: String, pos: Vector2) -> void:
+	var parent: Node = get_tree().current_scene
+	var building_script := load("res://scenes/world/Building.gd") as GDScript
+	if parent == null or building_script == null:
+		return
+	var b := StaticBody2D.new()
+	b.set_script(building_script)
+	b.building_id = id
+	b.global_position = pos
+	b.add_to_group("village_entity_" + str(v["village_id"]))
+	b.set_meta("owner_village_id", str(v["village_id"]))
+	parent.add_child(b)
+
+
+# ---- Street grid (VillageGrowth.grid): blocks, roads 5 tiles wide, houses on lots ----
+## True when village [param v] of [param era] is laid out as a street grid: from rules
+## "grid_era", and never a village the player leads (the player lays out their own).
+func _grid_mode(v: Dictionary, era: int, s: Dictionary) -> bool:
+	return VillageGrowth.is_grid(era, s) and not _player_leads(v)
+
+
+## The plaza of a grid village: the fire (and the smithy from the bronze age), or in a town
+## the buildings of its town layout that stand inside the plaza block (the statue).
+## [{"id", "offset"}] round the centre.
+func _grid_plaza_layout(v: Dictionary, era: int, s: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not VillageGrowth.is_town(era, s):
+		out.append({"id": "api_unggun", "offset": Vector2.ZERO})
+		out.append({"id": "bengkel_perunggu", "offset": Vector2(170.0, 96.0)})
+		return out
+	var plaza: Rect2 = _grid_plaza_px(v, s)
+	for item in VillageGrowth.town_layout(era, s):
+		var fp: Rect2 = footprint(str(item["id"]))
+		if plaza.encloses(Rect2((v["center_pos"] as Vector2) + (item["offset"] as Vector2) + fp.position, fp.size)):
+			out.append(item)
+	return out
+
+
+## The plaza block of village [param v] in world px.
+func _grid_plaza_px(v: Dictionary, s: Dictionary) -> Rect2:
+	var r: Rect2i = VillageGrowth.block_rect(VillageGrowth.grid(_tile_of(v["center_pos"]), s), Vector2i.ZERO)
+	return Rect2(Vector2(r.position) * TILE_PX, Vector2(r.size) * TILE_PX)
+
+
+## First time a village works as a street grid: its plaza gets the roads round it, and the
+## fields are planned anew beyond the blocks (the old ones inside are built over in time).
+func _grid_start(v: Dictionary, g: Dictionary, s: Dictionary) -> void:
+	if bool(g.get("grid_on", false)):
+		return
+	g["grid_on"] = true
+	g["grid_open"] = []
+	g["grid_next"] = 0
+	g["grid_road"] = []
+	g["grid_verge"] = []
+	g["grid_road_i"] = 0
+	g["grid_verge_i"] = 0
+	_grid_queue_roads(g, VillageGrowth.grid(_tile_of(v["center_pos"]), s), Vector2i.ZERO)
+	g.erase("field_plan")
+	g["fields_full"] = false
+	g["road_done"] = false
+	g["grid_ver"] = GRID_VERSION
+
+
+## Queues the road and verge tiles that serve block [param b] of grid [param gr].
+func _grid_queue_roads(g: Dictionary, gr: Dictionary, b: Vector2i) -> void:
+	var r: Dictionary = VillageGrowth.block_roads(gr, b, b.y <= 0)
+	(g["grid_road"] as Array).append_array(r["road"])
+	(g["grid_verge"] as Array).append_array(r["verge"])
+
+
+## True when every queued road and verge tile of the grid has been laid.
+func _grid_roads_done(g: Dictionary) -> bool:
+	return int(g.get("grid_road_i", 0)) >= (g.get("grid_road", []) as Array).size() \
+			and int(g.get("grid_verge_i", 0)) >= (g.get("grid_verge", []) as Array).size()
+
+
+## Version of the grid's road layout; older saved grids have their roads queued again (2:
+## full crossroads and river bridges).
+const GRID_VERSION: int = 2
+
+## Terrain codes a village road bridges (deep and shallow river); the sea and lakes are not.
+const BRIDGE_CODES: Array[int] = [6, 13]
+
+## Lays up to [param budget] queued grid tiles: road tiles are paved ("jalan"), verge tiles
+## only cleared. Trees on them are felled for the village's wood; one of the village's own
+## fields in the way is given up (the town grows over its farmland); a road tile on a river
+## becomes a plank bridge (WorldEnvironment.build_bridge); other water, and ground the
+## player has worked, are left as they are.
+func _grow_grid_roads(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node, budget: int) -> void:
+	var era: int = int(v["era"])
+	# take this step's tiles off the queues, roads before verges
+	var road: Array[Vector2i] = []
+	var verge: Array[Vector2i] = []
+	while road.size() + verge.size() < budget and not _grid_roads_done(g):
+		if int(g["grid_road_i"]) < (g["grid_road"] as Array).size():
+			road.append(g["grid_road"][int(g["grid_road_i"])])
+			g["grid_road_i"] = int(g["grid_road_i"]) + 1
+		else:
+			verge.append(g["grid_verge"][int(g["grid_verge_i"])])
+			g["grid_verge_i"] = int(g["grid_verge_i"]) + 1
+	var dry: Array[Vector2i] = []
+	for t in road + verge:
+		if not wm.natural_code(t.x, t.y) in TerrainEdits.WATER_CODES:
+			_grid_take_field(g, t, wm)
+			dry.append(t)
+	_add_stock(g["stock"], _clear_tiles(wm, dry))
+	var gr: Dictionary = VillageGrowth.grid(_tile_of(v["center_pos"]), s)
+	var bridge: Array[Vector2i] = []
+	var axes: Array[int] = []
+	for t in road:
+		var code: int = wm.natural_code(t.x, t.y)
+		if not wm.edit_at_tile(t.x, t.y).is_empty():
+			continue
+		if not code in TerrainEdits.WATER_CODES:
+			wm.work_ground(_tile_center(t), "jalan", era, false, false)
+		elif code in BRIDGE_CODES:
+			# a road reaching a river goes on over it on a plank bridge
+			bridge.append(t)
+			axes.append(VillageGrowth.lane_axis(gr, t))
+	if not bridge.is_empty() and wm.has_method("build_bridge"):
+		wm.build_bridge(bridge, axes)
+	g["road_done"] = _grid_roads_done(g)
+	if bool(g["road_done"]):
+		# all laid: the queues are emptied so the save does not carry thousands of done tiles
+		g["grid_road"] = []
+		g["grid_verge"] = []
+		g["grid_road_i"] = 0
+		g["grid_verge_i"] = 0
+
+
+## Clears the trees, rocks and bushes on [param tiles] in one pass where the world manager
+## can (clear_tiles), tile by tile where it cannot; returns what they gave.
+func _clear_tiles(wm: Node, tiles: Array[Vector2i]) -> Dictionary:
+	if wm.has_method("clear_tiles"):
+		return wm.clear_tiles(tiles)
+	var got: Dictionary = {}
+	for t in tiles:
+		var one: Dictionary = wm.clear_tile(t.x, t.y)
+		for k in one:
+			got[k] = int(got.get(k, 0)) + int(one[k])
+	return got
+
+
+## Clears every tree, rock and bush inside block [param b] and its roads: the village has
+## taken that ground for its houses and gardens. Trees stand "grid_clear_south" tiles back
+## from the road in front of it too, since a tall crown south of the road would hide the
+## houses' fronts. The wood and stone go to the village's stock.
+func _grid_clear_block(g: Dictionary, gr: Dictionary, b: Vector2i, wm: Node) -> void:
+	var s: Dictionary = VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))
+	var rw: int = int(gr["rw"])
+	var r0: Rect2i = VillageGrowth.block_rect(gr, b)
+	var r := Rect2i(r0.position - Vector2i(rw, 0), r0.size + Vector2i(rw * 2, rw + int(s["grid_clear_south"])))
+	var tiles: Array[Vector2i] = []
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			tiles.append(Vector2i(x, y))
+	_add_stock(g["stock"], _clear_tiles(wm, tiles))
+
+
+## When tile [param t] is one of the village's own fields, the field is given up so the grid
+## can build there.
+func _grid_take_field(g: Dictionary, t: Vector2i, wm: Node) -> void:
+	var fields: Array = g.get("fields", [])
+	var i: int = fields.find(t)
+	if i < 0 or not wm.has_method("unwork_tile"):
+		return
+	wm.unwork_tile(t.x, t.y, false)
+	fields.remove_at(i)
+
+
+## The world px anchor of the first free lot where building [param id] fits: the open
+## blocks first, then the next blocks out (their roads queued as they open). Vector2.INF
+## when every block out to "grid_rings" is full.
+func _grid_place(v: Dictionary, g: Dictionary, id: String, s: Dictionary, wm: Node) -> Vector2:
+	var center: Vector2 = v["center_pos"]
+	var gr: Dictionary = VillageGrowth.grid(_tile_of(center), s)
+	var fp: Rect2 = footprint(id)
+	var w_tiles: int = int(ceil(fp.size.x / TILE_PX))
+	# ground already taken: every building standing or saved near, and the village's own
+	var taken: Array[Rect2] = wm.building_footprints(center, 1600.0)
+	for b in g.get("built", []):
+		var bf: Rect2 = footprint(str(b["id"]))
+		taken.append(Rect2((b["pos"] as Vector2) + bf.position, bf.size))
+	var plaza: Rect2 = _grid_plaza_px(v, s)
+	for p in _grid_plaza_layout(v, int(v["era"]), s):
+		var pf: Rect2 = footprint(str(p["id"]))
+		taken.append(Rect2(center + (p["offset"] as Vector2) + pf.position, pf.size))
+	var order: Array[Vector2i] = VillageGrowth.block_order(gr, s)
+	var tries: Array = (g["grid_open"] as Array).duplicate()
+	while true:
+		for blk in tries:
+			var at: Vector2 = _grid_fit(g, gr, blk, fp, w_tiles, taken, plaza, s, wm)
+			if at != Vector2.INF:
+				return at
+		# all open blocks are full: open the next one out (at most one per call)
+		if int(g["grid_next"]) >= order.size():
+			return Vector2.INF
+		var nb: Vector2i = order[int(g["grid_next"])]
+		g["grid_next"] = int(g["grid_next"]) + 1
+		(g["grid_open"] as Array).append(nb)
+		_grid_queue_roads(g, gr, nb)
+		_grid_clear_block(g, gr, nb, wm)
+		tries = [nb]
+	return Vector2.INF
+
+
+## The anchor of the westmost lot of block [param blk] where a building of footprint
+## [param fp] stands clear of [param taken] (with a lot gap), on workable ground that is
+## free or one of the village's own fields; Vector2.INF when it does not fit.
+func _grid_fit(g: Dictionary, gr: Dictionary, blk: Vector2i, fp: Rect2, w_tiles: int, taken: Array[Rect2], plaza: Rect2, s: Dictionary, wm: Node) -> Vector2:
+	var gap_px: float = float(s["grid_lot_gap"]) * TILE_PX - 2.0
+	var fields: Array = g.get("fields", [])
+	for col in VillageGrowth.lot_columns(gr, blk, w_tiles, s):
+		var at: Vector2 = VillageGrowth.lot_anchor(gr, blk, col, fp, TILE_PX)
+		if at == Vector2.INF:
+			return at
+		var rect := Rect2(at + fp.position, fp.size)
+		var clear: bool = not rect.intersects(plaza)
+		for q in taken:
+			if clear and q.grow(gap_px).intersects(rect):
+				clear = false
+		if not clear:
+			continue
+		var a0: Vector2i = _tile_of(rect.position)
+		var a1: Vector2i = _tile_of(rect.end - Vector2.ONE)
+		for ty in range(a0.y, a1.y + 1):
+			for tx in range(a0.x, a1.x + 1):
+				if not clear:
+					break
+				if not wm.natural_code(tx, ty) in TerrainEdits.WORKABLE_CODES:
+					clear = false
+				elif not wm.edit_at_tile(tx, ty).is_empty() and not fields.has(Vector2i(tx, ty)):
+					clear = false
+		if clear:
+			return at
+	return Vector2.INF
+
+
+## Readies the lot of building [param id] at [param at]: the village's fields on it given up,
+## its trees felled for wood; then records the building in the village's store.
+func _grid_raise(v: Dictionary, g: Dictionary, id: String, at: Vector2, s: Dictionary, wm: Node) -> void:
+	var fp: Rect2 = footprint(id)
+	var a0: Vector2i = _tile_of(at + fp.position)
+	var a1: Vector2i = _tile_of(at + fp.end - Vector2.ONE)
+	var tiles: Array[Vector2i] = []
+	for ty in range(a0.y, a1.y + 1):
+		for tx in range(a0.x, a1.x + 1):
+			_grid_take_field(g, Vector2i(tx, ty), wm)
+			tiles.append(Vector2i(tx, ty))
+	_add_stock(g["stock"], _clear_tiles(wm, tiles))
+	(g["built"] as Array).append({"id": id, "pos": at})
+
+
+## A grid village as it stands when first seen at its era: its plaza roads laid, and at
+## least "grid_seed_houses" houses of its era and the halls of its town layout on lots
+## (free: they stood before the player came). Run on every spawn; adds only what is missing.
+func _grid_seed(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node, era: int) -> void:
+	if not g.has("stock"):
+		_init_store(v, g, s)
+	_grid_start(v, g, s)
+	if int(g.get("grid_ver", 1)) < GRID_VERSION:
+		# a grid laid before crossroads and bridges: its roads are queued again, so the
+		# missing crossings and bridges are laid (tiles already paved are skipped)
+		g["grid_ver"] = GRID_VERSION
+		var gr0: Dictionary = VillageGrowth.grid(_tile_of(v["center_pos"]), s)
+		for b in [Vector2i.ZERO] + (g.get("grid_open", []) as Array):
+			_grid_queue_roads(g, gr0, b)
+	if not bool(g.get("grid_plaza_clear", false)):
+		_grid_clear_block(g, VillageGrowth.grid(_tile_of(v["center_pos"]), s), Vector2i.ZERO, wm)
+		g["grid_plaza_clear"] = true
+	var want: Array[String] = []
+	var house: String = VillageGrowth.house_for(era, s)
+	for i in maxi(0, int(s["grid_seed_houses"]) - _built_count(g, "rumah")):
+		want.append(house)
+	if VillageGrowth.is_town(era, s):
+		var have: Dictionary = {}
+		for b in g.get("built", []):
+			have[str(b["id"])] = int(have.get(str(b["id"]), 0)) + 1
+		var plaza_ids: Array = _grid_plaza_layout(v, era, s).map(func(p: Dictionary) -> String: return str(p["id"]))
+		for item in VillageGrowth.town_layout(era, s):
+			var id: String = str(item["id"])
+			if id in plaza_ids:
+				continue
+			if int(have.get(id, 0)) > 0:
+				have[id] = int(have[id]) - 1
+			else:
+				want.append(id)
+	for id in want:
+		var at: Vector2 = _grid_place(v, g, id, s, wm)
+		if at == Vector2.INF:
+			break
+		_grid_raise(v, g, id, at, s, wm)
+	# the roads of the blocks it stands on are there when the player first comes: laid over
+	# the next frames (_lay_pending_roads) so the era change does not freeze the game
+	if not _grid_roads_done(g):
+		_road_jobs[str(v["village_id"])] = true
+
+
 ## A house or granary on a free spot around the plaza, paid from the village's stores:
 ## clear of every standing building, the plaza, and the village's fields, ditch, road and
 ## pen, on open ground. Trees on the spot are felled for its wood.
 func _grow_building(v: Dictionary, g: Dictionary, id: String, cost: Dictionary, s: Dictionary) -> void:
 	var center: Vector2 = v["center_pos"]
+	var wmg: Node = get_tree().get_first_node_in_group("world_manager")
+	if bool(g.get("grid_on", false)) and is_instance_valid(wmg):
+		# on a street grid: the next free lot along the roads, opening a new block when all are full
+		var at: Vector2 = _grid_place(v, g, id, s, wmg)
+		if at == Vector2.INF:
+			g["no_room_until"] = int(g.get("last", 0)) + 90
+			return
+		_grid_raise(v, g, id, at, s, wmg)
+		VillageGrowth.pay(g["stock"], cost)
+		_spawn_grown_building(v, id, at)
+		return
 	var ring: Array = s["house_ring"]
 	# World manager (WorldEnvironment.gd): footprints of every standing building.
 	var wm0: Node = get_tree().get_first_node_in_group("world_manager")
@@ -1587,17 +1963,7 @@ func _grow_building(v: Dictionary, g: Dictionary, id: String, cost: Dictionary, 
 		VillageGrowth.pay(g["stock"], cost)
 		# Record it so it is rebuilt when the village is spawned again (see _spawn_village_buildings_for_era).
 		(g["built"] as Array).append({"id": id, "pos": pos})
-		var parent: Node = get_tree().current_scene
-		# Spawn the building now: Building.gd on a StaticBody2D, tagged with its village.
-		var building_script := load("res://scenes/world/Building.gd") as GDScript
-		if parent != null and building_script != null:
-			var b := StaticBody2D.new()
-			b.set_script(building_script)
-			b.building_id = id
-			b.global_position = pos
-			b.add_to_group("village_entity_" + str(v["village_id"]))
-			b.set_meta("owner_village_id", str(v["village_id"]))
-			parent.add_child(b)
+		_spawn_grown_building(v, id, pos)
 		return
 	# No spot left: look again in a while.
 	# no spot left: look again in a while

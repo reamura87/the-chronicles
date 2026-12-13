@@ -1,0 +1,6 @@
+Reviewed-Content-Hash: scenes/world/CityArt.gd a295130d9a0a6eea46a5a7cc2f7f0597acde321c
+Reviewed-Content-Hash: scenes/world/TerrainEditArt.gd 53d937082d2a82ed200603527935a3cd708f4ebe
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd 14d43effed746a2488badbdf686ff91df96914b3
+Reviewed-Content-Hash: sim/world/village_growth.gd 65f75cf3932fa10143e6db3f96488cec25f1fe79
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd 18525db2374efc2b6dbd53d7d8b5a216c44d5a19
+Reviewed-Content-Hash: scenes/world/Building.gd 9bde17a5e672dc380e3b8850f274b42854a9ab0d

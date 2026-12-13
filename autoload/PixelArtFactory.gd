@@ -5503,11 +5503,11 @@ func _bld_planks(img: Image, x: int, y: int, w: int, h: int, vertical: bool, see
 	for yy in range(y, y + h):
 		for xx in range(x, x + w):
 			var u: int = (xx - x) if vertical else (yy - y)
-			var col := Color("#8c552b")
+			var col: Color = Color("#8c552b") if _plank_cols.is_empty() else _plank_cols[0]
 			match u % 5:
-				0: col = Color("#4a2912")
-				1: col = Color("#a26834")
-				3: col = Color("#764622")
+				0: col = Color("#4a2912") if _plank_cols.is_empty() else _plank_cols[1]
+				1: col = Color("#a26834") if _plank_cols.is_empty() else _plank_cols[2]
+				3: col = Color("#764622") if _plank_cols.is_empty() else _plank_cols[3]
 			var n: float = _hash2d(xx, yy, seed_val)
 			if n > 0.90:
 				col = col.lightened(0.12)
@@ -5572,6 +5572,98 @@ const BUILDING_PLAN: Dictionary = {
 ## none. Called by Building.gd for collision and the walkable deck.
 func get_building_plan(id: String) -> Dictionary:
 	return BUILDING_PLAN.get(id, {})
+
+
+# ---------------------------------------------------------------- House looks per lot
+## Houses that get a look of their own per lot, and how many looks each has. Until a lot's
+## look is painted the house shows its base sprite (get_sprite).
+const HOUSE_LOOKS: Dictionary = {
+	"rumah_panggung": 6, "rumah_joglo": 6, "rumah_batu": 6,
+	"rumah_kota": CityArt.HOUSE_VARIANTS, "rumah_tingkat": CityArt.HOUSE_VARIANTS,
+}
+## Look being painted: -1 is the base look. Set only on a private painter (see house_look).
+var _hv: int = -1
+## Plank colours of the look being painted [mid, dark, light, shade]; empty = the base wood.
+var _plank_cols: Array = []
+## Finished looks: "id#look" -> [body texture, roof texture or null].
+var _house_looks: Dictionary = {}
+## Looks being painted: "id#look" -> {"task": WorkerThreadPool task id, "waiting": [Callable]}.
+var _house_jobs: Dictionary = {}
+
+## Textures of house [param id] (a HOUSE_LOOKS key) in the look of lot [param variant]:
+## [body, roof] (roof is null for a house without a roof layer). While the look is still
+## being painted on a worker thread this returns [] and calls [param on_ready] with the pair
+## once it is done (skipped if its object is gone). Called by Building.gd.
+func house_look(id: String, variant: int, on_ready: Callable) -> Array:
+	var key: String = "%s#%d" % [id, posmod(variant, int(HOUSE_LOOKS[id]))]
+	if _house_looks.has(key):
+		return _house_looks[key]
+	if _house_jobs.has(key):
+		_house_jobs[key]["waiting"].append(on_ready)
+		return []
+	if id in CityArt.HOUSE_IDS:
+		CityArt.warm_up()   # shared noise made here, never raced on a worker
+	var look: int = posmod(variant, int(HOUSE_LOOKS[id]))
+	# village houses: a private painter made here (the worker may not touch this autoload)
+	var painter: Node = null
+	if not id in CityArt.HOUSE_IDS:
+		painter = (get_script() as GDScript).new()
+		painter._hv = look
+	var task: int = WorkerThreadPool.add_task(_paint_house_look.bind(id, look, key, painter), false, "house " + key)
+	_house_jobs[key] = {"task": task, "waiting": [on_ready]}
+	return []
+
+## Worker thread: paints [param look] of [param id]. Village houses are drawn by
+## [param painter], a private instance of this script outside the tree, so the autoload's
+## drawing state (_s, the cache) is never shared between threads; town houses come from
+## CityArt's pure recipes.
+func _paint_house_look(id: String, look: int, key: String, painter: Node) -> void:
+	var pair: Array = [null, null]
+	if painter == null:
+		pair[0] = CityArt.texture_of(CityArt.build_image(id, look))
+	else:
+		pair[0] = painter._draw_hd(func() -> ImageTexture: return painter._build_sprite(id))
+		if BUILDING_PLAN.has(id):
+			pair[1] = painter._draw_hd(func() -> ImageTexture: return painter._build_sprite(id + "_atap"))
+	_house_look_done.call_deferred(id, look, key, pair, painter)
+
+## Main thread: stores a painted look, frees its painter and hands it to whoever waits for it.
+func _house_look_done(id: String, look: int, key: String, pair: Array, painter: Node) -> void:
+	var job: Dictionary = _house_jobs.get(key, {})
+	_house_jobs.erase(key)
+	if job.has("task"):
+		WorkerThreadPool.wait_for_task_completion(int(job["task"]))
+	if painter != null:
+		painter.free()
+	if id in CityArt.HOUSE_IDS:
+		CityArt.store(id, look, pair[0])
+	_house_looks[key] = pair
+	for cb in job.get("waiting", []):
+		if (cb as Callable).is_valid():
+			(cb as Callable).call(pair)
+
+## On quit: waits for looks still being painted so no worker outlives the autoload.
+func _exit_tree() -> void:
+	for key in _house_jobs.keys():
+		WorkerThreadPool.wait_for_task_completion(int(_house_jobs[key]["task"]))
+	_house_jobs.clear()
+
+## Option for the look being painted: 0 for the base look, else 0..[param n]-1 picked by the
+## look number and [param salt].
+func _hpick(salt: int, n: int) -> int:
+	if _hv < 0:
+		return 0
+	return mini(n - 1, int(_hash2d(_hv, salt, 977) * float(n)))
+
+## The main option of the look being painted (0 for the base look): steps through all
+## [param n] choices in turn so neighbouring look numbers differ.
+func _hmain(n: int) -> int:
+	return 0 if _hv < 0 else posmod(_hv, n)
+
+## The second option of the look being painted (0 for the base look): another cycle, so
+## that with [method _hmain] no two of the first six looks share both choices.
+func _hsecond(n: int) -> int:
+	return 0 if _hv < 0 else posmod(_hv * 3 + 2 + _hv / 4, n)
 
 # ---------------------------------------------------------------- Sprite lookup by name
 ## Main entry point of this autoload for world art: returns the cached texture for [param
@@ -5900,22 +5992,37 @@ func _buat_rumah_batu() -> ImageTexture:
 	var k := _buat_kanvas(208, 200)
 	var img: Image = k["img"]
 	var oy: int = 42
-	var wd_d := Color("#3b2210")
-	var wd_m := Color("#7a4a26")
-	var wd_h := Color("#a8693a")
-	_bld_bricks(img, 24, oy + 66, 160, 84, 21, Color("#7b8591"))
+	# this lot's look (all option 0 for the base look): stone, roof, door wood, flowers, extras
+	var sn: Array = [
+		["#7b8591", "#a3adb9", "#4b525b", "#6c7682", "#59616b", "#454e59", "#8a8f98"],
+		["#9a8f7e", "#c4b9a3", "#5c5347", "#857a69", "#70665a", "#4f463c", "#a89c88"],
+		["#a0835e", "#c9ab7f", "#61492f", "#8a6e4c", "#735a3d", "#50392a", "#ad916a"],
+		["#9a5a48", "#c48a70", "#5a2e24", "#7e4a3c", "#683c30", "#4a2620", "#a8705e"]][_hmain(4)]
+	var rf: Array = [["#b07a3a", "#7d5226", "#d49a56"], ["#8f8064", "#5f5442", "#b3a383"],
+		["#b04e30", "#74301e", "#d47048"], ["#7a5c32", "#4d3a1e", "#9e7c4c"]][_hsecond(4)]
+	var wd: Array = [["#3b2210", "#7a4a26", "#a8693a"], ["#2a1a10", "#553422", "#7a5034"],
+		["#1e3a2a", "#3a6a48", "#5a8a62"], ["#1e2a44", "#34507a", "#5070a0"]][_hpick(7, 4)]
+	var fl: Array = [["#f472b6", "#fde047"], ["#f87171", "#fafafa"], ["#a78bfa", "#fde047"], ["#fb923c", "#fef3c7"]][_hpick(8, 4)]
+	var chimney: bool = _hpick(3, 4) != 3
+	var extra: int = _hpick(4, 3)        # 0 woodpile, 1 water jars, 2 nothing
+	var lamp: bool = _hpick(5, 3) != 2
+	var dormer: bool = _hpick(6, 3) != 2
+	var wd_d := Color(wd[0])
+	var wd_m := Color(wd[1])
+	var wd_h := Color(wd[2])
+	_bld_bricks(img, 24, oy + 66, 160, 84, 21 + maxi(_hv, 0) * 7, Color(sn[0]))
 	for cy in range(oy + 66, oy + 150, 12):
-		_ik_rect(img, 24, cy, 8, 10, Color("#a3adb9"))
-		_ik_rect(img, 176, cy, 8, 10, Color("#a3adb9"))
-	_ik_rect(img, 24, oy + 146, 160, 4, Color("#4b525b"))
+		_ik_rect(img, 24, cy, 8, 10, Color(sn[1]))
+		_ik_rect(img, 176, cy, 8, 10, Color(sn[1]))
+	_ik_rect(img, 24, oy + 146, 160, 4, Color(sn[2]))
 	_poly(img, [Vector2(86, oy + 150), Vector2(86, oy + 110), Vector2(92, oy + 100), Vector2(116, oy + 100), Vector2(122, oy + 110), Vector2(122, oy + 150)], wd_d)
 	_poly(img, [Vector2(89, oy + 150), Vector2(89, oy + 111), Vector2(94, oy + 103), Vector2(114, oy + 103), Vector2(119, oy + 111), Vector2(119, oy + 150)], wd_m)
 	_ik_rect(img, 103, oy + 103, 2, 47, wd_d)
 	for hy in [112, 130]:
 		_ik_rect(img, 89, oy + hy, 30, 2, Color("#3f4650"))
 	_oval(img, 100.0, float(oy + 130), 1.6, 1.6, Color("#d4b07a"))
-	_ik_rect(img, 82, oy + 150, 40, 4, Color("#6c7682"))
-	_ik_rect(img, 78, oy + 154, 48, 3, Color("#59616b"))
+	_ik_rect(img, 82, oy + 150, 40, 4, Color(sn[3]))
+	_ik_rect(img, 78, oy + 154, 48, 3, Color(sn[4]))
 	for wx in [44, 144]:
 		_ik_rect(img, wx - 8, oy + 86, 8, 22, wd_m)
 		_ik_rect(img, wx + 24, oy + 86, 8, 22, wd_m)
@@ -5924,24 +6031,34 @@ func _buat_rumah_batu() -> ImageTexture:
 		_ik_rect(img, wx - 2, oy + 112, 28, 1, wd_h)
 		for i in range(6):
 			_oval(img, float(wx) + float(i) * 4.4, float(oy + 111), 2.2, 2.2, Color("#2f5a28"))
-			_set_px(img, wx + i * 4 + (i % 2), oy + 108, Color("#f472b6") if i % 2 == 0 else Color("#fde047"))
+			_set_px(img, wx + i * 4 + (i % 2), oy + 108, Color(fl[0]) if i % 2 == 0 else Color(fl[1]))
 	# two-slope thatch roof (the back slope shows above the ridge)
-	_bld_atap_dua(img, 114, 2.0, 206.0, 46, 22.0, 186.0, 16, 12.0, 196.0, Color("#b07a3a"), Color("#7d5226"), Color("#d49a56"), 0, 23)
-	_bld_dormer(img, 104, 74, 26, 20, Color("#8a8f98"), Color("#b07a3a"), Color("#7d5226"), Color("#e8b04a"), wd_d)
+	_bld_atap_dua(img, 114, 2.0, 206.0, 46, 22.0, 186.0, 16, 12.0, 196.0, Color(rf[0]), Color(rf[1]), Color(rf[2]), 0, 23)
+	if dormer:
+		_bld_dormer(img, 104, 74, 26, 20, Color(sn[6]), Color(rf[0]), Color(rf[1]), Color("#e8b04a"), wd_d)
 	_ik_rect(img, 20, 100, 168, 2, wd_d)
 	# chimney piercing the back slope
-	_bld_bricks(img, 148, 12, 16, 46, 24, Color("#6c7682"))
-	_ik_rect(img, 146, 9, 20, 4, Color("#454e59"))
-	for row in range(4):
-		for i in range(5 - row):
-			var fx: float = 170.0 + float(i) * 5.2 + float(row) * 2.6
-			_oval(img, fx, float(oy + 146) - float(row) * 5.2, 3.0, 3.0, Color("#9e6b3b"))
-			_oval(img, fx, float(oy + 146) - float(row) * 5.2, 1.8, 1.8, Color("#d9aa73"))
-	_ik_rect(img, 130, oy + 98, 1, 6, wd_d)
-	_oval(img, 130.5, float(oy + 107), 3.2, 4.2, Color("#ffcf5a"))
+	if chimney:
+		_bld_bricks(img, 148, 12, 16, 46, 24, Color(sn[3]))
+		_ik_rect(img, 146, 9, 20, 4, Color(sn[5]))
+	if extra == 0:
+		for row in range(4):
+			for i in range(5 - row):
+				var fx: float = 170.0 + float(i) * 5.2 + float(row) * 2.6
+				_oval(img, fx, float(oy + 146) - float(row) * 5.2, 3.0, 3.0, Color("#9e6b3b"))
+				_oval(img, fx, float(oy + 146) - float(row) * 5.2, 1.8, 1.8, Color("#d9aa73"))
+	elif extra == 1:
+		for jx in [176.0, 190.0]:
+			_oval(img, jx, float(oy + 140), 6.0, 8.0, Color("#7a3a22"))
+			_oval(img, jx - 1.5, float(oy + 138), 4.2, 5.6, Color("#b0603a"))
+			_oval(img, jx, float(oy + 132), 3.4, 1.4, Color("#3a1a10"))
+	if lamp:
+		_ik_rect(img, 130, oy + 98, 1, 6, wd_d)
+		_oval(img, 130.5, float(oy + 107), 3.2, 4.2, Color("#ffcf5a"))
 	_apply_selout(img)
 	_bayangan_tanah(img, 104.0, float(oy + 152), 100.0, 5.5)
-	_oval(img, 156.0, 5.0, 6.0, 3.4, Color(0.8, 0.8, 0.82, 0.45))
+	if chimney:
+		_oval(img, 156.0, 5.0, 6.0, 3.4, Color(0.8, 0.8, 0.82, 0.45))
 	return ImageTexture.create_from_image(img)
 
 # ==============================================================================
@@ -5955,9 +6072,19 @@ func _buat_rumah_panggung(layer: int = 0) -> ImageTexture:
 	var img: Image = k["img"]
 	var st: Dictionary = BUILDING_PLAN["rumah_panggung"]["stair"]
 	var oy: int = 88
-	var wd_m := Color("#8c552b")
-	var wd_d := Color("#4a2912")
-	var wd_h := Color("#b57643")
+	# this lot's look (all option 0 for the base look): wood, thatch, hanging goods, horns, yard
+	var wd: Array = [["#8c552b", "#4a2912", "#b57643"], ["#5e3a22", "#2c1a0c", "#84573a"],
+		["#a88a4e", "#5e4a22", "#cdb578"], ["#8a4a2e", "#45200f", "#b2694a"]][_hmain(4)]
+	var th: Array = [["#c8a04a", "#8a6a22", "#ecc96a"], ["#4a3c30", "#2a2018", "#6e5c48"],
+		["#d6c088", "#9a8452", "#f2e2ae"], ["#a07840", "#6a4c20", "#c49a5c"]][_hsecond(4)]
+	var hang: int = _hpick(3, 4)       # 0 maize and chillies, 1 dried fish, 2 nothing, 3 herbs
+	var horns: int = _hpick(4, 3)      # 0 crossed, 1 none, 2 tall crossed
+	var yard: int = _hpick(5, 3)       # 0 nothing, 1 water jars, 2 firewood
+	var wd_m := Color(wd[0])
+	var wd_d := Color(wd[1])
+	var wd_h := Color(wd[2])
+	if _hv >= 0:
+		_plank_cols = [wd_m, wd_d, wd_m.lightened(0.14), wd_m.darkened(0.14)]
 	if layer == 0:
 		# dark space under the floor, wickerwork and tie beams
 		_ik_rect(img, 28, oy + 140, 176, 38, Color("#1d1109"))
@@ -5989,11 +6116,23 @@ func _buat_rumah_panggung(layer: int = 0) -> ImageTexture:
 		_bld_planks(img, 102, oy + 46, 8, 38, true, 74)
 		_bld_jendela(img, 50, oy + 48, 26, 18, Color("#e8b04a"), wd_d)
 		_bld_jendela(img, 156, oy + 48, 26, 18, Color("#e8b04a"), wd_d)
-		for i in range(3):
-			_ik_rect(img, 84 + i * 5, oy + 46, 1, 6 + i * 2, wd_d)
-			_oval(img, 84.5 + float(i) * 5.0, float(oy + 54 + i * 2), 2.0, 3.4, Color("#e0b030"))
-		for i in range(4):
-			_oval(img, 140.0 + float(i) * 3.6, float(oy + 52), 1.4, 3.0, Color("#dc2626"))
+		if hang == 0:
+			for i in range(3):
+				_ik_rect(img, 84 + i * 5, oy + 46, 1, 6 + i * 2, wd_d)
+				_oval(img, 84.5 + float(i) * 5.0, float(oy + 54 + i * 2), 2.0, 3.4, Color("#e0b030"))
+			for i in range(4):
+				_oval(img, 140.0 + float(i) * 3.6, float(oy + 52), 1.4, 3.0, Color("#dc2626"))
+		elif hang == 1:
+			for fx in [84, 90, 140, 146]:
+				_ik_rect(img, fx, oy + 44, 1, 5, wd_d)
+				_oval(img, float(fx) + 0.5, float(oy + 54), 1.8, 4.6, Color("#8e9aa6"))
+				_oval(img, float(fx), float(oy + 53), 0.9, 3.0, Color("#cfd8e0"))
+				_ik_rect(img, fx - 1, oy + 59, 3, 1, Color("#5e6a76"))
+		elif hang == 3:
+			for fx in [84, 89, 141, 146]:
+				_ik_rect(img, fx, oy + 44, 1, 6, wd_d)
+				_oval(img, float(fx) + 0.5, float(oy + 54), 2.2, 4.0, Color("#4a7a34"))
+				_oval(img, float(fx), float(oy + 53), 1.2, 2.6, Color("#7aa84e"))
 		# low veranda fence with a gap for the stairs
 		_bld_tiang(img, 24, oy + 92, oy + 134, 7, wd_m, wd_d, wd_h)
 		_bld_tiang(img, 201, oy + 92, oy + 134, 7, wd_m, wd_d, wd_h)
@@ -6002,16 +6141,30 @@ func _buat_rumah_panggung(layer: int = 0) -> ImageTexture:
 		_ik_rect(img, 26, oy + 100, 3, 32, wd_m)
 		_ik_rect(img, 203, oy + 100, 3, 32, wd_m)
 		# stairs
-		_bld_tangga(img, 116, 320, int(st["half_w"]), float(st["run"]), float(st["rise"]), 8, Color("#c0894f"), Color("#7a4a26"), Color("#e0b078"), Color("#5a3219"))
+		if _hv < 0:
+			_bld_tangga(img, 116, 320, int(st["half_w"]), float(st["run"]), float(st["rise"]), 8, Color("#c0894f"), Color("#7a4a26"), Color("#e0b078"), Color("#5a3219"))
+		else:
+			_bld_tangga(img, 116, 320, int(st["half_w"]), float(st["run"]), float(st["rise"]), 8, wd_h, wd_m.darkened(0.1), wd_h.lightened(0.2), wd_d)
 		_bld_pegangan_tangga(img, 116, int(st["half_w"]), oy + 132, 318, wd_m, wd_d)
 		_ik_rect(img, 84, 318, 64, 4, Color("#6c7682"))
+		if yard == 1:
+			for jx in [44.0, 58.0, 186.0]:
+				_oval(img, jx, 304.0, 6.0, 8.0, Color("#7a3a22"))
+				_oval(img, jx - 1.5, 302.0, 4.2, 5.6, Color("#b0603a"))
+				_oval(img, jx, 296.0, 3.4, 1.4, Color("#3a1a10"))
+		elif yard == 2:
+			for row in range(3):
+				for i in range(4 - row):
+					var fx: float = 40.0 + float(i) * 5.2 + float(row) * 2.6
+					_oval(img, fx, 310.0 - float(row) * 5.2, 3.0, 3.0, Color("#9e6b3b"))
+					_oval(img, fx, 310.0 - float(row) * 5.2, 1.8, 1.8, Color("#d9aa73"))
 		_apply_selout(img)
 		_bayangan_tanah(img, 116.0, 276.0, 112.0, 15.0)
 		_bayangan_tanah(img, 116.0, 321.0, 36.0, 4.0)
 	else:
-		var straw := Color("#c8a04a")
-		var straw_d := Color("#8a6a22")
-		var straw_h := Color("#ecc96a")
+		var straw := Color(th[0])
+		var straw_d := Color(th[1])
+		var straw_h := Color(th[2])
 		_bld_atap_dua(img, 126, 2.0, 230.0, 32, 14.0, 218.0, 6, 8.0, 224.0, straw, straw_d, straw_h, 0, 74)
 		# dormer window, tie cords and smoke vent
 		_bld_dormer(img, 116, 78, 34, 22, wd_m, straw, straw_d, Color("#e8b04a"), wd_d)
@@ -6021,9 +6174,10 @@ func _buat_rumah_panggung(layer: int = 0) -> ImageTexture:
 		_bld_tiang(img, 178, 8, 30, 8, wd_m, wd_d, wd_h)
 		_oval(img, 182.0, 8.0, 7.0, 3.0, Color("#150c08"))
 		# crossed ridge horns at both ends
-		for sx in [14, 218]:
-			_tapered_limb(img, Vector2(float(sx), 36.0), Vector2(float(sx) - 10.0, 20.0), 1.8, 0.8, wd_m, wd_d, wd_h)
-			_tapered_limb(img, Vector2(float(sx), 36.0), Vector2(float(sx) + 10.0, 20.0), 1.8, 0.8, wd_m, wd_d, wd_h)
+		for sx in ([14, 218] if horns != 1 else []):
+			var hl: float = 10.0 if horns == 0 else 14.0
+			_tapered_limb(img, Vector2(float(sx), 36.0), Vector2(float(sx) - hl, 36.0 - hl * 1.6), 1.8, 0.8, wd_m, wd_d, wd_h)
+			_tapered_limb(img, Vector2(float(sx), 36.0), Vector2(float(sx) + hl, 36.0 - hl * 1.6), 1.8, 0.8, wd_m, wd_d, wd_h)
 		# left and right roof edge boards
 		_ik_rect(img, 2, 118, 4, 8, wd_d)
 		_ik_rect(img, 226, 118, 4, 8, wd_d)
@@ -6107,21 +6261,30 @@ func _buat_rumah_joglo(layer: int = 0) -> ImageTexture:
 	var img: Image = k["img"]
 	var st: Dictionary = BUILDING_PLAN["rumah_joglo"]["stair"]
 	var oy: int = 126
-	var gold := Color("#e0a63a")
-	var red := Color("#7c2d12")
-	var red_d := Color("#3a0f05")
-	var red_h := Color("#b4532a")
+	# this lot's look (all option 0 for the base look): roof, pillars, trim, wall wood, floor
+	var rf: Array = [["#b4532a", "#7a2f16", "#d9774a"], ["#6a5040", "#3e2c22", "#8e7262"],
+		["#3e3834", "#201c1a", "#5e5650"], ["#b8873a", "#7a5420", "#d9a85a"]][_hmain(4)]
+	var pl: Array = [["#7c2d12", "#3a0f05", "#b4532a"], ["#2d5a3a", "#12301e", "#4a8a5a"],
+		["#8c552b", "#4a2912", "#b57643"], ["#2a2622", "#100e0c", "#4a443e"]][_hsecond(4)]
+	var fl: Array = [["#b3a894", "#968c79", "#c9bfa9", "#8c826f"], ["#b0705a", "#8e5444", "#c88a72", "#7a4a3c"],
+		["#8a8a86", "#6e6e6a", "#a2a29c", "#5e5e5a"]][_hpick(6, 3)]
+	var red := Color(pl[0])
+	var red_d := Color(pl[1])
+	var red_h := Color(pl[2])
+	var gold := Color("#e0a63a") if _hpick(4, 3) != 2 else red_h
+	if _hv >= 0 and _hpick(5, 2) == 1:
+		_plank_cols = [Color("#5e3a22"), Color("#2c1a0c"), Color("#84573a"), Color("#4a2c18")]
 	if layer == 0:
 		# pendopo floor
-		_ik_rect(img, 22, oy + 66, 228, 60, Color("#b3a894"))
+		_ik_rect(img, 22, oy + 66, 228, 60, Color(fl[0]))
 		for gx in range(22, 250, 14):
-			_ik_rect(img, gx, oy + 66, 1, 60, Color("#968c79"))
+			_ik_rect(img, gx, oy + 66, 1, 60, Color(fl[1]))
 		for gy in range(oy + 66, oy + 126, 12):
-			_ik_rect(img, 22, gy, 228, 1, Color("#968c79"))
+			_ik_rect(img, 22, gy, 228, 1, Color(fl[1]))
 		for i in range(70):
 			var nx: int = 22 + int(_hash2d(i, 1, 85) * 226.0)
 			var ny: int = oy + 66 + int(_hash2d(i, 2, 85) * 58.0)
-			_set_px(img, nx, ny, Color("#c9bfa9") if i % 2 == 0 else Color("#8c826f"))
+			_set_px(img, nx, ny, Color(fl[2]) if i % 2 == 0 else Color(fl[3]))
 		_bld_gelap(img, 22, oy + 66, 228, 7, 0.22)
 		# carved inner-house wall (visible when the roof fades)
 		_bld_planks(img, 56, oy + 8, 160, 58, true, 81)
@@ -6163,9 +6326,9 @@ func _buat_rumah_joglo(layer: int = 0) -> ImageTexture:
 		_bayangan_tanah(img, 136.0, 276.0, 128.0, 12.0)
 		_bayangan_tanah(img, 136.0, 311.0, 44.0, 4.0)
 	else:
-		var tile := Color("#b4532a")
-		var dark := Color("#7a2f16")
-		var light := Color("#d9774a")
+		var tile := Color(rf[0])
+		var dark := Color(rf[1])
+		var light := Color(rf[2])
 		# penanggap (lower roof): front slope plus a very long back slope
 		_bld_atap_dua(img, 176, 4.0, 268.0, 66, 40.0, 232.0, 4, 30.0, 242.0, tile, dark, light, 1, 83)
 		# brunjung (upper roof)

@@ -20,7 +20,7 @@ const ART: int = 2
 ## Tile size in texels.
 const S: int = 32
 ## Bump when the art changes.
-const VERSION: int = 7
+const VERSION: int = 8
 ## Direction the light comes from (x, y on screen, z up); the world is lit from the upper left.
 const LIGHT := Vector3(-0.62, -0.62, 0.48)
 ## 4x4 Bayer ordered-dither matrix (values 0..15) used to blend between two palette tones.
@@ -55,7 +55,8 @@ static var _noise: FastNoiseLite = null
 
 ## The ground mark of [param kind] with neighbour [param mask]; [param wet] fills a ditch with water; [param seed] 0..3 varies it.
 ## [param kind] values are data ids: "parit" ditch, "gundukan" mound, "ladang" tilled field, "bibit" planting hole,
-## "jalan" earth road, "jalan_batu" stone road, "pagar" trampled ground under a fence. Returns a cached 32x32 texture.
+## "jalan" earth road, "jalan_batu" stone road, "pagar" trampled ground under a fence, "jembatan_v" /
+## "jembatan_h" a plank bridge carrying a north-south / east-west road over water. Returns a cached 32x32 texture.
 static func ground(kind: String, mask: int, wet: bool, seed: int) -> ImageTexture:
 	var key: String = "g%d|%s|%d|%s|%d" % [VERSION, kind, mask, wet, seed]
 	if not _cache.has(key):
@@ -76,6 +77,10 @@ static func ground(kind: String, mask: int, wet: bool, seed: int) -> ImageTextur
 				_paint_stone_road(img, mask, seed)
 			"pagar":
 				_paint_trampled(img, seed)
+			"jembatan_v":
+				_paint_bridge(img, mask, true, seed)
+			"jembatan_h":
+				_paint_bridge(img, mask, false, seed)
 		# keep the finished texture (tagged with its art scale)
 		_cache[key] = _tex(img)
 	return _cache[key]
@@ -450,6 +455,98 @@ static func _paint_stone_road(img: Image, mask: int, seed: int) -> void:
 			if t < 0.1 and k > 0.5 and n.get_noise_2d(x * 5.0 + seed, y * 5.0) > 0.2:
 				c = _ramp(GRASS, 0.45, x, y)
 			_put(img, x, y, c)
+
+
+## A piece of plank bridge over water. [param along_y] true: the road runs north-south, so
+## the planks lie east-west; false: it runs east-west and the planks lie north-south.
+## Where [param mask] (N=1 E=2 S=4 W=8, bridge or road on that side) has no neighbour
+## across the road, the deck ends in a stringer beam with a post-and-rail guard; on the
+## south side of an east-west bridge the beam's face shows, with posts going down into the
+## water and the deck's shadow on it. Lit from the upper left.
+static func _paint_bridge(img: Image, mask: int, along_y: bool, seed: int) -> void:
+	var n: FastNoiseLite = _n()
+	# the deck: planks 5 texels wide across the road, a dark seam between them, nail heads
+	# near both ends, worn lighter down the middle where carts run
+	for y in S:
+		for x in S:
+			var u: int = y if along_y else x     # along the road
+			var w: int = x if along_y else y     # across the road
+			var plank: int = (u + seed * 2) / 5
+			var pu: int = (u + seed * 2) % 5
+			var tone: float = 0.5 + 0.16 * (fposmod(sin(float(plank * 17 + seed * 5 + (w / 16) * 3) * 12.9898) * 43758.5, 1.0) - 0.5)
+			tone += 0.06 * n.get_noise_2d(x * 4.0 + seed * 9.0, y * 0.8) + 0.03 * n.get_noise_2d(x * 9.0, y * 9.0)
+			if pu == 4:
+				tone = 0.06
+			elif pu == 0:
+				tone += 0.12
+			elif pu == 3:
+				tone -= 0.07
+			# end grain and nails where the plank sits on the stringers
+			if (w % 16 == 3 or w % 16 == 12) and pu == 2:
+				tone = 0.2
+			# light from the upper left: the west half of a north-south deck a touch brighter
+			tone += 0.04 * (1.0 - float(x) / float(S)) - 0.03 * float(y) / float(S)
+			_put(img, x, y, _ramp(PLANK, tone, x, y))
+	var open_w: bool = not (mask & 8)
+	var open_e: bool = not (mask & 2)
+	var open_n: bool = not (mask & 1)
+	var open_s: bool = not (mask & 4)
+	if along_y:
+		# side stringers and guard rails on the open west/east edges
+		for side in [[open_w, 0], [open_e, S - 5]]:
+			if not side[0]:
+				continue
+			var x0: int = int(side[1])
+			for y in S:
+				for k in 5:
+					var t2: float = 0.64 - 0.11 * float(k) if x0 == 0 else 0.46 - 0.08 * float(k)
+					if k == 0 or k == 4:
+						t2 -= 0.2
+					_put(img, x0 + k, y, _ramp(PLANK, t2, x0 + k, y))
+			# posts every 16 texels, lit on the left face
+			for py in [6, 22]:
+				for yy in range(py - 3, py + 3):
+					for k in range(1, 4):
+						_put(img, x0 + k, yy, _ramp(BARK, 0.8 - 0.2 * float(k), x0 + k, yy))
+				_put(img, x0 + 1, py - 3, PLANK[4])
+			# the rail's shadow falls east onto the deck
+			if x0 == 0:
+				for y in S:
+					_shade(img, 5, y, 0.35)
+					_shade(img, 6, y, 0.18)
+	else:
+		if open_n:
+			# north edge: the far stringer and rail, seen from above
+			for x in S:
+				for k in 5:
+					var t3: float = 0.7 - 0.1 * float(k) - (0.22 if k == 4 else 0.0)
+					_put(img, x, k, _ramp(PLANK, t3, x, k))
+			for px in [6, 22]:
+				for yy in range(0, 5):
+					for k in range(px - 1, px + 2):
+						_put(img, k, yy, _ramp(BARK, 0.75 - 0.18 * float(k - px + 1), k, yy))
+			for x in S:
+				_shade(img, x, 5, 0.32)
+				_shade(img, x, 6, 0.16)
+		if open_s:
+			# south edge: the near rail on top of the beam, the beam's face in shade, posts
+			# down into the water, and the deck's shadow on the water under it
+			var top: int = S - 12
+			for x in S:
+				for k in 3:
+					_put(img, x, top + k, _ramp(PLANK, 0.74 - 0.14 * float(k), x, top + k))
+				for k in range(3, 8):
+					var t4: float = 0.34 - 0.03 * float(k) + 0.04 * n.get_noise_2d(x * 3.0, k * 3.0)
+					_put(img, x, top + k, _ramp(PLANK, t4, x, top + k))
+				_put(img, x, top + 8, PLANK[0])
+				for k in range(9, 12):
+					_put(img, x, top + k, Color(0, 0, 0, 0))
+					_shade(img, x, top + k, 0.5 - 0.12 * float(k - 9))
+			for px in [7, 23]:
+				for yy in range(top - 4, S):
+					for k in range(px - 1, px + 2):
+						var t5: float = 0.62 - 0.2 * float(k - px + 1) - (0.25 if yy > top + 8 else 0.0)
+						_put(img, k, yy, _ramp(BARK, t5, k, yy))
 
 
 ## Bare, hoof-marked earth inside and under a fence.

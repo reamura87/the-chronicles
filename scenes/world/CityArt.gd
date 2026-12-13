@@ -78,7 +78,7 @@ const FOOT: Dictionary = {
 	"rumah_kota": Rect2(-82, -72, 164, 76),
 	"barak": Rect2(-108, -62, 216, 66),
 	"universitas": Rect2(-140, -96, 280, 100),
-	"rumah_tingkat": Rect2(-74, -68, 148, 72),
+	"rumah_tingkat": Rect2(-112, -150, 224, 154),
 }
 ## Collision box (world px) of each building, centred a little above the anchor.
 const SHAPE: Dictionary = {
@@ -88,12 +88,30 @@ const SHAPE: Dictionary = {
 	"rumah_kota": Vector2(154, 44),
 	"barak": Vector2(204, 40),
 	"universitas": Vector2(264, 58),
-	"rumah_tingkat": Vector2(140, 42),
+	"rumah_tingkat": Vector2(196, 110),
 }
 ## Ids painted here.
 const IDS: Array[String] = ["pasar", "patung", "akademi", "rumah_kota", "barak", "universitas", "rumah_tingkat"]
 ## Statue variants: pose (0 orator, 1 warrior, 2 bearer) x material (marble, bronze).
 const STATUE_VARIANTS: int = 6
+## Town houses whose look is assembled per lot from [method house_params].
+const HOUSE_IDS: Array[String] = ["rumah_kota", "rumah_tingkat"]
+## Distinct looks per town house id; a lot's variant wraps round this many.
+const HOUSE_VARIANTS: int = 12
+## Ochre plaster.
+const OCHRE: Array[Color] = [Color("#5e3f2e"), Color("#8f6238"), Color("#c08f48"), Color("#dcb366"), Color("#efd393"), Color("#fbecc0")]
+## Rose plaster.
+const ROSE: Array[Color] = [Color("#5a3446"), Color("#8c5260"), Color("#bb7a7a"), Color("#d9a296"), Color("#efc9b4"), Color("#fbe7d6")]
+## Lime-washed plaster.
+const LIME: Array[Color] = [Color("#4d5566"), Color("#7f8894"), Color("#b0b6b8"), Color("#d6d8d0"), Color("#eeeee4"), Color("#fdfdf6")]
+## Brown roof tile.
+const TILE_BROWN: Array[Color] = [Color("#2a1418"), Color("#4c2421"), Color("#723a2a"), Color("#985636"), Color("#bb7a4a"), Color("#d9a266")]
+## Blue-grey roof slate.
+const SLATE: Array[Color] = [Color("#141827"), Color("#252b3d"), Color("#3a4257"), Color("#566076"), Color("#7d879b"), Color("#aab3c2")]
+## Straw thatch.
+const THATCH: Array[Color] = [Color("#3a2a1a"), Color("#5e4526"), Color("#86662f"), Color("#a98a3f"), Color("#c9ac55"), Color("#e6cf7c")]
+## Dark oak beams.
+const WOOD_DARK: Array[Color] = [Color("#140c14"), Color("#2a1a1c"), Color("#432a26"), Color("#5f3d30"), Color("#80573f"), Color("#a3784f")]
 
 ## Built textures by key (version, id, variant); filled on first request.
 static var _cache: Dictionary = {}
@@ -101,24 +119,51 @@ static var _cache: Dictionary = {}
 static var _noise: FastNoiseLite = null
 
 
-## The texture of town building [param id] (one of IDS); [param variant] picks a statue.
+## The texture of town building [param id] (one of IDS); [param variant] picks a statue's
+## subject or a town house's look (HOUSE_IDS), and is ignored by the other buildings.
 static func building(id: String, variant: int = 0) -> ImageTexture:
-	# cached by version, id and variant
+	# cached by version, id and variant (wrapped, so a lot number maps onto a few textures)
+	if id == "patung":
+		variant = posmod(variant, STATUE_VARIANTS)
+	elif id in HOUSE_IDS:
+		variant = posmod(variant, HOUSE_VARIANTS)
+	else:
+		variant = 0
 	var key: String = "b%d|%s|%d" % [VERSION, id, variant]
 	if not _cache.has(key):
-		var img: Image
-		# -> one recipe function per building id (below); unknown ids give a tiny blank canvas
-		match id:
-			"pasar": img = _pasar()
-			"patung": img = _patung(posmod(variant, STATUE_VARIANTS))
-			"akademi": img = _akademi()
-			"rumah_kota": img = _rumah_kota()
-			"barak": img = _barak()
-			"universitas": img = _universitas()
-			"rumah_tingkat": img = _rumah_tingkat()
-			_: img = _canvas(8, 8)
-		_cache[key] = _tex(img)
+		_cache[key] = _tex(build_image(id, variant))
 	return _cache[key]
+
+
+## The image of town building [param id] as [param variant], uncached. Pure (reads only
+## constants and the shared noise), so it may run on a worker thread once [method warm_up]
+## has run on the main thread.
+static func build_image(id: String, variant: int) -> Image:
+	# -> one recipe function per building id (below); unknown ids give a tiny blank canvas
+	match id:
+		"pasar": return _pasar()
+		"patung": return _patung(posmod(variant, STATUE_VARIANTS))
+		"akademi": return _akademi()
+		"rumah_kota": return _rumah_kota(posmod(variant, HOUSE_VARIANTS))
+		"barak": return _barak()
+		"universitas": return _universitas()
+		"rumah_tingkat": return _rumah_tingkat(posmod(variant, HOUSE_VARIANTS))
+	return _canvas(8, 8)
+
+
+## Wraps an image from [method build_image] as a texture sized for Building.gd.
+static func texture_of(img: Image) -> ImageTexture:
+	return _tex(img)
+
+
+## Puts a texture painted elsewhere (a worker thread) into the cache. Main thread only.
+static func store(id: String, variant: int, tex: ImageTexture) -> void:
+	_cache["b%d|%s|%d" % [VERSION, id, posmod(variant, HOUSE_VARIANTS if id in HOUSE_IDS else 1)]] = tex
+
+
+## Creates the shared noise on the main thread, before any recipe runs on a worker.
+static func warm_up() -> void:
+	_nz(0.0, 0.0)
 
 
 ## A town plaza laid in stone setts: an oval of rings round a rosette, kerbed, 260x196 world
@@ -150,6 +195,175 @@ static func coin_icon() -> ImageTexture:
 		_outline(img)
 		_cache[key] = _tex(img)
 	return _cache[key]
+
+
+## How town house [param id] (one of HOUSE_IDS) looks as [param variant]: width, storeys,
+## materials, door, roof and the small things round it, picked by a generator seeded from
+## the id and variant so the same lot always gets the same house. Read by the recipes and
+## by [method shape_of].
+static func house_params(id: String, variant: int) -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("%s#%d" % [id, posmod(variant, HOUSE_VARIANTS)])
+	var p: Dictionary = {}
+	p["wall"] = r.randi() % 4      # plaster: cream, ochre, rose, lime
+	p["roof"] = r.randi() % 3      # terracotta tile, brown tile, slate
+	p["chimney"] = r.randi() % 3   # none, left, right
+	p["props"] = r.randi() & 0xffff
+	p["boxes"] = r.randf() < 0.6
+	p["cloth"] = r.randi() % 3     # red, blue, green
+	if id == "rumah_kota":
+		p["inset"] = [0, 14, 28][r.randi() % 3]
+		p["floors"] = 1 if r.randf() < 0.3 else 2
+		p["door"] = r.randi() % 3      # middle, left, right
+		p["shutter"] = r.randi() % 4   # green, blue, red, none (plain wood)
+		p["balcony"] = r.randf() < 0.5
+		p["base"] = r.randi() % 3      # stone, granite, plaster on a plinth
+		p["awning"] = r.randf() < 0.3
+		p["roof_h"] = [70, 84, 96][r.randi() % 3]
+		p["ridge_in"] = [30, 42, 58][r.randi() % 3]
+	else:
+		p["roof"] = r.randi() % 4      # adds thatch
+		p["form"] = r.randi() % 2      # 0 front gable running back, 1 side gable with dormers
+		p["annex"] = 0 if r.randf() < 0.55 else 1 + r.randi() % 2   # lean-to: none, west, east
+		p["width"] = [360, 380, 400][r.randi() % 3]   # texels, lean-to included
+		p["floors"] = 1 if r.randf() < 0.3 else 2
+		p["shop"] = r.randf() < 0.55
+		p["goods"] = r.randi() % 3     # bread, pots, cloth
+		p["brace"] = r.randi() % 3     # diagonal braces, crosses, posts and rail
+		p["step"] = [28, 34, 40][r.randi() % 3]
+		p["dark_wood"] = r.randf() < 0.4
+		p["dormer"] = r.randf() < 0.7
+		p["jetty"] = [6, 8][r.randi() % 2]
+		p["roof_d"] = [150, 170, 190][r.randi() % 3]
+	return p
+
+
+## Collision box (world px) of building [param id] as [param variant]: SHAPE, narrowed for a
+## town house to its own wall width.
+static func shape_of(id: String, variant: int) -> Vector2:
+	var sz: Vector2 = SHAPE.get(id, Vector2(40, 22))
+	if id == "rumah_kota":
+		sz.x -= float(int(house_params(id, variant)["inset"]) * 2 / ART)
+	elif id == "rumah_tingkat":
+		sz.x = float(int(house_params(id, variant)["width"]) / ART - 6)
+	return sz
+
+
+## Plaster ramp [param i]: cream, ochre, rose, lime.
+static func _wall_ramp(i: int) -> Array[Color]:
+	match i:
+		1: return OCHRE
+		2: return ROSE
+		3: return LIME
+	return PLASTER
+
+
+## Roof ramp [param i]: terracotta, brown tile, slate, thatch.
+static func _roof_ramp(i: int) -> Array[Color]:
+	match i:
+		1: return TILE_BROWN
+		2: return SLATE
+		3: return THATCH
+	return TERRA
+
+
+## Shutter ramp [param i]: green, blue, red, plain wood.
+static func _shutter_ramp(i: int) -> Array[Color]:
+	match i:
+		1: return CLOTH_BLUE
+		2: return CLOTH_RED
+		3: return WOOD
+	return CLOTH_GREEN
+
+
+## Cloth ramp [param i]: red, blue, green.
+static func _cloth_ramp(i: int) -> Array[Color]:
+	match i:
+		1: return CLOTH_BLUE
+		2: return CLOTH_GREEN
+	return CLOTH_RED
+
+
+## A roof texel in [param mat]: slate rows when [param slate], tile rows otherwise.
+static func _roof_texel(x: int, y: int, y_top: int, base: float, mat: Array[Color], slate: bool) -> Color:
+	if slate:
+		return _slate_shade(x, y, y_top, base, mat)
+	return _tile_shade(x, y, y_top, base, mat)
+
+
+## Centres of windows of half width [param half] along a wall from [param x0] to [param x1],
+## stepping out both ways from the door at [param dcx]: the first [param first] from it,
+## then every [param step].
+static func _slots(dcx: int, x0: int, x1: int, first: int, step: int, half: int) -> Array[int]:
+	var out: Array[int] = []
+	var c: int = dcx - first
+	while c - half >= x0 + 8:
+		out.append(c)
+		c -= step
+	c = dcx + first
+	while c + half <= x1 - 8:
+		out.append(c)
+		c += step
+	return out
+
+
+## A stone chimney: [param mode] 0 none, 1 at [param lx], 2 at [param rx]; it rises from
+## just under [param ridge].
+static func _chimney(img: Image, mode: int, lx: int, rx: int, ridge: int, seed: int) -> void:
+	if mode == 0:
+		return
+	var x: int = lx if mode == 1 else rx
+	_ashlar(img, x, ridge - 30, 18, 46, STONE, 9, 6, 0.5, seed)
+	_rect(img, x - 3, ridge - 34, 24, 5, STONE[2])
+	_rect(img, x - 3, ridge - 34, 24, 1, STONE[5])
+
+
+## The small things round a house front on ground line [param g], picked by the bits of
+## [param bits]: at each corner a barrel, shrub, potted olive, amphora, crate or sacks;
+## by the door [param dcx] a shrub or an amphora.
+static func _house_props(img: Image, bits: int, x0: int, x1: int, dcx: int, g: int) -> void:
+	for k in 2:
+		var x: int = x0 - 10 if k == 0 else x1 + 10
+		match (bits >> (k * 3)) & 7:
+			1: _barrel(img, x, g + 2)
+			2: _shrub(img, x, g - 2, 9)
+			3: _olive_pot(img, x, g)
+			4: _amphora(img, x, g)
+			5: _crate(img, x - 12, g - 18, 24, 18)
+			6:
+				_sack(img, x - 5, g, 0)
+				_sack(img, x + 7, g + 1, 1)
+	for k in 2:
+		var x2: int = dcx - 40 if k == 0 else dcx + 40
+		if x2 < x0 + 24 or x2 > x1 - 24:
+			continue
+		match (bits >> (6 + k * 2)) & 3:
+			1: _shrub(img, x2, g - 2, 8)
+			2: _amphora(img, x2, g)
+
+
+## The wares in a shop window of width [param sw] from [param sx], standing on [param base_y]:
+## [param goods] 0 loaves, 1 pots, 2 bolts of cloth.
+static func _shop_wares(img: Image, goods: int, sx: int, base_y: int, sw: int, cloth: Array[Color]) -> void:
+	var n: int = maxi(2, (sw - 10) / 14)
+	for i in n:
+		var cx: int = sx + 10 + i * (sw - 20) / maxi(n - 1, 1)
+		match goods:
+			0: _disc(img, float(cx), float(base_y - 6), 5.0, 3.5, GOLD, 0.45)
+			1:
+				_disc(img, float(cx), float(base_y - 8), 5.0, 7.0, TERRA, 0.5)
+				_rect(img, cx - 2, base_y - 16, 4, 2, TERRA[1])
+			_: _cloth_bolt(img, cx - 4, base_y - 18, cloth if i % 2 == 0 else CLOTH_CREAM)
+
+
+## The emblem on a shop sign at ([param cx], [param cy]) for [param goods].
+static func _sign_emblem(img: Image, goods: int, cx: int, cy: int, cloth: Array[Color]) -> void:
+	match goods:
+		0: _disc(img, float(cx), float(cy), 7.0, 5.0, GOLD, 0.55)
+		1:
+			_disc(img, float(cx), float(cy + 1), 5.0, 6.0, TERRA, 0.55)
+			_rect(img, cx - 2, cy - 7, 4, 2, TERRA[1])
+		_: _rect_shaded(img, cx - 6, cy - 6, 12, 12, cloth, 0.6, 0.03)
 
 
 # ============================================================ building recipes
@@ -324,64 +538,103 @@ static func _akademi() -> Image:
 	return img
 
 
-## A Classical town house: ashlar ground floor with an arched door, plastered upper floor
-## with shuttered windows and flower boxes, a hipped terracotta roof and a chimney.
-static func _rumah_kota() -> Image:
+## A Classical town house assembled from [method house_params]: one or two storeys, a
+## stone, granite or plastered ground floor, plaster in one of four colours, shutters,
+## an arched door in the middle or to one side, a hipped roof of tile or slate, and its
+## own chimney, balcony, flower boxes and things by the door.
+static func _rumah_kota(variant: int) -> Image:
+	var p: Dictionary = house_params("rumah_kota", variant)
 	var img := _canvas(176, 182)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
-	_ground_shadow(img, w / 2 + 10, g + 2, 166, 20)
-	var x0: int = 30
-	var x1: int = w - 30
-	# ground floor
-	_ashlar(img, x0, g - 98, x1 - x0, 98, STONE, 26, 12, 0.5, 11)
-	# upper floor plaster with stone quoins
-	_plaster(img, x0, g - 184, x1 - x0, 86, PLASTER, 12)
-	for qy in range(g - 184, g - 98, 12):
-		var long: bool = ((qy - (g - 184)) / 12) % 2 == 0
-		_rect_shaded(img, x0, qy, 18 if long else 12, 11, STONE, 0.62, 0.03)
-		_rect_shaded(img, x1 - (18 if long else 12), qy, 18 if long else 12, 11, STONE, 0.48, 0.03)
-	# string course between the floors
-	_rect_shaded(img, x0 - 6, g - 104, x1 - x0 + 12, 8, STONE, 0.66, 0.03)
-	_rect(img, x0 - 6, g - 104, x1 - x0 + 12, 1, STONE[6])
-	_rect(img, x0 - 6, g - 97, x1 - x0 + 12, 1, STONE[1])
-	# the arched door with voussoirs and two steps
-	var dcx: int = w / 2
+	var x0: int = 30 + int(p["inset"])
+	var x1: int = w - 30 - int(p["inset"])
+	var bw: int = x1 - x0
+	var two: bool = int(p["floors"]) == 2
+	var wall: Array[Color] = _wall_ramp(int(p["wall"]))
+	var roof: Array[Color] = _roof_ramp(int(p["roof"]))
+	var shut: Array[Color] = _shutter_ramp(int(p["shutter"]))
+	var has_shut: bool = int(p["shutter"]) != 3
+	var top: int = g - (184 if two else 122)
+	var dcx: int = [x0 + bw / 2, x0 + 46, x1 - 46][int(p["door"])]
+	_ground_shadow(img, w / 2 + 10, g + 2, bw / 2 + 22, 20)
+	# walls: the ground floor (stone, granite or plaster on a stone plinth), then the upper floor
+	var gf_top: int = g - 98 if two else top
+	match int(p["base"]):
+		0: _ashlar(img, x0, gf_top, bw, g - gf_top, STONE, 26, 12, 0.5, 11 + variant)
+		1: _ashlar(img, x0, gf_top, bw, g - gf_top, GRANITE, 22, 10, 0.56, 17 + variant)
+		_:
+			_plaster(img, x0, gf_top, bw, g - gf_top, wall, 5 + variant)
+			_ashlar(img, x0, g - 22, bw, 22, STONE, 18, 11, 0.5, 3 + variant)
+	if two:
+		_plaster(img, x0, top, bw, 86, wall, 12 + variant)
+		for qy in range(top, g - 98, 12):
+			var long: bool = ((qy - top) / 12) % 2 == 0
+			_rect_shaded(img, x0, qy, 18 if long else 12, 11, STONE, 0.62, 0.03)
+			_rect_shaded(img, x1 - (18 if long else 12), qy, 18 if long else 12, 11, STONE, 0.48, 0.03)
+		# string course between the floors
+		_rect_shaded(img, x0 - 6, g - 104, bw + 12, 8, STONE, 0.66, 0.03)
+		_rect(img, x0 - 6, g - 104, bw + 12, 1, STONE[6])
+		_rect(img, x0 - 6, g - 97, bw + 12, 1, STONE[1])
+	elif int(p["base"]) == 2:
+		# corner stones up a single plastered storey
+		for qy in range(top, g - 22, 12):
+			var long1: bool = ((qy - top) / 12) % 2 == 0
+			_rect_shaded(img, x0, qy, 16 if long1 else 10, 11, STONE, 0.62, 0.03)
+			_rect_shaded(img, x1 - (16 if long1 else 10), qy, 16 if long1 else 10, 11, STONE, 0.48, 0.03)
+	# the arched door with two steps
 	_arch_door(img, dcx, g, 36, 70)
 	_rect_shaded(img, dcx - 30, g - 4, 60, 6, STONE, 0.6, 0.03)
 	_rect(img, dcx - 30, g - 4, 60, 1, STONE[6])
-	# ground floor windows with iron grilles
-	for wx in [x0 + 26, x1 - 26 - 36]:
-		_window(img, wx, g - 78, 36, 38, false, WOOD)
-		for gx in range(wx + 6, wx + 34, 7):
-			_rect(img, gx, g - 76, 1, 34, IRON[1])
-	# upper floor: shuttered windows with flower boxes, a balcony over the door
-	for wx in [x0 + 22, x1 - 22 - 30]:
-		_window(img, wx, g - 166, 30, 40, true, CLOTH_GREEN)
-		_flower_box(img, wx - 4, g - 124, 38)
-	_window(img, dcx - 16, g - 170, 32, 48, true, CLOTH_GREEN)
-	_balcony(img, dcx - 26, g - 124, 52)
+	# ground floor windows either side of the door (iron grilles on stone, shutters on plaster)
+	var gw: int = 34 if two else 30
+	var gh: int = 38 if two else 44
+	var gy: int = g - 78 if two else g - 86
+	var plaster_gf: bool = int(p["base"]) == 2 or not two
+	var gstep: int = 62 if not (plaster_gf and has_shut) else 74
+	var gwins: Array[int] = _slots(dcx, x0, x1, gstep, gstep, gw / 2 + (gw / 2 + 4 if plaster_gf and has_shut else 6))
+	var awn_done: bool = not bool(p["awning"])
+	for cx in gwins:
+		var wx: int = cx - gw / 2
+		_window(img, wx, gy, gw, gh, plaster_gf and has_shut, shut)
+		if not plaster_gf:
+			for gx in range(wx + 6, wx + gw - 2, 7):
+				_rect(img, gx, gy + 2, 1, gh - 4, IRON[1])
+		if not awn_done and two:
+			_awning(img, wx - 8, g - 96, gw + 16, 16, _cloth_ramp(int(p["props"]) % 3))
+			awn_done = true
+		elif bool(p["boxes"]) and not two:
+			_flower_box(img, wx - 4, gy + gh + 4, gw + 8)
+	if two:
+		# upper floor: shuttered windows with flower boxes, a balcony over the door
+		var uwins: Array[int] = _slots(dcx, x0, x1, 74, 74, 34)
+		uwins.push_front(dcx)
+		for cx in uwins:
+			var tall: bool = cx == dcx and bool(p["balcony"])
+			var ww: int = 32 if tall else 28
+			var wh: int = 48 if tall else 40
+			_window(img, cx - ww / 2, g - 124 - wh + (0 if tall else -2), ww, wh, has_shut, shut)
+			if tall:
+				_balcony(img, cx - 26, g - 124, 52)
+			elif bool(p["boxes"]):
+				_flower_box(img, cx - ww / 2 - 4, g - 124, ww + 8)
+		_wall_lamp(img, dcx + 30, g - 86)
 	# hipped roof
-	var eave: int = g - 184
-	var ridge: int = g - 268
-	_trap(img, ridge, eave, x0 + 42, x1 - 42, x0 - 16, x1 + 16, func(x: int, y: int, u: float, v: float) -> Color:
-		return _tile_shade(x, y, ridge, 0.62 - 0.16 * u + 0.04 * v))
+	var eave: int = top
+	var ridge: int = eave - int(p["roof_h"])
+	var ri: int = mini(int(p["ridge_in"]), bw / 2 - 24)
+	var slate: bool = int(p["roof"]) == 2
+	_trap(img, ridge, eave, x0 + ri, x1 - ri, x0 - 16, x1 + 16, func(x: int, y: int, u: float, v: float) -> Color:
+		return _roof_texel(x, y, ridge, 0.62 - 0.16 * u + 0.04 * v, roof, slate))
 	# hips: the left one in sun, the right in shade
-	_hip_edge(img, Vector2(x0 + 42, ridge), Vector2(x0 - 16, eave), TERRA, true)
-	_hip_edge(img, Vector2(x1 - 42, ridge), Vector2(x1 + 16, eave), TERRA, false)
-	_rect(img, x0 + 40, ridge - 3, x1 - x0 - 80, 5, TERRA[1])
-	_rect(img, x0 + 40, ridge - 3, x1 - x0 - 80, 1, TERRA[5])
-	_rect(img, x0 - 16, eave, x1 - x0 + 32, 3, TERRA[0])
-	_gradient_dark(img, x0, eave + 3, x1 - x0, 10, 0.4)
-	# chimney
-	_ashlar(img, x1 - 70, ridge - 30, 18, 46, STONE, 9, 6, 0.5, 13)
-	_rect(img, x1 - 73, ridge - 34, 24, 5, STONE[2])
-	_rect(img, x1 - 73, ridge - 34, 24, 1, STONE[5])
-	# a barrel and potted plants by the door
-	_barrel(img, x0 - 10, g + 2)
-	_shrub(img, dcx - 40, g - 2, 9)
-	_shrub(img, dcx + 40, g - 2, 9)
-	_wall_lamp(img, dcx + 30, g - 86)
+	_hip_edge(img, Vector2(x0 + ri, ridge), Vector2(x0 - 16, eave), roof, true)
+	_hip_edge(img, Vector2(x1 - ri, ridge), Vector2(x1 + 16, eave), roof, false)
+	_rect(img, x0 + ri - 2, ridge - 3, bw - 2 * ri + 4, 5, roof[1])
+	_rect(img, x0 + ri - 2, ridge - 3, bw - 2 * ri + 4, 1, roof[5])
+	_rect(img, x0 - 16, eave, bw + 32, 3, roof[0])
+	_gradient_dark(img, x0, eave + 3, bw, 10, 0.4)
+	_chimney(img, int(p["chimney"]), x0 + ri + 8, x1 - ri - 26, ridge, 13 + variant)
+	_house_props(img, int(p["props"]), x0, x1, dcx, g)
 	_outline(img)
 	return img
 
@@ -513,65 +766,387 @@ static func _universitas() -> Image:
 	return img
 
 
-## A Medieval half-timbered house: a stone shop floor with a striped awning, two jettied
-## floors of timber frame and white plaster, a steep tiled roof with a dormer, and a sign.
-static func _rumah_tingkat() -> Image:
-	var img := _canvas(160, 214)
+## A Medieval town house assembled from [method house_params], as deep as it is wide: a
+## stone ground floor (a shop with wares, awning and sign, or a home), one or two jettied
+## timber-frame floors, and a big roof that runs back over the house: either a front gable
+## whose two slopes go back from the street (the lit west slope and the shaded east one),
+## or a side gable whose front slope climbs back to a ridge, with dormers. Some have a
+## lean-to on one side. Lit from the upper left: eaves and jetties throw shadows on the
+## walls, windows sit in deep reveals, and the house casts its shadow east on the ground.
+static func _rumah_tingkat(variant: int) -> Image:
+	var p: Dictionary = house_params("rumah_tingkat", variant)
+	var img := _canvas(232, 340)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
-	_ground_shadow(img, w / 2 + 10, g + 2, 150, 20)
-	var x0: int = 36
-	var x1: int = w - 36
-	# ground floor: stone, a shop window and a door
-	_ashlar(img, x0, g - 92, x1 - x0, 92, STONE, 24, 12, 0.48, 51)
-	_window(img, x0 + 14, g - 72, 62, 40, false, WOOD)
-	for i in 4:
-		_disc(img, float(x0 + 24 + i * 14), float(g - 40), 5.0, 3.5, GOLD, 0.45)
-	_rect(img, x0 + 12, g - 32, 66, 4, WOOD[3])
-	_arch_door(img, x1 - 34, g, 30, 66)
-	_awning(img, x0 + 6, g - 104, 76, 24, CLOTH_RED)
-	# first floor, jettied out over the street
-	var f1b: int = g - 92
-	var f1t: int = g - 184
-	_rect_shaded(img, x0 - 10, f1b - 6, x1 - x0 + 20, 6, WOOD, 0.4, 0.02)
-	_rect(img, x0 - 10, f1b - 6, x1 - x0 + 20, 1, WOOD[4])
-	_timber_floor(img, x0 - 8, f1t, x1 - x0 + 16, f1b - 6 - f1t, 61)
-	for wx in [x0 + 10, x1 - 40]:
-		_window(img, wx, f1t + 22, 30, 40, false, WOOD)
-		_flower_box(img, wx - 4, f1t + 64, 38)
-	# second floor, jettied further
-	var f2b: int = f1t
-	var f2t: int = g - 272
-	_rect_shaded(img, x0 - 18, f2b - 6, x1 - x0 + 36, 6, WOOD, 0.4, 0.02)
-	_rect(img, x0 - 18, f2b - 6, x1 - x0 + 36, 1, WOOD[4])
-	_timber_floor(img, x0 - 16, f2t, x1 - x0 + 32, f2b - 6 - f2t, 63)
-	for wx in [x0 + 2, w / 2 - 14, x1 - 30]:
-		_window(img, wx, f2t + 20, 28, 36, false, WOOD)
-	# steep roof with a dormer
-	var eave: int = f2t
-	var ridge: int = g - 388
-	_trap(img, ridge, eave, x0 + 8, x1 - 8, x0 - 30, x1 + 30, func(x: int, y: int, u: float, v: float) -> Color:
-		return _tile_shade(x, y, ridge, 0.64 - 0.16 * u + 0.05 * v))
-	_hip_edge(img, Vector2(x0 + 8, ridge), Vector2(x0 - 30, eave), TERRA, true)
-	_hip_edge(img, Vector2(x1 - 8, ridge), Vector2(x1 + 30, eave), TERRA, false)
-	_rect(img, x0 + 6, ridge - 3, x1 - x0 - 12, 5, TERRA[1])
-	_rect(img, x0 + 6, ridge - 3, x1 - x0 - 12, 1, TERRA[5])
-	_rect(img, x0 - 30, eave, x1 - x0 + 60, 3, TERRA[0])
-	_gradient_dark(img, x0 - 16, eave + 3, x1 - x0 + 32, 10, 0.4)
-	_dormer(img, w / 2, ridge + 64, 40, 34)
-	# chimney
-	_ashlar(img, x1 - 30, ridge - 24, 18, 52, STONE, 9, 6, 0.5, 67)
-	_rect(img, x1 - 33, ridge - 28, 24, 5, STONE[2])
-	_rect(img, x1 - 33, ridge - 28, 24, 1, STONE[5])
-	# hanging shop sign
-	_rect(img, x0 - 30, f1b - 30, 30, 3, IRON[1])
-	_rect(img, x0 - 26, f1b - 27, 1, 6, IRON[1])
-	_rect(img, x0 - 8, f1b - 27, 1, 6, IRON[1])
-	_rect_shaded(img, x0 - 30, f1b - 21, 26, 20, WOOD, 0.55, 0.04)
-	_disc(img, float(x0 - 17), float(f1b - 11), 7.0, 5.0, GOLD, 0.55)
-	_barrel(img, x1 + 8, g + 2)
+	var wall: Array[Color] = _wall_ramp(int(p["wall"]))
+	var wood: Array[Color] = WOOD_DARK if bool(p["dark_wood"]) else WOOD
+	var roof: Array[Color] = _roof_ramp(int(p["roof"]))
+	var roof_kind: int = int(p["roof"])          # 0/1 tile, 2 slate, 3 thatch
+	var cloth: Array[Color] = _cloth_ramp(int(p["cloth"]))
+	var shop: bool = bool(p["shop"])
+	var annex: int = int(p["annex"])             # 0 none, 1 west, 2 east
+	var aw: int = 92 if annex != 0 else 0
+	var wt: int = int(p["width"])
+	var left: int = (w - wt) / 2 - 4
+	var x0: int = left + (aw if annex == 1 else 0)
+	var x1: int = x0 + wt - aw
+	var bw: int = x1 - x0
+	var floors: int = int(p["floors"])
+	var jet: int = int(p["jetty"])
+	var depth: int = int(p["roof_d"]) + (40 if floors == 1 else 0)
+	var door_right: bool = int(p["props"]) % 2 == 0
+	# cast shadow on the ground east of the house and a contact shadow along its front
+	_cast_shadow(img, maxi(x1 + jet * floors, left + wt) - 6, g, 34, depth + 60)
+	_ground_shadow(img, left + wt / 2 + 8, g + 2, wt / 2 + 14, 12)
+	# the lean-to: one storey of planks under a shed roof running back to the house wall
+	if annex != 0:
+		var ax0: int = left if annex == 1 else x1
+		_lean_to(img, ax0, g, aw, 86, depth, annex == 1, wood, roof, roof_kind, variant)
+	# ground floor in stone
+	_ashlar(img, x0, g - 96, bw, 96, STONE if int(p["wall"]) != 3 else GRANITE, 24, 12, 0.5, 51 + variant)
+	_quoins(img, x0, x1, g - 96, g)
+	if shop:
+		var dx: int = x1 - 36 if door_right else x0 + 36
+		var sx: int = x0 + 16 if door_right else x0 + 72
+		var sw: int = bw - 88
+		_reveal_window(img, sx, g - 76, sw, 44, wood, false)
+		_shop_wares(img, int(p["goods"]), sx, g - 32, sw, cloth)
+		_rect_shaded(img, sx - 4, g - 32, sw + 8, 5, wood, 0.6, 0.02)
+		_plank_door(img, dx, g, 34, 70, wood)
+		_awning(img, sx - 8, g - 100, sw + 16, 22, cloth)
+	else:
+		_plank_door(img, x0 + bw / 2, g, 36, 72, wood)
+		for wx in [x0 + 20, x1 - 20 - 36]:
+			_reveal_window(img, wx, g - 78, 36, 40, wood, true)
+			if bool(p["boxes"]):
+				_flower_box(img, wx - 4, g - 34, 44)
+	# jettied timber floors, each standing out over the street with its joist ends and the
+	# shadow it throws on the wall below
+	var fb: int = g - 96
+	var jut: int = 0
+	for f in floors:
+		var below_l: int = x0 - jut
+		var below_r: int = x1 + jut
+		jut += jet
+		var ft: int = fb - 84
+		var fl: int = x0 - jut
+		var fr: int = x1 + jut
+		_timber_floor(img, fl, ft, fr - fl, fb - 6 - ft, 61 + f * 2 + variant, wall, wood, int(p["step"]), int(p["brace"]))
+		_rect_shaded(img, fl - 2, fb - 7, fr - fl + 4, 7, wood, 0.42, 0.02)
+		_rect(img, fl - 2, fb - 7, fr - fl + 4, 1, wood[4])
+		for jx in range(fl + 4, fr - 4, 14):
+			_rect(img, jx, fb - 1, 5, 4, wood[2])
+			_rect(img, jx, fb - 1, 2, 4, wood[3])
+		_gradient_dark(img, below_l, fb + 3, below_r - below_l, 10, 0.45)
+		var n: int = 3 if fr - fl >= 300 else 2
+		for i in n:
+			var cx: int = fl + (fr - fl) * (2 * i + 1) / (2 * n)
+			_reveal_window(img, cx - 17, ft + 20, 34, 40, wood, false)
+			if bool(p["boxes"]) and f == 0:
+				_flower_box(img, cx - 21, ft + 62, 42)
+		_wall_light(img, fl, ft, fr - fl, fb - ft)
+		fb = ft
+	_wall_light(img, x0, g - 96, bw, 96)
+	var top_l: int = x0 - jut
+	var top_r: int = x1 + jut
+	if int(p["form"]) == 0:
+		_front_gable_roof(img, top_l, top_r, fb, depth, wall, wood, roof, roof_kind, variant, int(p["chimney"]))
+	else:
+		_side_gable_roof(img, top_l, top_r, fb, depth, wall, wood, roof, roof_kind, variant, int(p["chimney"]), bool(p["dormer"]))
+	# hanging sign over the street for a shop
+	if shop:
+		var sgx: int = x0 - 34 if door_right else x1 + 4
+		var sgy: int = g - 128
+		_rect(img, sgx, sgy, 32, 3, IRON[1])
+		_rect(img, sgx + 4, sgy + 3, 1, 7, IRON[1])
+		_rect(img, sgx + 24, sgy + 3, 1, 7, IRON[1])
+		_rect_shaded(img, sgx, sgy + 10, 28, 22, wood, 0.55, 0.04)
+		_sign_emblem(img, int(p["goods"]), sgx + 14, sgy + 21, cloth)
+	_house_props(img, int(p["props"]) >> 1, left + 12, left + wt - 12, x0 + bw / 2 if not shop else (x1 - 36 if door_right else x0 + 36), g)
 	_outline(img)
 	return img
+
+
+## Light on a wall of [param w] x [param h] at ([param x0], [param y0]): darker toward the
+## east (the sun is in the west) and at the foot where it meets the ground.
+static func _wall_light(img: Image, x0: int, y0: int, w: int, h: int) -> void:
+	for y in range(y0, y0 + h):
+		for x in range(x0, x0 + w):
+			if not _in(img, x, y):
+				continue
+			var c: Color = img.get_pixel(x, y)
+			if c.a < 0.9:
+				continue
+			var k: float = 0.16 * float(x - x0) / float(maxi(w, 1))
+			if y > y0 + h - 8:
+				k += 0.05 * float(y - (y0 + h - 8))
+			if k > 0.0:
+				img.set_pixel(x, y, c.darkened(k))
+
+
+## Corner stones up both ends of a stone wall, the west ones in sun.
+static func _quoins(img: Image, x0: int, x1: int, y0: int, y1: int) -> void:
+	for qy in range(y0, y1, 12):
+		var long: bool = ((qy - y0) / 12) % 2 == 0
+		var qw: int = 18 if long else 12
+		_rect_shaded(img, x0, qy, qw, 11, STONE, 0.7, 0.03)
+		_rect(img, x0, qy, qw, 1, STONE[6])
+		_rect_shaded(img, x1 - qw, qy, qw, 11, STONE, 0.46, 0.03)
+
+
+## A window of [param w] x [param h] set deep in the wall: a stone or wooden reveal whose
+## top and west inner faces are in shadow, leaded panes catching the sky, a lit sill, and
+## shutters when [param shutters].
+static func _reveal_window(img: Image, x: int, y: int, w: int, h: int, wood: Array[Color], shutters: bool) -> void:
+	_rect_shaded(img, x - 3, y - 3, w + 6, h + 6, wood, 0.32, 0.02)
+	for yy in h:
+		for xx in w:
+			var diamond: bool = posmod(xx + yy, 7) == 0 or posmod(xx - yy, 7) == 0
+			var t: float = 0.42 + 0.3 * (1.0 - float(yy) / float(h)) - 0.18 * float(xx) / float(w)
+			if absf(float(xx - yy) * 0.7 - float(w) * 0.15) < 2.5:
+				t += 0.3
+			if diamond:
+				t = 0.08
+			_put(img, x + xx, y + yy, _ramp(GLASS, t, x + xx, y + yy))
+	# the reveal's shadow on the top and west inner faces
+	_gradient_dark(img, x, y, w, 5, 0.5)
+	for yy in h:
+		for k in 4:
+			var c: Color = img.get_pixel(x + k, y + yy) if _in(img, x + k, y + yy) else Color(0, 0, 0, 0)
+			if c.a > 0.5:
+				img.set_pixel(x + k, y + yy, c.darkened(0.4 - 0.1 * float(k)))
+	_rect(img, x + w / 2 - 1, y, 3, h, wood[1])
+	_rect(img, x + w / 2 - 1, y, 1, h, wood[3])
+	# a lit stone sill with its shadow under it
+	_rect_shaded(img, x - 5, y + h, w + 10, 4, STONE, 0.78, 0.02)
+	_rect(img, x - 5, y + h, w + 10, 1, STONE[6])
+	_gradient_dark(img, x - 3, y + h + 4, w + 6, 4, 0.35)
+	if shutters:
+		for sd in [-1, 1]:
+			var sx: int = x - w / 2 - 4 if sd < 0 else x + w + 4
+			for yy in h:
+				for xx in w / 2:
+					var t2: float = (0.66 if sd < 0 else 0.42) - 0.14 * float(xx) / float(w / 2) - (0.28 if yy % 7 == 6 else 0.0)
+					_put(img, sx + xx, y + yy, _ramp(wood, t2, sx + xx, y + yy))
+
+
+## A plank door of [param w] x [param h] on ground line [param g], centred on [param cx],
+## under a stone lintel, set back in a shadowed reveal, with iron straps and a ring.
+static func _plank_door(img: Image, cx: int, g: int, w: int, h: int, wood: Array[Color]) -> void:
+	var x: int = cx - w / 2
+	_rect_shaded(img, x - 6, g - h - 8, w + 12, 8, STONE, 0.72, 0.03)
+	_rect(img, x - 6, g - h - 8, w + 12, 1, STONE[6])
+	_rect_shaded(img, x - 6, g - h, 6, h, STONE, 0.7, 0.02)
+	_rect_shaded(img, x + w, g - h, 6, h, STONE, 0.44, 0.02)
+	_planks(img, x, g - h, w, h, true, cx)
+	_gradient_dark(img, x, g - h, w, 8, 0.55)
+	for yy in [g - h + 14, g - 18]:
+		_rect(img, x + 2, yy, w - 4, 3, IRON[1])
+		_rect(img, x + 2, yy, w - 4, 1, IRON[3])
+	_disc(img, float(x + w - 8), float(g - h / 2), 2.5, 2.5, IRON, 0.6)
+	_rect_shaded(img, x - 4, g - 3, w + 8, 4, STONE, 0.62, 0.03)
+
+
+## The house's shadow on the ground: a band [param sw] wide east of [param x] running back
+## [param d] texels from ground line [param g], its front corner cut by the sun's angle.
+static func _cast_shadow(img: Image, x: int, g: int, sw: int, d: int) -> void:
+	for y in range(g - d, g + 2):
+		# full width near the ground, thinning toward the back as the sun's angle cuts it
+		var keep: int = sw - int(float(g + 2 - y) * float(sw) / float(d + 2) * 0.6)
+		for xx in range(maxi(keep, 4)):
+			if _dith(x + xx, y) < 0.55:
+				_put(img, x + xx, y, SHADOW)
+
+
+## A roof texel: [param kind] 0/1 tile, 2 slate, 3 thatch, in ramp [param mat]. [param cu] is
+## the distance up the slope from the eave in texels, [param al] the distance along the
+## courses, [param base] the slope's tone (lit or shaded).
+static func _roof_course(x: int, y: int, cu: float, al: float, base: float, mat: Array[Color], kind: int) -> Color:
+	var t: float = base
+	if kind == 3:
+		# thatch: thick courses with ragged, shadowed lower edges and combed strands
+		var ch: float = 13.0
+		var c_i: int = int(floor(cu / ch))
+		var fy: float = fposmod(cu, ch) + 3.0 * _nz(al * 0.7, float(c_i) * 5.0)
+		t += 0.1 * _nz(al * 1.6, cu * 0.25) + 0.06 * sin(al * 1.9 + float(c_i))
+		if fy < 2.5:
+			t -= 0.3
+		elif fy < 5.0:
+			t -= 0.12
+		elif fy > ch - 2.0:
+			t += 0.08
+		return _ramp(mat, t, x, y)
+	var row_h: float = 7.0 if kind != 2 else 6.0
+	var tile_w: float = 9.0 if kind != 2 else 8.0
+	var r_i: int = int(floor(cu / row_h))
+	var ry: float = fposmod(cu, row_h)
+	var ao: float = al + float(r_i % 2) * tile_w * 0.5
+	var tx: float = fposmod(ao, tile_w) / tile_w
+	var cell: int = int(floor(ao / tile_w)) * 31 + r_i * 7
+	if kind == 2:
+		t += 0.12 * (_hash(cell) - 0.5)
+		if ry < 1.0 or tx < 0.1:
+			t -= 0.28
+	else:
+		# round tiles: lit on their west flank, a dark lap line where each row ends
+		t += 0.2 * (1.0 - absf(tx - 0.35) * 1.8) - 0.1 + 0.1 * (_hash(cell) - 0.5)
+		if ry < 1.6:
+			t -= 0.3
+		elif ry > row_h - 1.2:
+			t += 0.08
+	return _ramp(mat, t + 0.04 * _nz(x * 0.8, y * 0.8), x, y)
+
+
+## A front-gable roof over a top floor from [param xl] to [param xr] ending at [param eave]:
+## the gable wall in timber and plaster facing the street, its bargeboards, and the two
+## slopes running [param depth] texels back, the west one in sun and the east one in shade,
+## the ridge cap between them, and a chimney ([param chim] 0 none, 1 west, 2 east).
+static func _front_gable_roof(img: Image, xl: int, xr: int, eave: int, depth: int, wall: Array[Color], wood: Array[Color], mat: Array[Color], kind: int, variant: int, chim: int) -> void:
+	var cx: int = (xl + xr) / 2
+	var gh: int = int(float(xr - xl) * 0.36)
+	var ov: int = 12
+	var a := Vector2(cx, eave - gh)
+	var l := Vector2(xl - ov, eave + 8)
+	var r := Vector2(xr + ov, eave + 8)
+	var up := Vector2(0, -depth)
+	# the gable wall: plaster with a collar beam, a king post and a small window
+	_tri(img, Vector2(xl, eave), a + Vector2(0, 6), Vector2(xr, eave), func(x: int, y: int) -> Color:
+		var t: float = 0.58 + 0.06 * _nz(x * 0.4, y * 0.4) - 0.14 * float(x - xl) / float(xr - xl)
+		return _ramp(wall, t, x, y))
+	_rect_shaded(img, xl + 10, eave - gh / 2, xr - xl - 20, 5, wood, 0.5, 0.02)
+	_rect_shaded(img, cx - 2, eave - gh + 10, 5, gh - 10, wood, 0.5, 0.02)
+	_reveal_window(img, cx - 30, eave - gh / 2 + 10, 22, 26, wood, false)
+	_reveal_window(img, cx + 8, eave - gh / 2 + 10, 22, 26, wood, false)
+	# the two slopes, drawn back from the gable's edges
+	var span: float = a.x - l.x
+	_quad(img, l, a, a + up, l + up, func(x: int, y: int, _u: float, _v: float) -> Color:
+		var u: float = clampf((float(x) - l.x) / span, 0.0, 1.0)
+		var yf: float = lerpf(l.y, a.y, u)
+		return _roof_course(x, y, float(x) - l.x, yf - float(y), 0.66 - 0.06 * u, mat, kind))
+	_quad(img, a, r, r + up, a + up, func(x: int, y: int, _u: float, _v: float) -> Color:
+		var u: float = clampf((r.x - float(x)) / span, 0.0, 1.0)
+		var yf: float = lerpf(r.y, a.y, u)
+		return _roof_course(x, y, r.x - float(x), yf - float(y), 0.34 + 0.04 * u, mat, kind))
+	# the eave edges down both sides, the ridge cap and the back edge
+	_rect(img, int(l.x), int(l.y + up.y), 3, depth, mat[0])
+	_rect(img, int(r.x) - 2, int(r.y + up.y), 3, depth, mat[0])
+	for y in range(int(a.y + up.y), int(a.y)):
+		for k in 7:
+			_put(img, cx - 3 + k, y, _ramp(mat, 0.7 - 0.08 * float(k) - (0.2 if (y - int(a.y)) % 9 == 0 else 0.0), cx - 3 + k, y))
+	# bargeboards along the front, lit on the west, with their shadow on the gable wall
+	for i in int(span) + 1:
+		var px: float = l.x + float(i)
+		var py: float = lerpf(l.y, a.y, float(i) / span)
+		for k in 6:
+			_put(img, int(px), int(py) + k - 2, _ramp(wood, 0.72 - 0.08 * float(k), int(px), int(py) + k))
+		for k in 8:
+			_shade_px(img, int(px), int(py) + 4 + k, 0.4 - 0.05 * float(k))
+		var qx: float = r.x - float(i)
+		for k in 6:
+			_put(img, int(qx), int(py) + k - 2, _ramp(wood, 0.48 - 0.08 * float(k), int(qx), int(py) + k))
+		for k in 8:
+			_shade_px(img, int(qx), int(py) + 4 + k, 0.4 - 0.05 * float(k))
+	_disc(img, float(cx), a.y - 2.0, 5.0, 5.0, wood, 0.6)
+	if chim != 0:
+		var chx: int = int(lerpf(l.x, a.x, 0.62)) if chim == 1 else int(lerpf(r.x, a.x, 0.62)) - 20
+		_chimney_stack(img, chx, int(lerpf(eave, a.y, 0.62)) - depth / 2, 20, 44, 13 + variant)
+
+
+## A side-gable roof over a top floor from [param xl] to [param xr] ending at [param eave]:
+## its front slope climbs [param depth] texels back to the ridge, lighter as it turns to the
+## sky; the gable ends show their bargeboards; dormers and a chimney stand on it.
+static func _side_gable_roof(img: Image, xl: int, xr: int, eave: int, depth: int, wall: Array[Color], wood: Array[Color], mat: Array[Color], kind: int, variant: int, chim: int, dormers: bool) -> void:
+	var ov: int = 12
+	var ridge: int = eave - depth
+	var e: int = eave + 8
+	for y in range(ridge, e):
+		for x in range(xl - ov, xr + ov):
+			var cu: float = float(e - y)
+			var t: float = 0.5 + 0.16 * cu / float(depth) - 0.1 * float(x - xl) / float(xr - xl)
+			_put(img, x, y, _roof_course(x, y, cu, float(x), t, mat, kind))
+	# a sliver of the back slope over the ridge, and the ridge cap
+	_rect_shaded(img, xl - ov + 4, ridge - 8, xr - xl + 2 * ov - 8, 8, mat, 0.3, 0.04)
+	for x in range(xl - ov + 2, xr + ov - 2):
+		for k in 6:
+			_put(img, x, ridge - 3 + k, _ramp(mat, 0.74 - 0.09 * float(k) - (0.18 if x % 11 == 0 else 0.0), x, ridge - 3 + k))
+	# gable-end bargeboards: the west one in sun, the east one in shade
+	for y in range(ridge - 6, e + 2):
+		for k in 5:
+			_put(img, xl - ov + k, y, _ramp(wood, 0.74 - 0.08 * float(k), xl - ov + k, y))
+			_put(img, xr + ov - 5 + k, y, _ramp(wood, 0.46 - 0.07 * float(k), xr + ov - 5 + k, y))
+	# the drip edge and its shadow on the wall
+	_rect(img, xl - ov, e - 2, xr - xl + 2 * ov, 3, mat[0])
+	_gradient_dark(img, xl, e + 1, xr - xl, 12, 0.5)
+	if dormers:
+		var n: int = 2 if xr - xl > 330 else 1
+		for i in n:
+			var dcx: int = xl + (xr - xl) * (2 * i + 1) / (2 * n)
+			_roof_dormer(img, dcx, e - depth / 3, 44, 40, wall, wood, mat, kind)
+	if chim != 0:
+		var chx: int = xl + 30 if chim == 1 else xr - 50
+		_chimney_stack(img, chx, ridge + 10, 20, 46, 17 + variant)
+
+
+## A dormer standing on a roof slope at ([param cx], foot [param y]): a plastered cheek, a
+## window in its reveal, a little gable roof of the same covering, and its shadow east on
+## the slope.
+static func _roof_dormer(img: Image, cx: int, y: int, w: int, h: int, wall: Array[Color], wood: Array[Color], mat: Array[Color], kind: int) -> void:
+	for yy in range(y - h + 14, y + 2):
+		for k in 10:
+			_shade_px(img, cx + w / 2 + k, yy, 0.42 - 0.04 * float(k))
+	_rect_shaded(img, cx - w / 2, y - h + 14, w, h - 14, wall, 0.6, 0.03)
+	_reveal_window(img, cx - w / 2 + 9, y - h + 20, w - 18, h - 26, wood, false)
+	var apex := Vector2(cx, y - h - 6)
+	_tri(img, Vector2(cx - w / 2 - 6, y - h + 16), apex, Vector2(cx + 1, y - h + 16), func(x: int, yy: int) -> Color:
+		return _roof_course(x, yy, float(cx - x), float(yy), 0.66, mat, kind))
+	_tri(img, Vector2(cx, y - h + 16), apex, Vector2(cx + w / 2 + 6, y - h + 16), func(x: int, yy: int) -> Color:
+		return _roof_course(x, yy, float(x - cx), float(yy), 0.36, mat, kind))
+	_rect(img, cx - w / 2 - 6, y - h + 15, w + 12, 2, mat[0])
+
+
+## A brick chimney stack [param w] x [param h] standing up from ([param x], [param y]): lit
+## west face, shaded east side, a capped top, and its shadow on the roof.
+static func _chimney_stack(img: Image, x: int, y: int, w: int, h: int, seed: int) -> void:
+	for yy in range(y - h + 8, y + 8):
+		for k in 9:
+			_shade_px(img, x + w + k, yy + k / 2, 0.38)
+	_ashlar(img, x, y - h, w, h, STONE, 9, 6, 0.62, seed)
+	_rect_shaded(img, x + w - 5, y - h, 5, h, STONE, 0.3, 0.02)
+	_rect_shaded(img, x - 3, y - h - 5, w + 6, 6, STONE, 0.5, 0.02)
+	_rect(img, x - 3, y - h - 5, w + 6, 1, STONE[6])
+	_rect(img, x + 3, y - h - 3, w - 6, 2, INK)
+
+
+## A lean-to of planks [param w] wide and [param h] tall on ground line [param g] from
+## [param x0], its shed roof running [param depth] texels back up to the house; [param west]
+## puts it on the house's west side. A woodpile or barrel stands by its door.
+static func _lean_to(img: Image, x0: int, g: int, w: int, h: int, depth: int, west: bool, wood: Array[Color], mat: Array[Color], kind: int, variant: int) -> void:
+	_planks(img, x0, g - h, w, h, true, x0 + variant)
+	_gradient_dark(img, x0, g - h, w, 10, 0.5)
+	_wall_light(img, x0, g - h, w, h)
+	_rect(img, x0 + w / 2 - 14, g - 54, 28, 54, wood[0])
+	_planks(img, x0 + w / 2 - 12, g - 52, 24, 52, true, variant + 3)
+	_rect(img, x0 + w / 2 - 12, g - 40, 24, 2, IRON[1])
+	var rd: int = depth / 2 + 20
+	for y in range(g - h - rd, g - h + 6):
+		for x in range(x0 - (4 if west else 0), x0 + w + (0 if west else 4)):
+			var cu: float = float(g - h + 6 - y)
+			_put(img, x, y, _roof_course(x, y, cu, float(x), 0.5 + 0.12 * cu / float(rd), mat, kind))
+	_rect(img, x0 - (4 if west else 0), g - h + 4, w + 4, 2, mat[0])
+	_gradient_dark(img, x0, g - h + 6, w, 8, 0.45)
+
+
+## Darkens the texel at ([param x], [param y]) by [param a] (0..1) if anything is there,
+## else lays a dithered shadow.
+static func _shade_px(img: Image, x: int, y: int, a: float) -> void:
+	if not _in(img, x, y) or a <= 0.0:
+		return
+	var c: Color = img.get_pixel(x, y)
+	if c.a < 0.5:
+		if _dith(x, y) < a * 1.6:
+			img.set_pixel(x, y, SHADOW)
+		return
+	img.set_pixel(x, y, c.darkened(a))
 
 
 ## The plaza: setts in rings round a rosette, a kerb of long dressed stones, worn paths.
@@ -1121,35 +1696,45 @@ static func _clock(img: Image, cx: int, cy: int, r: int) -> void:
 	_disc(img, float(cx), float(cy), 2.0, 2.0, GOLD, 0.7)
 
 
-## Draws a dormer window in a roof.
-static func _dormer(img: Image, cx: int, y: int, w: int, h: int) -> void:
-	_rect_shaded(img, cx - w / 2, y - h, w, h, PLASTER, 0.6, 0.03)
+## Draws a dormer window in a roof of [param roof] tiles, walled in [param wall].
+static func _dormer(img: Image, cx: int, y: int, w: int, h: int, roof: Array[Color] = TERRA, wall: Array[Color] = PLASTER) -> void:
+	_rect_shaded(img, cx - w / 2, y - h, w, h, wall, 0.6, 0.03)
 	_window(img, cx - w / 2 + 8, y - h + 8, w - 16, h - 14, false, WOOD)
 	_tri(img, Vector2(cx - w / 2 - 6, y - h + 2), Vector2(cx, y - h - 22), Vector2(cx + w / 2 + 6, y - h + 2), func(x: int, yy: int) -> Color:
-		return _tile_shade(x, yy, y - h - 22, 0.66 if x < cx else 0.44))
+		return _tile_shade(x, yy, y - h - 22, 0.66 if x < cx else 0.44, roof))
 
 
-## Draws a half-timbered wall section (beams and plaster), varied by [param seed].
-static func _timber_floor(img: Image, x0: int, y0: int, w: int, h: int, seed: int) -> void:
-	_plaster(img, x0, y0, w, h, PLASTER, seed)
+## Draws a half-timbered wall section: [param wall] plaster between [param wood] beams,
+## posts every [param step] texels, braced per [param brace] (0 diagonal braces in every
+## other bay, 1 crossed braces in every other bay, 2 posts with a middle rail), varied by
+## [param seed].
+static func _timber_floor(img: Image, x0: int, y0: int, w: int, h: int, seed: int, wall: Array[Color] = PLASTER, wood: Array[Color] = WOOD, step: int = 34, brace: int = 0) -> void:
+	_plaster(img, x0, y0, w, h, wall, seed)
 	var beam := func(ax: int, ay: int, bx: int, by: int) -> void:
 		var n: int = maxi(absi(bx - ax), absi(by - ay))
 		for i in n + 1:
 			var px: int = ax + int(float(bx - ax) * float(i) / float(maxi(n, 1)))
 			var py: int = ay + int(float(by - ay) * float(i) / float(maxi(n, 1)))
 			for k in 4:
-				_put(img, px + k, py, _ramp(WOOD, 0.55 - float(k) * 0.12, px + k, py))
+				_put(img, px + k, py, _ramp(wood, 0.55 - float(k) * 0.12, px + k, py))
 	# sill, head and posts
 	for x in range(x0, x0 + w):
 		for k in 5:
-			_put(img, x, y0 + k, _ramp(WOOD, 0.6 - float(k) * 0.1, x, y0 + k))
-			_put(img, x, y0 + h - 5 + k, _ramp(WOOD, 0.5 - float(k) * 0.08, x, y0 + h - 5 + k))
-	var step: int = 34
+			_put(img, x, y0 + k, _ramp(wood, 0.6 - float(k) * 0.1, x, y0 + k))
+			_put(img, x, y0 + h - 5 + k, _ramp(wood, 0.5 - float(k) * 0.08, x, y0 + h - 5 + k))
+	if brace == 2:
+		for x in range(x0, x0 + w):
+			for k in 3:
+				_put(img, x, y0 + h / 2 + k, _ramp(wood, 0.55 - float(k) * 0.12, x, y0 + h / 2 + k))
 	var px2: int = x0
 	while px2 < x0 + w - 2:
 		beam.call(px2, y0, px2, y0 + h - 1)
 		if px2 + step < x0 + w and ((px2 - x0) / step) % 2 == 0:
-			beam.call(px2 + 2, y0 + h - 6, px2 + step - 2, y0 + 6)
+			if brace == 0:
+				beam.call(px2 + 2, y0 + h - 6, px2 + step - 2, y0 + 6)
+			elif brace == 1:
+				beam.call(px2 + 2, y0 + h - 6, px2 + step - 2, y0 + 6)
+				beam.call(px2 + 2, y0 + 6, px2 + step - 2, y0 + h - 6)
 		px2 += step
 	beam.call(x0 + w - 4, y0, x0 + w - 4, y0 + h - 1)
 
@@ -1166,7 +1751,7 @@ static func _hip_edge(img: Image, a: Vector2, b: Vector2, mat: Array[Color], lit
 # ============================================================ surfaces
 
 ## Colour of a roof-tile texel at (x, y), [param y_top] being the roof top and [param base] the base tone.
-static func _tile_shade(x: int, y: int, y_top: int, base: float) -> Color:
+static func _tile_shade(x: int, y: int, y_top: int, base: float, mat: Array[Color] = TERRA) -> Color:
 	var row_h: int = 7
 	var tile_w: int = 9
 	var ry: int = posmod(y - y_top, row_h)
@@ -1179,11 +1764,11 @@ static func _tile_shade(x: int, y: int, y_top: int, base: float) -> Color:
 		t -= 0.28
 	elif ry == 0:
 		t += 0.1
-	return _ramp(TERRA, t + 0.04 * _nz(x * 0.8, y * 0.8), x, y)
+	return _ramp(mat, t + 0.04 * _nz(x * 0.8, y * 0.8), x, y)
 
 
 ## Teal slate-roof texel colour at (x, y): rows from [param y_top], tone [param base].
-static func _slate_shade(x: int, y: int, y_top: int, base: float) -> Color:
+static func _slate_shade(x: int, y: int, y_top: int, base: float, mat: Array[Color] = TEAL) -> Color:
 	var row_h: int = 6
 	var tile_w: int = 8
 	var ry: int = posmod(y - y_top, row_h)
@@ -1194,7 +1779,7 @@ static func _slate_shade(x: int, y: int, y_top: int, base: float) -> Color:
 		t -= 0.26
 	elif ry == 0:
 		t += 0.08
-	return _ramp(TEAL, t, x, y)
+	return _ramp(mat, t, x, y)
 
 
 ## Fills a rectangle with cut stone blocks of [param bw] x [param bh], varied by [param seed].

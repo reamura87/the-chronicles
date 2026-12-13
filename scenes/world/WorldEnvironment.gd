@@ -931,6 +931,13 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 	var can_wx: int = int(f["base_tx"])
 	var can_wy: int = int(f["base_ty"])
 
+	# Bridged water tiles (edit "jembatan") are walked on, not swum or blocked
+	var bridged: Dictionary = {}
+	var ed0: Dictionary = data.get("edits", {})
+	for lt in ed0:
+		if str((ed0[lt] as Dictionary).get("k", "")) == "jembatan":
+			bridged[lt] = true
+
 	# Walk every tile of the chunk: set ground tiles and collect solid runs for colliders
 	for ly in range(CHUNK_SIZE):
 		var solid_run_start: int = -1
@@ -1010,6 +1017,9 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 					is_solid = true; is_water = true
 
 			# Water tiles are indexed for walking/sound checks; solid tiles become collider runs (a bridge opens the way)
+			if bridged.has(cell):
+				is_solid = false
+				is_water = false
 			if is_water:
 				water_cells[world_cell] = true
 
@@ -1861,6 +1871,27 @@ func _set_edit(tx: int, ty: int, e: Dictionary) -> void:
 		_wet_tiles.erase(key)
 
 
+## Lays plank bridges on water tiles [param tiles] (edit "jembatan", [param axes] the road
+## through each: bit 1 north-south, bit 2 east-west, as VillageGrowth.lane_axis). A bridged
+## tile has no water collider and is not water to walk on; the loaded chunks that hold
+## them are rebuilt at once so the way is open.
+func build_bridge(tiles: Array[Vector2i], axes: Array[int]) -> void:
+	if tiles.is_empty():
+		return
+	var day: int = GameManager.game_day()
+	var chunks: Dictionary = {}
+	for i in tiles.size():
+		var t: Vector2i = tiles[i]
+		_set_edit(t.x, t.y, {"k": "jembatan", "ax": axes[i], "d": day})
+		for o in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var tt: Vector2i = t + o
+			chunks[Vector2i(int(floor(float(tt.x) / float(CHUNK_SIZE))), int(floor(float(tt.y) / float(CHUNK_SIZE))))] = true
+	for c in chunks:
+		if active_chunks.has(c):
+			_unload_chunk(c)
+			_load_or_generate_chunk(c)
+
+
 ## Terrain code of a tile as nature made it (edits never change it).
 func natural_code(tx: int, ty: int) -> int:
 	return _classify_tile(tx, ty)
@@ -1961,6 +1992,20 @@ func flush_ground_refresh() -> void:
 	_pending_refresh.clear()
 
 
+## Undoes the ground work on world tile ([param tx], [param ty]) so it is open ground again
+## (a village building its streets over its own fields). With [param refresh] false the
+## redraw waits for flush_ground_refresh().
+func unwork_tile(tx: int, ty: int, refresh: bool = true) -> void:
+	var have: Dictionary = edit_at_tile(tx, ty)
+	if have.is_empty():
+		return
+	_set_edit(tx, ty, {})
+	var changed: Array[Vector2i] = [Vector2i(tx, ty)]
+	if str(have.get("k", "")) == "parit":
+		changed.append_array(_rewet_around(tx, ty))
+	_refresh_or_queue(changed, true, refresh)
+
+
 ## Clears the trees, rocks and bushes standing on world tile ([param tx], [param ty]) for
 ## ground work, and returns what they gave (resource type -> count).
 func clear_tile(tx: int, ty: int) -> Dictionary:
@@ -1985,6 +2030,46 @@ func clear_tile(tx: int, ty: int) -> Dictionary:
 		for n in get_tree().get_nodes_in_group("gatherable"):
 			if is_instance_valid(n) and gone.has(str(n.get_meta("resource_uid", ""))):
 				n.queue_free()
+	return got
+
+
+## [method clear_tile] for many tiles at once (a village laying a street or a lot): one
+## pass over each chunk's saved resources and one over the live nodes. Returns what they
+## gave (resource type -> count).
+func clear_tiles(tiles: Array) -> Dictionary:
+	var want: Dictionary = {}
+	var chunks: Dictionary = {}
+	for t in tiles:
+		want[t] = true
+		# a resource up to 4 px over the edge of a tile counts as on it (as clear_tile)
+		for o in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]:
+			var n: Vector2i = (t as Vector2i) + o
+			chunks[Vector2i(int(floor(float(n.x) / float(CHUNK_SIZE))), int(floor(float(n.y) / float(CHUNK_SIZE))))] = true
+	var got: Dictionary = {}
+	var gone: Dictionary = {}
+	for c in chunks:
+		var cc: Vector2i = _canon_chunk(c)
+		if not saved_chunks.has(cc):
+			saved_chunks[cc] = _generate_chunk_data(cc, _chunk_fields(c))
+		var origin := Vector2(c.x * CHUNK_SIZE * TILE_PX, c.y * CHUNK_SIZE * TILE_PX)
+		var res_list: Array = saved_chunks[cc]["resources"]
+		for i in range(res_list.size() - 1, -1, -1):
+			var p: Vector2 = origin + (res_list[i]["pos"] as Vector2)
+			var hit: bool = false
+			for o2 in [Vector2(-4, -4), Vector2(4, -4), Vector2(-4, 4), Vector2(4, 4)]:
+				var q: Vector2 = p + o2
+				if want.has(Vector2i(int(floor(q.x / float(TILE_PX))), int(floor(q.y / float(TILE_PX))))):
+					hit = true
+					break
+			if hit:
+				var kind: String = str(res_list[i]["type"])
+				got[kind] = int(got.get(kind, 0)) + 1
+				gone[str(res_list[i]["uid"])] = true
+				res_list.remove_at(i)
+	if not gone.is_empty():
+		for n2 in get_tree().get_nodes_in_group("gatherable"):
+			if is_instance_valid(n2) and gone.has(str(n2.get_meta("resource_uid", ""))):
+				n2.queue_free()
 	return got
 
 
@@ -2218,7 +2303,9 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 			var nk: String = str(edit_at_tile(tx + n.x, ty + n.y).get("k", ""))
 			# mounds stay separate heaps: joined they read as a log
 			# a ditch runs on into water and into the field it waters
-			if (nk == kind and kind != "gundukan") or (kind == "parit" and (nk == "ladang" or natural_code(tx + n.x, ty + n.y) in TerrainEdits.WATER_CODES)):
+			# a road runs on onto its bridge and the bridge onto the road
+			if (nk == kind and kind != "gundukan") or (kind == "parit" and (nk == "ladang" or natural_code(tx + n.x, ty + n.y) in TerrainEdits.WATER_CODES)) \
+					or (kind == "jalan" and nk == "jembatan") or (kind == "jembatan" and nk == "jalan"):
 				mask |= 1 << i
 		# ditches and roads that meet in a block fill it: the corner between two joined
 		# sides is dug too when the diagonal tile is the same work (NE=16 SE=32 SW=64 NW=128)
@@ -2240,6 +2327,9 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 		# from the stone-road era every road is laid in stone
 		if kind == "jalan" and GameManager.current_era >= int(VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))["stone_road_era"]):
 			paint_kind = "jalan_batu"
+		# a bridge's planks lie across its road: "ax" bit 1 a north-south road, bit 2 east-west
+		elif kind == "jembatan":
+			paint_kind = "jembatan_h" if int(e.get("ax", 1)) == 2 else "jembatan_v"
 		ground.texture = TerrainEditArt.ground(paint_kind, mask, bool(e.get("w", false)), seed)
 		ground.scale = Vector2.ONE / float(TerrainEditArt.ART)
 		ground.position = centre
