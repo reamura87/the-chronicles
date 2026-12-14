@@ -1,0 +1,12 @@
+Reviewed-Content-Hash: rulesets/pelajar_kota/rules.json e7954f4aef1c502c10e7f05da6b92b285e57d44e
+Reviewed-Content-Hash: rulesets/pelajar_kota/ruleset.json 81cd6a4056aada75410d504a8dbf52b7ba92acad
+Reviewed-Content-Hash: sim/social/romance.gd 6ddf47667f176eab870eed4ccbb634b847f273a5
+Reviewed-Content-Hash: scenes/world/StudentLife.gd 4207f1630f5615e60efe085dd44872ef0eda7f93
+Reviewed-Content-Hash: autoload/NPCDialogueUI.gd 6a9f31492723c353ace9ae0f45f405b76ab39f23
+Reviewed-Content-Hash: autoload/GameManager.gd cfd7e757cc8aadbc500359de4dceea4f65ed16db
+Reviewed-Content-Hash: autoload/TimeManager.gd 243f8122c2c1b5c1a9e27518cabbfdd26075ec0e
+Reviewed-Content-Hash: scenes/world/VillagerNPC.gd 1e004b2e2bc29b8def732a20c22736c8c210411f
+Reviewed-Content-Hash: scenes/world/CityTraffic.gd 9b4280effefbe3718d16c3577ce8559e0068c7e1
+Reviewed-Content-Hash: scenes/ui/NpcInfoCard.gd 7ab5646fb9a7424d335035619e9691cd0b54a229
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd 2f3b7718d80ac5761b44799fb44297579f226325
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd ba228aa739e49e6acea39b7fbf68334501e108fc

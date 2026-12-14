@@ -159,6 +159,10 @@ func _ready() -> void:
 	var world_root: Node = get_parent() if (get_parent() and get_parent() != get_tree().root) else self
 	if world_root is Node2D:
 		(world_root as Node2D).y_sort_enabled = true
+	# the street life and the lights of a city (CityTraffic.gd)
+	world_root.add_child.call_deferred(CityTraffic.new())
+	# the student scenario's school day (StudentLife.gd; idle in other scenarios)
+	add_child(StudentLife.new())
 
 	# Old hand-placed TileMaps in the scene are removed; chunks draw the ground now
 	_disable_legacy_tilemaps(world_root)
@@ -1133,6 +1137,9 @@ func _spawn_fauna(chunk_node: Node2D, cc: Vector2i, f: Dictionary) -> void:
 				break
 		if near_neighbor_village:
 			continue
+		# no wild animals in the streets of a city
+		if CityTraffic.city_at(f_world_pos) != "":
+			continue
 
 		# Terrain under the chosen tile (18x18 grid index) and its elevation, then pick a species by a hash roll
 		var idx: int = (ry + 1) * 18 + (rx + 1)
@@ -1892,6 +1899,17 @@ func build_bridge(tiles: Array[Vector2i], axes: Array[int]) -> void:
 			_load_or_generate_chunk(c)
 
 
+## Lays many ground edits at once: [param items] [[tile, edit], ...] (a city's sidewalks,
+## tagged road lanes, its railway). The redraw waits for flush_ground_refresh().
+func lay_edits(items: Array) -> void:
+	var tiles: Array[Vector2i] = []
+	for it in items:
+		var tt: Vector2i = it[0]
+		_set_edit(tt.x, tt.y, it[1])
+		tiles.append(tt)
+	_refresh_or_queue(tiles, false, false)
+
+
 ## Terrain code of a tile as nature made it (edits never change it).
 func natural_code(tx: int, ty: int) -> int:
 	return _classify_tile(tx, ty)
@@ -2291,6 +2309,7 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 	var day: int = GameManager.game_day()
 	var base_wx: int = c_coord.x * CHUNK_SIZE
 	var base_wy: int = c_coord.y * CHUNK_SIZE
+	var city: Dictionary = CityPlan.current()
 	for lt in ed:
 		var e: Dictionary = ed[lt]
 		var kind: String = str(e.get("k", ""))
@@ -2321,6 +2340,10 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 		var centre := Vector2(float((lt as Vector2i).x * TILE_PX) + 8.0, float((lt as Vector2i).y * TILE_PX) + 8.0)
 		if kind == "gundukan":
 			continue   # the heap is the land itself now: drawn by the terrain and its cliff
+		# a city's streets: asphalt lanes, sidewalks with kerbs and lamps, the railway
+		if kind == "trotoar" or kind == "rel" or (kind == "jalan" and e.has("ln") and GameManager.current_era >= int(city["asphalt_era"])):
+			_draw_street_tile(layer, e, kind, tx, ty, mask, seed, centre, city)
+			continue
 		# ground mark art; -> TerrainEditArt.gd builds the texture for kind, join mask, wetness and variant
 		var ground := Sprite2D.new()
 		var paint_kind: String = kind
@@ -2353,6 +2376,99 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 			plant.position = centre + Vector2(0, 8)
 			plant.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			layer.add_child(plant)
+
+
+## Draws one city street tile of edit [param e] ([param kind] "jalan" in the asphalt era,
+## "trotoar" or "rel") at [param centre] in [param layer]: an asphalt lane with its
+## markings (a zebra crossing where the lane meets a crossroads), a sidewalk with a kerb
+## on its road sides and a street lamp every "lamp_every" tiles, or a railway track.
+func _draw_street_tile(layer: Node2D, e: Dictionary, kind: String, tx: int, ty: int, mask: int, seed: int, centre: Vector2, city: Dictionary) -> void:
+	var tex: Texture2D
+	var road_kinds: Array[String] = ["jalan", "jembatan", "rel"]
+	if kind == "jalan":
+		var ax: int = int(e.get("ax", 3))
+		var zebra: bool = false
+		if ax == 1 or ax == 2:
+			var along: Array = [Vector2i(0, -1), Vector2i(0, 1)] if ax == 1 else [Vector2i(-1, 0), Vector2i(1, 0)]
+			for d in along:
+				if int(edit_at_tile(tx + d.x, ty + d.y).get("ax", 0)) == 3:
+					zebra = true
+		tex = TerrainEditArt.street("aspal", 0, ax, int(e.get("ln", -1)), zebra, seed)
+	elif kind == "trotoar":
+		var road: int = 0
+		for i in 4:
+			var n: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][i]
+			if str(edit_at_tile(tx + n.x, ty + n.y).get("k", "")) in road_kinds:
+				road |= 1 << i
+		tex = TerrainEditArt.street("trotoar", road, 0, 0, false, seed)
+		# a lamp on the kerb, every few tiles along the street
+		var every: int = maxi(2, int(city["lamp_every"]))
+		if road != 0 and posmod(tx + ty, every) == 0 and GameManager.current_era >= int(city["sidewalk_era"]):
+			_street_lamp(layer, centre, road, city)
+	else:
+		tex = TerrainEditArt.street("rel", mask, 0, 1 if bool(e.get("x", false)) else 0, false, seed)
+	var ground := Sprite2D.new()
+	ground.texture = tex
+	ground.scale = Vector2.ONE / float(TerrainEditArt.ART)
+	ground.position = centre
+	ground.z_index = -9
+	ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	layer.add_child(ground)
+
+
+## A street lamp standing at the road edge of a sidewalk tile ([param road] the sides where
+## the road is): gas before "electric_era", electric after; its lit glass and a soft glow
+## are shown after dark (group "city_glow", turned on and off by CityTraffic.gd).
+func _street_lamp(layer: Node2D, centre: Vector2, road: int, city: Dictionary) -> void:
+	var style: int = 1 if GameManager.current_era >= int(city["electric_era"]) else 0
+	var off := Vector2.ZERO
+	if road & 1: off.y = -6.0
+	if road & 4: off.y = 6.0
+	if road & 8: off.x = -6.0
+	if road & 2: off.x = 6.0
+	var lamp := Sprite2D.new()
+	lamp.texture = TerrainEditArt.lamp(style, false)
+	lamp.centered = false
+	lamp.scale = Vector2.ONE / float(TerrainEditArt.ART)
+	lamp.offset = Vector2(-12.0, -96.0)
+	lamp.flip_h = bool(road & 8)
+	lamp.position = centre + off
+	lamp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	layer.add_child(lamp)
+	var lit := Sprite2D.new()
+	lit.texture = TerrainEditArt.lamp(style, true)
+	lit.centered = false
+	lit.offset = lamp.offset
+	lit.flip_h = lamp.flip_h
+	lit.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	lit.visible = false
+	lit.add_to_group("city_glow")
+	lamp.add_child(lit)
+	var halo := Sprite2D.new()
+	halo.texture = _glow_tex()
+	# in the lamp's texels (its foot at 0, 0): the electric head out on its arm, the gas lantern on top
+	halo.position = Vector2((7.0 if style == 1 else 0.0) * (-1.0 if lamp.flip_h else 1.0), -85.0 if style == 1 else -74.0)
+	halo.scale = Vector2(2.4, 2.4)
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	halo.material = mat
+	halo.visible = false
+	halo.add_to_group("city_glow")
+	lamp.add_child(halo)
+
+
+## A soft round glow (additive), shared by street lamps and lit windows.
+static var _glow: ImageTexture = null
+static func _glow_tex() -> ImageTexture:
+	if _glow == null:
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var d: float = Vector2(x - 31.5, y - 31.5).length() / 32.0
+				var a: float = clampf(1.0 - d, 0.0, 1.0)
+				img.set_pixel(x, y, Color(1.0, 0.82, 0.5, a * a * 0.55))
+		_glow = ImageTexture.create_from_image(img)
+	return _glow
 
 
 ## As days pass, the edits of loaded chunks are redrawn so crops grow; a chunk where a

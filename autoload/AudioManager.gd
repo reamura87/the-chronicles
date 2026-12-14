@@ -1,6 +1,6 @@
 extends Node
 ## Procedural, era-adaptive audio: every sound is synthesised in code at 22050 Hz mono (no audio files needed) and
-## cached. Music is a 7-era soundtrack (one track per era, Stone Age to Middle Ages) plus a menu theme; effects use resonant filters, modal synthesis (wood, stone,
+## cached. Music is a 12-era soundtrack (one track per era, Stone Age to the Contemporary age) plus a menu theme; effects use resonant filters, modal synthesis (wood, stone,
 ## metal) and formant voices for animals. Files in res://audio/ win over synthesis: bgm_<key>.ogg|mp3|wav, amb_water.*
 ## and sfx_<name>_e<era>.wav|ogg. [M] mutes everything.
 ##
@@ -16,8 +16,8 @@ extends Node
 
 ## Sample rate of every synthesised sound, in Hz.
 const MIX_RATE: int = 22050
-## Last era with its own music track (era_0..era_6); later eras keep the last one.
-const MUSIC_LAST_ERA: int = 6
+## Last era with its own music track (era_0..era_11); later eras keep the last one.
+const MUSIC_LAST_ERA: int = 11
 ## Number of AudioStreamPlayers used round-robin for effects (max simultaneous SFX).
 const SFX_POOL_SIZE: int = 12
 
@@ -640,6 +640,16 @@ func _synthesize_bgm(track_key: String) -> AudioStreamWAV:
 			stream = _synthesize_era5_classical_bgm()
 		"era_6":
 			stream = _synthesize_era6_medieval_bgm()
+		"era_7":
+			stream = _synthesize_era7_renaissance_bgm()
+		"era_8":
+			stream = _synthesize_era8_industrial_bgm()
+		"era_9":
+			stream = _synthesize_era9_imperial_bgm()
+		"era_10":
+			stream = _synthesize_era10_modern_bgm()
+		"era_11":
+			stream = _synthesize_era11_contemporary_bgm()
 		_:
 			stream = _synthesize_era0_stone_age_bgm()
 	return stream
@@ -706,7 +716,7 @@ func _synthesize_water_ambient_loop() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
-## Adds one note into [param buf] from [param start_sec] for [param dur_sec] at [param freq] Hz and amplitude [param amp]. [param inst] picks the instrument: bone_flute, wood_marimba, bronze_saron, royal_gong, kecapi_pluck, tribal_drum, harp, chant, horn, organ, bell, lute, frame_drum, or a soft pad by default. A note longer than the loop wraps to its start.
+## Adds one note into [param buf] from [param start_sec] for [param dur_sec] at [param freq] Hz and amplitude [param amp]. [param inst] picks the instrument: bone_flute, wood_marimba, bronze_saron, royal_gong, kecapi_pluck, tribal_drum, harp, chant, horn, organ, bell, lute, frame_drum, harpsichord, piano, strings, e_piano, bass, pluck, kick, snare, hihat, clank, or a soft pad by default. A note longer than the loop wraps to its start.
 func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: float, amp: float, inst: String) -> void:
 	if freq <= 1.0:
 		return
@@ -779,6 +789,56 @@ func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: 
 				var env_f: float = minf(1.0, t * 200.0) * exp(-t * 14.0)
 				var f_f: float = freq * (1.0 + 0.4 * exp(-t * 40.0))
 				val = (sin(TAU * f_f * t) * 0.8 + sin(TAU * f_f * 2.3 * t) * 0.25 * exp(-t * 30.0)) * env_f
+			"harpsichord":
+				# plucked by a quill: bright, many harmonics, quick decay
+				var env_q: float = minf(1.0, t * 400.0) * exp(-t * 3.0)
+				var ph_q: float = TAU * freq * t
+				val = (sin(ph_q) * 0.45 + sin(ph_q * 2.0) * 0.32 + sin(ph_q * 3.0) * 0.22 * exp(-t * 4.0) + sin(ph_q * 4.0) * 0.16 * exp(-t * 6.0) + sin(ph_q * 6.0) * 0.08 * exp(-t * 9.0)) * env_q
+			"piano":
+				# hammered strings: a sharp attack, a slightly detuned pair, a long two-stage decay
+				var env_n: float = minf(1.0, t * 300.0) * (0.6 * exp(-t * 3.2) + 0.4 * exp(-t * 0.9))
+				var ph_n: float = TAU * freq * t
+				var ph_n2: float = TAU * freq * 1.0015 * t
+				val = (sin(ph_n) * 0.4 + sin(ph_n2) * 0.3 + sin(ph_n * 2.0) * 0.18 * exp(-t * 2.5) + sin(ph_n * 3.0) * 0.08 * exp(-t * 5.0)) * env_n
+			"strings":
+				# a bowed section: slow swell, sawtooth-like harmonics, chorus from three detuned voices
+				var env_s: float = minf(1.0, norm * 6.0) * minf(1.0, (1.0 - norm) * 5.0)
+				var acc_s: float = 0.0
+				for dv in [0.997, 1.0, 1.003]:
+					var ph_s: float = TAU * freq * dv * (t + 0.004 * sin(TAU * 5.0 * t))
+					acc_s += sin(ph_s) * 0.5 + sin(ph_s * 2.0) * 0.25 + sin(ph_s * 3.0) * 0.16 + sin(ph_s * 4.0) * 0.1
+				val = acc_s / 3.0 * env_s
+			"e_piano":
+				# electric piano: a bell-like tine over a soft body, with tremolo
+				var env_e: float = minf(1.0, t * 250.0) * exp(-t * 1.6)
+				var ph_e: float = TAU * freq * t
+				val = (sin(ph_e + 0.8 * sin(ph_e * 2.0) * exp(-t * 6.0)) * 0.7 + sin(ph_e * 4.0) * 0.12 * exp(-t * 9.0)) * env_e * (1.0 + 0.12 * sin(TAU * 4.5 * t))
+			"bass":
+				# round electric or upright bass: fundamental and a little second harmonic
+				var env_a: float = minf(1.0, t * 180.0) * exp(-t * 2.6)
+				var ph_a: float = TAU * freq * t
+				val = (sin(ph_a) * 0.85 + sin(ph_a * 2.0) * 0.25 * exp(-t * 5.0)) * env_a
+			"pluck":
+				# a short synth pluck for a pop lead
+				var env_k2: float = minf(1.0, t * 300.0) * exp(-t * 7.0)
+				var ph_k2: float = TAU * freq * t
+				val = (sin(ph_k2) * 0.6 + sin(ph_k2 * 2.0) * 0.3 * exp(-t * 10.0) + sin(ph_k2 * 3.0) * 0.15 * exp(-t * 14.0)) * env_k2
+			"kick":
+				var env_kk: float = minf(1.0, t * 400.0) * exp(-t * 11.0)
+				val = sin(TAU * (freq + 120.0 * exp(-t * 35.0)) * t) * env_kk
+			"snare":
+				# a tone and a burst of hashed noise
+				var nz_s: float = fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0) * 2.0 - 1.0
+				val = (sin(TAU * freq * t) * 0.35 * exp(-t * 20.0) + nz_s * 0.55 * exp(-t * 16.0)) * minf(1.0, t * 600.0)
+			"hihat":
+				var nz_h: float = fposmod(sin(float(i) * 78.233) * 43758.5453, 1.0) * 2.0 - 1.0
+				var nz_h2: float = fposmod(sin(float(i - 1) * 78.233) * 43758.5453, 1.0) * 2.0 - 1.0
+				val = (nz_h - nz_h2) * 0.35 * exp(-t * 45.0)
+			"clank":
+				# metal struck in a workshop: inharmonic partials and a noisy edge
+				var nz_c: float = fposmod(sin(float(i) * 33.71) * 43758.5453, 1.0) * 2.0 - 1.0
+				var ph_x: float = TAU * freq * t
+				val = (sin(ph_x) * 0.4 + sin(ph_x * 2.76) * 0.3 + sin(ph_x * 5.4) * 0.2 + nz_c * 0.25 * exp(-t * 40.0)) * exp(-t * 7.0) * minf(1.0, t * 800.0)
 			"tribal_drum":
 				var env_d: float = minf(1.0, t * 140.0) * exp(-t * 9.5)
 				var f_sweep: float = freq * (1.0 + 0.65 * exp(-t * 28.0))
@@ -1008,6 +1068,151 @@ func _synthesize_era6_medieval_bgm() -> AudioStreamWAV:
 	var tune: Array[Array] = [[2.0, 1.5, 659.25], [3.5, 0.5, 587.33], [4.0, 2.0, 523.25], [10.0, 1.5, 587.33], [11.5, 0.5, 523.25], [12.0, 2.5, 440.00]]
 	for n in tune:
 		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.09, "chant")
+	return _pack_pcm16_loop(buf, true)
+
+## Multiplies every sample of [param buf] by [param gain] (to level a quiet track with the rest).
+func _scale_buf(buf: PackedFloat32Array, gain: float) -> void:
+	for i in range(buf.size()):
+		buf[i] *= gain
+
+
+## Renaissance theme (D dorian, a pavane in slow duple time): a harpsichord plays broken
+## chords, a recorder carries the tune, a frame drum keeps the dance step.
+func _synthesize_era7_renaissance_bgm() -> AudioStreamWAV:
+	var dur: float = 16.0
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * float(MIX_RATE)))
+	var chords: Array[Array] = [[146.83, 220.00, 293.66, 349.23], [130.81, 196.00, 261.63, 329.63], [174.61, 220.00, 261.63, 349.23], [146.83, 220.00, 293.66, 349.23],
+		[116.54, 174.61, 233.08, 293.66], [130.81, 196.00, 261.63, 329.63], [110.00, 164.81, 220.00, 277.18], [146.83, 220.00, 293.66, 349.23]]
+	for c_idx in range(8):
+		var ch: Array = chords[c_idx]
+		for k in range(8):
+			_mix_note(buf, float(c_idx) * 2.0 + float(k) * 0.25, 0.6, float(ch[[0, 2, 1, 3, 2, 1, 3, 2][k]]) * (2.0 if k % 4 == 3 else 1.0), 0.055, "harpsichord")
+		_mix_note(buf, float(c_idx) * 2.0, 2.0, float(ch[0]) * 0.5, 0.07, "bass")
+		_mix_note(buf, float(c_idx) * 2.0, 0.3, 140.0, 0.1, "frame_drum")
+		_mix_note(buf, float(c_idx) * 2.0 + 1.0, 0.3, 190.0, 0.07, "frame_drum")
+		_mix_note(buf, float(c_idx) * 2.0 + 1.5, 0.3, 190.0, 0.05, "frame_drum")
+	var tune: Array[Array] = [[0.0, 1.0, 587.33], [1.0, 0.5, 659.25], [1.5, 0.5, 698.46], [2.0, 1.5, 659.25], [3.5, 0.5, 587.33],
+		[4.0, 1.0, 523.25], [5.0, 1.0, 587.33], [6.0, 2.0, 587.33], [8.0, 1.0, 698.46], [9.0, 0.5, 783.99], [9.5, 0.5, 698.46],
+		[10.0, 1.0, 659.25], [11.0, 1.0, 587.33], [12.0, 1.0, 554.37], [13.0, 1.0, 659.25], [14.0, 2.0, 587.33]]
+	for n in tune:
+		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.1, "bone_flute")
+	_scale_buf(buf, 1.6)
+	return _pack_pcm16_loop(buf, true)
+
+## Industrial theme (A minor, 3/4): a parlour piano plays a melancholy waltz over the steady
+## clank and hiss of the works; low strings hold the harmony.
+func _synthesize_era8_industrial_bgm() -> AudioStreamWAV:
+	var dur: float = 14.4
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * float(MIX_RATE)))
+	var beat: float = 0.6
+	var chords: Array[Array] = [[110.00, 261.63, 329.63], [87.31, 261.63, 349.23], [98.00, 246.94, 293.66], [82.41, 246.94, 329.63],
+		[110.00, 261.63, 329.63], [73.42, 220.00, 349.23], [82.41, 246.94, 293.66], [110.00, 220.00, 329.63]]
+	for bar in range(8):
+		var t0: float = float(bar) * beat * 3.0
+		var ch: Array = chords[bar]
+		_mix_note(buf, t0, beat * 1.5, float(ch[0]), 0.1, "piano")
+		for b in [1, 2]:
+			_mix_note(buf, t0 + beat * float(b), beat * 0.9, float(ch[1]), 0.06, "piano")
+			_mix_note(buf, t0 + beat * float(b), beat * 0.9, float(ch[2]), 0.06, "piano")
+		_mix_note(buf, t0, beat * 3.0, float(ch[0]) * 2.0, 0.035, "strings")
+		# the works: a heavy clank on the bar, a light one after
+		_mix_note(buf, t0, 0.4, 180.0, 0.05, "clank")
+		_mix_note(buf, t0 + beat * 2.0, 0.3, 320.0, 0.025, "clank")
+	var tune: Array[Array] = [[0.0, 1.2, 659.25], [1.2, 0.6, 587.33], [1.8, 1.8, 523.25], [3.6, 1.2, 523.25], [4.8, 0.6, 493.88],
+		[5.4, 1.8, 440.00], [7.2, 1.2, 523.25], [8.4, 0.6, 587.33], [9.0, 1.2, 659.25], [10.2, 0.6, 698.46], [10.8, 1.8, 659.25],
+		[12.6, 1.8, 493.88]]
+	for n in tune:
+		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.09, "piano")
+	_scale_buf(buf, 1.8)
+	return _pack_pcm16_loop(buf, true)
+
+## Imperial theme (B-flat major, a grand march): strings and brass in fanfare over a
+## snare roll and a bass drum, for boulevards, railways and empires.
+func _synthesize_era9_imperial_bgm() -> AudioStreamWAV:
+	var dur: float = 16.0
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * float(MIX_RATE)))
+	var beat: float = 0.5
+	for b in range(32):
+		var t0: float = float(b) * beat
+		if b % 2 == 0:
+			_mix_note(buf, t0, 0.5, 60.0, 0.2, "kick")
+		_mix_note(buf, t0 + beat * 0.5, 0.2, 200.0, 0.05, "snare")
+		if b % 4 == 3:
+			_mix_note(buf, t0 + beat * 0.25, 0.2, 200.0, 0.06, "snare")
+			_mix_note(buf, t0 + beat * 0.75, 0.2, 200.0, 0.06, "snare")
+	var chords: Array[Array] = [[116.54, 233.08, 293.66, 349.23], [155.56, 233.08, 311.13, 392.00], [174.61, 261.63, 349.23, 440.00], [116.54, 233.08, 293.66, 349.23]]
+	for c_idx in range(8):
+		var ch: Array = chords[c_idx % 4] if c_idx < 6 else chords[[2, 0][c_idx - 6]]
+		for k in range(1, 4):
+			_mix_note(buf, float(c_idx) * 2.0, 2.0, float(ch[k]), 0.035, "strings")
+		_mix_note(buf, float(c_idx) * 2.0, 1.0, float(ch[0]), 0.08, "bass")
+		_mix_note(buf, float(c_idx) * 2.0 + 1.0, 1.0, float(ch[0]) * 1.5, 0.06, "bass")
+	var tune: Array[Array] = [[0.0, 0.75, 466.16], [0.75, 0.25, 466.16], [1.0, 1.0, 587.33], [2.0, 1.5, 698.46], [3.5, 0.5, 622.25],
+		[4.0, 1.0, 587.33], [5.0, 1.0, 523.25], [6.0, 2.0, 466.16], [8.0, 0.75, 523.25], [8.75, 0.25, 523.25], [9.0, 1.0, 587.33],
+		[10.0, 1.5, 698.46], [11.5, 0.5, 783.99], [12.0, 1.0, 698.46], [13.0, 1.0, 523.25], [14.0, 2.0, 466.16]]
+	for n in tune:
+		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.1, "horn")
+		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]) * 2.0, 0.03, "strings")
+	return _pack_pcm16_loop(buf, true)
+
+## Modern theme (F major, swung jazz): a walking bass, electric-piano comping on the
+## off-beats, brushed snare and ride, and a muted horn tune: cars, radios and cafes.
+func _synthesize_era10_modern_bgm() -> AudioStreamWAV:
+	var dur: float = 12.8
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * float(MIX_RATE)))
+	var beat: float = 0.4
+	var walk: Array[float] = [87.31, 110.00, 130.81, 146.83, 98.00, 116.54, 146.83, 130.81, 130.81, 164.81, 196.00, 174.61, 87.31, 103.83, 116.54, 123.47]
+	var chords: Array[Array] = [[220.00, 261.63, 329.63], [233.08, 293.66, 349.23], [246.94, 311.13, 392.00], [220.00, 261.63, 329.63]]
+	for b in range(32):
+		var t0: float = float(b) * beat
+		_mix_note(buf, t0, beat * 0.95, walk[b % 16], 0.12, "bass")
+		_mix_note(buf, t0, 0.25, 8000.0, 0.05, "hihat")
+		_mix_note(buf, t0 + beat * 0.66, 0.2, 8000.0, 0.03, "hihat")
+		if b % 2 == 1:
+			_mix_note(buf, t0, 0.2, 220.0, 0.035, "snare")
+		if b % 4 == 1 or (b % 8 == 6):
+			var ch: Array = chords[(b / 8) % 4]
+			for f in ch:
+				_mix_note(buf, t0 + beat * 0.66, 0.6, float(f), 0.04, "e_piano")
+	var tune: Array[Array] = [[0.0, 0.4, 523.25], [0.53, 0.27, 587.33], [0.8, 0.8, 659.25], [1.6, 0.8, 523.25], [3.2, 0.4, 698.46],
+		[3.73, 0.27, 659.25], [4.0, 1.2, 587.33], [6.4, 0.4, 587.33], [6.93, 0.27, 659.25], [7.2, 0.8, 698.46], [8.0, 0.8, 783.99],
+		[9.6, 0.4, 698.46], [10.13, 0.27, 659.25], [10.4, 1.6, 523.25]]
+	for n in tune:
+		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.07, "horn")
+	return _pack_pcm16_loop(buf, true)
+
+## Contemporary theme (C major, relaxed lo-fi pop): kick, snare and hats, a warm pad and
+## electric piano on a I-V-vi-IV loop, and a bright pluck tune: phones, cafes, school days.
+func _synthesize_era11_contemporary_bgm() -> AudioStreamWAV:
+	var dur: float = 16.0
+	var buf := PackedFloat32Array()
+	buf.resize(int(dur * float(MIX_RATE)))
+	var beat: float = 0.5
+	for b in range(32):
+		var t0: float = float(b) * beat
+		if b % 4 == 0 or b % 8 == 5:
+			_mix_note(buf, t0, 0.5, 55.0, 0.2, "kick")
+		if b % 4 == 2:
+			_mix_note(buf, t0, 0.3, 190.0, 0.07, "snare")
+		_mix_note(buf, t0, 0.2, 8000.0, 0.04, "hihat")
+		_mix_note(buf, t0 + beat * 0.55, 0.2, 8000.0, 0.025, "hihat")
+	var chords: Array[Array] = [[130.81, 261.63, 329.63, 392.00], [98.00, 246.94, 293.66, 392.00], [110.00, 261.63, 329.63, 440.00], [87.31, 261.63, 349.23, 440.00]]
+	for c_idx in range(8):
+		var ch: Array = chords[c_idx % 4]
+		for k in range(1, 4):
+			_mix_note(buf, float(c_idx) * 2.0, 2.0, float(ch[k]), 0.03, "pad")
+			_mix_note(buf, float(c_idx) * 2.0 + 0.75, 0.8, float(ch[k]), 0.03, "e_piano")
+		_mix_note(buf, float(c_idx) * 2.0, 1.2, float(ch[0]) * 0.5, 0.12, "bass")
+		_mix_note(buf, float(c_idx) * 2.0 + 1.5, 0.5, float(ch[0]) * 0.5, 0.08, "bass")
+	var tune: Array[Array] = [[0.0, 0.5, 659.25], [0.5, 0.5, 783.99], [1.0, 1.0, 659.25], [2.5, 0.5, 587.33], [3.0, 1.0, 587.33],
+		[4.0, 0.5, 523.25], [4.5, 0.5, 587.33], [5.0, 1.0, 659.25], [6.0, 1.5, 523.25], [8.0, 0.5, 659.25], [8.5, 0.5, 783.99],
+		[9.0, 1.0, 880.00], [10.0, 0.5, 783.99], [10.5, 1.0, 659.25], [12.0, 0.5, 587.33], [12.5, 0.5, 659.25], [13.0, 2.0, 523.25]]
+	for n in tune:
+		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.08, "pluck")
 	return _pack_pcm16_loop(buf, true)
 
 # ---- SFX cache and pre-build queue (one sound built per physics frame to avoid hitches) ----

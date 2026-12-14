@@ -1,7 +1,8 @@
 {
 	"terrain_edits": {"parit": {"label": "Gali Parit", "era_min": 0}, "gundukan": {"label": "Timbun Tanah", "era_min": 0}, "ladang": {"label": "Garap Ladang", "era_min": 2, "seed": {"makanan": 1}, "grow_days": 60, "yield": 8}, "bibit": {"label": "Tanam Pohon", "era_min": 0, "seed": {"makanan": 1}, "grow_days": 240}},
 	"settlement": {"min_followers": 4, "house_reach": 520.0, "follow_speed": 152.0, "follow_gap": 46.0, "catch_up": 1100.0, "name_first": ["Tanah", "Lembah", "Bukit", "Padang", "Tepian", "Rawa", "Hulu"], "name_second": ["Harapan", "Subur", "Damai", "Cahaya", "Baru", "Rindang", "Pertama"]},
-	"village_growth": {"every_days": 15, "people_base": 3, "people_per_era": 1, "income": {"farm": {"makanan": 1, "kayu": 2, "batu": 1}, "herd": {"makanan": 2, "kayu": 2, "batu": 1}, "forage": {"makanan": 2, "kayu": 2, "batu": 1}}, "start_stock": {"kayu": 20, "batu": 10, "makanan": 20}, "field_ring": [12, 18], "fields_per_person": 3, "fields_per_step": 5, "field_plan": 60, "field_water_pull": 1.0, "field_ring_pull": 0.15, "field_ragged": 1.5, "ditch_reach": 20, "ditch_per_step": 6, "road_len": 14, "road_per_step": 6, "pen_ring": 13, "pen_size": [7, 5], "pen_animals": 4, "house_ring": [9, 12], "people_per_house": 2, "max_houses": 6, "houses": {"0": "rumah_purba", "1": "gubuk_kayu", "2": "rumah_panggung", "3": "rumah_joglo", "4": "rumah_batu", "5": "rumah_kota", "6": "rumah_tingkat"}, "town_era": 4, "stone_road_era": 5, "town_road_len": 26, "town_max_houses": 10, "town_clear_radius": 420.0, "grid_era": 2, "grid_road_width": 5, "grid_road_lanes": 3, "grid_block_len": 38, "grid_block_depth": 17, "grid_lot_gap": 3, "grid_road_per_step": 90, "grid_rings": 2, "grid_seed_houses": 3, "grid_clear_south": 10, "civic": {"4": ["patung", "pasar", "akademi"], "5": ["barak", "patung"], "6": ["universitas", "patung"]}, "civic_cost": {"patung": {"batu": 40}, "pasar": {"kayu": 50, "batu": 30}, "akademi": {"kayu": 60, "batu": 70}, "barak": {"kayu": 70, "batu": 60}, "universitas": {"kayu": 110, "batu": 80}}, "town_layout": {"4": [["patung", 0, -14], ["pasar", -150, 118], ["akademi", 175, 126]], "5": [["patung", 0, -14], ["pasar", -150, 118], ["akademi", 175, 126], ["barak", -190, -96]], "6": [["patung", 0, -14], ["pasar", -150, 118], ["universitas", 190, 150], ["barak", -190, -96]]}, "granary": "lumbung_desa", "granary_era": 1, "granary_fields": 8, "projects_per_step": 2, "gather_reach": 420.0, "gather_cap": {"kayu": 120, "batu": 80, "makanan": 80}},
+	"village_growth": {"every_days": 15, "people_base": 3, "people_per_era": 1, "income": {"farm": {"makanan": 1, "kayu": 2, "batu": 1}, "herd": {"makanan": 2, "kayu": 2, "batu": 1}, "forage": {"makanan": 2, "kayu": 2, "batu": 1}}, "start_stock": {"kayu": 20, "batu": 10, "makanan": 20}, "field_ring": [12, 18], "fields_per_person": 3, "fields_per_step": 5, "field_plan": 60, "field_water_pull": 1.0, "field_ring_pull": 0.15, "field_ragged": 1.5, "ditch_reach": 20, "ditch_per_step": 6, "road_len": 14, "road_per_step": 6, "pen_ring": 13, "pen_size": [7, 5], "pen_animals": 4, "house_ring": [9, 12], "people_per_house": 2, "max_houses": 6, "houses": {"0": "rumah_purba", "1": "gubuk_kayu", "2": "rumah_panggung", "3": "rumah_joglo", "4": "rumah_batu", "5": "rumah_kota", "6": "rumah_tingkat", "7": "rumah_renaisans", "8": "rumah_industri", "9": "rumah_imperial", "10": "rumah_modern", "11": "rumah_kontemporer"}, "town_era": 4, "stone_road_era": 5, "town_road_len": 26, "town_max_houses": 10, "town_clear_radius": 420.0, "grid_era": 2, "grid_road_width": 5, "grid_road_lanes": 3, "grid_block_len": 38, "grid_block_depth": 17, "grid_lot_gap": 3, "grid_road_per_step": 90, "grid_rings": 2, "grid_seed_houses": 3, "grid_clear_south": 10, "civic": {"4": ["patung", "pasar", "akademi"], "5": ["barak", "patung"], "6": ["universitas", "patung"]}, "civic_cost": {"patung": {"batu": 40}, "pasar": {"kayu": 50, "batu": 30}, "akademi": {"kayu": 60, "batu": 70}, "barak": {"kayu": 70, "batu": 60}, "universitas": {"kayu": 110, "batu": 80}}, "town_layout": {"4": [["patung", 0, -14], ["pasar", -150, 118], ["akademi", 175, 126]], "5": [["patung", 0, -14], ["pasar", -150, 118], ["akademi", 175, 126], ["barak", -190, -96]], "6": [["patung", 0, -14], ["pasar", -150, 118], ["universitas", 190, 150], ["barak", -190, -96]]}, "granary": "lumbung_desa", "granary_era": 1, "granary_fields": 8, "projects_per_step": 2, "gather_reach": 420.0, "gather_cap": {"kayu": 120, "batu": 80, "makanan": 80}},
+	"city": {"city_era": 7, "sidewalk_era": 8, "electric_era": 9, "asphalt_era": 9, "rail_era": 8, "school_era": 9, "max_buildings": 40, "seed_buildings": 16, "lamp_every": 7, "vehicles": {"8": {"kereta_kuda": 4}, "10": {"mobil": 8, "bus": 1}, "11": {"mobil": 10, "bus": 2}}, "vehicle_speed": {"kereta_kuda": 46.0, "mobil": 92.0, "bus": 66.0}, "station_block": [0, -2], "school_block": [1, 1], "park_block": [-1, 1], "industry_column": -2, "industry_era": 8, "buildings": {"pusat": {"7": ["toko", "kafe", "toko"], "9": ["toko", "kantor", "kafe"], "10": ["kantor", "toko", "kafe"]}, "pemukiman": {"7": ["@house"], "10": ["@house", "apartemen"]}, "industri": {"8": ["pabrik", "gudang"]}, "stasiun": {"8": ["stasiun", "gudang"]}, "sekolah": {"9": ["sekolah", "taman"]}, "taman": {"7": ["taman", "taman"]}}, "hours": {"open": 8, "close": 21, "school_in": 7, "school_out": 14, "work_in": 8, "work_out": 17, "dark_from": 18.5, "dark_to": 5.5}, "day_seconds": 480.0, "walkers": 12},
 	"resources": [{"id": "kayu", "name": "Kayu"}, {"id": "makanan", "name": "Makanan"}, {"id": "batu", "name": "Batu"}, {"id": "serat", "name": "Serat", "desc": "Dari semak, dahan, dan pohon. Untuk tali, ikatan alat, dan atap."}, {"id": "kulit", "name": "Kulit", "desc": "Dari hewan buruan. Untuk tenda dan pakaian."}, {"id": "tulang", "name": "Tulang", "desc": "Dari hewan buruan. Untuk jarum dan perkakas."}, {"id": "batu_api", "name": "Batu Api", "desc": "Serpih tajam dari kerikil dan batu. Untuk mata tombak dan menyalakan api."}, {"id": "tanah_liat", "name": "Tanah Liat", "desc": "Dari menggali parit dan memecah batu. Untuk dinding dan lumbung."}, {"id": "getah", "name": "Getah", "desc": "Dari pohon. Perekat untuk busur dan rumah kayu."}, {"id": "koin", "name": "Koin", "desc": "Keping logam bercap. Didapat dengan menjual barang di pasar."}],
 	"inventory": {"bag_capacity": 40, "npc_bag_capacity": 25, "deposit_reach": 180.0, "storage_buildings": ["api_unggun", "tenda_purba", "lumbung_desa"], "dig_clay": 1, "kulit_per_food": 0.2, "tulang_per_food": 0.15, "porter_reach": 320.0},
 	"market": {
@@ -110,7 +111,12 @@
 			"Tukang Kayu",
 			"Petani",
 			"Penjaga Kota"
-		]
+		],
+		["Saudagar", "Pelukis", "Pencetak", "Pelaut", "Cendekiawan", "Penjaga Kota", "Petani"],
+		["Buruh Pabrik", "Masinis", "Insinyur", "Saudagar", "Guru", "Polisi", "Petani"],
+		["Insinyur", "Masinis", "Juru Telegraf", "Guru", "Polisi", "Prajurit", "Saudagar", "Buruh Pabrik"],
+		["Guru", "Dokter", "Sopir", "Polisi", "Karyawan", "Pedagang", "Montir", "Tentara"],
+		["Guru", "Pelajar", "Barista", "Programmer", "Dokter", "Polisi", "Pegawai Toko", "Karyawan"]
 	],
 	"role_jobs": {
 		"Prajurit": "prajurit",
@@ -121,6 +127,10 @@
 		"Filsuf": "cendekiawan",
 		"Cendekiawan": "cendekiawan",
 		"Mahaguru": "cendekiawan",
+		"Guru": "cendekiawan",
+		"Insinyur": "cendekiawan",
+		"Polisi": "prajurit",
+		"Tentara": "prajurit",
 		"Pemahat": "pemahat"
 	},
 	"chief_titles": [
@@ -130,6 +140,11 @@
 		"Raja Muda",
 		"Raja",
 		"Gubernur",
+		"Wali Kota",
+		"Wali Kota",
+		"Wali Kota",
+		"Wali Kota",
+		"Wali Kota",
 		"Wali Kota"
 	],
 	"agriculture": {"era_min": 2, "scan_tiles": 12, "water_reach": 6, "sea_credit": 0.4, "w_water": 0.55, "w_climate": 0.45, "arid_moisture": 0.15, "lush_moisture": 0.6, "farm_min": 0.35, "herd_min": 0.25, "pasture_dry_floor": 0.55, "biome": {"Gurun": 0.8, "Badlands": 0.6, "Tundra": 0.25, "Kutub Es": 0.0, "Pegunungan": 0.45, "Taiga": 0.6, "Padang Rumput": 1.0, "Hutan Beriklim Sedang": 1.0, "Hutan Tropis": 0.95, "Hutan Hujan Tropis": 0.8, "Pesisir Pantai": 0.5}, "pasture": {"Padang Rumput": 1.0, "Badlands": 0.6, "Gurun": 0.6, "Tundra": 0.55, "Pegunungan": 0.55, "Hutan Beriklim Sedang": 0.6, "Taiga": 0.4, "Hutan Tropis": 0.35, "Hutan Hujan Tropis": 0.2, "Kutub Es": 0.05, "Pesisir Pantai": 0.4}},
@@ -270,6 +285,51 @@
 			"settlement": "city",
 			"name": "Abad Pertengahan",
 			"desc": "Kota padat dengan rumah bertingkat, gilda pedagang, dan universitas.",
+			"req_techs": ["mesin_cetak", "navigasi_samudra"],
+			"upgrade_cost": {"kayu": 650, "makanan": 500, "batu": 750, "koin": 200}
+		},
+		{
+			"id": "renaisans",
+			"collectivism": 0.32,
+			"settlement": "city",
+			"name": "Zaman Renaisans",
+			"desc": "Seni, ilmu, dan perdagangan bangkit lagi. Buku dicetak, kapal berlayar jauh, rumah berplester dengan jendela simetris.",
+			"req_techs": ["metode_ilmiah", "mesin_uap"],
+			"upgrade_cost": {"kayu": 800, "makanan": 600, "batu": 900, "koin": 300}
+		},
+		{
+			"id": "industri",
+			"collectivism": 0.28,
+			"settlement": "city",
+			"name": "Zaman Industri",
+			"desc": "Mesin uap dan pabrik. Cerobong berasap, rumah bata berderet, dan jalan rel pertama.",
+			"req_techs": ["rel_kereta", "baja"],
+			"upgrade_cost": {"kayu": 900, "makanan": 750, "batu": 1100, "besi": 120, "koin": 420}
+		},
+		{
+			"id": "imperial",
+			"collectivism": 0.25,
+			"settlement": "city",
+			"name": "Zaman Imperial",
+			"desc": "Kekaisaran besar, kereta api, dan telegraf. Kota bergaya megah dengan bulevar dan lampu gas.",
+			"req_techs": ["listrik", "mesin_bakar"],
+			"upgrade_cost": {"kayu": 1000, "makanan": 900, "batu": 1300, "besi": 200, "koin": 600}
+		},
+		{
+			"id": "modern",
+			"collectivism": 0.22,
+			"settlement": "city",
+			"name": "Zaman Modern",
+			"desc": "Listrik di setiap rumah, mobil di jalan, sekolah untuk semua anak, dan gedung beton bertingkat.",
+			"req_techs": ["komputer", "internet"],
+			"upgrade_cost": {"kayu": 1100, "makanan": 1000, "batu": 1500, "besi": 300, "koin": 850}
+		},
+		{
+			"id": "kontemporer",
+			"collectivism": 0.2,
+			"settlement": "city",
+			"name": "Zaman Kontemporer",
+			"desc": "Kota kaca dan baja, ponsel di setiap saku, kafe, dan sekolah menengah tempat para remaja tumbuh.",
 			"req_techs": []
 		}
 	],
@@ -616,6 +676,126 @@
 			"requires": [
 				"hukum_kota"
 			]
+		},
+		{
+			"id": "mesin_cetak",
+			"era": 6,
+			"name": "Mesin Cetak",
+			"desc": "Huruf logam yang bisa disusun ulang: buku menjadi murah dan pengetahuan menyebar.",
+			"cost": {"kayu": 300, "batu": 200, "koin": 120},
+			"requires": ["universitas"]
+		},
+		{
+			"id": "navigasi_samudra",
+			"era": 6,
+			"name": "Navigasi Samudra",
+			"desc": "Kompas, peta, dan kapal layar besar untuk menyeberangi lautan.",
+			"cost": {"kayu": 380, "makanan": 200, "koin": 100},
+			"requires": ["arsitektur_tingkat"]
+		},
+		{
+			"id": "perspektif",
+			"era": 6,
+			"name": "Seni Perspektif",
+			"desc": "Pelukis dan arsitek belajar menggambar ruang yang dalam. Fasad kota menjadi simetris.",
+			"cost": {"batu": 260, "koin": 90},
+			"requires": ["mesin_cetak"]
+		},
+		{
+			"id": "metode_ilmiah",
+			"era": 7,
+			"name": "Metode Ilmiah",
+			"desc": "Mengamati, mengukur, dan menguji: ilmu berdiri di atas percobaan.",
+			"cost": {"kayu": 300, "batu": 300, "koin": 180},
+			"requires": ["perspektif"]
+		},
+		{
+			"id": "mesin_uap",
+			"era": 7,
+			"name": "Mesin Uap",
+			"desc": "Api memanaskan air, uap menggerakkan piston. Tenaga tanpa otot.",
+			"cost": {"kayu": 420, "batu": 350, "besi": 60, "koin": 150},
+			"requires": ["navigasi_samudra"]
+		},
+		{
+			"id": "bank_saham",
+			"era": 7,
+			"name": "Bank dan Saham",
+			"desc": "Modal dikumpulkan dari banyak orang untuk usaha besar.",
+			"cost": {"makanan": 300, "koin": 260},
+			"requires": ["metode_ilmiah"]
+		},
+		{
+			"id": "rel_kereta",
+			"era": 8,
+			"name": "Rel Kereta",
+			"desc": "Lokomotif uap di atas rel besi menghubungkan kota-kota.",
+			"cost": {"kayu": 500, "batu": 400, "besi": 120, "koin": 200},
+			"requires": ["mesin_uap"]
+		},
+		{
+			"id": "baja",
+			"era": 8,
+			"name": "Baja",
+			"desc": "Tanur tinggi membuat baja: lebih kuat dan lebih murah dari besi tempa.",
+			"cost": {"batu": 500, "besi": 150, "koin": 220},
+			"requires": ["mesin_uap"]
+		},
+		{
+			"id": "telegraf",
+			"era": 8,
+			"name": "Telegraf",
+			"desc": "Kabel dan sandi membawa kabar antarkota dalam hitungan menit.",
+			"cost": {"besi": 100, "koin": 240},
+			"requires": ["rel_kereta"]
+		},
+		{
+			"id": "listrik",
+			"era": 9,
+			"name": "Listrik",
+			"desc": "Pembangkit dan kabel membawa cahaya ke setiap jalan dan rumah.",
+			"cost": {"batu": 500, "besi": 200, "koin": 320},
+			"requires": ["telegraf"]
+		},
+		{
+			"id": "mesin_bakar",
+			"era": 9,
+			"name": "Mesin Bakar",
+			"desc": "Mesin kecil berbahan bakar: mobil, bus, dan truk di jalan beraspal.",
+			"cost": {"besi": 250, "koin": 300},
+			"requires": ["baja"]
+		},
+		{
+			"id": "sekolah_umum",
+			"era": 9,
+			"name": "Sekolah Umum",
+			"desc": "Setiap anak belajar membaca dan berhitung di sekolah negeri.",
+			"cost": {"kayu": 400, "batu": 400, "koin": 260},
+			"requires": ["listrik"]
+		},
+		{
+			"id": "komputer",
+			"era": 10,
+			"name": "Komputer",
+			"desc": "Mesin yang menghitung dan menyimpan pengetahuan, lalu muat di atas meja.",
+			"cost": {"besi": 300, "koin": 500},
+			"requires": ["listrik"]
+		},
+		{
+			"id": "internet",
+			"era": 10,
+			"name": "Internet",
+			"desc": "Jaringan yang menghubungkan setiap komputer di dunia.",
+			"cost": {"besi": 200, "koin": 550},
+			"requires": ["komputer"]
+		},
+		{
+			"id": "ponsel",
+			"era": 10,
+			"name": "Ponsel",
+			"desc": "Telepon dan internet di dalam saku. Pesan singkat, foto, dan kabar burung menyebar seketika.",
+			"cost": {"besi": 150, "koin": 400},
+			"requires": ["internet"]
 		}
 	],
 	"recipes": [
@@ -1224,6 +1404,193 @@
 				"batu": 90,
 				"tanah_liat": 30,
 				"koin": 10
+			}
+		},
+		"rumah_renaisans": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Rumah Renaisans",
+			"era": 7,
+			"kategori": "rumah",
+			"req_tech": "perspektif",
+			"cost": {
+				"kayu": 150,
+				"batu": 120,
+				"tanah_liat": 30,
+				"koin": 20
+			}
+		},
+		"rumah_industri": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Rumah Bata",
+			"era": 8,
+			"kategori": "rumah",
+			"req_tech": "mesin_uap",
+			"cost": {
+				"kayu": 120,
+				"batu": 160,
+				"besi": 20,
+				"koin": 30
+			}
+		},
+		"rumah_imperial": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Rumah Batu Kota",
+			"era": 9,
+			"kategori": "rumah",
+			"req_tech": "baja",
+			"cost": {
+				"kayu": 120,
+				"batu": 200,
+				"besi": 30,
+				"koin": 40
+			}
+		},
+		"rumah_modern": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Rumah Modern",
+			"era": 10,
+			"kategori": "rumah",
+			"req_tech": "listrik",
+			"cost": {
+				"kayu": 80,
+				"batu": 220,
+				"besi": 40,
+				"koin": 60
+			}
+		},
+		"rumah_kontemporer": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Rumah Kontemporer",
+			"era": 11,
+			"kategori": "rumah",
+			"req_tech": "internet",
+			"cost": {
+				"kayu": 100,
+				"batu": 200,
+				"besi": 50,
+				"koin": 80
+			}
+		},
+		"toko": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Toko",
+			"era": 7,
+			"kategori": "fasilitas",
+			"req_tech": "perspektif",
+			"cost": {
+				"kayu": 120,
+				"batu": 120,
+				"koin": 60
+			}
+		},
+		"kafe": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Kafe",
+			"era": 7,
+			"kategori": "fasilitas",
+			"req_tech": "perspektif",
+			"cost": {
+				"kayu": 100,
+				"batu": 100,
+				"koin": 60
+			}
+		},
+		"taman": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Taman Kota",
+			"era": 7,
+			"kategori": "fasilitas",
+			"req_tech": "perspektif",
+			"cost": {
+				"kayu": 40,
+				"batu": 60,
+				"koin": 30
+			}
+		},
+		"kantor": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Kantor",
+			"era": 8,
+			"kategori": "fasilitas",
+			"req_tech": "mesin_uap",
+			"cost": {
+				"batu": 300,
+				"besi": 40,
+				"koin": 150
+			}
+		},
+		"pabrik": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Pabrik",
+			"era": 8,
+			"kategori": "fasilitas",
+			"req_tech": "mesin_uap",
+			"cost": {
+				"batu": 300,
+				"besi": 120,
+				"koin": 120
+			}
+		},
+		"gudang": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Gudang",
+			"era": 8,
+			"kategori": "fasilitas",
+			"req_tech": "mesin_uap",
+			"cost": {
+				"kayu": 200,
+				"batu": 150,
+				"koin": 60
+			}
+		},
+		"stasiun": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Stasiun Kereta",
+			"era": 8,
+			"kategori": "fasilitas",
+			"req_tech": "rel_kereta",
+			"cost": {
+				"batu": 300,
+				"besi": 150,
+				"koin": 150
+			}
+		},
+		"sekolah": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Sekolah",
+			"era": 9,
+			"kategori": "fasilitas",
+			"req_tech": "sekolah_umum",
+			"cost": {
+				"kayu": 200,
+				"batu": 250,
+				"koin": 120
+			}
+		},
+		"apartemen": {
+			"min_people": 10,
+			"needs_village": true,
+			"nama": "Apartemen",
+			"era": 10,
+			"kategori": "fasilitas",
+			"req_tech": "listrik",
+			"cost": {
+				"batu": 350,
+				"besi": 120,
+				"koin": 160
 			}
 		}
 	},

@@ -1686,6 +1686,8 @@ func _hub_choices() -> Array:
 			c.append(ch)
 	if not reg.tones.is_empty():
 		c.append(_act("Nada: %s  ▸" % str(_tone_def().get("label", "")), "tone"))
+	if _rom_offered():
+		c.append(_go("Romansa ♥", "romansa"))
 	c.append(_go("Perintah & Urusan" if _is_recruited() else "Urusan Lain", "services"))
 	c.append_array(last)
 	return c
@@ -2528,6 +2530,8 @@ func _get_node(id: String) -> Dictionary:
 		"report": return _node_report()
 		"status": return _node_status()
 		"dream": return _node_dream()
+		"romansa": return _node_romansa()
+		"tempat": return _node_tempat()
 		"conflict": return _node_conflict()
 		"confirm_hostile": return _node_confirm_hostile()
 		"confirm_expel": return _node_confirm_expel()
@@ -2961,6 +2965,9 @@ func _run_action(action: String) -> void:
 		"band":
 			_do_band(str(p[1]))
 			return
+		"rom":
+			_do_romance(str(p[1]), str(p[2]) if p.size() > 2 else "")
+			return
 		"tone":
 			var n: int = maxi(Rulesets.social().tones.size(), 1)
 			_tone = (_tone + 1) % n
@@ -3223,3 +3230,160 @@ func _input(event: InputEvent) -> void:
 				_refresh_choice_highlights()
 				_activate_selected()
 			get_viewport().set_input_as_handled()
+
+# ==============================================================================
+# Romance (the "Pelajar di Kota Modern" scenario; rules in sim/social/romance.gd)
+# ==============================================================================
+## The romance settings of the ruleset (rules.json "romcom" over Romance.DEFAULTS).
+func _rom_settings() -> Dictionary:
+	return Romance.settings(Rulesets.rules().get("romcom", {}))
+
+## True when the player may court the current villager: a student scenario, not family, and
+## Romance.allowed for the two ages (peers under 18 at most 2 years apart; never adult-minor).
+func _rom_offered() -> bool:
+	if not GameManager.is_student() or not is_instance_valid(_current_npc) or _kin_role() != "":
+		return false
+	return Romance.allowed(GameManager.get_chief_age(), NpcInfoCard.npc_age(_current_npc), _rom_settings())
+
+## The current villager's romance record (created on first use).
+func _rom() -> Dictionary:
+	var key: String = PlayerAffection.key_of(_current_npc)
+	if not GameManager.romance.has(key):
+		GameManager.romance[key] = {"rasa": 0, "pacar": false, "last": {}, "dates": 0, "nama": _npc_name()}
+	return GameManager.romance[key]
+
+## Hours since the world began: the day count and the hour of the day.
+func _rom_now() -> float:
+	return float(GameManager.game_day()) * 24.0 + TimeManager.hour
+
+## True when act [param kind] was done with the current villager less than its cooldown ago.
+func _rom_resting(kind: String) -> bool:
+	var last: Variant = (_rom()["last"] as Dictionary).get(kind, null)
+	return last != null and _rom_now() - float(last) < float((_rom_settings()["cooldown_hours"] as Dictionary).get(kind, 0.0))
+
+## One authored passage of rules.json "romcom" "lines" [param key], the name filled in.
+func _rom_lines(key: String) -> Array:
+	var opts: Array = (_rom_settings()["lines"] as Dictionary).get(key, [])
+	if opts.is_empty():
+		return ["..."]
+	var out: Array = []
+	for line in opts[randi() % opts.size()]:
+		out.append(str(line).replace("{nama}", _npc_name()))
+	return out
+
+## The romance menu: chat, compliment, ask out, confess or, for a sweetheart, part as friends.
+func _node_romansa() -> Dictionary:
+	var r: Dictionary = _rom()
+	var s: Dictionary = _rom_settings()
+	var rasa: int = int(r["rasa"])
+	var c: Array = []
+	c.append(_act("Ngobrol santai", "rom|ngobrol", not _rom_resting("ngobrol"), "Baru saja ngobrol; nanti lagi."))
+	if not bool(r["pacar"]):
+		c.append(_act("Puji dia", "rom|puji", not _rom_resting("puji"), "Jangan terlalu sering, nanti aneh."))
+	c.append(_act("Ajak jalan berdua", "rom|kencan", not _rom_resting("kencan"), "Sudah jalan bareng hari ini."))
+	if not bool(r["pacar"]):
+		c.append(_act("Nyatakan perasaan", "rom|nyatakan", rasa >= int(s["confess_from"]), "Belum cukup dekat (perlu ♥ %d)." % int(s["confess_from"])))
+	else:
+		c.append(_act("Putus baik-baik", "rom|putus"))
+	c.append(_back_choice())
+	var status: String = "Pacarmu ♥" if bool(r["pacar"]) else "%s · ♥ %d" % [Romance.band(rasa, s), rasa]
+	return {"pages": [ "[i]%s — %s[/i]" % [_npc_name(), status]], "expr": "netral", "choices": c, "menu": "Romansa", "menu_only": true}
+
+## The date places: each a choice; the price, if any, from rules.json "romcom" "costs".
+func _node_tempat() -> Dictionary:
+	var s: Dictionary = _rom_settings()
+	var costs: Dictionary = s.get("costs", {})
+	var c: Array = []
+	for id in (s["places"] as Dictionary):
+		var cost: int = int(costs.get(id, 0))
+		var label: String = str(s["places"][id]) + ("  (%d koin)" % cost if cost > 0 else "")
+		c.append(_act(label, "rom|tempat|" + str(id), GameManager.get_resource("koin") >= cost, "Uang sakumu kurang."))
+	c.append(_back_choice())
+	return {"pages": ["“Mau ke mana?”"], "expr": "senang", "choices": c, "menu": "Pilih Tempat", "menu_only": true}
+
+## Runs romance act [param kind] ([param arg]: the date place) and shows how it went.
+func _do_romance(kind: String, arg: String) -> void:
+	if not _rom_offered():
+		return
+	var r: Dictionary = _rom()
+	var s: Dictionary = _rom_settings()
+	var rasa: int = int(r["rasa"])
+	var pages: Array = []
+	var face: String = "netral"
+	var roll: float = randf()
+	match kind:
+		"ngobrol":
+			var ok: bool = Romance.lands(rasa, roll)
+			if bool(r["pacar"]):
+				pages = _rom_lines("pacar>ngobrol")
+				face = "bahagia"
+			else:
+				pages = _rom_lines("ngobrol>hangat" if ok else ("ngobrol>biasa" if roll < 0.9 else "ngobrol>canggung"))
+				face = "senang" if ok else "netral"
+			r["rasa"] = Romance.after(rasa, "ngobrol", true, s) if ok or bool(r["pacar"]) else rasa
+			(r["last"] as Dictionary)["ngobrol"] = _rom_now()
+		"puji":
+			var ok2: bool = Romance.lands(rasa, roll)
+			pages = _rom_lines("puji>tersipu" if ok2 else ("puji>biasa" if rasa >= 20 else "puji>risih"))
+			face = "malu" if ok2 else ("senang" if rasa >= 20 else "ragu")
+			r["rasa"] = Romance.after(rasa, "puji", ok2 or rasa >= 20, s)
+			(r["last"] as Dictionary)["puji"] = _rom_now()
+		"kencan":
+			if not Romance.date_time(TimeManager.hour, s):
+				_rom_show(_rom_lines("kencan>jam"), "ragu")
+				return
+			if not bool(r["pacar"]) and (rasa < 20 or not Romance.lands(rasa, roll)):
+				(r["last"] as Dictionary)["kencan"] = _rom_now()
+				_rom_show(_rom_lines("kencan>tidak"), "ragu")
+				return
+			_nav_stack.append("romansa")
+			_current_node_id = "tempat"
+			var n: Dictionary = _node_tempat()
+			n["pages"] = _rom_lines("kencan>mau")
+			n["menu_only"] = false
+			n["expr"] = "malu"
+			_show_node(n)
+			return
+		"tempat":
+			var cost: int = int((s.get("costs", {}) as Dictionary).get(arg, 0))
+			if cost > 0 and not GameManager.pay({"koin": cost}):
+				return
+			pages = _rom_lines("tempat>" + arg)
+			face = "bahagia"
+			r["rasa"] = Romance.after(rasa, "kencan", true, s)
+			r["dates"] = int(r.get("dates", 0)) + 1
+			(r["last"] as Dictionary)["kencan"] = _rom_now()
+			TimeManager.hour = fposmod(TimeManager.hour + float(s["date_hours"]), 24.0)
+			GameManager.resources_changed.emit()
+		"nyatakan":
+			# a letter they left already says yes
+			var yes: bool = bool(r.get("letter", false)) or roll < Romance.confess_chance(rasa, s)
+			if yes:
+				r["pacar"] = true
+				pages = _rom_lines("nyatakan>diterima")
+				face = "malu"
+			else:
+				r["rasa"] = maxi(rasa - int(s["refuse_loss"]), 0)
+				pages = _rom_lines("nyatakan>ditolak")
+				face = "ragu"
+		"putus":
+			r["pacar"] = false
+			r["rasa"] = mini(rasa, 40)
+			r.erase("letter")
+			pages = _rom_lines("putus")
+			face = "berduka"
+	var gained: int = int(r["rasa"]) - rasa
+	if gained > 0:
+		_spawn_float("♥ +%d" % gained, Color("#fda4af"))
+	_rom_show(pages, face)
+
+## Shows [param pages] with face [param face], then the romance menu again.
+func _rom_show(pages: Array, face: String) -> void:
+	_nav_stack.clear()
+	_nav_stack.append("hub")
+	_current_node_id = "romansa"
+	var n: Dictionary = _node_romansa()
+	n["pages"] = pages
+	n["expr"] = face
+	n["menu_only"] = false
+	_show_node(n)

@@ -29,7 +29,8 @@ needed only when the new thing must *behave* differently or *look* new.
 
 `rulesets/dunia_purba/` is the base ruleset and holds every file. `rulesets/hutan_elf/` is an
 example mod: it inherits `dunia_purba` (`"base"` in its `ruleset.json`) and overrides only
-what differs. `autoload/Rulesets.gd` loads, merges and
+what differs. `rulesets/pelajar_kota/` is a scenario the same way: its `rules.json` adds
+`start` (era, age, role), `school`, `romcom` and `time` (`seconds_per_day`). `autoload/Rulesets.gd` loads, merges and
 validates them; every script reads content through it (`Rulesets.rules()`, `.races()`,
 `.social()`, `.speech()` ...).
 
@@ -43,6 +44,7 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 | A resource | `rules.json` `resources` (+ `gather`, `market.values`) | icon: `PixelArtFactory.gd` |
 | A recipe / tool | `rules.json` `recipes` | `survival_tech_system.gd` |
 | A village building rule | `rules.json` `village_growth` | `sim/world/village_growth.gd` (rules), `VillageDiplomacyManager.gd` (placing) |
+| A city rule (districts, eras of sidewalks/asphalt/rail, vehicles, hours) | `rules.json` `city` | `sim/world/city_plan.gd` (rules), `VillageDiplomacyManager.gd` (`_city_grow`, `_city_streets`), `CityTraffic.gd` (street life) |
 | Market prices | `rules.json` `market` | `GameManager.gd` (`market_*`), panel in `scenes/ui/hud.gd` |
 | A follower job (soldier, merchant ...) | `rules.json` `jobs`, `role_jobs` | effect: `GameManager.gd` (`job_*`); outfit: `PixelArtFactory.gd` (`_hm_kerja_*`) |
 | A job on the job board | `jobs.json` | `scenes/world/JobBoard.gd` |
@@ -94,8 +96,8 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 | `NPCPortraitGenerator.gd` | Portrait cache and wounds | Caching, wound stages, frame variants |
 | `PixelArtFactory.gd` | Code-drawn world sprites; each house lot's own look painted on a worker thread (`house_look`) | New sprite or icon (`_build_sprite`, `HD_SPRITES` / `HD_BUILDINGS`), clothes, hair, faces, terrain tiles, a house's look options (`_hmain` / `_hsecond` / `_hpick`, `HOUSE_LOOKS`) |
 | `Rulesets.gd` | Ruleset loading and validation | A new content file type (`FILES`, a getter, a `validate` hook) |
-| `TimeManager.gd` | Calendar | Calendar rules, date text, age maths |
-| `VillageDiplomacyManager.gd` | Other villages and towns | Where villages are, how they grow, what they trade, how they feel about the player |
+| `TimeManager.gd` | Calendar and the hour of the day (`hour`, a city day lasts `city.day_seconds`) | Calendar rules, date text, age maths |
+| `VillageDiplomacyManager.gd` | Other villages and towns | Where villages are, how they grow (a town rebuilds its old houses in its era's style, `_renew_house`), what they trade, how they feel about the player |
 | `WorldGraphicsFX.gd` | Global look | Lighting presets, post effects, shadow rules, light sources |
 | `display_setting.gd` | Window mode | Window and resolution options |
 | `survival_tech_system.gd` | Tools, crafting, research | Gear, crafting and research rules, gather requirements |
@@ -119,7 +121,11 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 | `TerrainEditArt.gd` | Art of ditches, mounds, fields, roads (dirt and stone), plank bridges, fences, crops, saplings | Art of a new ground mark or plant stage |
 | `CultureMap.gd` | Where each culture and faith lies on the map | Culture and faith placement |
 | `UniqueResources.gd` | Data table of copper, iron and gold | A new unique resource (`IDS` and `DATA`) |
-| `CityArt.gd` | Town-era buildings, statues, plaza, coin icon; town houses assembled per lot from `house_params` | A new town building: id in `IDS` / `FOOT` / `SHAPE`, a recipe function, a `match` arm in `build_image()`; a new house option in `house_params` |
+| `CityArt.gd` | Town-era buildings, statues, plaza, coin icon; town houses assembled per lot from `house_params`; the later eras' houses (Renaissance to Contemporary, `ERA_HOUSES`) from `_rumah_zaman` | A new town building: id in `IDS` / `FOOT` / `SHAPE`, a recipe function, a `match` arm in `build_image()`; a new house option in `house_params` |
+| `CityDistrictArt.gd` | The city's district buildings (shop, cafe, office, apartment, factory, warehouse, school, park, station) in three styles by era | A new district building or style |
+| `VehicleArt.gd` | Carriage, car and bus sprites in three views | A new vehicle kind or view |
+| `StudentLife.gd` | The student scenario: grows the home city at the start, classmates, the school day (present, skipped, pocket money), love letters, the line on screen | The school day (values in `rules.json` `start`, `school`) |
+| `CityTraffic.gd` | A city's street life round the player: vehicles on the left lane, walkers, lamps and windows lit by the hour; villagers' daily `routine_anchor` | New street life, how lights switch |
 | `Building.gd` | A building in the world: sprite, collision, x-ray, stairs/decks, [E] prompts (tent, market), its lot's house look (`lot_variant`) | Per-building visuals, collision, interaction prompts |
 | `ResourceNode.gd` | Trees, rocks, branches, pebbles, bushes, ore: HP, yield, fall/shatter | New gatherables, hit reactions, yields |
 | `Fauna.gd` | Wild animals: species table, AI, damage, meat | New species, animal AI |
@@ -168,6 +174,8 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 | `dialogue/realizer.gd` | Turns a reply into words from `speech.json` | Wording rules |
 | `dialogue/idiolect.gd` | Each person's own way of speaking | Speech habits |
 | `world/village_growth.gd` | How a village grows on its own, towns, civic buildings, the street grid (blocks, 5-tile roads with full crossroads, lots) | Growth rules (values in `rules.json` `village_growth`) |
+| `world/city_plan.gd` | A city from the Renaissance on: districts per block, eras of sidewalks, asphalt, rail and school, vehicles, shop and school hours, day and night, daily routine | City rules (values in `rules.json` `city`) |
+| `social/romance.gd` | Who may court whom (adults, or peers under 18 at most 2 years apart; never adult-minor), fondness, bands, confession chance | Romance rules (values in `rules.json` `romcom`; menu in `NPCDialogueUI.gd` `_node_romansa`) |
 | `world/terrain_edits.gd` | Rules of ditches, fields, mounds, roads | Ground work rules |
 | `world/fertility.gd` | Land fertility and how a village makes its living | Fertility rules |
 | `world/culture_forge.gd` | Generates a world's cultures from its seed | Culture generation |

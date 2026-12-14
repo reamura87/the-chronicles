@@ -33,6 +33,8 @@ const CULTURE_TYPE_NAMES: Dictionary = {"generic": "Umum", "naval": "Bahari", "l
 var _npc: Node = null
 ## Whether the card was last filled in the 'known' (talked-to or family) form, so it refills when that changes.
 var _known_shown: bool = false
+## The romance record shown on the card (its hash), so the card refills when it changes.
+var _rom_shown: int = 0
 ## Seconds left until the next nearest-villager search.
 var _timer: float = 0.0
 ## Portrait image.
@@ -109,9 +111,11 @@ func _process(delta: float) -> void:
 		return
 	# Known = the player has talked to them (GameManager.known_npcs) or they are the player's family.
 	var known: bool = GameManager.known_npcs.has(str(npc.get("npc_id"))) or _is_family(npc)
-	if npc != _npc or known != _known_shown:
+	var rom_h: int = (GameManager.romance.get(PlayerAffection.key_of(npc), {}) as Dictionary).hash()
+	if npc != _npc or known != _known_shown or rom_h != _rom_shown:
 		_npc = npc
 		_known_shown = known
+		_rom_shown = rom_h
 		_fill(npc, known)
 	_state.text = _state_line(npc)
 	_hint.text = str(npc.call("interact_hint")) if npc.has_method("interact_hint") else "[E] Bicara"
@@ -148,6 +152,10 @@ func _fill(npc: Node, known: bool) -> void:
 	for c in _details.get_children():
 		c.queue_free()
 	_add_row("Peran", str(npc.get("trait_name")).split(" • ")[0])
+	var rom: Dictionary = GameManager.romance.get(PlayerAffection.key_of(npc), {})
+	if not rom.is_empty():
+		var s: Dictionary = Romance.settings(Rulesets.rules().get("romcom", {}))
+		_add_row("Perasaan", "Pacarmu ♥" if bool(rom.get("pacar", false)) else "%s ♥ %d" % [Romance.band(int(rom.get("rasa", 0)), s), int(rom.get("rasa", 0))])
 	if not known:
 		var l := UIStyle.make_label("Ajak bicara untuk mengenal budaya, kepercayaan, dan keluarganya.", 11, UIStyle.MUTED)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -257,6 +265,8 @@ static func _home_def(key: String) -> String:
 ## drawn from their id.
 static func npc_age(npc: Node) -> int:
 	var info: Dictionary = npc.get("info") if npc.get("info") is Dictionary else {}
+	if info.has("age"):
+		return int(info["age"])   # a classmate (StudentLife.gd) has a set age
 	var age: int = GameManager.character_age(str(info.get("character_id", "")))
 	if age >= 0:
 		return age

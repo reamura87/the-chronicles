@@ -746,7 +746,8 @@ func gambar_pemain(arah: String, fase: int, sedang_aksi: bool, era_idx: int, tam
 ## Same as gambar_pemain but for a villager (no chief cape); the tool in the hand comes from
 ## tampilan["kerja"] through HM_KERJA_ALAT. Called by VillagerNPC.gd.
 func gambar_npc(arah: String, fase: int, sedang_aksi: bool, era_idx: int, tampilan: Dictionary) -> ImageTexture:
-	return _hm_buat(arah, fase, -1.0, sedang_aksi, era_idx, tampilan, _hm_is_female(tampilan), false, SKALA_DUNIA, Rect2i(0, 0, KW, KH), str(HM_KERJA_ALAT.get(str(tampilan.get("kerja", "")), "")))
+	var alat: String = str(HM_KERJA_ALAT.get(str(tampilan.get("kerja", "")), "")) if era_idx < 8 else ""
+	return _hm_buat(arah, fase, -1.0, sedang_aksi, era_idx, tampilan, _hm_is_female(tampilan), false, SKALA_DUNIA, Rect2i(0, 0, KW, KH), alat)
 
 ## What a worker carries, by job (tampilan["kerja"]): "<kind>:<material>" for _hm_gambar_item.
 const HM_KERJA_ALAT: Dictionary = {"prajurit": "spear:besi", "cendekiawan": "scroll", "pemahat": "mallet:kayu"}
@@ -1231,6 +1232,10 @@ func _hm_render(arah: String, pose: Dictionary, era_in: int, tampilan: Dictionar
 	c["kerja"] = str(tampilan.get("kerja", ""))
 	if c["kerja"] != "":
 		_hm_kerja_palet(c)
+	# Renaissance and later: clothes of their own (_hm_palet_zaman, _hm_pakaian_zaman)
+	c["zaman"] = era_in if era_in >= 7 else 0
+	if int(c["zaman"]) > 0:
+		_hm_palet_zaman(c, tampilan)
 
 	# Legs and arms solved with IK for this pose
 	var legs: Array = [
@@ -1257,7 +1262,7 @@ func _hm_render(arah: String, pose: Dictionary, era_in: int, tampilan: Dictionar
 	var far_idx: int = 1 if near_a else 0
 	var near_idx: int = 0 if near_a else 1
 	var back_facing: bool = pc < -0.2
-	var has_cape: bool = chief and era >= 2
+	var has_cape: bool = chief and era >= 2 and era_in < 8
 	var split_arms: bool = absf(ps) > 0.35
 
 	if has_cape and not back_facing:
@@ -1396,6 +1401,10 @@ func _hm_pakaian(img: Image, c: Dictionary) -> void:
 	var walk: float = c["walk"]
 	var sway: float = -ps * 1.0 * walk + pc * 0.6 * float(c["sa"]) * walk
 	var base_o: Dictionary = {"lean": lean, "sway": sway, "fold_amp": 0.10, "fold_freq": 2.6, "tex": 0.05, "ao": 0.10}
+	# Renaissance and later eras have clothes of their own
+	if int(c.get("zaman", 0)) > 0:
+		_hm_pakaian_zaman(img, c)
+		return
 
 	# Era 0: fur or pelt wrap (male skirt and shoulder sash, female strapped dress with bone necklace)
 	if era == 0:
@@ -1597,6 +1606,16 @@ func _hm_topi(img: Image, c: Dictionary) -> void:
 	var ps: float = c["ps"]
 	var pc: float = c["pc"]
 	var cap := Vector2(cxh - ps * 1.2, yh - 1.6)
+	# From the Industrial age on only a soldier or policeman wears a cap: a peaked cap
+	if int(c.get("zaman", 0)) >= 8:
+		if kerja == "prajurit":
+			var capm: Array[Color] = c["cloth"]
+			var clip_z: float = (yh - 1.6) if pc > -0.15 else 9999.0
+			_hm_ellipse(img, cap + Vector2(0.0, -2.2), 5.6, 3.4, capm, 0.0, 0.1, clip_z)
+			_hm_ellipse(img, cap + Vector2(0.0, -1.4), 5.7, 0.8, c["trim"])
+			if pc > 0.1:
+				_hm_ellipse(img, cap + Vector2(0.0, -0.2), 4.4, 1.0, _hm_mat(Color("#0e0e12"), Color("#1c1c22"), Color("#4a4a56")))
+		return
 	# One headwear per job
 	match kerja:
 		"prajurit":
@@ -1676,6 +1695,26 @@ func _hm_gambar_kaki(img: Image, lg: Dictionary, c: Dictionary) -> void:
 	var r_ca: float = lr[2]
 	var r_an: float = lr[3]
 	var mid: Vector2 = knee.lerp(ankle, 0.30)
+	# Renaissance and later: trousers or hose (or bare legs under a skirt) and shoes
+	var zaman: int = int(c.get("zaman", 0))
+	if zaman > 0:
+		var pm: Array[Color] = c["pants"] if c.has("pants") else skin
+		var add: float = 0.35 if c.has("pants") else 0.0
+		_hm_capsule(img, hip, knee, r_th + add, r_kn + add, pm, 0.12)
+		_hm_capsule(img, knee, mid, r_kn + add, r_ca + add, pm)
+		_hm_capsule(img, mid, ankle, r_ca + add, r_an + add + 0.1, pm)
+		var shoe: Array[Color] = c["shoe"]
+		if zaman == 7 and not female:
+			# short boots folded down at the top
+			var top7: Vector2 = ankle.lerp(knee, 0.3)
+			_hm_capsule(img, ankle, top7, r_an + 0.8, r_ca + 0.6, shoe)
+			_hm_ellipse(img, top7, r_ca + 0.8, 0.8, shoe)
+		_hm_capsule(img, heel, toe, 1.7, 1.3, shoe)
+		_hm_ellipse(img, ankle + Vector2(0.0, 0.5), r_an + add + 0.45, 0.9, shoe)
+		if zaman >= 11 and not c.has("gaya_baju") or (zaman >= 11 and str(c.get("gaya_baju", "")) in ["kaos", "hoodie"]):
+			# sneakers: a pale sole under a white upper
+			_hm_capsule(img, heel + Vector2(0.0, 0.9), toe + Vector2(0.0, 0.9), 0.55, 0.5, _hm_flat(Color("#b8b4aa")))
+		return
 	# Thigh, upper calf and lower calf
 	_hm_capsule(img, hip, knee, r_th, r_kn, skin, 0.12)
 	_hm_capsule(img, knee, mid, r_kn, r_ca, skin)
@@ -1704,7 +1743,7 @@ func _hm_gambar_lengan(img: Image, am: Dictionary, c: Dictionary) -> void:
 	var era: int = c["era"]
 	var female: bool = c["female"]
 	var skin: Array[Color] = c["skin"]
-	var cloth: Array[Color] = c["cloth"]
+	var cloth: Array[Color] = c.get("sleeve_mat", c["cloth"])
 	var trim: Array[Color] = c["trim"]
 	var sleeve: float = c["sleeve"]
 	var el: Vector2 = am["el"]
@@ -1749,10 +1788,369 @@ func _hm_gambar_lengan(img: Image, am: Dictionary, c: Dictionary) -> void:
 			end_dir = ha - el
 		if era >= 2:
 			_hm_ellipse(img, end_pt, end_r + 0.15, 0.6, trim, atan2(end_dir.y, end_dir.x) + PI * 0.5)
-	if era >= 2 and sleeve < 0.95:
+	if era >= 2 and sleeve < 0.95 and int(c.get("zaman", 0)) == 0:
 		var wp: Vector2 = el.lerp(ha, 0.88)
 		_hm_ellipse(img, wp, r2 * 0.85 + 0.4, 0.55, trim, atan2(fdir.y, fdir.x) + PI * 0.5)
 		
+# ==============================================================================
+# CLOTHES OF THE LATER ERAS (Renaissance 7 .. Contemporary 11)
+# ==============================================================================
+## Mid tones of the later-era clothes, picked per character by _hm_zaman_pick.
+const HM_ZAMAN_WARNA: Dictionary = {
+	"ren_top": ["#7a1f2b", "#1f4f3a", "#2b3f7a", "#6b4a1c", "#4a2a5c", "#8a5a1a"],
+	"ren_hose": ["#2a2a30", "#5c1a1a", "#1f2f4a", "#3a3020"],
+	"ind_vest": ["#3a3a3a", "#4a3a2a", "#2f3b4a", "#5a4a2a", "#3f2a2a"],
+	"ind_pants": ["#4a4038", "#3a3a40", "#5a4a36", "#2e3238"],
+	"ind_skirt": ["#3a2f4a", "#4a2a2a", "#2f3a4a", "#3f4a3a", "#5a4630"],
+	"imp_coat": ["#1a1f2e", "#2a1a1a", "#1f2a24", "#3a2a1a", "#22222a"],
+	"imp_dress": ["#6a1f3a", "#1f3a5a", "#2f5a4a", "#5a3a6a", "#a07a3a", "#7a2a1a"],
+	"mod_shirt": ["#dfe6ee", "#c8d8e8", "#e8dcc0", "#b8c8a8", "#e8c8c8"],
+	"mod_pants": ["#2f3440", "#4a4a4a", "#5a4a3a", "#3a4a5a", "#6a604c"],
+	"mod_dress": ["#c2410c", "#1d4ed8", "#be185d", "#15803d", "#7c3aed", "#0f766e"],
+	"kon_tee": ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f1f1ee", "#1f2937", "#fde047", "#64748b"],
+	"kon_pants": ["#2f4a7a", "#3a5a8a", "#1f1f24", "#b8a070", "#56606e"],
+	"kon_skirt": ["#1f2937", "#7c2d12", "#be185d", "#334155", "#a16207"]
+}
+
+## A [dark, mid, hi] material from one mid tone.
+func _hm_mat1(hex: String) -> Array[Color]:
+	var m := Color(hex)
+	return _hm_mat(_shade_color(m, -0.40), m, _shade_color(m, 0.22))
+
+## Picks one colour of list [param key] for this character; [param salt] keeps the picks of one
+## outfit apart so the top and the trousers do not always match.
+func _hm_zaman_pick(c: Dictionary, key: String, salt: int) -> Array[Color]:
+	var arr: Array = HM_ZAMAN_WARNA[key]
+	return _hm_mat1(str(arr[posmod(int(c["zv"]) * 7 + salt * 13 + salt * salt, arr.size())]))
+
+## Sets the clothes of the later eras on the context [param c] (c["zaman"] 7..11): "cloth" the
+## main garment, "cloth2" the second (bodice, shirt under a coat), "pants" (or none: legs bare or
+## under a long skirt), "skirt", "shoe", "trim", "sleeve" and "sleeve_mat", and "gaya_baju", the
+## cut drawn by _hm_pakaian_zaman. A job (c["kerja"]) wears its own: a police or army uniform for a
+## soldier, a suit for the mayor (chief), a school uniform for a student ("pelajar").
+func _hm_palet_zaman(c: Dictionary, tampilan: Dictionary) -> void:
+	var z: int = c["zaman"]
+	var female: bool = c["female"]
+	var v: int = absi(hash([int(tampilan.get("baju", 0)), int(tampilan.get("gaya", 0)), int(tampilan.get("rambut", 0)), int(tampilan.get("kulit", 0))]))
+	c["zv"] = v
+	var white: Array[Color] = _hm_mat1("#e9e4d6")
+	var black_shoe: Array[Color] = _hm_mat(Color("#141218"), Color("#2a2630"), Color("#4a4452"))
+	c["shoe"] = c["boot"]
+	c.erase("pants")
+	c.erase("skirt")
+	c.erase("sleeve_mat")
+	var kerja: String = c["kerja"]
+	match z:
+		7:
+			c["cloth"] = _hm_zaman_pick(c, "ren_top", 1)
+			c["trim"] = _hm_mat1("#d4a640")
+			c["cloth2"] = white if not female else _hm_zaman_pick(c, "ren_top", 4)
+			c["sleeve"] = 1.0
+			if female:
+				c["gaya_baju"] = "gaun_korset"
+			else:
+				c["gaya_baju"] = "doublet"
+				c["pants"] = _hm_zaman_pick(c, "ren_hose", 2)
+		8:
+			c["cloth2"] = white
+			c["trim"] = _hm_mat1("#8a7a5a")
+			c["shoe"] = black_shoe
+			if female:
+				c["gaya_baju"] = "blus_rok"
+				c["cloth"] = _hm_zaman_pick(c, "ind_skirt", 1)
+				c["sleeve"] = 1.0
+				c["sleeve_mat"] = white
+			else:
+				c["gaya_baju"] = "rompi"
+				c["cloth"] = _hm_zaman_pick(c, "ind_vest", 1)
+				c["pants"] = _hm_zaman_pick(c, "ind_pants", 2)
+				c["sleeve"] = 0.8
+				c["sleeve_mat"] = white
+		9:
+			c["shoe"] = black_shoe
+			if female:
+				c["gaya_baju"] = "gaun_panjang"
+				c["cloth"] = _hm_zaman_pick(c, "imp_dress", 1)
+				c["cloth2"] = _hm_mat1("#efe8d8")
+				c["trim"] = _hm_mat1("#e8dcc0")
+				c["sleeve"] = 1.0
+			else:
+				c["gaya_baju"] = "jas_panjang"
+				c["cloth"] = _hm_zaman_pick(c, "imp_coat", 1)
+				c["cloth2"] = white
+				c["pants"] = _hm_mat1(["#2a2a30", "#4a4a50", "#3a3428"][posmod(v, 3)])
+				c["trim"] = _hm_mat1("#c9a24a")
+				c["sleeve"] = 1.0
+		10:
+			c["shoe"] = black_shoe
+			if female:
+				c["gaya_baju"] = "gaun_lutut"
+				c["cloth"] = _hm_zaman_pick(c, "mod_dress", 1)
+				c["cloth2"] = c["cloth"]
+				c["trim"] = _hm_mat1("#f1ede2")
+				c["sleeve"] = 0.4
+			else:
+				c["gaya_baju"] = "kemeja"
+				c["cloth"] = _hm_zaman_pick(c, "mod_shirt", 1)
+				c["cloth2"] = c["cloth"]
+				c["pants"] = _hm_zaman_pick(c, "mod_pants", 2)
+				c["trim"] = _hm_mat1("#3a3a40")
+				c["sleeve"] = 1.0 if posmod(v, 3) != 0 else 0.4
+		_:
+			c["shoe"] = _hm_mat(Color("#9a968c"), Color("#e8e6e0"), Color("#ffffff"))
+			c["cloth"] = _hm_zaman_pick(c, "kon_tee", 1)
+			c["cloth2"] = c["cloth"]
+			c["trim"] = _hm_mat(c["cloth"][0], c["cloth"][0], c["cloth"][1])
+			var hoodie: bool = posmod(v, 4) == 0
+			c["gaya_baju"] = "hoodie" if hoodie else "kaos"
+			c["sleeve"] = 1.0 if hoodie else 0.35
+			if female and posmod(v / 4, 2) == 0:
+				c["skirt"] = _hm_zaman_pick(c, "kon_skirt", 2)
+			else:
+				c["pants"] = _hm_zaman_pick(c, "kon_pants", 2)
+	# jobs and the chief, from the Industrial age on
+	if z >= 8 and kerja == "prajurit":
+		c["gaya_baju"] = "seragam"
+		c["cloth"] = _hm_mat1("#2b3a5a" if z >= 10 else "#3a4a2a")
+		c["cloth2"] = c["cloth"]
+		c["pants"] = c["cloth"]
+		c.erase("skirt")
+		c["trim"] = _hm_mat1("#d8b84a")
+		c["sleeve"] = 1.0 if z < 11 else 0.45
+		c.erase("sleeve_mat")
+		c["shoe"] = black_shoe
+	elif z >= 10 and kerja == "pelajar":
+		c["gaya_baju"] = "seragam_sekolah"
+		c["cloth"] = _hm_mat1("#f2f2ee")
+		c["cloth2"] = c["cloth"]
+		c["trim"] = _hm_mat1("#6b7280")
+		c["sleeve"] = 0.4
+		c.erase("sleeve_mat")
+		c["shoe"] = black_shoe
+		if female:
+			c.erase("pants")
+			c["skirt"] = _hm_mat1("#6b7280")
+		else:
+			c.erase("skirt")
+			c["pants"] = _hm_mat1("#6b7280")
+	elif z >= 10 and bool(c["chief"]):
+		c["gaya_baju"] = "setelan"
+		c["cloth"] = _hm_mat1(["#1f2433", "#2a2a2e", "#33303a"][posmod(v, 3)])
+		c["cloth2"] = white
+		c["trim"] = _hm_mat1("#9b1c2c")
+		c["sleeve"] = 1.0
+		c.erase("sleeve_mat")
+		c["shoe"] = black_shoe
+		if female:
+			c.erase("pants")
+			c["skirt"] = c["cloth"]
+		else:
+			c.erase("skirt")
+			c["pants"] = c["cloth"]
+
+
+## Draws the clothes of the later eras (c["gaya_baju"], set by _hm_palet_zaman) over the bare
+## torso: trousers over the hips, then the top (shirt, waistcoat, doublet, coat, T-shirt or
+## hoodie) or the dress, a skirt, belts, buttons, collars and ties. Lit like the rest of the rig.
+func _hm_pakaian_zaman(img: Image, c: Dictionary) -> void:
+	var female: bool = c["female"]
+	var psi: float = c["psi"]
+	var pc: float = c["pc"]
+	var ps: float = c["ps"]
+	var cx: float = c["cx"]
+	var lean: float = c["lean"]
+	var bob: float = c["bob"]
+	var gait: float = c["gait"]
+	var body: Array = c["body"]
+	var skin: Array[Color] = c["skin"]
+	var cloth: Array[Color] = c["cloth"]
+	var cloth2: Array[Color] = c["cloth2"]
+	var trim: Array[Color] = c["trim"]
+	var walk: float = c["walk"]
+	var sway: float = -ps * 1.0 * walk + pc * 0.6 * float(c["sa"]) * walk
+	var base_o: Dictionary = {"lean": lean, "sway": sway, "fold_amp": 0.08, "fold_freq": 2.6, "tex": 0.04, "ao": 0.12}
+	var gaya_b: String = c["gaya_baju"]
+	var nx0: float = cx + lean * 0.35
+	# the body's own rows a little padded: a top that ends at or above the hips
+	var fit: Array = _hm_keys_rok(body, bob, 37.0, 0.0, 0.0, 0.45, gait)
+	var top_o: Dictionary = _hm_merge(base_o, {"clip0": 18.9 + bob})
+	# trousers over the hips (the legs carry them on)
+	if c.has("pants"):
+		_hm_lathe(img, fit, cx, psi, c["pants"], _hm_merge(base_o, {"clip0": 29.6 + bob, "fold_amp": 0.03}))
+	match gaya_b:
+		"doublet":
+			# a fitted jacket with a short flared skirt (peplum), slashed to show the shirt
+			var keys_d: Array = _hm_keys_rok(body, bob, 38.6, 1.4, 1.0, 0.5, gait)
+			_hm_lathe(img, keys_d, cx, psi, cloth, top_o)
+			_hm_lathe(img, keys_d, cx, psi, trim, _hm_merge(base_o, {"clip0": 30.0 + bob, "clip1": 31.2 + bob, "w_add": 0.12, "fold_amp": 0.0}))
+			if pc > 0.25:
+				for i in range(-2, 3):
+					var a: Vector2 = _hm_proj(float(i) * 1.6, 22.4 + bob, 3.4 - absf(float(i)) * 0.3, cx + lean * 0.6, pc, ps)
+					_hm_capsule(img, a, a + Vector2(0.0, 5.4), 0.3, 0.3, cloth2)
+				for k in range(4):
+					_hm_ellipse(img, Vector2(nx0, 21.6 + float(k) * 2.2 + bob), 0.45, 0.45, trim)
+			_hm_kerah(img, c, cloth2, true)
+		"gaun_korset", "gaun_panjang":
+			# a long gown: the skirt full to the ground, a bodice of the second tone (Renaissance)
+			# or one colour with a high collar and a bustle behind (Imperial)
+			var bustle: float = 1.6 if gaya_b == "gaun_panjang" else 0.0
+			var keys_g: Array = _hm_keys_rok(body, bob, 55.4, 5.2, 3.6 + bustle, 0.55, gait)
+			_hm_lathe(img, keys_g, cx, psi, cloth, _hm_merge(top_o, {"hem_wave": 0.6, "hem_ph": ps * 2.0}))
+			if gaya_b == "gaun_korset":
+				_hm_lathe(img, keys_g, cx, psi, cloth2, _hm_merge(base_o, {"clip0": 18.9 + bob, "clip1": 30.6 + bob, "fold_amp": 0.03}))
+				_hm_lathe(img, keys_g, cx, psi, trim, _hm_merge(base_o, {"clip0": 30.0 + bob, "clip1": 31.0 + bob, "w_add": 0.1, "fold_amp": 0.0}))
+				_hm_lathe(img, keys_g, cx, psi, trim, _hm_merge(base_o, {"clip0": 53.4 + bob, "w_add": 0.1, "fold_amp": 0.02}))
+				if pc > -0.1:
+					# square neckline with the chemise edge showing
+					_hm_ellipse(img, Vector2(nx0, 20.4 + bob), 3.0, 1.6, _hm_mat1("#efe8d8"))
+					_hm_ellipse(img, Vector2(nx0, 20.2 + bob), 2.6, 1.3, skin)
+			else:
+				_hm_lathe(img, keys_g, cx, psi, trim, _hm_merge(base_o, {"clip0": 29.8 + bob, "clip1": 30.8 + bob, "w_add": 0.1, "fold_amp": 0.0}))
+				for k in range(3):
+					_hm_lathe(img, keys_g, cx, psi, _hm_flat(cloth[0]), _hm_merge(base_o, {"clip0": 42.0 + float(k) * 4.4 + bob, "clip1": 42.5 + float(k) * 4.4 + bob, "w_add": 0.12, "fold_amp": 0.0}))
+				if pc > -0.1:
+					_hm_ellipse(img, Vector2(nx0, 19.0 + bob), 2.6, 1.6, cloth)
+					_hm_ellipse(img, Vector2(nx0, 18.4 + bob), 2.2, 0.7, trim)
+		"blus_rok":
+			# a blouse with a long skirt and an apron over it
+			_hm_lathe(img, fit, cx, psi, cloth2, _hm_merge(top_o, {"clip1": 31.0 + bob}))
+			var keys_r: Array = _hm_keys_rok(body, bob, 55.0, 4.4, 3.2, 0.55, gait)
+			_hm_lathe(img, keys_r, cx, psi, cloth, _hm_merge(base_o, {"clip0": 29.8 + bob, "hem_wave": 0.6, "hem_ph": ps * 2.0}))
+			if pc > 0.1:
+				var ap: Array[Color] = _hm_mat1("#d8d0bc")
+				var a0: Vector2 = _hm_proj(0.0, 31.0 + bob, 3.6, cx + lean * 0.4, pc, ps)
+				var a1: Vector2 = _hm_proj(0.0, 47.0 + bob, 4.6, cx + sway * 0.5, pc, ps)
+				_hm_capsule(img, a0, a1, 2.6, 3.6, ap)
+			_hm_lathe(img, keys_r, cx, psi, trim, _hm_merge(base_o, {"clip0": 29.6 + bob, "clip1": 30.8 + bob, "w_add": 0.14, "fold_amp": 0.0}))
+			_hm_kerah(img, c, cloth2, false)
+		"rompi":
+			# shirt with the sleeves rolled, a waistcoat buttoned over it, a belt
+			_hm_lathe(img, fit, cx, psi, cloth2, _hm_merge(top_o, {"clip1": 31.6 + bob}))
+			_hm_lathe(img, fit, cx, psi, cloth, _hm_merge(base_o, {"clip0": 20.6 + bob, "clip1": 31.8 + bob, "w_add": 0.12}))
+			if pc > 0.25:
+				_hm_capsule(img, Vector2(nx0, 21.0 + bob), Vector2(nx0, 31.0 + bob), 0.6, 0.6, cloth2)
+				for k in range(4):
+					_hm_ellipse(img, Vector2(nx0 + 0.9, 23.0 + float(k) * 2.2 + bob), 0.4, 0.4, trim)
+			_hm_lathe(img, fit, cx, psi, c["leather"], _hm_merge(base_o, {"clip0": 31.6 + bob, "clip1": 32.6 + bob, "w_add": 0.15, "fold_amp": 0.0}))
+			_hm_kerah(img, c, cloth2, true)
+		"jas_panjang":
+			# a frock coat to the knees, open over the shirt and waistcoat
+			var keys_j: Array = _hm_keys_rok(body, bob, 46.2, 1.8, 1.4, 0.55, gait)
+			_hm_lathe(img, keys_j, cx, psi, cloth, top_o)
+			if pc > 0.25:
+				var o0: Vector2 = Vector2(nx0, 31.0 + bob)
+				_hm_capsule(img, o0, Vector2(cx + sway * 0.5 + lean * 0.2, 46.0 + bob), 0.5, 1.6, _hm_flat(cloth[0]))
+				_hm_ellipse(img, Vector2(nx0, 23.6 + bob), 1.6, 3.6, cloth2)
+				_hm_ellipse(img, Vector2(nx0, 27.0 + bob), 1.4, 2.2, trim)
+			_hm_kerah(img, c, cloth2, true)
+			if bool(c["chief"]):
+				_hm_lathe(img, keys_j, cx, psi, _hm_mat1("#9b1c2c"), _hm_merge(base_o, {"clip0": 28.4 + bob, "clip1": 30.6 + bob, "w_add": 0.2, "fold_amp": 0.0}))
+		"gaun_lutut":
+			# a dress to the knee with a narrow belt
+			var keys_l: Array = _hm_keys_rok(body, bob, 45.0, 3.0, 2.2, 0.5, gait)
+			_hm_lathe(img, keys_l, cx, psi, cloth, _hm_merge(top_o, {"hem_wave": 0.5, "hem_ph": ps * 2.0}))
+			_hm_lathe(img, keys_l, cx, psi, trim, _hm_merge(base_o, {"clip0": 29.8 + bob, "clip1": 30.8 + bob, "w_add": 0.12, "fold_amp": 0.0}))
+			if pc > -0.1:
+				_hm_ellipse(img, Vector2(nx0, 20.2 + bob), 2.4, 1.7, skin)
+		"kemeja", "seragam_sekolah", "seragam":
+			# a shirt tucked into trousers or a skirt, collar and buttons; a uniform adds pockets
+			# and shoulder boards; the school uniform a grey tie
+			var tuck: float = 31.8
+			_hm_lathe(img, fit, cx, psi, cloth, _hm_merge(top_o, {"clip1": tuck + bob}))
+			if c.has("skirt"):
+				_hm_rok_pendek(img, c, 44.0)
+			_hm_lathe(img, fit, cx, psi, c["leather"] if gaya_b != "seragam" else _hm_mat1("#1a1a1e"), _hm_merge(base_o, {"clip0": tuck - 0.4 + bob, "clip1": tuck + 0.7 + bob, "w_add": 0.15, "fold_amp": 0.0}))
+			if pc > 0.25:
+				_hm_capsule(img, Vector2(nx0, 21.4 + bob), Vector2(nx0, tuck - 0.6 + bob), 0.25, 0.25, _hm_flat(cloth[0]))
+				for k in range(3):
+					_hm_ellipse(img, Vector2(nx0 + 0.6, 23.4 + float(k) * 2.6 + bob), 0.35, 0.35, _hm_flat(cloth[0]))
+				if gaya_b == "seragam":
+					for sd in [-1.0, 1.0]:
+						_hm_ellipse(img, Vector2(nx0 + sd * 2.6, 24.6 + bob), 1.3, 1.0, _hm_flat(cloth[0]))
+					_hm_ellipse(img, Vector2(nx0 - 2.6, 23.2 + bob), 0.6, 0.6, trim)
+				elif gaya_b == "seragam_sekolah":
+					_hm_capsule(img, Vector2(nx0, 21.0 + bob), Vector2(nx0 + 0.2, 27.6 + bob), 0.55, 0.85, trim)
+					_hm_ellipse(img, Vector2(nx0 - 2.8, 24.4 + bob), 0.9, 0.5, _hm_mat1("#c8a040"))
+			if gaya_b == "seragam":
+				for sd in [-1.0, 1.0]:
+					var bp: Vector2 = _hm_proj(sd * float(c["sh_hw"]) * 0.8, 20.8 + bob, 0.0, cx + lean, pc, ps)
+					_hm_ellipse(img, bp, 1.8, 0.8, trim)
+			_hm_kerah(img, c, cloth, true)
+		"setelan":
+			# a suit: jacket to the hips over a white shirt and a tie
+			if c.has("skirt"):
+				_hm_rok_pendek(img, c, 45.0)
+			var keys_s: Array = _hm_keys_rok(body, bob, 38.2, 0.6, 0.5, 0.55, gait)
+			_hm_lathe(img, keys_s, cx, psi, cloth, top_o)
+			if pc > 0.25:
+				_hm_tri(img, Vector2(nx0 - 2.0, 19.6 + bob), Vector2(nx0 + 2.0, 19.6 + bob), Vector2(nx0, 27.6 + bob), cloth2)
+				_hm_capsule(img, Vector2(nx0, 20.6 + bob), Vector2(nx0, 27.0 + bob), 0.45, 0.75, trim)
+				_hm_ellipse(img, Vector2(nx0 + 0.8, 29.4 + bob), 0.4, 0.4, _hm_flat(cloth[2]))
+				_hm_ellipse(img, Vector2(nx0 + 0.8, 32.0 + bob), 0.4, 0.4, _hm_flat(cloth[2]))
+			_hm_kerah(img, c, cloth2, true)
+		"kaos", "hoodie":
+			# a T-shirt (crew neck) or a hoodie (hood behind the neck, drawstrings, pocket)
+			var hem_t: float = 34.6 if gaya_b == "kaos" else 35.6
+			_hm_lathe(img, fit, cx, psi, cloth, _hm_merge(top_o, {"clip1": hem_t + bob}))
+			_hm_lathe(img, fit, cx, psi, _hm_flat(cloth[0]), _hm_merge(base_o, {"clip0": hem_t - 0.8 + bob, "clip1": hem_t + bob, "w_add": 0.05, "fold_amp": 0.0}))
+			if c.has("skirt"):
+				_hm_rok_pendek(img, c, 42.0, hem_t)
+			if pc > -0.1:
+				if gaya_b == "hoodie":
+					_hm_ellipse(img, Vector2(nx0, 19.6 + bob), 3.6, 1.8, _hm_flat(cloth[0]))
+					_hm_ellipse(img, Vector2(nx0, 20.0 + bob), 2.2, 1.3, skin)
+					if pc > 0.3:
+						for sd in [-1.0, 1.0]:
+							_hm_capsule(img, Vector2(nx0 + sd * 1.2, 21.0 + bob), Vector2(nx0 + sd * 1.3, 25.0 + bob), 0.2, 0.2, _hm_flat(Color("#f1f1ee")))
+						_hm_ellipse(img, Vector2(nx0, 31.6 + bob), 3.4, 1.4, _hm_flat(cloth[0]))
+				else:
+					_hm_ellipse(img, Vector2(nx0, 20.0 + bob), 2.6, 1.7, _hm_flat(cloth[0]))
+					_hm_ellipse(img, Vector2(nx0, 20.0 + bob), 2.1, 1.3, skin)
+					# a print on the chest
+					if pc > 0.4 and posmod(int(c["zv"]), 3) == 1:
+						_hm_ellipse(img, Vector2(nx0 + 0.2, 25.2 + bob), 1.6, 1.3, _hm_flat(cloth[2].lightened(0.25)))
+			elif gaya_b == "hoodie":
+				_hm_ellipse(img, Vector2(cx + lean * 0.35, 19.6 + bob), 4.0, 2.8, cloth, 0.0, 0.1)
+
+
+## A skirt from the waist to [param hem] in c["skirt"], over the top's hem when [param top_hem] is given.
+func _hm_rok_pendek(img: Image, c: Dictionary, hem: float, top_hem: float = 30.0) -> void:
+	var bob: float = c["bob"]
+	var keys: Array = _hm_keys_rok(c["body"], bob, hem, 2.6, 2.0, 0.5, c["gait"])
+	var o: Dictionary = {"lean": c["lean"], "clip0": minf(top_hem, 31.0) - 0.6 + bob, "fold_amp": 0.14, "fold_freq": 5.0, "tex": 0.03, "ao": 0.12, "hem_wave": 0.3, "hem_ph": float(c["ps"]) * 2.0}
+	_hm_lathe(img, keys, c["cx"], c["psi"], c["skirt"], o)
+
+
+## A shirt collar ([param mat]) round the neck: two points when [param pointed], else a round edge.
+func _hm_kerah(img: Image, c: Dictionary, mat: Array[Color], pointed: bool) -> void:
+	var pc: float = c["pc"]
+	if pc <= -0.1:
+		return
+	var bob: float = c["bob"]
+	var nx0: float = float(c["cx"]) + float(c["lean"]) * 0.35
+	_hm_ellipse(img, Vector2(nx0, 20.0 + bob), 2.3, 1.4, c["skin"])
+	if pointed and pc > 0.2:
+		for sd in [-1.0, 1.0]:
+			_hm_tri(img, Vector2(nx0 + sd * 0.4, 19.0 + bob), Vector2(nx0 + sd * 3.0, 19.4 + bob), Vector2(nx0 + sd * 1.0, 21.8 + bob), mat)
+	else:
+		_hm_ellipse(img, Vector2(nx0, 19.3 + bob), 2.8, 0.7, mat)
+
+
+## A filled triangle in material [param mat] (lit flat with its mid tone, a dark lower edge).
+func _hm_tri(img: Image, a: Vector2, b: Vector2, d: Vector2, mat: Array[Color]) -> void:
+	var lo := Vector2(minf(a.x, minf(b.x, d.x)), minf(a.y, minf(b.y, d.y)))
+	var hi := Vector2(maxf(a.x, maxf(b.x, d.x)), maxf(a.y, maxf(b.y, d.y)))
+	var s: float = float(_ss * _sk)
+	var poly := PackedVector2Array([(a - Vector2(_ox, _oy)) * s, (b - Vector2(_ox, _oy)) * s, (d - Vector2(_ox, _oy)) * s])
+	for py in range(int((lo.y - _oy) * s), int((hi.y - _oy) * s) + 1):
+		for px in range(int((lo.x - _ox) * s), int((hi.x - _ox) * s) + 1):
+			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
+				continue
+			if Geometry2D.is_point_in_polygon(Vector2(px, py), poly):
+				var t: float = (float(py) / s + _oy - lo.y) / maxf(hi.y - lo.y, 0.1)
+				img.set_pixel(px, py, mat[1] if t < 0.7 else mat[0])
+
+
 # ==============================================================================
 # PALETTE, FACE, FACE GROUPS AND HAIR OF THE HUMANOID RENDERER
 #
@@ -1785,6 +2183,20 @@ func get_appearance_colors(tampilan: Dictionary, era_idx: int, chief: bool = fal
 	}
 	if pal.has("armor"):
 		out["armor"] = pal["armor"]
+	if era_idx >= 7:
+		# the later eras' clothes, as the sprite wears them
+		pal["female"] = _hm_is_female(tampilan)
+		pal["chief"] = chief
+		pal["zaman"] = era_idx
+		_hm_palet_zaman(pal, tampilan)
+		out["cloth"] = pal["cloth"]
+		out["cloth2"] = pal["cloth2"]
+		out["trim"] = pal["trim"]
+		out["gaya_baju"] = pal["gaya_baju"]
+		out["zv"] = pal["zv"]
+		for k in ["pants", "skirt", "sleeve_mat"]:
+			if pal.has(k):
+				out[k] = pal[k]
 	return out
 
 ## Builds the full color set (skin, hair, cloth, trim, each as dark/mid/hi materials) for an
@@ -5580,6 +5992,11 @@ func get_building_plan(id: String) -> Dictionary:
 const HOUSE_LOOKS: Dictionary = {
 	"rumah_panggung": 6, "rumah_joglo": 6, "rumah_batu": 6,
 	"rumah_kota": CityArt.HOUSE_VARIANTS, "rumah_tingkat": CityArt.HOUSE_VARIANTS,
+	"rumah_renaisans": CityArt.HOUSE_VARIANTS, "rumah_industri": CityArt.HOUSE_VARIANTS, "rumah_imperial": CityArt.HOUSE_VARIANTS,
+	"rumah_modern": CityArt.HOUSE_VARIANTS, "rumah_kontemporer": CityArt.HOUSE_VARIANTS,
+	"toko": CityArt.HOUSE_VARIANTS, "kafe": CityArt.HOUSE_VARIANTS, "kantor": CityArt.HOUSE_VARIANTS,
+	"apartemen": CityArt.HOUSE_VARIANTS, "pabrik": CityArt.HOUSE_VARIANTS, "gudang": CityArt.HOUSE_VARIANTS,
+	"sekolah": CityArt.HOUSE_VARIANTS, "taman": CityArt.HOUSE_VARIANTS, "stasiun": CityArt.HOUSE_VARIANTS,
 }
 ## Look being painted: -1 is the base look. Set only on a private painter (see house_look).
 var _hv: int = -1
@@ -5618,9 +6035,13 @@ func house_look(id: String, variant: int, on_ready: Callable) -> Array:
 ## drawing state (_s, the cache) is never shared between threads; town houses come from
 ## CityArt's pure recipes.
 func _paint_house_look(id: String, look: int, key: String, painter: Node) -> void:
-	var pair: Array = [null, null]
+	var pair: Array = [null, null, null]
 	if painter == null:
-		pair[0] = CityArt.texture_of(CityArt.build_image(id, look))
+		var body: Image = CityArt.build_image(id, look)
+		pair[0] = CityArt.texture_of(body)
+		# from the Renaissance town houses on: their windows' night lights
+		if CityArt.ERA_HOUSES.has(id) or id in CityPlan.DISTRICT_IDS:
+			pair[2] = CityArt.texture_of(CityArt.night_lights(body))
 	else:
 		pair[0] = painter._draw_hd(func() -> ImageTexture: return painter._build_sprite(id))
 		if BUILDING_PLAN.has(id):

@@ -196,7 +196,7 @@ void fragment() {
 enum LightingPreset { DAYLIGHT, GOLDEN_HOUR, NIGHT_TORCH, AUTO_CYCLE }
 
 ## Active LightingPreset (int index).
-var current_preset: int = LightingPreset.DAYLIGHT
+var current_preset: int = LightingPreset.AUTO_CYCLE
 ## CanvasLayer (layer 5) holding the post-process rectangle; hidden outside the world.
 var _post_layer: CanvasLayer
 ## Full-screen ColorRect that carries the post-process material.
@@ -327,6 +327,10 @@ func _ensure_world_ambient_modulate() -> void:
 		_canvas_modulate.color = Color.WHITE
 		world_root.add_child(_canvas_modulate)
 
+## How light the day is at TimeManager's hour: 1 full day .. 0 full night (CityPlan.darkness).
+func _day_light() -> float:
+	return 1.0 - CityPlan.darkness(TimeManager.hour, CityPlan.current())
+
 ## Applies the active preset: world tint (CanvasModulate), post-shader tint and shadow opacity.
 func _update_lighting_atmosphere() -> void:
 	var mod_col := Color(0.99, 0.98, 0.96, 1.0)
@@ -347,7 +351,7 @@ func _update_lighting_atmosphere() -> void:
 			tint_vec = Vector3(0.86, 0.91, 1.06)
 			shadow_alpha = 0.22
 		LightingPreset.AUTO_CYCLE:
-			var cycle: float = (sin(_time_accum * 0.03) + 1.0) * 0.5
+			var cycle: float = _day_light()
 			mod_col = Color(0.46, 0.51, 0.70, 1.0).lerp(Color(0.99, 0.98, 0.96, 1.0), cycle)
 			tint_vec = Vector3(0.87, 0.92, 1.06).lerp(Vector3(1.0, 0.99, 0.97), cycle)
 			shadow_alpha = lerpf(0.22, 0.38, cycle)
@@ -361,7 +365,7 @@ func _update_lighting_atmosphere() -> void:
 
 ## Flickers the campfire/workshop lights (brighter and bigger at night) and drops freed ones from the list.
 func _animate_point_lights() -> void:
-	var is_night: bool = (current_preset == LightingPreset.NIGHT_TORCH)
+	var is_night: bool = current_preset == LightingPreset.NIGHT_TORCH or (current_preset == LightingPreset.AUTO_CYCLE and _day_light() < 0.5)
 	var alive_lights: Array = []
 	for i in range(_active_lights.size()):
 		var raw_light = _active_lights[i]
@@ -749,7 +753,7 @@ func _update_single_shadow(entity: Node2D, main_sp: Sprite2D, sh_sp: Sprite2D, p
 		sun_skew = 0.68
 		sun_squash = 0.48
 	elif current_preset == LightingPreset.AUTO_CYCLE:
-		var cycle: float = (sin(_time_accum * 0.03) + 1.0) * 0.5
+		var cycle: float = _day_light()
 		sun_skew = lerpf(0.65, 0.38, cycle)
 		sun_squash = lerpf(0.48, 0.40, cycle)
 

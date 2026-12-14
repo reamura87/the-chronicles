@@ -22,7 +22,7 @@ extends RefCounted
 ## Texels per world pixel.
 const ART: int = 2
 ## Bump when the art changes.
-const VERSION: int = 1
+const VERSION: int = 2
 ## World pixels between a building's ground line and the bottom of its texture.
 const GROUND_PAD: int = 8
 ## 4x4 Bayer matrix (0..15) for ordered dithering between tones.
@@ -79,6 +79,20 @@ const FOOT: Dictionary = {
 	"barak": Rect2(-108, -62, 216, 66),
 	"universitas": Rect2(-140, -96, 280, 100),
 	"rumah_tingkat": Rect2(-112, -150, 224, 154),
+	"rumah_renaisans": Rect2(-112, -150, 224, 154),
+	"rumah_industri": Rect2(-112, -150, 224, 154),
+	"rumah_imperial": Rect2(-112, -150, 224, 154),
+	"rumah_modern": Rect2(-112, -150, 224, 154),
+	"rumah_kontemporer": Rect2(-112, -150, 224, 154),
+	"toko": Rect2(-112, -150, 224, 154),
+	"kafe": Rect2(-112, -150, 224, 154),
+	"kantor": Rect2(-112, -150, 224, 154),
+	"apartemen": Rect2(-112, -150, 224, 154),
+	"pabrik": Rect2(-112, -150, 224, 154),
+	"gudang": Rect2(-112, -150, 224, 154),
+	"sekolah": Rect2(-112, -150, 224, 154),
+	"taman": Rect2(-112, -150, 224, 154),
+	"stasiun": Rect2(-112, -150, 224, 154),
 }
 ## Collision box (world px) of each building, centred a little above the anchor.
 const SHAPE: Dictionary = {
@@ -89,13 +103,34 @@ const SHAPE: Dictionary = {
 	"barak": Vector2(204, 40),
 	"universitas": Vector2(264, 58),
 	"rumah_tingkat": Vector2(196, 110),
+	"rumah_renaisans": Vector2(196, 110),
+	"rumah_industri": Vector2(196, 110),
+	"rumah_imperial": Vector2(196, 110),
+	"rumah_modern": Vector2(196, 110),
+	"rumah_kontemporer": Vector2(196, 110),
+	"toko": Vector2(196, 110),
+	"kafe": Vector2(196, 110),
+	"kantor": Vector2(196, 110),
+	"apartemen": Vector2(196, 110),
+	"pabrik": Vector2(200, 110),
+	"gudang": Vector2(196, 110),
+	"sekolah": Vector2(200, 110),
+	"taman": Vector2(8, 8),
+	"stasiun": Vector2(200, 110),
 }
 ## Ids painted here.
-const IDS: Array[String] = ["pasar", "patung", "akademi", "rumah_kota", "barak", "universitas", "rumah_tingkat"]
+const IDS: Array[String] = ["pasar", "patung", "akademi", "rumah_kota", "barak", "universitas", "rumah_tingkat",
+	"rumah_renaisans", "rumah_industri", "rumah_imperial", "rumah_modern", "rumah_kontemporer",
+	"toko", "kafe", "kantor", "apartemen", "pabrik", "gudang", "sekolah", "taman", "stasiun"]
 ## Statue variants: pose (0 orator, 1 warrior, 2 bearer) x material (marble, bronze).
 const STATUE_VARIANTS: int = 6
 ## Town houses whose look is assembled per lot from [method house_params].
-const HOUSE_IDS: Array[String] = ["rumah_kota", "rumah_tingkat"]
+const HOUSE_IDS: Array[String] = ["rumah_kota", "rumah_tingkat", "rumah_renaisans", "rumah_industri", "rumah_imperial",
+	"rumah_modern", "rumah_kontemporer", "toko", "kafe", "kantor", "apartemen", "pabrik", "gudang", "sekolah", "taman", "stasiun"]
+## The deep town houses of the later eras and the era each belongs to (drawn by [method _rumah_zaman]).
+const ERA_HOUSES: Dictionary = {
+	"rumah_renaisans": 7, "rumah_industri": 8, "rumah_imperial": 9, "rumah_modern": 10, "rumah_kontemporer": 11,
+}
 ## Distinct looks per town house id; a lot's variant wraps round this many.
 const HOUSE_VARIANTS: int = 12
 ## Ochre plaster.
@@ -112,6 +147,14 @@ const SLATE: Array[Color] = [Color("#141827"), Color("#252b3d"), Color("#3a4257"
 const THATCH: Array[Color] = [Color("#3a2a1a"), Color("#5e4526"), Color("#86662f"), Color("#a98a3f"), Color("#c9ac55"), Color("#e6cf7c")]
 ## Dark oak beams.
 const WOOD_DARK: Array[Color] = [Color("#140c14"), Color("#2a1a1c"), Color("#432a26"), Color("#5f3d30"), Color("#80573f"), Color("#a3784f")]
+## Material ramp: red brick.
+const BRICK: Array[Color] = [Color("#2a1220"), Color("#4e1c24"), Color("#7a2e2c"), Color("#a3473a"), Color("#c76a4c"), Color("#e39a72")]
+## Material ramp: a flat roof's gravel and zinc.
+const ROOF_FLAT: Array[Color] = [Color("#262633"), Color("#3c3d4c"), Color("#5a5b68"), Color("#7d7c84"), Color("#a3a0a2"), Color("#cbc6bf")]
+## Material ramp: cedar cladding.
+const CEDAR: Array[Color] = [Color("#2e1612"), Color("#542a1c"), Color("#7e4426"), Color("#a86434"), Color("#cc8a4c"), Color("#e8b678")]
+## Material ramp: solar cells.
+const SOLAR: Array[Color] = [Color("#0a0f2a"), Color("#142050"), Color("#1f3478"), Color("#35569e"), Color("#6f93cc")]
 
 ## Built textures by key (version, id, variant); filled on first request.
 static var _cache: Dictionary = {}
@@ -148,7 +191,58 @@ static func build_image(id: String, variant: int) -> Image:
 		"barak": return _barak()
 		"universitas": return _universitas()
 		"rumah_tingkat": return _rumah_tingkat(posmod(variant, HOUSE_VARIANTS))
+	if ERA_HOUSES.has(id):
+		return _rumah_zaman(id, posmod(variant, HOUSE_VARIANTS))
+	if id in CityPlan.DISTRICT_IDS:
+		return CityDistrictArt.build(id, posmod(variant, HOUSE_VARIANTS))
 	return _canvas(8, 8)
+
+
+## The night lights of a building image [param img] (from [method build_image]): its window
+## glass glowing warm where a lamp is on inside (most windows, picked per pane by a hash),
+## everything else clear. Shown over the building after dark (Building.gd).
+static func night_lights(img: Image) -> Image:
+	var lit := Image.create_empty(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	# a pixel is window glass when it is nearer a GLASS tone than any tone of the other cool
+	# materials (the light passes tint every colour a little, so exact matches are rare)
+	var others: Array = [IRON, GRANITE, SLATE, TEAL, CLOTH_BLUE, ROOF_FLAT]
+	var seen: Dictionary = {}
+	for y in img.get_height():
+		for x in img.get_width():
+			var c: Color = img.get_pixel(x, y)
+			if c.a < 0.9:
+				continue
+			var key: int = c.to_rgba32()
+			if not seen.has(key):
+				var best: float = 9.0
+				var gi: int = -1
+				for i in GLASS.size():
+					var d: float = _cdist(c, GLASS[i])
+					if d < best:
+						best = d
+						gi = i
+				var other: float = 9.0
+				for ramp in others:
+					for o in ramp:
+						other = minf(other, _cdist(c, o))
+				seen[key] = gi if best < 0.02 and best < other else -1
+			var g: int = int(seen[key])
+			var cell: int = (x / 36) * 73 + (y / 50) * 151
+			if g < 0 or _hash(cell) > 0.72:
+				continue
+			# rooms differ: warm lamps or cool tube light, brighter or dimmer, the glass's
+			# own shading kept faintly
+			var tone: Color = GLOW[clampi(2 + g / 2, 2, GLOW.size() - 1)]
+			if _hash(cell + 7) < 0.3:
+				tone = Color("#dfe9ee").lerp(Color("#aebfd0"), 0.5 - float(g) * 0.12)
+			tone.a = 0.62 + 0.3 * _hash(cell + 13)
+			lit.set_pixel(x, y, tone)
+	return lit
+
+
+## Squared RGB distance between [param a] and [param b].
+static func _cdist(a: Color, b: Color) -> float:
+	return (a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b)
 
 
 ## Wraps an image from [method build_image] as a texture sized for Building.gd.
@@ -246,6 +340,10 @@ static func shape_of(id: String, variant: int) -> Vector2:
 		sz.x -= float(int(house_params(id, variant)["inset"]) * 2 / ART)
 	elif id == "rumah_tingkat":
 		sz.x = float(int(house_params(id, variant)["width"]) / ART - 6)
+	elif ERA_HOUSES.has(id):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash("%s#%d" % [id, posmod(variant, HOUSE_VARIANTS)])
+		sz.x = float([360, 380, 400][rng.randi() % 3] / ART - 6)
 	return sz
 
 
@@ -865,6 +963,409 @@ static func _rumah_tingkat(variant: int) -> Image:
 	_house_props(img, int(p["props"]) >> 1, left + 12, left + wt - 12, x0 + bw / 2 if not shop else (x1 - 36 if door_right else x0 + 36), g)
 	_outline(img)
 	return img
+
+
+# ============================================================ houses of the later eras
+
+## A town house of the Renaissance (7) to the Contemporary age (11), assembled per lot from
+## [param variant]: as deep as the Medieval house, lit from the upper left, casting its
+## shadow east. Renaissance: plastered palazzo, rusticated ground floor, pedimented windows,
+## a tiled hip roof. Industrial: brick terrace, sash windows, a shopfront or a fanlit door,
+## a slate roof with chimney stacks. Imperial: stone town house, balconies, a mansard roof
+## with dormers. Modern: rendered concrete, ribbon windows, a flat roof with a water tank.
+## Contemporary: white render and cedar cladding, floor-to-ceiling glass, a flat roof with
+## solar panels and air-conditioning units.
+static func _rumah_zaman(id: String, variant: int) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s#%d" % [id, variant])
+	var img := _canvas(232, 340)
+	var w: int = img.get_width()
+	var g: int = img.get_height() - GROUND_PAD * ART
+	var wt: int = [360, 380, 400][rng.randi() % 3]
+	var x0: int = (w - wt) / 2 - 4
+	var x1: int = x0 + wt
+	var cxh: int = (x0 + x1) / 2
+	var era: int = int(ERA_HOUSES[id])
+	var floors: int = 2
+	var fh: int = 78
+	match era:
+		7, 8:
+			floors = 2 + rng.randi() % 2
+		9:
+			floors = 3
+		10:
+			floors = 2
+		_:
+			floors = 2 + rng.randi() % 2
+	var top: int = g - fh * floors - 8
+	var depth: int = [150, 166, 180][rng.randi() % 3]
+	_cast_shadow(img, x1 - 6, g, 36, depth + fh * floors / 2)
+	_ground_shadow(img, cxh + 8, g + 2, wt / 2 + 14, 12)
+	var n: int = 4 if wt >= 380 else 3
+	var slots: Array[int] = []
+	for i in n:
+		slots.append(x0 + wt * (2 * i + 1) / (2 * n))
+	match era:
+		7:
+			var wall: Array[Color] = [OCHRE, ROSE, PLASTER, LIME][rng.randi() % 4]
+			_ashlar(img, x0, g - 86, wt, 86, STONE, 30, 14, 0.58, 71 + variant)
+			_plaster(img, x0, top, wt, g - 86 - top, wall, variant)
+			_quoins(img, x0, x1, top, g)
+			var door_i: int = n / 2
+			for f in range(floors):
+				var fy: int = g - 86 - f * fh
+				_rect_shaded(img, x0 - 4, fy - 6, wt + 8, 7, STONE, 0.72, 0.02)
+				_rect(img, x0 - 4, fy - 6, wt + 8, 1, STONE[6])
+				_gradient_dark(img, x0, fy + 1, wt, 5, 0.35)
+				if f == floors - 1:
+					continue
+				for i in n:
+					var wx: int = slots[i] - 15
+					var wy: int = fy - fh + 18
+					_reveal_window(img, wx, wy, 30, 46, WOOD, false)
+					if (i + f) % 2 == 0:
+						_tri(img, Vector2(wx - 8, wy - 6), Vector2(wx + 15, wy - 20), Vector2(wx + 38, wy - 6), func(x: int, y: int) -> Color:
+							return _ramp(STONE, 0.8 - 0.25 * float(x - wx) / 46.0, x, y))
+						_rect(img, wx - 8, wy - 6, 46, 2, STONE[1])
+					else:
+						_rect_shaded(img, wx - 6, wy - 10, 42, 6, STONE, 0.76, 0.02)
+						_rect(img, wx - 6, wy - 4, 42, 1, STONE[1])
+			for i in n:
+				if i == door_i:
+					_arch_door(img, slots[i], g, 42, 76)
+				else:
+					_arched_window(img, slots[i] - 14, g - 74, 28, 50, GLASS)
+			_wall_light(img, x0, top, wt, g - top)
+			# cornice with dentils
+			_rect_shaded(img, x0 - 8, top - 4, wt + 16, 12, STONE, 0.74, 0.02)
+			for dx in range(x0 - 6, x1 + 6, 6):
+				_rect(img, dx, top + 6, 3, 3, STONE[2])
+			_gradient_dark(img, x0, top + 8, wt, 8, 0.45)
+			_side_gable_roof(img, x0 - 4, x1 + 4, top - 4, depth, wall, WOOD, TERRA, rng.randi() % 2, variant, 1 + rng.randi() % 2, false)
+		8:
+			_ashlar(img, x0, top, wt, g - top, BRICK, 14, 7, 0.55, 83 + variant)
+			var shop: bool = rng.randf() < 0.5
+			var paint: Array[Color] = [CLOTH_GREEN, CLOTH_RED, CLOTH_BLUE, WOOD_DARK][rng.randi() % 4]
+			for f in range(1, floors):
+				var fy2: int = g - f * fh
+				_rect_shaded(img, x0, fy2 - 3, wt, 4, STONE, 0.7, 0.02)
+				for i in n:
+					var sx: int = slots[i] - 14
+					var sy: int = fy2 - fh + 16
+					_rect_shaded(img, sx - 4, sy - 8, 36, 7, STONE, 0.78, 0.02)
+					_window(img, sx, sy, 28, 48, false, WOOD)
+					_rect(img, sx, sy + 22, 28, 3, Color("#e8e2d2"))
+			if shop:
+				_rect_shaded(img, x0 + 8, g - 74, wt - 16, 74, paint, 0.5, 0.03)
+				_rect_shaded(img, x0 + 4, g - 92, wt - 8, 18, paint, 0.42, 0.02)
+				_rect(img, x0 + 4, g - 92, wt - 8, 2, paint[4])
+				for k in range(6):
+					_rect(img, cxh - 60 + k * 22, g - 86, 14, 6, GOLD[3])
+				var gx0: int = x0 + 18
+				var gw: int = wt - 90
+				for yy in range(g - 66, g - 14):
+					for xx in range(gx0, gx0 + gw):
+						var tg: float = 0.3 + 0.3 * float(g - 14 - yy) / 52.0
+						if posmod(xx - gx0 - (yy - g) / 2, 48) < 7:
+							tg += 0.35
+						if (xx - gx0) % 40 == 0:
+							tg = 0.05
+						_put(img, xx, yy, _ramp(GLASS, tg, xx, yy))
+				_shop_wares(img, rng.randi() % 3, gx0 + 6, g - 18, gw - 12, CLOTH_CREAM)
+				_plank_door(img, x1 - 40, g, 32, 66, paint)
+				_awning(img, gx0 - 6, g - 76, gw + 12, 18, [CLOTH_RED, CLOTH_GREEN, CLOTH_BLUE][rng.randi() % 3])
+			else:
+				for i in n:
+					if i == n / 2:
+						_disc(img, float(slots[i]), float(g - 78), 20.0, 14.0, GLASS, 0.5, true)
+						_rect_shaded(img, slots[i] - 22, g - 80, 44, 4, STONE, 0.78, 0.02)
+						_plank_door(img, slots[i], g - 8, 34, 64, paint)
+						_rect_shaded(img, slots[i] - 26, g - 8, 52, 4, STONE, 0.72, 0.02)
+						_rect_shaded(img, slots[i] - 30, g - 4, 60, 4, STONE, 0.6, 0.02)
+					else:
+						_rect_shaded(img, slots[i] - 18, g - 74, 36, 7, STONE, 0.78, 0.02)
+						_window(img, slots[i] - 14, g - 66, 28, 46, false, WOOD)
+			# a drainpipe down one side
+			_rect(img, x1 - 10, top, 4, g - top, IRON[1])
+			_rect(img, x1 - 10, top, 1, g - top, IRON[3])
+			_wall_light(img, x0, top, wt, g - top)
+			_rect_shaded(img, x0 - 6, top - 6, wt + 12, 8, STONE, 0.7, 0.02)
+			_gradient_dark(img, x0, top + 2, wt, 8, 0.4)
+			_side_gable_roof(img, x0 - 4, x1 + 4, top - 6, depth, PLASTER, WOOD, SLATE, 2, variant, 0, rng.randf() < 0.5)
+			_chimney_stack(img, x0 + 18, top - depth + 30, 26, 50, 21 + variant)
+			_chimney_stack(img, x1 - 44, top - depth + 30, 26, 50, 22 + variant)
+			for k in range(3):
+				_rect_shaded(img, x0 + 21 + k * 7, top - depth - 28, 5, 8, TERRA, 0.6, 0.02)
+				_rect_shaded(img, x1 - 41 + k * 7, top - depth - 28, 5, 8, TERRA, 0.6, 0.02)
+		9:
+			var stone2: Array[Color] = [LIME, PLASTER, OCHRE, MARBLE][rng.randi() % 4]
+			_ashlar(img, x0, g - 90, wt, 90, stone2, 40, 15, 0.56, 91 + variant)
+			_ashlar(img, x0, top, wt, g - 90 - top, stone2, 48, 18, 0.64, 92 + variant)
+			for f in range(1, floors):
+				var fy3: int = g - 90 - (f - 1) * fh
+				_rect_shaded(img, x0 - 4, fy3 - 6, wt + 8, 7, stone2, 0.78, 0.02)
+				_rect(img, x0 - 4, fy3 - 6, wt + 8, 1, stone2[5])
+				for i in n:
+					var wx3: int = slots[i] - 15
+					var wy3: int = fy3 - fh + 10
+					_reveal_window(img, wx3, wy3, 30, 56, WOOD_DARK, false)
+					_rect_shaded(img, wx3 - 7, wy3 - 12, 44, 7, stone2, 0.82, 0.02)
+					_rect(img, wx3 - 7, wy3 - 5, 44, 1, stone2[1])
+					_rect_shaded(img, wx3 - 6, wy3 - 6, 4, 6, stone2, 0.7, 0.02)
+					_rect_shaded(img, wx3 + 32, wy3 - 6, 4, 6, stone2, 0.6, 0.02)
+					if f == 1:
+						_balcony(img, wx3 - 8, wy3 + 66, 46)
+			for i in n:
+				if i == n / 2:
+					_rect_shaded(img, slots[i] - 30, g - 84, 8, 84, stone2, 0.8, 0.02)
+					_rect_shaded(img, slots[i] + 22, g - 84, 8, 84, stone2, 0.6, 0.02)
+					_disc(img, float(slots[i]), float(g - 66), 21.0, 14.0, GLASS, 0.5, true)
+					_plank_door(img, slots[i] - 11, g, 22, 64, WOOD_DARK)
+					_plank_door(img, slots[i] + 11, g, 22, 64, WOOD_DARK)
+					_rect_shaded(img, slots[i] - 34, g - 4, 68, 4, stone2, 0.7, 0.02)
+				else:
+					_reveal_window(img, slots[i] - 15, g - 76, 30, 52, WOOD_DARK, false)
+			_wall_light(img, x0, top, wt, g - top)
+			_rect_shaded(img, x0 - 10, top - 8, wt + 20, 14, stone2, 0.8, 0.02)
+			for dx in range(x0 - 8, x1 + 8, 14):
+				_rect_shaded(img, dx, top + 6, 5, 6, stone2, 0.7, 0.02)
+			_gradient_dark(img, x0, top + 12, wt, 8, 0.45)
+			_mansard(img, x0 - 6, x1 + 6, top - 8, depth, n, slots, variant)
+			_wall_lamp(img, x0 + 10, g - 110)
+		10:
+			var wall4: Array[Color] = [LIME, PLASTER, ROSE, OCHRE][rng.randi() % 4]
+			_plaster(img, x0, top, wt, g - top, wall4, variant)
+			var garage: bool = rng.randf() < 0.5
+			for f in range(floors):
+				var fy4: int = g - f * fh
+				# a concrete floor slab standing out, its shadow on the wall below
+				_rect_shaded(img, x0 - 6, fy4 - fh - 2, wt + 12, 8, GRANITE, 0.72, 0.02)
+				_rect(img, x0 - 6, fy4 - fh - 2, wt + 12, 1, GRANITE[5])
+				_gradient_dark(img, x0, fy4 - fh + 6, wt, 8, 0.4)
+				if f == 0:
+					if garage:
+						_roll_door(img, x0 + 14, g, 120, 64)
+						_glass_band(img, x0 + 150, g - 62, wt - 220, 36, IRON, 30)
+						_plank_door(img, x1 - 40, g, 30, 64, [WOOD, WOOD_DARK][rng.randi() % 2])
+					else:
+						_glass_band(img, x0 + 16, g - 62, wt / 2 - 30, 36, IRON, 30)
+						_plank_door(img, cxh + 30, g, 30, 64, [WOOD, WOOD_DARK][rng.randi() % 2])
+						_glass_band(img, cxh + 60, g - 62, x1 - cxh - 76, 36, IRON, 30)
+					# canopy over the door
+					_rect_shaded(img, cxh + 6, g - 76, 80 if not garage else 70, 6, GRANITE, 0.7, 0.02)
+				else:
+					_glass_band(img, x0 + 20, fy4 - fh + 20, wt - 40, 38, IRON, 32)
+					if rng.randf() < 0.5:
+						_rect_shaded(img, x0 + 30, fy4 - 10, 100, 6, GRANITE, 0.7, 0.02)
+						for bx in range(x0 + 32, x0 + 128, 5):
+							_rect(img, bx, fy4 - 26, 1, 16, IRON[2])
+						_rect(img, x0 + 30, fy4 - 28, 100, 2, IRON[3])
+			_wall_light(img, x0, top, wt, g - top)
+			_flat_roof(img, x0 - 6, x1 + 6, top + 2, depth, GRANITE, ROOF_FLAT, variant)
+			_water_tank(img, x1 - 70, top - depth / 2, variant)
+			# the stair head-house with its door, and a TV aerial on it
+			var sx0: int = x0 + 30 + rng.randi() % 60
+			var sy0: int = top - depth + 78
+			for yy in range(sy0 - 44, sy0 + 4):
+				for k in 10:
+					_shade_px(img, sx0 + 70 + k, yy + k / 2, 0.34)
+			_plaster(img, sx0, sy0 - 46, 70, 50, wall4, variant + 7)
+			_rect_shaded(img, sx0 - 3, sy0 - 50, 76, 6, GRANITE, 0.72, 0.02)
+			_plank_door(img, sx0 + 46, sy0 + 4, 18, 36, WOOD)
+			_rect(img, sx0 + 14, sy0 - 96, 2, 48, IRON[2])
+			for k in 4:
+				_rect(img, sx0 + 4 + k * 2, sy0 - 92 + k * 8, 22 - k * 4, 2, IRON[3])
+		_:
+			var right_w: int = wt * 2 / 5
+			_plaster(img, x0, top, wt - right_w, g - top, LIME, variant)
+			_cladding(img, x1 - right_w, top, right_w, g - top, variant)
+			var frame_m: Array[Color] = [GRANITE, IRON][rng.randi() % 2]
+			for f in range(floors):
+				var fy5: int = g - f * fh
+				if f == 0:
+					_glass_band(img, x0 + 16, g - 70, wt - right_w - 32, 70, frame_m, 44)
+					_glass_band(img, x1 - right_w + 24, g - 66, 34, 66, frame_m, 34)
+				else:
+					_glass_band(img, x0 + 16, fy5 - fh + 10, wt - right_w - 32, fh - 14, frame_m, 44)
+					# a glass balustrade on the slab
+					for yy in range(fy5 - 22, fy5):
+						for xx in range(x0 + 12, x1 - right_w - 12):
+							if _in(img, xx, yy):
+								img.set_pixel(xx, yy, img.get_pixel(xx, yy).lerp(Color("#cfe6ef"), 0.28))
+					_rect(img, x0 + 12, fy5 - 23, wt - right_w - 24, 2, IRON[4])
+					_glass_band(img, x1 - right_w + 30, fy5 - fh + 16, right_w - 60, 40, frame_m, 40)
+				_rect_shaded(img, x0 - 4, fy5 - 4, wt + 8, 6, LIME, 0.82, 0.02)
+				_gradient_dark(img, x0, fy5 + 2, wt, 6, 0.3)
+			_wall_light(img, x0, top, wt, g - top)
+			_flat_roof(img, x0 - 4, x1 + 4, top + 2, depth, LIME, ROOF_FLAT, variant)
+			_solar_panels(img, x0 + 14, top - depth + 18, wt - 120, depth - 50)
+			_ac_unit(img, x1 - 70, top - 40)
+			_ac_unit(img, x1 - 70, top - 74)
+			for k in range(3):
+				_olive_pot(img, x0 + 8 + k * 16, g - 4)
+	_house_props(img, rng.randi() % 8, x0 + 12, x1 - 12, cxh, g)
+	_outline(img)
+	return img
+
+
+## A mansard roof from [param xl] to [param xr] standing on the cornice at [param eave]: a steep
+## slate slope that curves in as it rises, with a dormer over each window slot, then the
+## nearly flat zinc top running back to [param depth], seamed and lit from the upper left.
+static func _mansard(img: Image, xl: int, xr: int, eave: int, depth: int, n: int, slots: Array[int], seed: int) -> void:
+	var mh: int = 76
+	for y in range(eave - mh, eave):
+		var k: float = float(eave - y) / float(mh)
+		var inset: int = int(pow(k, 1.6) * 18.0)
+		for x in range(xl + inset, xr - inset):
+			_put(img, x, y, _roof_course(x, y, float(eave - y), float(x), 0.4 + 0.18 * k - 0.08 * float(x - xl) / float(xr - xl), SLATE, 2))
+	var tl: int = xl + 18
+	var tr: int = xr - 18
+	for y in range(eave - depth, eave - mh):
+		for x in range(tl, tr):
+			var seam: bool = (x - tl) % 16 == 0
+			var t: float = 0.62 - 0.1 * float(x - tl) / float(tr - tl) + 0.03 * _nz(float(x) * 0.5, float(y) * 0.5)
+			if seam:
+				t = 0.36
+			elif (x - tl) % 16 == 1:
+				t += 0.1
+			_put(img, x, y, _ramp(ROOF_FLAT, t, x, y))
+	_rect(img, tl, eave - mh - 2, tr - tl, 3, ROOF_FLAT[5])
+	_rect(img, xl, eave - 2, xr - xl, 3, SLATE[0])
+	for i in n:
+		_mansard_dormer(img, slots[i], eave - 18)
+	_chimney_stack(img, tl + 20, eave - depth + 34, 24, 46, 31 + seed)
+	_chimney_stack(img, tr - 44, eave - depth + 34, 24, 46, 32 + seed)
+
+
+## A dormer on a mansard slope: a stone surround with a segmental head, a window in it, and
+## the shadow it throws east on the slates.
+static func _mansard_dormer(img: Image, cx: int, base_y: int) -> void:
+	for yy in range(base_y - 50, base_y):
+		for k in 9:
+			_shade_px(img, cx + 20 + k, yy, 0.4 - 0.04 * float(k))
+	_rect_shaded(img, cx - 19, base_y - 44, 38, 46, LIME, 0.74, 0.02)
+	_disc(img, float(cx), float(base_y - 44), 19.0, 9.0, LIME, 0.8, true)
+	_reveal_window(img, cx - 11, base_y - 38, 22, 32, WOOD_DARK, false)
+	_rect(img, cx - 20, base_y + 1, 40, 2, SLATE[0])
+
+
+## A flat roof seen from above: a parapet along the front (lit top edge), side parapets running
+## [param depth] back (the west one in sun, the east one in shade), the gravel or membrane
+## [param roof] between them, and the parapets' shadows falling east and south on it.
+static func _flat_roof(img: Image, xl: int, xr: int, eave: int, depth: int, wall: Array[Color], roof: Array[Color], seed: int) -> void:
+	var back: int = eave - depth
+	for y in range(back, eave):
+		for x in range(xl, xr):
+			var t: float = 0.6 + 0.06 * _nz(float(x) * 1.3 + seed, float(y) * 1.3) + 0.04 * (_hash(x * 131 + y * 17) - 0.5) - 0.06 * float(x - xl) / float(xr - xl)
+			_put(img, x, y, _ramp(roof, t, x, y))
+	# shadows of the west and back parapets on the roof
+	for y in range(back, eave):
+		for k in 8:
+			_shade_px(img, xl + 8 + k, y, 0.36 - 0.04 * float(k))
+	for x in range(xl, xr):
+		for k in 8:
+			_shade_px(img, x, back + 8 + k, 0.3 - 0.035 * float(k))
+	_rect_shaded(img, xl, back, 8, depth, wall, 0.82, 0.02)
+	_rect_shaded(img, xr - 8, back, 8, depth, wall, 0.5, 0.02)
+	_rect_shaded(img, xl, back, xr - xl, 8, wall, 0.7, 0.02)
+	_rect_shaded(img, xl, eave - 10, xr - xl, 12, wall, 0.74, 0.02)
+	_rect(img, xl, eave - 10, xr - xl, 2, wall[5])
+	_rect(img, xl, back, 2, depth, wall[5])
+
+
+## A ribbon of glass [param w] x [param h]: sky-lit panes with diagonal reflections, mullions
+## every [param step] texels in [param frame], a frame top and bottom and the head's shadow.
+static func _glass_band(img: Image, x: int, y: int, w: int, h: int, frame: Array[Color], step: int) -> void:
+	for yy in h:
+		for xx in w:
+			var t: float = 0.3 + 0.38 * (1.0 - float(yy) / float(h)) - 0.1 * float(xx) / float(w)
+			if posmod(xx - yy / 2, 56) < 8 or posmod(xx - yy / 2, 56) == 11:
+				t += 0.3
+			_put(img, x + xx, y + yy, _ramp(GLASS, t, x + xx, y + yy))
+	for mx in range(0, w, step):
+		_rect(img, x + mx, y, 3, h, frame[2])
+		_rect(img, x + mx, y, 1, h, frame[4])
+	_rect(img, x + w - 3, y, 3, h, frame[2])
+	_rect(img, x - 2, y - 3, w + 4, 3, frame[3])
+	_rect(img, x - 2, y + h, w + 4, 3, frame[1])
+	_gradient_dark(img, x, y, w, 6, 0.4)
+
+
+## A rolled steel garage door [param w] x [param h] on ground line [param g]: horizontal ribs,
+## lit at the top of each, darker toward the east.
+static func _roll_door(img: Image, x: int, g: int, w: int, h: int) -> void:
+	_rect_shaded(img, x - 4, g - h - 6, w + 8, 6, GRANITE, 0.66, 0.02)
+	for yy in h:
+		for xx in w:
+			var rib: int = yy % 6
+			var t: float = 0.62 - 0.12 * float(xx) / float(w) + (0.12 if rib == 0 else (-0.2 if rib == 5 else 0.0))
+			_put(img, x + xx, g - h + yy, _ramp(IRON, t, x + xx, g - h + yy))
+	_gradient_dark(img, x, g - h, w, 10, 0.45)
+
+
+## Vertical cedar boards [param w] x [param h], each a slightly different warm tone, lit from the west.
+static func _cladding(img: Image, x0: int, y0: int, w: int, h: int, seed: int) -> void:
+	for x in w:
+		var board: int = x / 9
+		var bt: float = 0.56 + 0.14 * (_hash(board * 41 + seed) - 0.5)
+		for y in h:
+			var t: float = bt + 0.04 * _nz(float(x0 + x) * 0.3, float(y0 + y) * 2.5) - 0.1 * float(x) / float(w)
+			if x % 9 == 8:
+				t -= 0.3
+			elif x % 9 == 0:
+				t += 0.08
+			_put(img, x0 + x, y0 + y, _ramp(CEDAR, t, x0 + x, y0 + y))
+
+
+## Rows of solar panels on a flat roof: dark blue cells in a silver frame, each tilted to the
+## sun so its top edge catches the light and its foot throws a shadow.
+static func _solar_panels(img: Image, x0: int, y0: int, w: int, h: int) -> void:
+	var rows: int = maxi(1, h / 40)
+	for r in rows:
+		var py: int = y0 + r * 40
+		for px in range(x0, x0 + w - 40, 46):
+			for yy in 28:
+				for xx in 40:
+					var t: float = 0.45 + 0.2 * (1.0 - float(yy) / 28.0)
+					if xx % 10 == 0 or yy % 9 == 0:
+						t = 0.2
+					if posmod(xx - yy, 30) < 3:
+						t += 0.3
+					_put(img, px + xx, py + yy, _ramp(SOLAR, t, px + xx, py + yy))
+			_rect(img, px, py, 40, 2, IRON[5])
+			_rect(img, px, py + 28, 40, 2, IRON[1])
+			for k in 6:
+				_shade_px(img, px + 40 + k, py + 4 + k, 0.35)
+				for xx in 40:
+					_shade_px(img, px + xx + 3, py + 30 + k, 0.3 - 0.04 * float(k))
+
+
+## An air-conditioning unit standing on a roof: a pale box, a round fan grille and its shadow.
+static func _ac_unit(img: Image, x: int, y: int) -> void:
+	for yy in range(y + 4, y + 28):
+		for k in 6:
+			_shade_px(img, x + 44 + k, yy, 0.35)
+	_rect_shaded(img, x, y, 44, 26, LIME, 0.72, 0.02)
+	_rect(img, x, y, 44, 2, LIME[5])
+	_disc(img, float(x + 28), float(y + 13), 9.0, 9.0, IRON, 0.35)
+	for k in range(-7, 8, 3):
+		_rect(img, x + 21, y + 13 + k, 14, 1, IRON[1])
+	_rect(img, x, y + 26, 44, 2, GRANITE[1])
+
+
+## A round water tank on legs on a flat roof, lit on the west, with its shadow.
+static func _water_tank(img: Image, x: int, y: int, seed: int) -> void:
+	for k in 10:
+		for yy in range(y + 6, y + 48):
+			_shade_px(img, x + 42 + k, yy + k / 2, 0.32)
+	for lx in [x + 6, x + 30]:
+		_rect(img, lx, y + 30, 4, 18, IRON[1])
+	for yy in range(y, y + 32):
+		for xx in range(x, x + 40):
+			var u: float = float(xx - x) / 40.0
+			var t: float = 0.75 - 0.5 * u + 0.15 * sin(u * PI) - (0.15 if (yy - y) % 10 == 0 else 0.0)
+			_put(img, xx, yy, _ramp([CLOTH_BLUE, LIME, ROSE][posmod(seed, 3)], t, xx, yy))
+	_disc(img, float(x + 20), float(y), 20.0, 6.0, LIME, 0.7)
 
 
 ## Light on a wall of [param w] x [param h] at ([param x0], [param y0]): darker toward the

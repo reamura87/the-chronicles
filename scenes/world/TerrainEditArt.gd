@@ -20,7 +20,7 @@ const ART: int = 2
 ## Tile size in texels.
 const S: int = 32
 ## Bump when the art changes.
-const VERSION: int = 8
+const VERSION: int = 9
 ## Direction the light comes from (x, y on screen, z up); the world is lit from the upper left.
 const LIGHT := Vector3(-0.62, -0.62, 0.48)
 ## 4x4 Bayer ordered-dither matrix (values 0..15) used to blend between two palette tones.
@@ -733,3 +733,205 @@ static func _leaf_clump(img: Image, cx: float, cy: float, r: float, bias: float,
 			if dist > edge - 0.18 and lam < 0.15:
 				t -= 0.3
 			_put(img, x, y, _ramp(GRASS, t, x, y))
+
+
+# ------------------------------------------------------------------ city streets
+
+## Asphalt ramp (dark blue-grey, worn lighter in the wheel tracks).
+const ASPHALT: Array[Color] = [Color("#1c1d27"), Color("#272934"), Color("#343743"), Color("#444755"), Color("#575a66"), Color("#6e7079")]
+## Road paint: white and its shade.
+const PAINT: Array[Color] = [Color("#8d8f92"), Color("#c9c8c0"), Color("#ecebe2"), Color("#fbfaf2")]
+## Sidewalk slabs (warm grey concrete).
+const SLAB: Array[Color] = [Color("#4b4650"), Color("#6c6669"), Color("#8f8884"), Color("#aea69c"), Color("#c9c0b1"), Color("#e0d8c6")]
+## Kerb stones (granite).
+const KERB: Array[Color] = [Color("#25232d"), Color("#3c3a45"), Color("#5a5862"), Color("#7d7a82"), Color("#a4a0a4"), Color("#cfcac8")]
+## Rail steel.
+const STEEL: Array[Color] = [Color("#1e1c24"), Color("#3a3740"), Color("#5f5b62"), Color("#8f8a8c"), Color("#c9c4bf"), Color("#f2eee6")]
+## Ballast gravel under a track.
+const BALLAST: Array[Color] = [Color("#2c2830"), Color("#463f45"), Color("#625a5c"), Color("#827a76"), Color("#a29891")]
+
+
+## The texture of a city ground piece: "aspal" an asphalt lane ([param ax] its road: 1
+## north-south, 2 east-west, 3 a crossroads; [param ln] its lane across the road; [param
+## zebra] a crossing), "trotoar" a sidewalk ([param mask] the sides where the road is, a
+## kerb there), "rel" a railway track ([param mask] its joins, [param ln] 1 laid in a road).
+## Cached 32x32.
+static func street(kind: String, mask: int, ax: int, ln: int, zebra: bool, seed: int) -> ImageTexture:
+	var key: String = "s%d|%s|%d|%d|%d|%s|%d" % [VERSION, kind, mask, ax, ln, zebra, seed]
+	if not _cache.has(key):
+		var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+		match kind:
+			"aspal":
+				_paint_asphalt(img, ax, ln, zebra, seed)
+			"trotoar":
+				_paint_sidewalk(img, mask, seed)
+			"rel":
+				_paint_rail(img, mask, ln == 1, seed)
+		_cache[key] = _tex(img)
+	return _cache[key]
+
+
+## Asphalt: a fine dark grain with lighter worn tracks where the wheels run and a crack or
+## patch here and there; the centre lane carries the dashed centre line, the outer lanes a
+## thin edge line, a crossing white bars along the traffic. Lit flat (a road is level).
+static func _paint_asphalt(img: Image, ax: int, ln: int, zebra: bool, seed: int) -> void:
+	var n: FastNoiseLite = _n()
+	var ox: float = float(seed) * 37.0
+	for y in S:
+		for x in S:
+			# u runs along the road, v across it
+			var u: int = x if ax != 1 else y
+			var v: int = y if ax != 1 else x
+			var t: float = 0.46 + 0.06 * n.get_noise_2d(x * 4.0 + ox, y * 4.0) + 0.08 * (fposmod(sin(float(x * 57 + y * 131 + seed) * 12.9898) * 43758.5, 1.0) - 0.5)
+			if ax != 3 and (ln == 0 or ln == 2) and absf(float(v) - 16.0) < 6.0:
+				t += 0.06   # the wheels' polish
+			if n.get_noise_2d(x * 1.2 + ox, y * 1.2 - ox) > 0.55:
+				t -= 0.12   # a patch of newer tar
+			_put(img, x, y, _ramp(ASPHALT, t, x, y))
+			if ax == 3:
+				continue
+			var paint: float = -1.0
+			if zebra:
+				# bars along the traffic, across the whole lane
+				if posmod(v + 1, 8) < 4 and u > 1 and u < S - 2:
+					paint = 0.8
+			elif ln == 1 and absf(float(v) - 15.5) < 1.0 and u >= 4 and u < 24:
+				paint = 0.85   # the dashed centre line
+			elif ln == 0 and v >= 2 and v <= 3:
+				paint = 0.55   # the edge line by the kerb
+			elif ln == 2 and v >= 28 and v <= 29:
+				paint = 0.55
+			if paint > 0.0:
+				# worn paint: the asphalt grain shows through in spots
+				if n.get_noise_2d(x * 9.0 + ox, y * 9.0) > 0.45:
+					continue
+				var tw: float = paint + 0.15 * n.get_noise_2d(x * 6.0, y * 6.0 + ox)
+				_put(img, x, y, _ramp(PAINT, tw, x, y))
+	# a hairline crack
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9100 + seed
+	if rng.randf() < 0.35 and not zebra:
+		var p := Vector2(rng.randf_range(4, 28), rng.randf_range(4, 28))
+		var d := Vector2.RIGHT.rotated(rng.randf() * TAU)
+		for i in 12:
+			p += (d + Vector2(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.6, 0.6))).normalized()
+			_put(img, int(p.x), int(p.y), ASPHALT[0])
+
+
+## A sidewalk: square concrete slabs, each lit on its top and left edges with a dark joint,
+## worn and stained a little; along every side in [param road_mask] (N=1 E=2 S=4 W=8) a
+## granite kerb, its top lit, and on the south side its face and the shadow it throws on
+## the road side.
+static func _paint_sidewalk(img: Image, road_mask: int, seed: int) -> void:
+	var n: FastNoiseLite = _n()
+	for y in S:
+		for x in S:
+			var sx: int = x % 16
+			var sy: int = y % 16
+			var cell: int = (x / 16) * 7 + (y / 16) * 13 + seed * 3
+			var t: float = 0.6 + 0.1 * (fposmod(sin(float(cell) * 78.233) * 43758.5, 1.0) - 0.5) + 0.05 * n.get_noise_2d(x * 5.0 + seed, y * 5.0)
+			if sx == 15 or sy == 15:
+				t = 0.12
+			elif sy == 0 or sx == 0:
+				t += 0.12
+			elif sy == 14 or sx == 14:
+				t -= 0.08
+			if n.get_noise_2d(x * 2.0 + seed * 9.0, y * 2.0) > 0.6:
+				t -= 0.1   # a stain
+			_put(img, x, y, _ramp(SLAB, t, x, y))
+	# kerbs along the road sides
+	for y in S:
+		for x in S:
+			var k: float = -1.0
+			if road_mask & 1 and y < 4:
+				k = 0.75 if y < 2 else 0.5
+			if road_mask & 4 and y >= S - 6:
+				k = 0.72 if y < S - 4 else (0.32 if y < S - 1 else 0.1)
+			if road_mask & 8 and x < 4:
+				k = 0.78 if x < 2 else 0.55
+			if road_mask & 2 and x >= S - 4:
+				k = 0.5 if x < S - 2 else 0.3
+			if k >= 0.0:
+				if (x + y) % 12 == 0:
+					k -= 0.25   # joint between kerb stones
+				_put(img, x, y, _ramp(KERB, k, x, y))
+
+
+## A railway track running east-west (joined by [param mask] E=2, W=8): wooden sleepers on
+## gravel ballast, or set in the road surface where it crosses one ([param in_road]), and
+## two steel rails with a bright worn top and a shadow under their south side.
+static func _paint_rail(img: Image, mask: int, in_road: bool, seed: int) -> void:
+	var n: FastNoiseLite = _n()
+	for y in S:
+		for x in S:
+			var t: float
+			var c: Color
+			if in_road:
+				t = 0.44 + 0.06 * n.get_noise_2d(x * 4.0 + seed, y * 4.0)
+				c = _ramp(ASPHALT, t, x, y)
+			else:
+				t = 0.5 + 0.22 * (fposmod(sin(float(x * 31 + y * 17 + seed) * 12.9898) * 43758.5, 1.0) - 0.5) - 0.18 * absf(float(y) - 16.0) / 16.0
+				c = _ramp(BALLAST, t, x, y)
+				if y >= 5 and y <= 27 and posmod(x + 2, 8) < 4:
+					# a sleeper, lit on its top edge
+					var st: float = 0.55 + 0.1 * n.get_noise_2d(x * 3.0, y * 8.0 + seed) + (0.15 if y == 5 else (-0.2 if y >= 26 else 0.0)) - (0.1 if posmod(x + 2, 8) == 3 else 0.0)
+					c = _ramp(PLANK, st * 0.85, x, y)
+			_put(img, x, y, c)
+	for ry in [9, 21]:
+		for x in S:
+			_put(img, x, ry - 1, _ramp(STEEL, 0.95, x, ry - 1))
+			_put(img, x, ry, _ramp(STEEL, 0.6, x, ry))
+			_put(img, x, ry + 1, _ramp(STEEL, 0.25, x, ry + 1))
+			_shade(img, x, ry + 2, 0.35)
+
+
+## A street lamp, 24 texels wide and 96 tall, its foot at the bottom middle: [param style]
+## 0 a gas lamp (black cast iron, a glass lantern), 1 an electric lamp (a grey pole curving
+## over the road to a lamp head). [param lit] paints the glass glowing.
+static func lamp(style: int, lit: bool) -> ImageTexture:
+	var key: String = "l%d|%d|%s" % [VERSION, style, lit]
+	if not _cache.has(key):
+		var img := Image.create(24, 96, false, Image.FORMAT_RGBA8)
+		var glow: Array[Color] = [Color("#7a5a2a"), Color("#c99439"), Color("#f4d27a"), Color("#fff4c8")]
+		var dark_glass: Array[Color] = [Color("#1b2236"), Color("#2c3954"), Color("#4a5d7e"), Color("#8ea6c4")]
+		if style == 0:
+			# base, fluted post, cross bar, lantern with a cap
+			for y in range(86, 96):
+				for x in range(7, 17):
+					_put(img, x, y, _ramp(STEEL, 0.38 - 0.25 * float(x - 7) / 10.0 + (0.15 if y == 86 else 0.0), x, y))
+			for y in range(30, 86):
+				for x in range(10, 14):
+					_put(img, x, y, _ramp(STEEL, 0.42 - 0.3 * float(x - 10) / 4.0, x, y))
+			for x in range(5, 19):
+				_put(img, x, 30, STEEL[3])
+				_put(img, x, 31, STEEL[1])
+			for y in range(14, 30):
+				var hw: int = 5 - (y - 14) / 6
+				for x in range(12 - hw, 12 + hw):
+					var edge: bool = x == 12 - hw or x == 11 + hw or (y - 14) % 8 == 0
+					_put(img, x, y, STEEL[1] if edge else (glow[2 if x < 12 else 1] if lit else dark_glass[2 if x < 12 else 1]))
+			for y in range(9, 14):
+				for x in range(12 - (y - 8), 12 + (y - 8)):
+					_put(img, x, y, _ramp(STEEL, 0.35 - 0.2 * float(x - 4) / 16.0, x, y))
+			_put(img, 12, 8, STEEL[3])
+		else:
+			for y in range(88, 96):
+				for x in range(9, 15):
+					_put(img, x, y, _ramp(STEEL, 0.5 - 0.3 * float(x - 9) / 6.0, x, y))
+			for y in range(12, 88):
+				for x in range(10, 13):
+					_put(img, x, y, _ramp(STEEL, 0.62 - 0.35 * float(x - 10) / 3.0, x, y))
+			# the arm curving out to the head over the road side
+			for i in 12:
+				var ax: int = 11 + i
+				var ay: int = 12 - int(sqrt(float(i)) * 1.6)
+				_put(img, ax, ay, STEEL[3])
+				_put(img, ax, ay + 1, STEEL[1])
+			for y in range(5, 10):
+				for x in range(15, 24):
+					_put(img, x, y, _ramp(STEEL, 0.55 - 0.2 * float(y - 5) / 5.0, x, y))
+			for x in range(16, 23):
+				_put(img, x, 10, glow[3] if lit else dark_glass[2])
+				_put(img, x, 11, glow[2] if lit else dark_glass[1])
+		_cache[key] = _tex(img)
+	return _cache[key]

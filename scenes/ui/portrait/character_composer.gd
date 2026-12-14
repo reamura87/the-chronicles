@@ -224,6 +224,9 @@ func _palette(ctx: Dictionary, appearance: Dictionary, era: int, chief: bool, so
 	# a soldier's cuirass and helmet (bronze, steel from era 6)
 	ctx["armor"] = PainterlyShadingRenderer.ramp(_mid(cols, "armor", Color("#b5782c")))
 	ctx["ears"] = str(cols.get("ears", "round"))
+	# the later eras' cut (PixelArtFactory._hm_palet_zaman), drawn by ClothingRenderer._later_garment
+	ctx["gaya_baju"] = str(cols.get("gaya_baju", ""))
+	ctx["zv"] = int(cols.get("zv", 0))
 
 
 ## Middle tone of a [dark, mid, hi] colour triple from get_appearance_colors.

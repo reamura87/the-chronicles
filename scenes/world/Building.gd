@@ -187,7 +187,7 @@ func _setup_building_visuals() -> void:
 		var sz: Vector2 = BUILDING_SHAPES.get(building_id, CityArt.shape_of(building_id, lot_variant()))
 		shape.size = sz
 		collision.position = Vector2(0, -sz.y * 0.3)
-		if building_id == "rumah_tingkat":
+		if building_id == "rumah_tingkat" or CityArt.ERA_HOUSES.has(building_id) or (building_id in CityPlan.DISTRICT_IDS and building_id != "taman"):
 			# a deep town house: its body stands wholly behind its front wall
 			collision.position = Vector2(0, -sz.y * 0.5 - 2.0)
 		# Big buildings get the x-ray hole so the player stays visible when walking behind them.
@@ -247,7 +247,11 @@ func _request_house_look() -> void:
 	if not PixelArtFactory.HOUSE_LOOKS.has(building_id):
 		return
 	# -> PixelArtFactory.gd: painted off the main thread, cached per look
-	var pair: Array = PixelArtFactory.house_look(building_id, lot_variant(), _apply_house_look)
+	var look: int = lot_variant()
+	if building_id in CityPlan.DISTRICT_IDS:
+		# a city building in the style of the era (CityDistrictArt.style_of)
+		look = posmod(look, CityDistrictArt.LOOKS) + CityDistrictArt.LOOKS * CityDistrictArt.style_of(GameManager.current_era)
+	var pair: Array = PixelArtFactory.house_look(building_id, look, _apply_house_look)
 	if not pair.is_empty():
 		_apply_house_look(pair)
 
@@ -258,6 +262,20 @@ func _apply_house_look(pair: Array) -> void:
 		sprite.texture = pair[0]
 	if roof_sprite and pair[1] != null:
 		roof_sprite.texture = pair[1]
+	# its windows lit after dark: a layer over the sprite, switched by CityTraffic.gd
+	if sprite and pair.size() > 2 and pair[2] != null:
+		var lights: Sprite2D = sprite.get_node_or_null("NightLights") as Sprite2D
+		if lights == null:
+			lights = Sprite2D.new()
+			lights.name = "NightLights"
+			lights.centered = sprite.centered
+			lights.offset = sprite.offset
+			lights.texture_filter = sprite.texture_filter
+			lights.visible = false
+			lights.add_to_group("city_window")
+			lights.set_meta("building_id", building_id)
+			sprite.add_child(lights)
+		lights.texture = pair[2]
 
 ## Adds a rectangle collider covering [param r] (in [param parent]'s local px) as a child of [param parent].
 func _add_rect_shape(parent: Node, r: Rect2) -> void:

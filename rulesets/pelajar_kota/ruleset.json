@@ -1,0 +1,9 @@
+{
+	"id": "pelajar_kota",
+	"name": "Pelajar di Kota Modern",
+	"version": "0.1.0",
+	"authors": ["reamura87"],
+	"license": "GPL-3.0",
+	"base": "dunia_purba",
+	"description": "Kamu anak SMA berusia 16 tahun di kota zaman kontemporer. Tinggal bersama keluarga, berangkat sekolah pukul tujuh, berteman, dan mungkin naksir teman sekelas. Semua aturan lain diwarisi dari Dunia Purba."
+}

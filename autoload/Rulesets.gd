@@ -613,6 +613,7 @@ func validate(d: Dictionary) -> Array[String]:
 		if c.has("language"):
 			errs.append_array(NameLanguage.validate(c["language"], "cultures.json: cultures.%s.language" % c.get("id", "?")))
 	errs.append_array(VillageGrowth.validate((d.get("rules", {}) as Dictionary).get("village_growth", null) if d.get("rules") is Dictionary else null))
+	errs.append_array(CityPlan.validate((d.get("rules", {}) as Dictionary).get("city", null) if d.get("rules") is Dictionary else null))
 	for c in cultures():
 		var disp: Variant = c.get("display", {})
 		for k in (disp as Dictionary if disp is Dictionary else {}):

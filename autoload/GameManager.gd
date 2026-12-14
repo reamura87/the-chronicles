@@ -121,6 +121,13 @@ var population: WorldPopulation = null
 var known_npcs: Dictionary = {}
 ## The player's job and the skill earned in jobs (design/social-ladder.md §2).
 var job: JobBoard = JobBoard.new()
+## The student's life when the scenario starts the player at school (rules.json "start" with
+## "role": "pelajar"): {"role", "title", "school_days", "attended", "skipped", "day_key",
+## "letters": [npc keys], "setup": bool}; {} in every other scenario. Saved.
+var student: Dictionary = {}
+## Fondness between the player and the people they court (sim/social/romance.gd): npc key ->
+## {"rasa": 0..100, "pacar": bool, "last": {kind: hour stamp}, "dates": int}. Saved.
+var romance: Dictionary = {}
 ## Fractions of extra yield from job skill, per resource, carried until they make a whole one.
 var _skill_yield_carry: Dictionary = {}
 
@@ -324,6 +331,37 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 	if tech != null:
 		tech.reset_state()
 	init_chief_line()
+	romance = {}
+	student = {}
+	_apply_start_rules()
+
+
+## A scenario that starts elsewhere than the Stone Age (rules.json "start"): its era and the
+## techs before it, the player's age, pocket money and, for "pelajar", the student's life.
+func _apply_start_rules() -> void:
+	var st: Dictionary = Rulesets.rules().get("start", {}) if Rulesets.rules().get("start") is Dictionary else {}
+	if st.is_empty():
+		return
+	current_era = clampi(int(st.get("era", 0)), 0, maxi(era_names.size() - 1, 0))
+	var tech: Node = _tech()
+	if tech != null:
+		for t in tech.TECH_TREE:
+			if int(t["era"]) < current_era and not tech.unlocked_techs.has(str(t["id"])):
+				tech.unlocked_techs.append(str(t["id"]))
+	var tm: Node = _time()
+	if tm != null and st.has("age"):
+		chief_birth = tm.birth_date_for_age(int(st["age"]))
+		chief_death_age = maxi(chief_death_age, int(st["age"]) + 40)
+	if st.has("coins"):
+		resources["koin"] = int(resources.get("koin", 0)) + int(st["coins"])
+	if str(st.get("role", "")) == "pelajar":
+		student = {"role": "pelajar", "title": str(st.get("title", "Pelajar")), "school_days": 0,
+			"attended": 0, "skipped": 0, "day_key": -1, "today": false, "letters": [], "setup": false}
+
+
+## True when the player is a student (the "Pelajar di Kota Modern" scenario).
+func is_student() -> bool:
+	return str(student.get("role", "")) == "pelajar"
 
 # ---------- Economy ----------
 ## What the player can use of [param res_type]: the village stock plus their own bag.
@@ -867,6 +905,8 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 		"recent_deaths": recent_deaths.duplicate(true),
 		"known_npcs": known_npcs.keys(),
 		"job": job.to_dict(),
+		"student": student.duplicate(true),
+		"romance": romance.duplicate(true),
 		"chief_line": {
 			"birth": chief_birth.duplicate(),
 			"death_age": chief_death_age,
@@ -1038,6 +1078,8 @@ func load_from_path(path: String) -> bool:
 	for id in data.get("known_npcs", []):
 		known_npcs[str(id)] = true
 	job = JobBoard.from_dict(data.get("job", {}) if data.get("job", {}) is Dictionary else {})
+	student = (data.get("student", {}) as Dictionary).duplicate(true) if data.get("student", {}) is Dictionary else {}
+	romance = (data.get("romance", {}) as Dictionary).duplicate(true) if data.get("romance", {}) is Dictionary else {}
 	recent_deaths = []
 	for d in data.get("recent_deaths", []):
 		if d is Dictionary:

@@ -149,7 +149,7 @@ func draw_figure(ctx: Dictionary) -> void:
 # ==============================================================================
 ## The chief's cape from era 2, drawn before the figure so it falls behind the shoulders.
 func draw_cape_back(ctx: Dictionary) -> void:
-	if not (bool(ctx["chief"]) and int(ctx["era"]) >= 2):
+	if not (bool(ctx["chief"]) and int(ctx["era"]) >= 2) or int(ctx.get("era_real", 0)) >= 8:
 		return
 	# the chief's cape exists from era 2 only
 	var r: OrganicPathRenderer = ctx["r"]
@@ -170,6 +170,14 @@ func draw_garment(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var era: int = ctx["era"]
 	r.begin_crisp()
+	# -> Renaissance and later: shirts, coats, suits, uniforms, T-shirts and dresses
+	if int(ctx.get("era_real", 0)) >= 7:
+		_later_garment(ctx)
+		if bool(ctx["chief"]) and int(ctx["era_real"]) == 7:
+			r.begin_crisp()
+			_cape_front(ctx)
+		_flush_contact_shadows(ctx)
+		return
 	# -> era 0: fur wrap (woman) or pelt (man); later eras: woven tunic
 	if era == 0:
 		if bool(ctx["female"]):
@@ -385,6 +393,151 @@ func _tunic(ctx: Dictionary) -> void:
 	if bool(ctx["chief"]) and era >= 2:
 		var brooch: Vector2 = Vector2(CX + 30.0, 234.0)
 		r.ellipse(brooch, 3.6, 3.2, r.radial(trim["hi"], trim["mid"], trim["deep"], brooch + Vector2(-1, -1), 4.0))
+
+
+# ==============================================================================
+# LATER ERAS (Renaissance to Contemporary, era_real 7..11)
+# ==============================================================================
+## The later eras' clothes, cut as the world sprite wears them (ctx "gaya_baju" from
+## PixelArtFactory._hm_palet_zaman): shirts, waistcoats, coats, suits, uniforms, T-shirts,
+## hoodies, gowns and dresses. A shaped body of the main tone, then collars, lapels, ties,
+## buttons, pockets and hoods over it.
+func _later_garment(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var s: PainterlyShadingRenderer = ctx["s"]
+	var female: bool = ctx["female"]
+	var gaya_b: String = str(ctx.get("gaya_baju", "kaos"))
+	var cl: Dictionary = ctx["cloth"]
+	var c2: Dictionary = ctx["cloth2"]
+	var trim: Dictionary = ctx["trim"]
+	var fig: PackedVector2Array = ctx["figure"]
+	var nw: float = absf(fig[neck_index(fig)].x - CX)
+	var sh: float = SHOULDER_F if female else SHOULDER_M
+	# the base of the garment: a white shirt or blouse under a waistcoat, else the main cloth
+	var base: Dictionary = c2 if gaya_b in ["rompi", "blus_rok"] else cl
+	var neck_dip: float = NECK_BASE_Y + 12.0
+	match gaya_b:
+		"gaun_korset", "kaos", "gaun_lutut":
+			neck_dip = NECK_BASE_Y + 24.0
+		"gaun_panjang", "hoodie":
+			neck_dip = NECK_BASE_Y + 4.0
+	# sleeved: the outline runs out past the shoulders and arms, and the figure mask cuts it
+	var right: PackedVector2Array = [
+		Vector2(CX + nw + 2.0, NECK_BASE_Y + 2.0), Vector2(CX + nw + 24.0, 220.0), Vector2(CX + 84.0 * sh, 228.0),
+		Vector2(CX + 112.0 * sh, 250.0), Vector2(CX + 118.0 * sh, 280.0), Vector2(CX + 120.0 * sh, BOTTOM)]
+	var left: PackedVector2Array = r.jitter(OrganicPathRenderer.mirror(right, CX), 0.5)
+	right = r.jitter(right, 0.5)
+	var neck_curve: PackedVector2Array = [Vector2(CX + nw * 0.7, NECK_BASE_Y + 8.0), Vector2(CX, neck_dip), Vector2(CX - nw * 0.7, NECK_BASE_Y + 8.0)]
+	var body: PackedVector2Array = []
+	for i in range(left.size() - 1, -1, -1):
+		body.append(left[i])
+	body.append(neck_curve[2])
+	body.append(neck_curve[1])
+	body.append(neck_curve[0])
+	body.append_array(right)
+	var bd: String = OrganicPathRenderer.smooth_closed(body, [0, left.size() - 1, left.size() + 3, body.size() - 1])
+	r.fill_masked(bd, r.linear(base["hi"], base["sh"], Vector2(CX - 60.0, 224.0), Vector2(CX + 70.0, BOTTOM)), "garment")
+	_contact_shadow(ctx, PackedVector2Array([left[0], neck_curve[2], neck_curve[1], neck_curve[0], right[0]]), Vector2(0.0, -2.5), 5.0, 0.34)
+	r.begin_clip(bd)
+	match gaya_b:
+		"rompi":
+			# the waistcoat over the shirt: two front panels below the collarbones
+			for side: float in [-1.0, 1.0]:
+				var p: PackedVector2Array = [Vector2(CX + side * 2.0, 232.0), Vector2(CX + side * 46.0, 236.0), Vector2(CX + side * 56.0 * sh, 250.0), Vector2(CX + side * 60.0 * sh, BOTTOM + 4.0), Vector2(CX + side * 4.0, BOTTOM + 4.0)]
+				r.fill(OrganicPathRenderer.smooth_closed(p, [0, 3, 4]), r.linear(cl["hi"] if side < 0.0 else cl["mid"], cl["deep"], p[0], p[3]))
+			for k in range(4):
+				var b: Vector2 = Vector2(CX + 5.0, 246.0 + float(k) * 15.0)
+				r.ellipse(b, 2.4, 2.4, r.radial(trim["hi"], trim["mid"], trim["deep"], b + Vector2(-0.6, -0.6), 2.6))
+		"blus_rok":
+			var sk: PackedVector2Array = [Vector2(CX - 90.0, 292.0), Vector2(CX, 288.0), Vector2(CX + 90.0, 293.0), Vector2(CX + 90.0, BOTTOM + 4.0), Vector2(CX - 90.0, BOTTOM + 4.0)]
+			r.fill(OrganicPathRenderer.smooth_closed(sk, [0, 2, 3, 4]), r.linear(cl["hi"], cl["sh"], Vector2(CX - 40.0, 288.0), Vector2(CX + 40.0, BOTTOM)))
+		"gaun_korset":
+			# the bodice laced over the gown, a chemise edge in the square neckline
+			var bod: PackedVector2Array = [Vector2(CX - 40.0, 238.0), Vector2(CX + 40.0, 238.0), Vector2(CX + 46.0 * sh, BOTTOM + 4.0), Vector2(CX - 46.0 * sh, BOTTOM + 4.0)]
+			r.fill(OrganicPathRenderer.smooth_closed(bod, [0, 1, 2, 3]), r.linear(c2["hi"], c2["sh"], bod[0], bod[2]))
+			r.ribbon(PackedVector2Array([Vector2(CX - 40.0, 239.0), Vector2(CX, 240.0), Vector2(CX + 40.0, 239.0)]), 3.0, 3.4, 3.0, OrganicPathRenderer.hex(Color("#efe8d8")), 1.0, 0.5)
+			_lacing(ctx, Vector2(CX, 246.0), Vector2(CX, BOTTOM - 4.0), 4, 6.0, trim)
+		"jas_panjang", "setelan":
+			# a coat or suit jacket open over a white shirt: two lapels and the shirt between
+			var vee: PackedVector2Array = [Vector2(CX - nw * 0.7, NECK_BASE_Y + 6.0), Vector2(CX + nw * 0.7, NECK_BASE_Y + 6.0), Vector2(CX + 4.0, 282.0), Vector2(CX - 4.0, 282.0)]
+			r.fill(OrganicPathRenderer.smooth_closed(vee, [0, 1, 2, 3]), r.linear(c2["hi"], c2["mid"], vee[0], vee[2]))
+			for side: float in [-1.0, 1.0]:
+				var lap: PackedVector2Array = [Vector2(CX + side * nw * 0.75, NECK_BASE_Y + 6.0), Vector2(CX + side * (nw + 14.0), 232.0), Vector2(CX + side * 20.0, 258.0), Vector2(CX + side * 4.0, 282.0)]
+				r.fill(OrganicPathRenderer.smooth_closed(lap, [0, 1, 2, 3]), r.linear(cl["hi"] if side < 0.0 else cl["mid"], cl["deep"], lap[0], lap[3]))
+				_contact_shadow(ctx, PackedVector2Array([lap[0], lap[2], lap[3]]), Vector2(-side * 2.0, 1.0), 4.0, 0.3)
+			if gaya_b == "setelan":
+				var tie: PackedVector2Array = [Vector2(CX - 4.0, NECK_BASE_Y + 12.0), Vector2(CX + 4.0, NECK_BASE_Y + 12.0), Vector2(CX + 7.0, 272.0), Vector2(CX, 282.0), Vector2(CX - 7.0, 272.0)]
+				r.fill(OrganicPathRenderer.smooth_closed(tie, [0, 1, 2, 3, 4]), r.linear(trim["hi"], trim["deep"], tie[0], tie[3]))
+				r.ellipse(Vector2(CX, NECK_BASE_Y + 12.0), 5.0, 4.0, r.radial(trim["hi"], trim["mid"], trim["deep"], Vector2(CX - 1.0, NECK_BASE_Y + 11.0), 5.0))
+			else:
+				r.ellipse(Vector2(CX, NECK_BASE_Y + 14.0), 9.0, 6.0, r.radial(Color("#ffffff"), c2["mid"], c2["sh"], Vector2(CX - 2.0, NECK_BASE_Y + 12.0), 9.0))
+			for k in range(2):
+				var b2: Vector2 = Vector2(CX + 10.0, 288.0 + float(k) * 12.0)
+				r.ellipse(b2, 2.6, 2.6, r.radial(trim["hi"], trim["mid"], trim["deep"], b2, 2.8))
+		"doublet":
+			# slashes showing the shirt, a row of gold buttons
+			for k in range(-2, 3):
+				var x: float = CX + float(k) * 16.0
+				r.ribbon(PackedVector2Array([Vector2(x, 240.0), Vector2(x + 1.0, 262.0), Vector2(x, 284.0)]), 1.2, 2.4, 1.2, OrganicPathRenderer.hex(c2["mid"]), 1.0, 0.5)
+			for k in range(5):
+				var b3: Vector2 = Vector2(CX, 236.0 + float(k) * 14.0)
+				r.ellipse(b3, 2.6, 2.6, r.radial(trim["hi"], trim["mid"], trim["deep"], b3 + Vector2(-0.6, -0.6), 2.8))
+		"kemeja", "seragam", "seragam_sekolah":
+			# placket and buttons; pockets for a uniform; a tie and badge for a school uniform
+			r.ribbon(PackedVector2Array([Vector2(CX, NECK_BASE_Y + 10.0), Vector2(CX + 0.5, 262.0), Vector2(CX, BOTTOM)]), 1.0, 1.0, 1.0, OrganicPathRenderer.hex(cl["sh"]), 0.8, 0.5)
+			for k in range(4):
+				var b4: Vector2 = Vector2(CX + 3.0, 240.0 + float(k) * 18.0)
+				r.ellipse(b4, 1.8, 1.8, r.radial(cl["hi"], cl["mid"], cl["deep"], b4, 2.0))
+			if gaya_b == "seragam":
+				for side: float in [-1.0, 1.0]:
+					var pk: PackedVector2Array = [Vector2(CX + side * 18.0, 250.0), Vector2(CX + side * 44.0, 250.0), Vector2(CX + side * 44.0, 276.0), Vector2(CX + side * 18.0, 276.0)]
+					r.fill(OrganicPathRenderer.smooth_closed(pk, [0, 1, 2, 3]), r.linear(cl["mid"], cl["deep"], pk[0], pk[2]), 0.6)
+					r.ribbon(PackedVector2Array([Vector2(CX + side * 50.0 * sh, 226.0), Vector2(CX + side * 64.0 * sh, 234.0)]), 3.0, 3.4, 3.0, OrganicPathRenderer.hex(trim["mid"]), 1.0, 0.4)
+				r.ellipse(Vector2(CX - 30.0, 244.0), 4.0, 4.0, r.radial(trim["hi"], trim["mid"], trim["deep"], Vector2(CX - 31.0, 243.0), 4.4))
+			elif gaya_b == "seragam_sekolah":
+				var tie2: PackedVector2Array = [Vector2(CX - 4.0, NECK_BASE_Y + 12.0), Vector2(CX + 4.0, NECK_BASE_Y + 12.0), Vector2(CX + 6.0, 270.0), Vector2(CX, 279.0), Vector2(CX - 6.0, 270.0)]
+				r.fill(OrganicPathRenderer.smooth_closed(tie2, [0, 1, 2, 3, 4]), r.linear(trim["hi"], trim["deep"], tie2[0], tie2[3]))
+				var badge: PackedVector2Array = [Vector2(CX - 44.0, 246.0), Vector2(CX - 26.0, 246.0), Vector2(CX - 26.0, 262.0), Vector2(CX - 35.0, 268.0), Vector2(CX - 44.0, 262.0)]
+				r.fill(OrganicPathRenderer.smooth_closed(badge, [0, 1, 2, 3, 4]), r.linear(Color("#e8c050"), Color("#8a6420"), badge[0], badge[3]))
+		"hoodie":
+			r.ribbon(PackedVector2Array([Vector2(CX - 8.0, NECK_BASE_Y + 14.0), Vector2(CX - 9.0, 250.0), Vector2(CX - 8.0, 262.0)]), 1.2, 1.4, 1.2, OrganicPathRenderer.hex(Color("#f1f1ee")), 1.0, 0.5)
+			r.ribbon(PackedVector2Array([Vector2(CX + 8.0, NECK_BASE_Y + 14.0), Vector2(CX + 9.0, 252.0), Vector2(CX + 8.0, 264.0)]), 1.2, 1.4, 1.2, OrganicPathRenderer.hex(Color("#f1f1ee")), 1.0, 0.5)
+			var pocket: PackedVector2Array = [Vector2(CX - 40.0, 282.0), Vector2(CX + 40.0, 282.0), Vector2(CX + 48.0, BOTTOM + 4.0), Vector2(CX - 48.0, BOTTOM + 4.0)]
+			r.fill(OrganicPathRenderer.smooth_closed(pocket, [0, 1, 2, 3]), r.linear(cl["mid"], cl["deep"], pocket[0], pocket[2]), 0.55)
+		"kaos":
+			if int(ctx.get("zv", 0)) % 3 == 1:
+				r.ellipse(Vector2(CX + 2.0, 268.0), 16.0, 12.0, r.radial(cl["hi"].lightened(0.3), cl["hi"], cl["mid"], Vector2(CX - 2.0, 264.0), 16.0), 0.8)
+	r.end_clip()
+	# folds and light, as on the tunic
+	r.begin_soft("garment", SEMI_SOFT_RES)
+	for k in range(4):
+		var x2: float = CX - 44.0 * sh + float(k) * 29.0 * sh + r.rand(-4.0, 4.0)
+		s.crease(PackedVector2Array([Vector2(x2, 246.0 + r.rand(0, 8)), Vector2(x2 + r.rand(-3, 3), 272.0), Vector2(x2 + (CX - x2) * 0.12, BOTTOM)]), base["sh"], 3.4, 0.34)
+	r.begin_soft("garment", SOFT_RES)
+	s.glow(base["deep"], Vector2(CX + 56.0 * sh, 280.0), 24.0, 38.0, 0.0, 0.42)
+	s.glow(base["hi"], Vector2(CX - 44.0 * sh, 244.0), 22.0, 13.0, -20.0, 0.3)
+	s.glow(base["deep"], Vector2(CX, BOTTOM), 100.0, 22.0, 0.0, 0.3)
+	r.begin_crisp()
+	# collars over everything at the neck
+	match gaya_b:
+		"kemeja", "seragam", "seragam_sekolah", "rompi", "doublet", "setelan", "jas_panjang", "blus_rok":
+			var col_mat: Dictionary = c2 if gaya_b in ["rompi", "setelan", "jas_panjang", "doublet", "blus_rok"] else cl
+			for side: float in [-1.0, 1.0]:
+				var pt: PackedVector2Array = [Vector2(CX + side * (nw * 0.8), NECK_BASE_Y), Vector2(CX + side * (nw + 10.0), NECK_BASE_Y + 8.0), Vector2(CX + side * 4.0, NECK_BASE_Y + 20.0)]
+				if gaya_b == "blus_rok":
+					pt[2] = Vector2(CX + side * 10.0, NECK_BASE_Y + 14.0)
+				r.fill(OrganicPathRenderer.smooth_closed(pt, [0, 1, 2]), r.linear(col_mat["hi"], col_mat["mid"], pt[0], pt[2]))
+				_contact_shadow(ctx, PackedVector2Array([pt[1], pt[2]]), Vector2(0.0, 2.0), 3.0, 0.3)
+		"kaos":
+			r.ribbon(PackedVector2Array([neck_curve[0], neck_curve[1], neck_curve[2]]), 3.0, 3.4, 3.0, OrganicPathRenderer.hex(cl["sh"]), 1.0, 0.5)
+		"hoodie":
+			# the hood bunched round the neck
+			var hood: PackedVector2Array = [Vector2(CX - nw - 18.0, NECK_BASE_Y + 6.0), Vector2(CX - nw * 0.3, NECK_BASE_Y - 6.0), Vector2(CX + nw * 0.3, NECK_BASE_Y - 6.0), Vector2(CX + nw + 18.0, NECK_BASE_Y + 6.0), Vector2(CX + nw * 0.6, NECK_BASE_Y + 14.0), Vector2(CX - nw * 0.6, NECK_BASE_Y + 14.0)]
+			r.fill(OrganicPathRenderer.smooth_closed(hood, [0, 3]), r.linear(cl["hi"], cl["deep"], hood[0], hood[3]))
+		"gaun_panjang":
+			r.ribbon(PackedVector2Array([Vector2(CX - nw - 2.0, NECK_BASE_Y - 6.0), Vector2(CX, NECK_BASE_Y - 4.0), Vector2(CX + nw + 2.0, NECK_BASE_Y - 6.0)]), 4.0, 4.4, 4.0, OrganicPathRenderer.hex(trim["mid"]), 1.0, 0.5)
+			var cameo: Vector2 = Vector2(CX, NECK_BASE_Y + 8.0)
+			r.ellipse(cameo, 5.0, 6.0, r.radial(trim["hi"], trim["mid"], trim["deep"], cameo + Vector2(-1, -1), 6.0))
 
 
 # ==============================================================================

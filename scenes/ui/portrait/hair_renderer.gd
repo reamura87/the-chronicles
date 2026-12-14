@@ -714,7 +714,11 @@ func _head_covered(ctx: Dictionary) -> bool:
 func _job_headwear(ctx: Dictionary) -> void:
 	match str(ctx["kerja"]):
 		"prajurit":
-			_helmet(ctx)
+			# from the Industrial age a soldier or policeman wears a peaked cap
+			if int(ctx.get("era_real", 0)) >= 8:
+				_peaked_cap(ctx)
+			else:
+				_helmet(ctx)
 		"pedagang":
 			_turban(ctx)
 		"cendekiawan":
@@ -785,6 +789,26 @@ func _helmet(ctx: Dictionary) -> void:
 	for k in range(5):
 		var p: Vector2 = OrganicPathRenderer.sample_curve(band, 6)[k + 1]
 		r.ellipse(p, 1.1, 1.1, r.radial(ar["hi"], ar["mid"], ar["deep"], p + Vector2(-0.3, -0.3), 1.2))
+
+
+## Soldier or policeman of the Industrial age on: a peaked cap in the uniform's colour with a
+## gold band, a badge and a black visor shading the brow.
+func _peaked_cap(ctx: Dictionary) -> void:
+	var r: OrganicPathRenderer = ctx["r"]
+	var cl: Dictionary = ctx["cloth"]
+	var tr: Dictionary = ctx["trim"]
+	var hg: Dictionary = ctx["hair_geo"]
+	var brow: float = float(hg["hairline"]) + 4.0
+	var w: float = float(hg["sw"]) + 5.0
+	var dome: PackedVector2Array = r.jitter(_dome(ctx, 6.0, -2.0, brow, 1.0), 0.3)
+	var d: String = OrganicPathRenderer.smooth_closed(dome, [0, 12])
+	r.fill(d, r.radial(cl["hi"], cl["mid"], cl["deep"], Vector2(CX - w * 0.35, brow - 18.0), w * 1.6))
+	var band: PackedVector2Array = [dome[0] + Vector2(1.0, -4.0), Vector2(CX, brow - 3.0), dome[12] + Vector2(-1.0, -4.0)]
+	r.ribbon(band, 4.0, 4.4, 4.0, r.linear(tr["hi"], tr["deep"], band[0], band[2]), 1.0, 0.5)
+	var visor: PackedVector2Array = [Vector2(CX - w * 0.8, brow - 1.0), Vector2(CX, brow + 7.0), Vector2(CX + w * 0.8, brow - 1.0)]
+	r.ribbon(visor, 3.0, 5.0, 3.0, r.linear(Color("#3a3a44"), Color("#0e0e12"), visor[0], visor[2]), 1.0, 0.5)
+	var badge: Vector2 = Vector2(CX, brow - 12.0)
+	r.ellipse(badge, 4.0, 4.6, r.radial(tr["hi"], tr["mid"], tr["deep"], badge + Vector2(-1, -1), 4.8))
 
 
 ## Merchant: a wrapped turban in the second cloth colour with a jewel at the front.

@@ -178,7 +178,7 @@ var appearance: Dictionary = {}
 ## village_name, is_village_chief. Saved with the villager.
 var info: Dictionary = {}
 ## The profile keys copied into [member info].
-const INFO_KEYS: Array[String] = ["character_id", "culture", "religion", "village_id", "village_name", "is_village_chief"]
+const INFO_KEYS: Array[String] = ["character_id", "culture", "religion", "village_id", "village_name", "is_village_chief", "age"]
 
 ## Body sprite (built in code).
 var sprite: Sprite2D
@@ -202,6 +202,9 @@ var _anim_timer: float = 0.0
 var _ai_timer: float = 0.0
 ## Current wander direction (unit vector, or zero when pausing).
 var _wander_dir: Vector2 = Vector2.ZERO
+## Where the daily routine sends this villager (_routine_target) and until when (ms).
+var _routine_pos: Vector2 = Vector2.ZERO
+var _routine_until: int = 0
 ## Seconds until the next village contribution (recruited villagers only).
 var _work_timer: float = 18.0
 ## Seconds before the next chat counts as new (see [method interact_chat]).
@@ -729,7 +732,7 @@ func _physics_process(delta: float) -> void:
 		_ai_timer -= delta
 		if _ai_timer <= 0.0:
 			if _wander_dir == Vector2.ZERO:
-				var offset_from_home: Vector2 = home_anchor_pos - global_position
+				var offset_from_home: Vector2 = _routine_target() - global_position
 				if offset_from_home.length() > 95.0:
 					_wander_dir = offset_from_home.normalized()
 				else:
@@ -1385,6 +1388,17 @@ func _face_towards(target_pos: Vector2) -> void:
 	if diff.length() > 1.0:
 		_update_direction_from_vec(diff)
 		_update_visual()
+
+## Where this villager keeps to now: its home, or in a city where its day takes it
+## (CityTraffic.routine_anchor), looked up again every 15 s.
+func _routine_target() -> Vector2:
+	var now: int = Time.get_ticks_msec()
+	if now >= _routine_until:
+		_routine_until = now + 15000
+		var v: Dictionary = VillageDiplomacyManager.villages.get(str(get_meta("village_id", get_meta("home_village", ""))), {})
+		_routine_pos = home_anchor_pos if v.is_empty() else CityTraffic.routine_anchor(get_tree(), int(v.get("era", 0)), home_anchor_pos, hash(npc_id), has_meta("pelajar"))
+	return _routine_pos
+
 
 ## Sets [member arah_hadap] and the sprite flip from the direction vector [param v] (side, diagonal or straight up/down).
 func _update_direction_from_vec(v: Vector2) -> void:

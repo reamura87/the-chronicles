@@ -1,0 +1,8 @@
+Reviewed-Content-Hash: scenes/world/CityDistrictArt.gd 091229473e6f8b1635e1591cf0d011aa870db77c
+Reviewed-Content-Hash: scenes/world/VehicleArt.gd 0a2eeed903fa5ef08302b562362700b448407f6d
+Reviewed-Content-Hash: scenes/world/CityTraffic.gd 0c8c86e033bf2f8bf7482760f9190f45b1ff29b3
+Reviewed-Content-Hash: scenes/world/CityArt.gd 7c4e3c60aa730ee69d98afaedb0fe4ed8da5ca9a
+Reviewed-Content-Hash: scenes/world/TerrainEditArt.gd facff678cf1b8c4d131792899f4a1abf2d4e94ff
+Reviewed-Content-Hash: scenes/world/WorldEnvironment.gd 8901c704d1bfd751f35c17cbca6452afbc45e5d8
+Reviewed-Content-Hash: sim/world/city_plan.gd 89fd37cecbeaf9f9106149e21c7c432d528bd41a
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd dc1e1151ac7eb238c400a1f7ce357f9873336c52

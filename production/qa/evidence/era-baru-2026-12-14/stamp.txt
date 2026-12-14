@@ -1,0 +1,9 @@
+Reviewed-Content-Hash: scenes/world/CityArt.gd ce815b7e6cb3c04470bf4b91dc324757d5959a0c
+Reviewed-Content-Hash: autoload/PixelArtFactory.gd 6459720f0142a3cc6f6f29a95858a7bb725add13
+Reviewed-Content-Hash: scenes/ui/portrait/clothing_renderer.gd 09aa6071b5b50b130c7861d3032e6c2b291463e7
+Reviewed-Content-Hash: scenes/ui/portrait/character_composer.gd b303fb601710ee80ece5704f549f0cfb56c50171
+Reviewed-Content-Hash: scenes/ui/portrait/hair_renderer.gd 495a2ea40adebefd6b479fe0747beee2c0ab0bed
+Reviewed-Content-Hash: autoload/VillageDiplomacyManager.gd c0e8bc85cc10cad9dee6f6e0a10cbd135c9e7561
+Reviewed-Content-Hash: autoload/AudioManager.gd 85a4732b6eb682b21b3c056350f3cb9e2f6a557b
+Reviewed-Content-Hash: rulesets/dunia_purba/rules.json 7904c60169f777fb31a53fba3ee76b3a08152c6c
+Reviewed-Content-Hash: scenes/world/Building.gd 65a880b0a82c2c99396d9a461aa6491be13decb6

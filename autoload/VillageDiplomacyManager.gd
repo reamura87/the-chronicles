@@ -631,7 +631,9 @@ func _spawn_player_family(v: Dictionary, center: Vector2, parent_node: Node) -> 
 	var year: int = GameManager.years_since_start()
 	var family: Array[Dictionary] = []
 	for c in pop.player_family():
-		if c["died"] == null and year - int(c["born"]) >= WorldPopulation.ADULT_AGE:
+		# a scenario may bring the player's younger brothers and sisters too (rules.json "start")
+		var min_age: int = int((Rulesets.rules().get("start", {}) as Dictionary).get("family_min_age", WorldPopulation.ADULT_AGE)) if Rulesets.rules().get("start") is Dictionary else WorldPopulation.ADULT_AGE
+		if c["died"] == null and year - int(c["born"]) >= min_age:
 			family.append(c)
 	for i in family.size():
 		var c: Dictionary = family[i]
@@ -1222,8 +1224,14 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 	var civic: String = VillageGrowth.next_civic(era, built_ids, s) if VillageGrowth.is_town(era, s) else ""
 	st["civic_next"] = civic
 	st["civic_cost"] = (s["civic_cost"] as Dictionary).get(civic, {})
-	# Carry out the chosen projects.
+	# Carry out the chosen projects. A city fills its lots district by district instead of
+	# raising houses and civic halls one by one (CityPlan).
+	var c: Dictionary = CityPlan.current()
+	var city: bool = grid_on and CityPlan.is_city(era, c)
 	var did: Array[String] = VillageGrowth.choose(st, s)
+	if city:
+		did.erase("house")
+		did.erase("civic")
 	for p in did:
 		# One handler per project name that VillageGrowth.choose returned.
 		match p:
@@ -1234,7 +1242,190 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 			"house": _grow_building(v, g, house, st["house_cost"], s)
 			"granary": _grow_building(v, g, str(s["granary"]), st["granary_cost"], s)
 			"civic": _grow_building(v, g, civic, st["civic_cost"], s)
+	if city:
+		_city_streets(v, g, s, c, wm)
+		if _city_grow(v, g, s, c, wm, house):
+			did.append("city")
+		if _city_renew(v, g, s, c, house):
+			did.append("renew")
+		return did
+	# A town rebuilds one old house a step in the style of its era once it can pay for it.
+	if VillageGrowth.is_town(era, s) and _renew_house(v, g, house, st["house_cost"], s):
+		did.append("renew")
 	return did
+
+
+# ---- City (CityPlan): districts, lots, sidewalks, the railway ----
+## The block of grid [param gr] that world px [param p] lies in (plaza block 0, 0).
+func _block_of(gr: Dictionary, p: Vector2) -> Vector2i:
+	var t: Vector2i = _tile_of(p)
+	var o: Vector2i = gr["o"]
+	return Vector2i(int(floor(float(t.x - o.x) / float(gr["px"]))), int(floor(float(t.y - o.y) / float(gr["py"]))))
+
+
+## The cost a village pays for building [param id] (rules "buildings", as village stock).
+func _city_cost(id: String) -> Dictionary:
+	var bdefs: Dictionary = Rulesets.rules().get("buildings", {})
+	return VillageGrowth.village_cost((bdefs.get(id, {}) as Dictionary).get("cost", {}))
+
+
+## What the next lot of block [param b] of a city of [param era] gets: its district's
+## building for the number of buildings ([param g] "built") already in it.
+func _city_next_in(g: Dictionary, gr: Dictionary, b: Vector2i, era: int, house: String, c: Dictionary) -> String:
+	var n: int = 0
+	for e in g.get("built", []):
+		if _block_of(gr, e["pos"]) == b:
+			n += 1
+	return CityPlan.lot_building(CityPlan.district(b, era, c), n, era, house, c)
+
+
+## Ground a new building must stay clear of round village [param v]: every building near,
+## the village's own, and the plaza's.
+func _grid_taken(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[Rect2]:
+	var center: Vector2 = v["center_pos"]
+	var taken: Array[Rect2] = wm.building_footprints(center, 1600.0)
+	for b in g.get("built", []):
+		var bf: Rect2 = footprint(str(b["id"]))
+		taken.append(Rect2((b["pos"] as Vector2) + bf.position, bf.size))
+	for p in _grid_plaza_layout(v, int(v["era"]), s):
+		var pf: Rect2 = footprint(str(p["id"]))
+		taken.append(Rect2(center + (p["offset"] as Vector2) + pf.position, pf.size))
+	return taken
+
+
+## The next city building of village [param v] and where it goes: the first open block
+## with a free lot gets what its district builds next; when all are full the next block
+## out is opened (one per call). {"id", "at"}, or {} when there is no room.
+func _city_place(v: Dictionary, g: Dictionary, s: Dictionary, c: Dictionary, wm: Node, house: String) -> Dictionary:
+	var era: int = int(v["era"])
+	var gr: Dictionary = VillageGrowth.grid(_tile_of(v["center_pos"]), s)
+	var taken: Array[Rect2] = _grid_taken(v, g, s, wm)
+	var plaza: Rect2 = _grid_plaza_px(v, s)
+	var order: Array[Vector2i] = VillageGrowth.block_order(gr, s)
+	var tries: Array = (g["grid_open"] as Array).duplicate()
+	for _pass in 2:
+		for blk in tries:
+			var id: String = _city_next_in(g, gr, blk, era, house, c)
+			var fp: Rect2 = footprint(id)
+			var at: Vector2 = _grid_fit(g, gr, blk, fp, int(ceil(fp.size.x / TILE_PX)), taken, plaza, s, wm)
+			if at != Vector2.INF:
+				return {"id": id, "at": at}
+		if int(g["grid_next"]) >= order.size():
+			return {}
+		var nb: Vector2i = order[int(g["grid_next"])]
+		g["grid_next"] = int(g["grid_next"]) + 1
+		(g["grid_open"] as Array).append(nb)
+		_grid_queue_roads(g, gr, nb)
+		_grid_clear_block(g, gr, nb, wm)
+		tries = [nb]
+	return {}
+
+
+## Raises one city building of village [param v] on its next lot when the city has room
+## ("max_buildings") and its stock pays for it. True when one was raised.
+func _city_grow(v: Dictionary, g: Dictionary, s: Dictionary, c: Dictionary, wm: Node, house: String) -> bool:
+	if (g.get("built", []) as Array).size() >= int(c["max_buildings"]):
+		return false
+	if int(g.get("no_room_until", -1)) >= int(g.get("last", 0)):
+		return false
+	var pick: Dictionary = _city_place(v, g, s, c, wm, house)
+	if pick.is_empty():
+		g["no_room_until"] = int(g.get("last", 0)) + 90
+		return false
+	var cost: Dictionary = _city_cost(str(pick["id"]))
+	if not VillageGrowth.can_afford(g["stock"], cost):
+		return false
+	_grid_raise(v, g, str(pick["id"]), pick["at"], s, wm)
+	VillageGrowth.pay(g["stock"], cost)
+	_spawn_grown_building(v, str(pick["id"]), pick["at"])
+	return true
+
+
+## Rebuilds one building of a city that its district now wants otherwise (a house of an
+## older era, a house in the shopping streets, a shop of an older look): only houses and
+## district buildings standing on the same footprint as what replaces them, so lots and
+## streets keep. Paid from the stock. True when one was.
+func _city_renew(v: Dictionary, g: Dictionary, s: Dictionary, c: Dictionary, house: String) -> bool:
+	var era: int = int(v["era"])
+	var gr: Dictionary = VillageGrowth.grid(_tile_of(v["center_pos"]), s)
+	var house_ids: Array = (s["houses"] as Dictionary).values()
+	var per_block: Dictionary = {}
+	for b in g.get("built", []):
+		var old: String = str(b["id"])
+		var blk: Vector2i = _block_of(gr, b["pos"])
+		var lot: int = int(per_block.get(blk, 0))
+		per_block[blk] = lot + 1
+		if not (old in house_ids or old in CityPlan.DISTRICT_IDS):
+			continue
+		var want: String = CityPlan.lot_building(CityPlan.district(blk, era, c), lot, era, house, c)
+		if want == old or CityArt.FOOT.get(old, Rect2()) != CityArt.FOOT.get(want, Rect2(0, 0, -1, -1)):
+			continue
+		var cost: Dictionary = _city_cost(want)
+		if not VillageGrowth.can_afford(g["stock"], cost):
+			return false
+		var pos: Vector2 = b["pos"]
+		for n in get_tree().get_nodes_in_group("village_entity_" + str(v["village_id"])):
+			if str(n.get("building_id")) == old and (n as Node2D).global_position.distance_to(pos) < 1.0:
+				n.queue_free()
+		b["id"] = want
+		VillageGrowth.pay(g["stock"], cost)
+		_spawn_grown_building(v, want, pos)
+		return true
+	return false
+
+
+## The streets of a city as its era asks: from "sidewalk_era" every road of the grid is laid
+## again once, its verges paved as sidewalks and its lanes tagged for markings; from
+## "rail_era" the railway is laid along the north edge.
+func _city_streets(v: Dictionary, g: Dictionary, s: Dictionary, c: Dictionary, wm: Node) -> void:
+	var era: int = int(v["era"])
+	var gr: Dictionary = VillageGrowth.grid(_tile_of(v["center_pos"]), s)
+	if era >= int(c["sidewalk_era"]) and int(g.get("grid_walk", 0)) < 1:
+		g["grid_walk"] = 1
+		for b in [Vector2i.ZERO] + (g.get("grid_open", []) as Array):
+			_grid_queue_roads(g, gr, b)
+		_road_jobs[str(v["village_id"])] = true
+	if era >= int(c["rail_era"]) and not bool(g.get("rail_done", false)):
+		g["rail_done"] = true
+		var items: Array = []
+		var dry: Array[Vector2i] = []
+		for row in CityPlan.rail_tiles(gr, s):
+			var t: Vector2i = row[0]
+			if wm.natural_code(t.x, t.y) in TerrainEdits.WATER_CODES:
+				continue
+			var have: Dictionary = wm.edit_at_tile(t.x, t.y)
+			var k: String = str(have.get("k", ""))
+			if k == "ladang":
+				_grid_take_field(g, t, wm)
+			elif k != "" and k != "jalan" and k != "trotoar":
+				continue
+			dry.append(t)
+			items.append([t, {"k": "rel", "tr": int(row[1]), "x": k == "jalan", "d": GameManager.game_day()}])
+		_add_stock(g["stock"], _clear_tiles(wm, dry))
+		wm.lay_edits(items)
+
+
+## Rebuilds one house of village [param v] ([param g] its store record) that is of an
+## older era than [param house], the house of its era, when the stock pays [param cost]:
+## only a house standing on the same footprint, so the lot and the streets round it keep.
+## The old building is taken down and the new one raised on its spot. True when one was.
+func _renew_house(v: Dictionary, g: Dictionary, house: String, cost: Dictionary, s: Dictionary) -> bool:
+	if not CityArt.FOOT.has(house) or not VillageGrowth.can_afford(g["stock"], cost):
+		return false
+	var house_ids: Array = (s["houses"] as Dictionary).values()
+	for b in g.get("built", []):
+		var old: String = str(b["id"])
+		if old == house or not old in house_ids or CityArt.FOOT.get(old, Rect2()) != CityArt.FOOT[house]:
+			continue
+		var pos: Vector2 = b["pos"]
+		for n in get_tree().get_nodes_in_group("village_entity_" + str(v["village_id"])):
+			if str(n.get("building_id")) == old and (n as Node2D).global_position.distance_to(pos) < 1.0:
+				n.queue_free()
+		b["id"] = house
+		VillageGrowth.pay(g["stock"], cost)
+		_spawn_grown_building(v, house, pos)
+		return true
+	return false
 
 
 ## Number of houses ("rumah") or granaries ("lumbung") among the buildings this village has built itself ([param g] its store record).
@@ -1695,18 +1886,38 @@ func _grow_grid_roads(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node, bud
 	var gr: Dictionary = VillageGrowth.grid(_tile_of(v["center_pos"]), s)
 	var bridge: Array[Vector2i] = []
 	var axes: Array[int] = []
+	var c: Dictionary = CityPlan.current()
+	var walks: bool = era >= int(c["sidewalk_era"]) and CityPlan.is_city(era, c)
+	var tags: Array = []
 	for t in road:
 		var code: int = wm.natural_code(t.x, t.y)
-		if not wm.edit_at_tile(t.x, t.y).is_empty():
+		var have: Dictionary = wm.edit_at_tile(t.x, t.y)
+		if not have.is_empty():
+			# a road of an older era: tagged with its lane for the markings of the city
+			if walks and str(have.get("k", "")) == "jalan" and not have.has("ln"):
+				var e: Dictionary = have.duplicate()
+				_lane_tag(gr, t, e)
+				tags.append([t, e])
 			continue
 		if not code in TerrainEdits.WATER_CODES:
 			wm.work_ground(_tile_center(t), "jalan", era, false, false)
+			if walks:
+				var e2: Dictionary = wm.edit_at_tile(t.x, t.y).duplicate()
+				_lane_tag(gr, t, e2)
+				tags.append([t, e2])
 		elif code in BRIDGE_CODES:
 			# a road reaching a river goes on over it on a plank bridge
 			bridge.append(t)
 			axes.append(VillageGrowth.lane_axis(gr, t))
 	if not bridge.is_empty() and wm.has_method("build_bridge"):
 		wm.build_bridge(bridge, axes)
+	if walks:
+		# the verges of a city's roads are paved as sidewalks (not over other ground work)
+		for t in verge:
+			if wm.edit_at_tile(t.x, t.y).is_empty() and not wm.natural_code(t.x, t.y) in TerrainEdits.WATER_CODES:
+				tags.append([t, {"k": "trotoar", "d": GameManager.game_day()}])
+	if not tags.is_empty():
+		wm.lay_edits(tags)
 	g["road_done"] = _grid_roads_done(g)
 	if bool(g["road_done"]):
 		# all laid: the queues are emptied so the save does not carry thousands of done tiles
@@ -1714,6 +1925,23 @@ func _grow_grid_roads(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node, bud
 		g["grid_verge"] = []
 		g["grid_road_i"] = 0
 		g["grid_verge_i"] = 0
+
+
+## Tags road edit [param e] on tile [param t] of grid [param gr] with the road through it:
+## "ax" (bit 1 north-south, bit 2 east-west, 3 a crossroads) and "ln", its lane across the
+## road (0 the west or north one), so a city paints its centre line and zebra crossings.
+func _lane_tag(gr: Dictionary, t: Vector2i, e: Dictionary) -> void:
+	var ax: int = VillageGrowth.lane_axis(gr, t)
+	var rw: int = int(gr["rw"])
+	var edge: int = (rw - int(gr["lanes"])) / 2
+	var o: Vector2i = gr["o"]
+	e["ax"] = ax
+	if ax == 1:
+		e["ln"] = posmod(t.x - o.x, int(gr["px"])) - edge
+	elif ax == 2:
+		e["ln"] = posmod(t.y - o.y, int(gr["py"])) - edge
+	else:
+		e["ln"] = -1
 
 
 ## Clears the trees, rocks and bushes on [param tiles] in one pass where the world manager
@@ -1765,14 +1993,8 @@ func _grid_place(v: Dictionary, g: Dictionary, id: String, s: Dictionary, wm: No
 	var fp: Rect2 = footprint(id)
 	var w_tiles: int = int(ceil(fp.size.x / TILE_PX))
 	# ground already taken: every building standing or saved near, and the village's own
-	var taken: Array[Rect2] = wm.building_footprints(center, 1600.0)
-	for b in g.get("built", []):
-		var bf: Rect2 = footprint(str(b["id"]))
-		taken.append(Rect2((b["pos"] as Vector2) + bf.position, bf.size))
+	var taken: Array[Rect2] = _grid_taken(v, g, s, wm)
 	var plaza: Rect2 = _grid_plaza_px(v, s)
-	for p in _grid_plaza_layout(v, int(v["era"]), s):
-		var pf: Rect2 = footprint(str(p["id"]))
-		taken.append(Rect2(center + (p["offset"] as Vector2) + pf.position, pf.size))
 	var order: Array[Vector2i] = VillageGrowth.block_order(gr, s)
 	var tries: Array = (g["grid_open"] as Array).duplicate()
 	while true:
@@ -1878,6 +2100,21 @@ func _grid_seed(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node, era: int)
 		if at == Vector2.INF:
 			break
 		_grid_raise(v, g, id, at, s, wm)
+	# a city has its districts' buildings already when the player first sees it
+	var c: Dictionary = CityPlan.current()
+	if CityPlan.is_city(era, c):
+		_city_streets(v, g, s, c, wm)
+		var n_city: int = 0
+		for b in g.get("built", []):
+			if str(b["id"]) in CityPlan.DISTRICT_IDS:
+				n_city += 1
+		for i in maxi(0, int(c["seed_buildings"]) - n_city):
+			if (g["built"] as Array).size() >= int(c["max_buildings"]):
+				break
+			var pick: Dictionary = _city_place(v, g, s, c, wm, house)
+			if pick.is_empty():
+				break
+			_grid_raise(v, g, str(pick["id"]), pick["at"], s, wm)
 	# the roads of the blocks it stands on are there when the player first comes: laid over
 	# the next frames (_lay_pending_roads) so the era change does not freeze the game
 	if not _grid_roads_done(g):
