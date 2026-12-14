@@ -18,9 +18,9 @@ extends Node
 ##   - lists whose entries carry an "id" merge by id (new ids are appended);
 ##   - an entry or value of {"remove": true} deletes the inherited one.
 
-## Id of the ruleset loaded at startup (res://rulesets/dunia_purba/): the real ancient world,
+## Id of the ruleset loaded at startup (res://rulesets/ancient_world/): the real ancient world,
 ## where each world seed makes its own peoples, languages and faiths.
-const BASE_ID: String = "dunia_purba"
+const BASE_ID: String = "ancient_world"
 ## Folders searched for rulesets. The later one (user://) wins when an id exists in both.
 const DIRS: Array[String] = ["res://rulesets/", "user://rulesets/"]
 ## The JSON files a ruleset may hold, besides ruleset.json. Loaded as each step of
@@ -51,7 +51,7 @@ var data: Dictionary = {}
 var errors: Array[String] = []
 ## Goes up by one each time a ruleset is activated. Caches of pictures drawn from a look
 ## (PixelArtFactory, Chief.gd, VillagerNPC.gd, NPCPortraitGenerator) put it in their keys: the
-## same look indices mean other colours in another ruleset (e.g. Hutan Elf vs Dunia Purba).
+## same look indices mean other colours in another ruleset (e.g. Elf Forest vs Ancient World).
 var stamp: int = 0
 
 
@@ -168,9 +168,9 @@ func race(id: String = "") -> Dictionary:
 	return all[0]
 
 
-## The race of a character appearance dict (key "ras"; missing means the first race).
+## The race of a character appearance dict (key "race_id"; missing means the first race).
 func race_of(appearance: Dictionary) -> Dictionary:
-	return race(str(appearance.get("ras", "")))
+	return race(str(appearance.get("race_id", "")))
 
 
 ## A race chosen by "npc_weight" from the whole number [param roll]. With one race no
@@ -191,7 +191,7 @@ func pick_race(roll: int) -> Dictionary:
 
 
 ## True when appearances must name their race (more than one race to tell apart).
-## With one race the "ras" key is left out, so appearances (and the portrait seeds
+## With one race the "race_id" key is left out, so appearances (and the portrait seeds
 ## hashed from them) stay as they were before races existed.
 func needs_race_tag() -> bool:
 	return races().size() > 1
@@ -200,26 +200,26 @@ func needs_race_tag() -> bool:
 ## Puts race [param r] into [param appearance] when [method needs_race_tag].
 func tag_race(appearance: Dictionary, r: Dictionary) -> void:
 	if needs_race_tag():
-		appearance["ras"] = str(r["id"])
+		appearance["race_id"] = str(r["id"])
 
 
 # ------------------------------------------------------------------------------
 # Looks by id (docs/modding/world-file.md, step 1)
 #
-# In memory an appearance uses list positions and render recipes: "kulit", "rambut" and
-# "baju" are positions in the race's skin, hair and outfits lists, "gaya" and "wajah" are
-# the hair-style and face recipes, "ras" the race (only with more than one race). What is
+# In memory an appearance uses list positions and render recipes: "skin_index", "hair_index"
+# and "outfit_index" are positions in the race's skin, hair and outfits lists, "hair_style" and
+# "face_shape" are the hair-style and face recipes, "race_id" the race (only with more than one race). What is
 # saved uses ids instead, so a mod may reorder or add colours without changing anyone:
 # {"race", "skin", "hair", "style", "face", "outfit"}. Other keys pass through unchanged.
 # ------------------------------------------------------------------------------
 
 ## Look lists of a race, in-memory key -> [races.json list, recipe key or "" for a position].
 const LOOK_KEYS: Dictionary = {
-	"kulit": ["skin", "skin", ""],
-	"rambut": ["hair", "hair", ""],
-	"gaya": ["style", "hair_styles", "style"],
-	"wajah": ["face", "faces", "face"],
-	"baju": ["outfit", "outfits", ""],
+	"skin_index": ["skin", "skin", ""],
+	"hair_index": ["hair", "hair", ""],
+	"hair_style": ["style", "hair_styles", "style"],
+	"face_shape": ["face", "faces", "face"],
+	"outfit_index": ["outfit", "outfits", ""],
 }
 
 ## [param appearance] (in-memory form) with ids in place of positions and recipes, and
@@ -229,7 +229,7 @@ func look_to_ids(appearance: Dictionary) -> Dictionary:
 		return appearance.duplicate(true)
 	var r: Dictionary = race_of(appearance)
 	var out: Dictionary = appearance.duplicate(true)
-	out.erase("ras")
+	out.erase("race_id")
 	out["race"] = str(r["id"])
 	for mem_key in LOOK_KEYS:
 		if not appearance.has(mem_key):
@@ -535,7 +535,7 @@ const SCHEMA: Dictionary = {
 		"power": "i?", "damage": "i?", "ranged": "b?", "reduction": "n?"},
 	"gather": {"tool": "s", "resource": "s", "yield": "i",
 		"min_power": "i?", "hardness": "n?", "need_msg": "s?", "extra": "o[]?"},
-	"buildings": {"nama": "s", "era": "i", "kategori": "s", "req_tech": "s", "cost": "c",
+	"buildings": {"name": "s", "era": "i", "category": "s", "req_tech": "s", "cost": "c",
 		"path": "s?", "min_people": "i?", "needs_village": "b?"},
 	"races": {"id": "s", "name": "s", "desc": "s?", "ears": "s", "npc_weight": "i?",
 		"skin": "o[]", "hair": "o[]", "hair_styles": "o[]", "faces": "o[]", "outfits": "o[]",
@@ -547,7 +547,7 @@ const SCHEMA: Dictionary = {
 		"deities": "S", "tenets": "S", "expansionism": "n"},
 	"tenets": {"id": "s", "name": "s", "desc": "s?", "opposes": "s?"},
 	"jobs": {"id": "s", "name": "s", "desc": "s?", "era_min": "i", "quota": "c", "pay": "c",
-		"skill": "o"},
+		"craft_quota": "c?", "skill": "o"},
 	"affection": {"family_start": "n?", "home_start": "n?", "home_spread": "n?", "home_collective": "n?",
 		"family_friend_bonus": "n?", "foreign_base": "n?", "foreign_from_village": "n?",
 		"hit_victim": "n?", "hit_witness": "n?", "kill_witness": "n?", "kill_per_bond": "n?",
@@ -556,7 +556,7 @@ const SCHEMA: Dictionary = {
 		"revenge_sight": "n?"},
 }
 ## Allowed values of a job's skill "source" (jobs.json).
-const JOB_SKILL_SOURCES: Array[String] = ["pungut", "buru"]
+const JOB_SKILL_SOURCES: Array[String] = ["gather", "hunt"]
 ## Allowed recipe categories (rules.json "recipes").
 const RECIPE_CATEGORIES: Array[String] = ["axe", "pickaxe", "weapon", "armor"]
 
@@ -628,7 +628,7 @@ func validate(d: Dictionary) -> Array[String]:
 	return errs
 
 
-## jobs.json (optional): fields, a quota, and a skill naming a resource and a source.
+## jobs.json (optional): resource or crafted-item quotas and the skill earned by completing them.
 func _validate_jobs(d: Dictionary, errs: Array[String]) -> void:
 	var raw: Variant = d.get("jobs", null)
 	if raw == null:
@@ -636,6 +636,11 @@ func _validate_jobs(d: Dictionary, errs: Array[String]) -> void:
 	if not raw is Dictionary or not (raw as Dictionary).get("jobs", null) is Array:
 		errs.append("jobs.json: jobs: must be a list")
 		return
+	var recipe_ids: Dictionary = {}
+	var rule_data: Variant = d.get("rules", {})
+	if rule_data is Dictionary:
+		for recipe in dicts((rule_data as Dictionary).get("recipes", [])):
+			recipe_ids[str(recipe.get("id", ""))] = true
 	var seen: Dictionary = {}
 	var list: Array = raw["jobs"]
 	for i in list.size():
@@ -647,13 +652,40 @@ func _validate_jobs(d: Dictionary, errs: Array[String]) -> void:
 		if seen.has(str(j.get("id", ""))):
 			errs.append("%s: id \"%s\" used twice" % [where, j.get("id", "")])
 		seen[str(j.get("id", ""))] = true
-		if j.get("quota", null) is Dictionary and (j["quota"] as Dictionary).is_empty():
-			errs.append("%s: quota: must name at least one resource" % where)
+		var resource_quota: Variant = j.get("quota", {})
+		var craft_quota: Variant = j.get("craft_quota", {})
+		var has_resource_quota: bool = resource_quota is Dictionary and not (resource_quota as Dictionary).is_empty()
+		var has_craft_quota: bool = craft_quota is Dictionary and not (craft_quota as Dictionary).is_empty()
+		if not has_resource_quota and not has_craft_quota:
+			errs.append("%s: quota or craft_quota: must name at least one target" % where)
+		if craft_quota is Dictionary:
+			for recipe_id in craft_quota:
+				if int(craft_quota[recipe_id]) < 1:
+					errs.append("%s: craft_quota.%s: must be at least 1" % [where, recipe_id])
+				if not recipe_ids.has(str(recipe_id)):
+					errs.append("%s: craft_quota.%s: unknown recipe" % [where, recipe_id])
 		var sk: Variant = j.get("skill", null)
-		if sk is Dictionary and not str((sk as Dictionary).get("source", "")) in JOB_SKILL_SOURCES:
-			errs.append("%s: skill.source: must be one of %s" % [where, ", ".join(JOB_SKILL_SOURCES)])
-		if sk is Dictionary and not (sk as Dictionary).get("resource", null) is String:
-			errs.append("%s: skill.resource: must be a string" % where)
+		if sk is Dictionary:
+			var has_gather_skill: bool = sk.has("source") or sk.has("resource")
+			if has_gather_skill:
+				if not str(sk.get("source", "")) in JOB_SKILL_SOURCES:
+					errs.append("%s: skill.source: must be one of %s" % [where, ", ".join(JOB_SKILL_SOURCES)])
+				if not sk.get("resource", null) is String:
+					errs.append("%s: skill.resource: must be a string" % where)
+			elif not sk.has("craft_categories"):
+				errs.append("%s: skill: must define gather fields or craft_categories" % where)
+			if sk.has("craft_categories"):
+				var categories: Variant = sk["craft_categories"]
+				if not categories is Array:
+					errs.append("%s: skill.craft_categories: must be a list" % where)
+				else:
+					for category in categories:
+						if not str(category) in RECIPE_CATEGORIES:
+							errs.append("%s: skill.craft_categories: unknown category \"%s\"" % [where, category])
+			if sk.has("durability_bonus_per_level"):
+				var bonus: Variant = sk["durability_bonus_per_level"]
+				if not (bonus is int or bonus is float) or float(bonus) < 0.0 or float(bonus) > 1.0:
+					errs.append("%s: skill.durability_bonus_per_level: must be a number from 0 to 1" % where)
 
 
 ## cultures.json and religions.json: fields, types, and every reference by id.

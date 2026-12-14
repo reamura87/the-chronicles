@@ -56,12 +56,12 @@ var TECH_TREE: Array[Dictionary] = Rulesets.dicts(Rulesets.rules()["techs"])
 # ---- Crafting recipes ----
 ## Crafting recipes of the active ruleset (rules.json "recipes").
 ## category: axe | pickaxe | weapon | armor. axe/pickaxe use "power", weapon "damage" (+ "ranged"),
-## armor "reduction". material: kayu (wood) | batu (stone) | obsidian | perunggu (bronze) | besi (iron);
-## the stone-sharpening (asah_batu) bonus only applies to wood and stone.
+## armor "reduction". material: wood | stone | obsidian | bronze | iron;
+## the stone-sharpening (stone_sharpening) bonus only applies to wood and stone.
 var CRAFTING_RECIPES: Array[Dictionary] = Rulesets.dicts(Rulesets.rules()["recipes"])
 
 # ---- Gather rules ----
-## Gather rules by node kind ("pohon" tree, "batu" rock, "berry"...), from rules.json "gather".
+## Gather rules by node kind ("tree", "stone", "berry"...), from rules.json "gather".
 ## Each rule: tool category needed ("" = bare hands), min_power, hardness (work-time divisor:
 ## smaller is faster), resource, yield, need_msg (shown when the tool is missing).
 var BASE_GATHER_RULES: Dictionary = Rulesets.rules()["gather"]
@@ -90,10 +90,10 @@ func _build_gather_rules() -> Dictionary:
 # ---- State (saved by export_state) ----
 ## Ids of the researched technologies.
 var unlocked_techs: Array[String] = []
-## Recipe id of the equipped axe/pickaxe, or "tangan_kosong" (bare hands).
-var equipped_tool: String = "tangan_kosong"
-## Recipe id of the equipped weapon, or "tangan_kosong" (bare hands).
-var equipped_weapon: String = "tangan_kosong"
+## Recipe id of the equipped axe/pickaxe, or "bare_hands".
+var equipped_tool: String = "bare_hands"
+## Recipe id of the equipped weapon, or "bare_hands".
+var equipped_weapon: String = "bare_hands"
 ## Recipe id of the worn armor, or "" for none.
 var equipped_armor: String = ""
 ## Durability left per owned item (axe/pickaxe/weapon/armor recipe id -> uses left). An item
@@ -110,7 +110,7 @@ var current_era: int:
 ## Joins the "survival_tech_system" group (so scenes can find this node) and logs the version.
 func _ready() -> void:
 	add_to_group("survival_tech_system")
-	print("[SurvivalTechSystem] versi %d siap" % VERSION)
+	print("[SurvivalTechSystem] version %d ready" % VERSION)
 
 ## True when the debug_* helpers may run: [constant DEBUG_ENABLED] and a debug build.
 func is_debug() -> bool:
@@ -123,9 +123,9 @@ func get_era_name(idx: int) -> String:
 		return GameManager.era_names[idx]
 	return str(ERAS[clampi(idx, 0, ERAS.size() - 1)]["name"])
 
-## Resource cost of the next era upgrade by [param path] ("logam" = standard road,
-## "lokal" = local-material road). Returns {} at the top era or when that road does not exist.
-func get_era_upgrade_cost(path: String = "logam") -> Dictionary:
+## Resource cost of the next era upgrade by [param path] ("metal" = standard road,
+## "local" = local-material road). Returns {} at the top era or when that road does not exist.
+func get_era_upgrade_cost(path: String = GameManager.PATH_METAL) -> Dictionary:
 	return GameManager.get_era_cost(path)
 
 ## True when the current era can also be left by the local-material road (no unique resource).
@@ -151,21 +151,23 @@ func _find_tech(tech_id: String) -> Dictionary:
 func get_tech_name(tech_id: String) -> String:
 	return str(_find_tech(tech_id).get("name", tech_id))
 
-## True when the stone-sharpening tech (asah_batu) is known and [param recipe] is wood or stone.
-func _has_asah_bonus(recipe: Dictionary) -> bool:
-	return is_tech_unlocked("asah_batu") and str(recipe.get("material", "")) in ["kayu", "batu"]
+## True when the stone-sharpening tech (stone_sharpening) is known and [param recipe] is wood or stone.
+func _has_sharpening_bonus(recipe: Dictionary) -> bool:
+	return is_tech_unlocked("stone_sharpening") and str(recipe.get("material", "")) in ["wood", "stone"]
 
 ## Tool power of [param recipe] (1 for bare hands), +1 with the stone-sharpening bonus.
 func _power_of(recipe: Dictionary) -> int:
 	if recipe.is_empty():
 		return 1
-	return int(recipe.get("power", 1)) + (1 if _has_asah_bonus(recipe) else 0)
+	return int(recipe.get("power", 1)) + (1 if _has_sharpening_bonus(recipe) else 0)
 
 ## Full durability of [param recipe] (x1.35 with the stone-sharpening bonus).
 func _max_dur_of(recipe: Dictionary) -> int:
 	var d: int = int(recipe.get("max_durability", 1))
-	if _has_asah_bonus(recipe):
+	if _has_sharpening_bonus(recipe):
 		d = int(float(d) * 1.35)
+	if GameManager.job != null:
+		d = roundi(float(d) * GameManager.job.craft_durability_mult(recipe))
 	return d
 
 ## Comparable strength of [param recipe] by category, used to pick the best owned item.
@@ -194,15 +196,15 @@ func _best_item(category: String) -> String:
 			best_id = str(r["id"])
 	return best_id
 
-## Display name of [param item_id]; "Tangan Kosong" (bare hands) for none.
+## Display name of [param item_id]; "Bare Hands" for none.
 func get_item_name(item_id: String) -> String:
-	if item_id == "tangan_kosong" or item_id == "":
-		return "Tangan Kosong"
+	if item_id == "bare_hands" or item_id == "":
+		return "Bare Hands"
 	return str(_find_recipe(item_id).get("name", item_id))
 
-## Name plus remaining durability for the HUD, e.g. "Kapak Batu (12)"; "—" for bare hands.
+## Name plus remaining durability for the HUD, e.g. "Stone Axe (12)"; "—" for bare hands.
 func get_item_label(item_id: String) -> String:
-	if item_id == "tangan_kosong" or item_id == "":
+	if item_id == "bare_hands" or item_id == "":
 		return "—"
 	var dur: int = int(tool_durabilities.get(item_id, 0))
 	return "%s (%d)" % [get_item_name(item_id), dur]
@@ -212,29 +214,31 @@ func get_recipe_stat_text(r: Dictionary) -> String:
 	var stat: String = ""
 	match str(r["category"]):
 		"axe", "pickaxe":
-			stat = "Kekuatan %d" % _power_of(r)
+			stat = "Power %d" % _power_of(r)
 		"weapon":
-			stat = "Damage %d%s" % [int(r.get("damage", 0)), " (jarak jauh)" if r.get("ranged", false) == true else ""]
+			stat = "Damage %d%s" % [int(r.get("damage", 0)), " (ranged)" if r.get("ranged", false) == true else ""]
 		"armor":
-			stat = "Kurangi damage %d%%" % int(float(r.get("reduction", 0.0)) * 100.0)
-	return "%s • Awet %d" % [stat, _max_dur_of(r)]
+			stat = "Damage reduction %d%%" % int(float(r.get("reduction", 0.0)) * 100.0)
+	return "%s • Durability %d" % [stat, _max_dur_of(r)]
 
-## Sprite key for the chief renderer: "<kind>:<material>" (e.g. "axe:batu"), or "" for bare hands and armor.
-## [param item_id] is the held recipe id; the kind comes from the id prefix (kapak, beliung, tombak...).
+## Sprite kinds the chief renderer can draw in hand; a recipe id ends in one of them
+## ("stone_axe", "iron_pickaxe", "wooden_spear").
+const HELD_KINDS: Array[String] = ["axe", "pickaxe", "spear", "club", "sword", "bow", "stick"]
+
+## Sprite key for the chief renderer: "<kind>:<material>" (e.g. "axe:stone", "spear:iron"), or "" for
+## bare hands and armor. [param item_id] is the held recipe id; the kind is its last "_" word, matched
+## whole, so "stone_pickaxe" is a pickaxe and never an axe.
 func get_held_visual_key(item_id: String) -> String:
-	if item_id == "" or item_id == "tangan_kosong":
+	if item_id == "" or item_id == "bare_hands":
 		return ""
 	var r: Dictionary = _find_recipe(item_id)
 	if r.is_empty() or str(r["category"]) == "armor":
 		return ""
-	# Map id prefix -> sprite kind; the last matching prefix wins.
-	var kind: String = ""
-	for pair in [["kapak", "axe"], ["beliung", "pickaxe"], ["tombak", "spear"], ["gada", "club"], ["pedang", "sword"], ["busur", "bow"], ["tongkat", "stick"]]:
-		if item_id.begins_with(str(pair[0])):
-			kind = str(pair[1])
-	if kind == "":
+	var words: PackedStringArray = item_id.split("_")
+	var kind: String = words[words.size() - 1]
+	if not kind in HELD_KINDS:
 		return ""
-	return "%s:%s" % [kind, str(r.get("material", "kayu"))]
+	return "%s:%s" % [kind, str(r.get("material", "wood"))]
 
 # ---- Tools (kept for older callers) ----
 ## Recipe Dictionary of the equipped axe/pickaxe ({} for bare hands).
@@ -273,13 +277,13 @@ func wear_tool_for(kind: String, wear: int = 1) -> void:
 
 ## Switches weapon: bare hands -> each owned weapon -> bare hands (Q key). Shows a status message.
 func cycle_weapon() -> void:
-	var owned: Array[String] = ["tangan_kosong"]
+	var owned: Array[String] = ["bare_hands"]
 	for r in CRAFTING_RECIPES:
 		if str(r["category"]) == "weapon" and int(tool_durabilities.get(r["id"], 0)) > 0:
 			owned.append(str(r["id"]))
 	var i: int = owned.find(equipped_weapon)
 	equipped_weapon = owned[(i + 1) % owned.size()]
-	status_message.emit("Senjata: %s" % get_item_name(equipped_weapon), Color("#93c5fd"))
+	status_message.emit("Weapon: %s" % get_item_name(equipped_weapon), Color("#93c5fd"))
 	state_changed.emit()
 
 ## Equips owned item [param item_id] into its slot (tool, weapon or armor); ignored when not owned.
@@ -312,13 +316,13 @@ func _wear_item(item_id: String, wear: int = 1) -> void:
 		if equipped_tool == item_id:
 			equipped_tool = _best_item("axe") if cat == "axe" else (_best_item("pickaxe") if cat == "pickaxe" else "")
 			if equipped_tool == "":
-				equipped_tool = "tangan_kosong"
+				equipped_tool = "bare_hands"
 		if equipped_weapon == item_id:
 			var w: String = _best_item("weapon")
-			equipped_weapon = w if w != "" else "tangan_kosong"
+			equipped_weapon = w if w != "" else "bare_hands"
 		if equipped_armor == item_id:
 			equipped_armor = _best_item("armor")
-		status_message.emit("%s hancur! Buat lagi di Mode Crafting [C]." % broken_name, Color("#f87171"))
+		status_message.emit("%s broke! Craft another in Crafting Mode [C]." % broken_name, Color("#f87171"))
 		if cat == "axe" or cat == "pickaxe":
 			tool_changed.emit(equipped_tool, int(tool_durabilities.get(equipped_tool, 0)), 0)
 	else:
@@ -333,11 +337,11 @@ func _wear_item(item_id: String, wear: int = 1) -> void:
 ## work duration (hardness / tool power, clamped 0.25..8), [code]amount[/code] is the yield
 ## (base + power / 4). Typical use (ResourceNode.gd, VillagerWorker.gd):
 ## [codeblock]
-## var chk = tech.check_gather("pohon")
+## var chk = tech.check_gather("tree")
 ## if not chk.ok: show chk.reason; return
 ## # work time = base time * chk.time_mult
-## var n = tech.complete_gather("pohon")   # wears the tool, returns the yield
-## GameManager.add_resource("kayu", n)     # or complete_gather(kind, true)
+## var n = tech.complete_gather("tree")   # wears the tool, returns the yield
+## GameManager.add_resource("wood", n)     # or complete_gather(kind, true)
 ## [/codeblock]
 func check_gather(kind: String) -> Dictionary:
 	var rule: Dictionary = GATHER_RULES.get(kind, {})
@@ -354,7 +358,7 @@ func check_gather(kind: String) -> Dictionary:
 	var power: int = _power_of(_find_recipe(tid))
 	var need: int = int(rule["min_power"])
 	if power < need:
-		return {"ok": false, "reason": "%s belum cukup kuat (kekuatan %d, butuh %d)." % [get_item_name(tid), power, need],
+		return {"ok": false, "reason": "%s is not strong enough (power %d, needs %d)." % [get_item_name(tid), power, need],
 			"time_mult": 1.0, "resource": res_name, "amount": 0, "tool_id": tid}
 	var mult: float = clampf(float(rule["hardness"]) / float(power), 0.25, 8.0)
 	return {"ok": true, "reason": "", "time_mult": mult, "resource": res_name,
@@ -363,25 +367,25 @@ func check_gather(kind: String) -> Dictionary:
 # ---- Villagers (NPC workers) ----
 ## True once the division-of-labour tech is known: villagers may chop trees.
 func villagers_can_chop() -> bool:
-	return is_tech_unlocked("pembagian_kerja")
+	return is_tech_unlocked("division_of_labor")
 
 ## True once the division-of-labour tech is known: villagers may mine rock.
 func villagers_can_mine() -> bool:
-	return is_tech_unlocked("pembagian_kerja")
+	return is_tech_unlocked("division_of_labor")
 
 ## Villager work-speed multiplier (1.0 = normal): stone sharpening x1.3, expert felling x2 on trees.
 ## [param kind] is the node kind being worked.
 func get_villager_work_speed(kind: String = "") -> float:
 	var s: float = 1.0
-	if is_tech_unlocked("asah_batu"):
+	if is_tech_unlocked("stone_sharpening"):
 		s *= 1.3
-	if is_tech_unlocked("ahli_tebang") and kind in ["pohon", "pohon_besar"]:
+	if is_tech_unlocked("expert_felling") and kind in ["tree", "big_tree"]:
 		s *= 2.0
 	return s
 
 ## Extra items per villager gather (1 with the village-logistics tech, else 0).
 func get_villager_yield_bonus() -> int:
-	return 1 if is_tech_unlocked("logistik_desa") else 0
+	return 1 if is_tech_unlocked("village_logistics") else 0
 
 # ---- Combat ----
 ## Recipe Dictionary of the equipped weapon ({} for bare hands).
@@ -399,7 +403,7 @@ func is_weapon_ranged() -> bool:
 
 ## Wears the weapon by [param wear]; call once per attack that hits an enemy.
 func use_weapon(wear: int = 1) -> void:
-	if equipped_weapon != "tangan_kosong":
+	if equipped_weapon != "bare_hands":
 		_wear_item(equipped_weapon, wear)
 
 ## Fraction (0..1) of damage the worn armor absorbs.
@@ -421,15 +425,15 @@ func modify_incoming_damage(amount: int) -> int:
 func can_craft(recipe_id: String) -> Dictionary:
 	var recipe: Dictionary = _find_recipe(recipe_id)
 	if recipe.is_empty():
-		return {"ok": false, "reason": "Resep tidak ditemukan"}
+		return {"ok": false, "reason": "Recipe not found"}
 	if current_era < int(recipe["req_era"]):
-		return {"ok": false, "reason": "Butuh %s" % get_era_name(int(recipe["req_era"]))}
+		return {"ok": false, "reason": "Needs %s" % get_era_name(int(recipe["req_era"]))}
 	var req_tech: String = recipe["req_tech"]
 	if req_tech != "" and not is_tech_unlocked(req_tech):
-		return {"ok": false, "reason": "Riset teknologi dulu [T]"}
+		return {"ok": false, "reason": "Research the technology first [T]"}
 	if not _has_costs(recipe["cost"]):
-		return {"ok": false, "reason": "Bahan kurang"}
-	return {"ok": true, "reason": "Siap dibuat"}
+		return {"ok": false, "reason": "Not enough materials"}
+	return {"ok": true, "reason": "Ready to craft"}
 
 ## Crafts and equips recipe [param recipe_id]: pays the cost (GameManager), gives full durability,
 ## emits item_crafted. Returns false with a message when it cannot be crafted.
@@ -443,7 +447,7 @@ func craft_item(recipe_id: String) -> bool:
 	tool_durabilities[recipe_id] = _max_dur_of(recipe)
 	equip_item(recipe_id)
 	item_crafted.emit(recipe_id)
-	status_message.emit("Berhasil membuat & memakai %s!" % recipe["name"], Color("#4ade80"))
+	status_message.emit("Crafted and equipped %s!" % recipe["name"], Color("#4ade80"))
 	state_changed.emit()
 	return true
 
@@ -462,17 +466,17 @@ func get_tech_unlocks(tech_id: String) -> Dictionary:
 	for b_id in GameManager.buildings.keys():
 		var b: Dictionary = GameManager.buildings[b_id]
 		if str(b.get("req_tech", "")) == tech_id:
-			buildings.append(str(b.get("nama", b_id)))
+			buildings.append(str(b.get("name", b_id)))
 	return {"recipes": recipes, "buildings": buildings}
 
-## Human-readable "Resep: ... • Bangunan: ..." text of what [param tech_id] opens ("" if nothing).
+## Human-readable "Recipes: ... • Buildings: ..." text of what [param tech_id] opens ("" if nothing).
 func get_tech_unlock_text(tech_id: String) -> String:
 	var u: Dictionary = get_tech_unlocks(tech_id)
 	var parts: Array[String] = []
 	if not (u["recipes"] as Array).is_empty():
-		parts.append("Resep: " + ", ".join(u["recipes"]))
+		parts.append("Recipes: " + ", ".join(u["recipes"]))
 	if not (u["buildings"] as Array).is_empty():
-		parts.append("Bangunan: " + ", ".join(u["buildings"]))
+		parts.append("Buildings: " + ", ".join(u["buildings"]))
 	return " • ".join(parts)
 
 ## Ids of techs whose "satisfies" names [param req_id] (the local-material alternatives to it).
@@ -505,7 +509,7 @@ func is_gate_met(tech_id: String) -> bool:
 	return false
 
 ## Display name of prerequisite [param req_id] of [param tech]; lists accepted alternatives
-## as "Metalurgi Perunggu / Kerajinan Batu Hitam" when [param tech] has "accepts_alt".
+## as "Bronze Metallurgy / Obsidian Craft" when [param tech] has "accepts_alt".
 func get_requirement_name(tech: Dictionary, req_id: String) -> String:
 	var names: Array[String] = [get_tech_name(req_id)]
 	if bool(tech.get("accepts_alt", false)):
@@ -524,18 +528,18 @@ func _gate_name(tech_id: String) -> String:
 ## prerequisites met, cost affordable).
 func can_research(tech_id: String) -> Dictionary:
 	if is_tech_unlocked(tech_id):
-		return {"ok": false, "reason": "Sudah diteliti"}
+		return {"ok": false, "reason": "Already researched"}
 	var tech: Dictionary = _find_tech(tech_id)
 	if tech.is_empty():
-		return {"ok": false, "reason": "Teknologi tidak ada"}
+		return {"ok": false, "reason": "No such technology"}
 	if current_era < int(tech["era"]):
-		return {"ok": false, "reason": "Zaman belum tercapai"}
+		return {"ok": false, "reason": "Era not reached yet"}
 	for rid in tech.get("requires", []):
 		if not is_requirement_met(tech, str(rid)):
-			return {"ok": false, "reason": "Butuh: %s" % get_requirement_name(tech, str(rid))}
+			return {"ok": false, "reason": "Needs: %s" % get_requirement_name(tech, str(rid))}
 	if not _has_costs(tech_cost(tech)):
-		return {"ok": false, "reason": "Sumber daya kurang"}
-	return {"ok": true, "reason": "Bisa diteliti"}
+		return {"ok": false, "reason": "Not enough resources"}
+	return {"ok": true, "reason": "Can be researched"}
 
 
 ## What researching [param tech] costs now: its cost less the player's scholars' discount.
@@ -556,9 +560,9 @@ func research_tech(tech_id: String) -> bool:
 		GameManager.set_path_choice(str(tech.get("path_slot", "")), str(tech["path"]))
 	tech_researched.emit(tech_id)
 	var unlock_txt: String = get_tech_unlock_text(tech_id)
-	var msg: String = "Teknologi terbuka: %s!" % tech["name"]
+	var msg: String = "Technology unlocked: %s!" % tech["name"]
 	if unlock_txt != "":
-		msg += "  Membuka → " + unlock_txt
+		msg += "  Unlocks → " + unlock_txt
 	status_message.emit(msg, Color("#38bdf8"))
 	state_changed.emit()
 	return true
@@ -567,33 +571,33 @@ func research_tech(tech_id: String) -> bool:
 ## {ok, reason}: whether every gate tech of the current era is met (and a higher era exists).
 func check_era_techs() -> Dictionary:
 	if current_era >= ERAS.size() - 1:
-		return {"ok": false, "reason": "Sudah mencapai zaman tertinggi"}
+		return {"ok": false, "reason": "Already at the highest era"}
 	for req_t in ERAS[current_era]["req_techs"]:
 		if not is_gate_met(str(req_t)):
-			return {"ok": false, "reason": "Belum riset: %s" % _gate_name(str(req_t))}
+			return {"ok": false, "reason": "Not researched yet: %s" % _gate_name(str(req_t))}
 	return {"ok": true, "reason": ""}
 
-## {ok, reason}: can the era be upgraded by [param path] ("logam" standard, "lokal" local road)?
-func can_upgrade_era(path: String = "logam") -> Dictionary:
+## {ok, reason}: can the era be upgraded by [param path] ("metal" standard, "local" local road)?
+func can_upgrade_era(path: String = GameManager.PATH_METAL) -> Dictionary:
 	var techs: Dictionary = check_era_techs()
 	if not techs["ok"]:
 		return techs
-	if path == GameManager.PATH_LOKAL and not has_era_alt_path():
-		return {"ok": false, "reason": "Tidak ada jalur lokal untuk zaman ini"}
+	if path == GameManager.PATH_LOCAL and not has_era_alt_path():
+		return {"ok": false, "reason": "This era has no local road"}
 	if not _has_costs(get_era_upgrade_cost(path)):
-		return {"ok": false, "reason": "Sumber daya upgrade zaman kurang"}
-	return {"ok": true, "reason": "Siap naik zaman!"}
+		return {"ok": false, "reason": "Not enough resources to advance the era"}
+	return {"ok": true, "reason": "Ready to advance the era!"}
 
 ## Upgrades the era by [param path]; when the era has two roads, records the road taken
 ## as a cultural path choice (GameManager.set_path_choice).
-func upgrade_era(path: String = "logam") -> bool:
+func upgrade_era(path: String = GameManager.PATH_METAL) -> bool:
 	var check: Dictionary = can_upgrade_era(path)
 	if not check["ok"]:
 		status_message.emit(str(check["reason"]), Color("#fbbf24"))
 		return false
 	var alt: Dictionary = GameManager.era_upgrade_alt_costs.get(current_era, {})
 	if not GameManager.upgrade_era(path):
-		status_message.emit("Upgrade zaman gagal.", Color("#f87171"))
+		status_message.emit("Era upgrade failed.", Color("#f87171"))
 		return false
 	if not alt.is_empty():
 		GameManager.set_path_choice(str(alt.get("slot", "")), path)
@@ -604,7 +608,7 @@ func upgrade_era(path: String = "logam") -> bool:
 func _announce_new_era() -> void:
 	var new_name: String = get_era_name(current_era)
 	era_upgraded.emit(current_era, new_name)
-	status_message.emit("SELAMAT! Peradaban naik ke %s!" % new_name, Color("#facc15"))
+	status_message.emit("CONGRATULATIONS! Your civilisation has reached the %s!" % new_name, Color("#facc15"))
 	state_changed.emit()
 
 # ---- Debug helpers (debug builds only) ----
@@ -617,7 +621,7 @@ func debug_unlock_all_techs() -> void:
 		if int(t["era"]) <= current_era and not is_tech_unlocked(str(t["id"])):
 			unlocked_techs.append(str(t["id"]))
 			n += 1
-	status_message.emit("[DEBUG] %d teknologi dibuka (hingga %s)." % [n, get_era_name(current_era)], Color("#f87171"))
+	status_message.emit("[DEBUG] %d technologies unlocked (up to %s)." % [n, get_era_name(current_era)], Color("#f87171"))
 	state_changed.emit()
 
 ## Debug: unlocks the current era's techs and jumps to the next era without paying.
@@ -625,10 +629,10 @@ func debug_force_upgrade_era() -> void:
 	if not is_debug():
 		return
 	if current_era >= ERAS.size() - 1:
-		status_message.emit("[DEBUG] Sudah di zaman tertinggi.", Color("#f87171"))
+		status_message.emit("[DEBUG] Already at the highest era.", Color("#f87171"))
 		return
 	# Keep consistent: this era's techs are unlocked too.
-	for t in TECH_TREE:   # jaga konsistensi: tech zaman ini ikut terbuka
+	for t in TECH_TREE:
 		if int(t["era"]) <= current_era and not is_tech_unlocked(str(t["id"])):
 			unlocked_techs.append(str(t["id"]))
 	GameManager.debug_set_era(current_era + 1)
@@ -638,9 +642,9 @@ func debug_force_upgrade_era() -> void:
 func debug_grant_resources(amount: int = 100) -> void:
 	if not is_debug():
 		return
-	for res_name in ["kayu", "batu", "makanan"]:
+	for res_name in ["wood", "stone", "food"]:
 		GameManager.add_resource(res_name, amount)
-	status_message.emit("[DEBUG] +%d kayu, batu, makanan." % amount, Color("#f87171"))
+	status_message.emit("[DEBUG] +%d wood, stone, food." % amount, Color("#f87171"))
 	state_changed.emit()
 
 ## Debug: gives and equips every craftable item allowed by the current era and techs.
@@ -655,7 +659,7 @@ func debug_give_all_gear() -> void:
 		var best: String = _best_item(cat)
 		if best != "":
 			equip_item(best)
-	status_message.emit("[DEBUG] Semua alat/senjata yang terbuka diberikan.", Color("#f87171"))
+	status_message.emit("[DEBUG] Every unlocked tool and weapon given.", Color("#f87171"))
 	state_changed.emit()
 
 ## Debug: clears techs and gear and returns to era 0.
@@ -664,7 +668,7 @@ func debug_reset_progress() -> void:
 		return
 	reset_state()
 	GameManager.debug_set_era(0)
-	status_message.emit("[DEBUG] Progress teknologi & zaman direset.", Color("#f87171"))
+	status_message.emit("[DEBUG] Technology and era progress reset.", Color("#f87171"))
 	state_changed.emit()
 
 # ---- Save / load ----
@@ -682,8 +686,8 @@ func export_state() -> Dictionary:
 func reset_state() -> void:
 	unlocked_techs.clear()
 	tool_durabilities.clear()
-	equipped_tool = "tangan_kosong"
-	equipped_weapon = "tangan_kosong"
+	equipped_tool = "bare_hands"
+	equipped_weapon = "bare_hands"
 	equipped_armor = ""
 	state_changed.emit()
 
@@ -705,11 +709,11 @@ func import_state(d: Dictionary) -> void:
 			for k in dur.keys():
 				if int(dur[k]) > 0 and not _find_recipe(str(k)).is_empty():
 					tool_durabilities[str(k)] = int(dur[k])
-		var et: String = str(d.get("equipped_tool", "tangan_kosong"))
-		var ew: String = str(d.get("equipped_weapon", "tangan_kosong"))
+		var et: String = str(d.get("equipped_tool", "bare_hands"))
+		var ew: String = str(d.get("equipped_weapon", "bare_hands"))
 		var ea: String = str(d.get("equipped_armor", ""))
-		equipped_tool = et if tool_durabilities.has(et) else "tangan_kosong"
-		equipped_weapon = ew if tool_durabilities.has(ew) else "tangan_kosong"
+		equipped_tool = et if tool_durabilities.has(et) else "bare_hands"
+		equipped_weapon = ew if tool_durabilities.has(ew) else "bare_hands"
 		equipped_armor = ea if tool_durabilities.has(ea) else ""
 	state_changed.emit()
 

@@ -1,267 +1,267 @@
 # THE CHRONICLES — Grand Design
 
-**Dokumen:** `THE_CHRONICLES_GRAND_DESIGN.md`
-**Status:** Draf desain, merangkum diskusi arsitektur lanjutan
-**Melengkapi:** `THE_CHRONICLES_ARCHITECTURE.md` (spesifikasi awal; belum ada di repo)
+**Document:** `THE_CHRONICLES_GRAND_DESIGN.md`
+**Status:** Design draft, summarising the follow-up architecture discussions
+**Complements:** `THE_CHRONICLES_ARCHITECTURE.md` (the initial specification; not yet in the repo)
 
 ---
 
-## 0. Cara membaca dokumen ini
+## 0. How to read this document
 
-Setiap keputusan diberi status:
+Every decision is given a status:
 
-| Tag | Arti |
+| Tag | Meaning |
 |---|---|
-| **[Keputusan]** | Sudah dipilih secara eksplisit oleh pemilik proyek |
-| **[Usulan]** | Hasil diskusi desain, direkomendasikan tetapi belum dikunci |
-| **[Terbuka]** | Belum diputuskan, perlu keputusan sebelum implementasi terkait |
+| **[Decided]** | Explicitly chosen by the project owner |
+| **[Proposed]** | Result of design discussion, recommended but not yet locked |
+| **[Open]** | Not yet decided; needs a decision before the related implementation |
 
-Catatan penting:
+Important notes:
 
-- Semua angka, koefisien, dan contoh perhitungan adalah **ilustrasi hitungan manual**. Belum dikalibrasi dan belum dijalankan sebagai kode.
-- Potongan kode (Rust/pseudo-kode/RON) adalah ilustrasi struktur, bukan implementasi teruji.
-- Bahasa implementasi core belum diputuskan; pseudo-kode memakai sintaks mirip Rust hanya sebagai notasi.
-
----
-
-## 1. Visi dan prinsip desain
-
-The Chronicles adalah simulasi dunia dan kehidupan otonom yang open-source. Pemain memilih sendiri identitas dan jalan hidupnya, dunia terus berjalan tanpa pemain, dan kreasi pemain maupun NPC dapat mengubah budaya serta sejarah.
-
-### 1.1 Prinsip dari spesifikasi awal **[Keputusan]**
-
-1. Dunia tidak berpusat pada pemain.
-2. Kehidupan biasa adalah pengalaman kelas satu.
-3. Setiap NPC punya identitas individual yang persisten.
-4. Simulasi berjalan mandiri.
-5. Tindakan bermakna menghasilkan konsekuensi.
-6. Budaya dan peradaban dapat berevolusi.
-7. Kreativitas pemain dan NPC dapat mengubah dunia.
-8. Karya kreatif punya representasi terstruktur dan persisten.
-9. AI boleh membantu, tetapi tidak pernah menjadi otoritas atas state dunia.
-10. Simulasi harus berfungsi tanpa layanan AI eksternal.
-11. Rendering dan logika simulasi dipisahkan.
-12. Optimasi performa tidak boleh merusak identitas individu dan konsistensi sejarah.
-
-### 1.2 Prinsip tambahan dari diskusi lanjutan **[Usulan]**
-
-13. **Fakta dijaga, detail direkonstruksi.** Level of detail boleh mengubah *bagaimana* sesuatu terjadi, tidak boleh mengubah *apakah* hal itu terjadi.
-14. **Semua aktor memakai jalur yang sama.** Pemain, NPC, dan institusi sama-sama mengeluarkan `Command`. Pemain bukan kasus khusus.
-15. **Emosi adalah keadaan kontinu.** Label emosi (marah, takut, dan sebagainya) hanya hasil turunan untuk tampilan, tidak pernah menjadi input keputusan.
-16. **Kata adalah data.** Diksi, register, dan tabu adalah variabel simulasi, bukan sekadar teks tampilan.
-17. **Dunia menyimpan kebenaran; ucapan hanyalah klaim.** Pemain dan NPC dapat mengubah apa yang dipercayai orang, bukan kenyataan itu sendiri.
-18. **Kontrak keluaran AI.** Semua keluaran AI berupa *usulan* terstruktur yang divalidasi simulasi, dan yang diterima dicatat sebagai event agar replay tetap deterministik.
+- All numbers, coefficients and worked examples are **illustrative hand calculations**. They have not been calibrated and have not been run as code.
+- Code fragments (Rust/pseudo-code/RON) illustrate structure; they are not tested implementations.
+- The core's implementation language has not been decided; the pseudo-code uses Rust-like syntax purely as notation.
 
 ---
 
-## 2. Keputusan arsitektur inti
+## 1. Vision and design principles
 
-| Aspek | Keputusan | Status |
+The Chronicles is an open-source simulation of an autonomous world and its lives. Players choose their own identity and path through life, the world keeps running without the player, and creations by both players and NPCs can change culture and history.
+
+### 1.1 Principles from the initial specification **[Decided]**
+
+1. The world does not revolve around the player.
+2. Ordinary life is a first-class experience.
+3. Every NPC has a persistent individual identity.
+4. The simulation runs on its own.
+5. Meaningful actions produce consequences.
+6. Culture and civilisation can evolve.
+7. Player and NPC creativity can change the world.
+8. Creative works have a structured, persistent representation.
+9. AI may assist, but is never the authority over world state.
+10. The simulation must work without external AI services.
+11. Rendering and simulation logic are kept separate.
+12. Performance optimisation must not break individual identity or historical consistency.
+
+### 1.2 Additional principles from the follow-up discussion **[Proposed]**
+
+13. **Facts are kept, details are reconstructed.** Level of detail may change *how* something happens; it may not change *whether* it happens.
+14. **All actors use the same path.** Players, NPCs and institutions all issue `Command`s. The player is not a special case.
+15. **Emotion is a continuous state.** Emotion labels (anger, fear and so on) are only derived outputs for display and are never an input to decisions.
+16. **Words are data.** Diction, register and taboo are simulation variables, not just display text.
+17. **The world holds the truth; speech is only a claim.** Players and NPCs can change what people believe, not reality itself.
+18. **AI output contract.** All AI output is a structured *proposal* validated by the simulation, and whatever is accepted is recorded as an event so that replay stays deterministic.
+
+---
+
+## 2. Core architecture decisions
+
+| Aspect | Decision | Status |
 |---|---|---|
-| Simulasi NPC | Individual | **[Keputusan]** |
-| Generasi dunia | Planet bulat | **[Keputusan]** |
-| Arsitektur AI | Hibrid | **[Keputusan]** |
-| Presentasi awal | Godot 2D | **[Keputusan]** |
-| Model simulasi | Dunia otonom | **[Keputusan]** |
-| Pengembangan | Open-source, kontribusi komunitas | **[Keputusan]** |
-| Bentuk core | Library headless dengan API berbasis pesan | **[Usulan]** |
-| Model waktu | Multi-rate + discrete event | **[Usulan]** |
-| Grid planet | Geodesik hierarkis | **[Usulan]** |
-| Dialog | Berbasis aksi sosial terstruktur + leksikon, tanpa LLM sebagai syarat | **[Usulan]** (arah dipilih, LLM dinilai terlalu riskan secara device) |
-| Ekspresi potret | `FaceParams` kontinu | **[Keputusan]** |
+| NPC simulation | Individual | **[Decided]** |
+| World generation | Spherical planet | **[Decided]** |
+| AI architecture | Hybrid | **[Decided]** |
+| Initial presentation | Godot 2D | **[Decided]** |
+| Simulation model | Autonomous world | **[Decided]** |
+| Development | Open-source, community contributions | **[Decided]** |
+| Core form | Headless library with a message-based API | **[Proposed]** |
+| Time model | Multi-rate + discrete event | **[Proposed]** |
+| Planet grid | Hierarchical geodesic | **[Proposed]** |
+| Dialogue | Based on structured social actions + lexicon, with no LLM required | **[Proposed]** (direction chosen; an LLM was judged too risky on-device) |
+| Portrait expression | Continuous `FaceParams` | **[Decided]** |
 
 ---
 
-## 3. Arsitektur sistem
+## 3. System architecture
 
-### 3.1 Simulasi sebagai fungsi murni **[Usulan]**
+### 3.1 Simulation as a pure function **[Proposed]**
 
 ```
 (State, Commands) → (State', Events)
 ```
 
-- **Core** berjalan *headless* dan tidak mengetahui keberadaan Godot.
-- **Client** (Godot) mengirim `Command`, menerima aliran `Event`, dan membaca `Snapshot`/`Query`.
-- NPC, institusi, dan pemain memakai jalur Command yang sama.
+- The **Core** runs *headless* and does not know Godot exists.
+- The **Client** (Godot) sends `Command`s, receives a stream of `Event`s, and reads `Snapshot`/`Query`.
+- NPCs, institutions and the player use the same Command path.
 
-**Batas Godot ↔ core.** Core berupa library in-process (misalnya lewat GDExtension), tetapi API-nya dirancang seolah berada di proses lain: hanya pesan (command/event/query), tanpa berbagi pointer atau objek. Dengan begitu server headless, benchmark 100 tahun, dan klien 3D/VR kelak hanyalah klien baru, bukan refactor.
+**The Godot ↔ core boundary.** The core is an in-process library (for example via GDExtension), but its API is designed as though it lived in another process: messages only (command/event/query), with no shared pointers or objects. That way a headless server, the 100-year benchmark, and a future 3D/VR client are just new clients, not a refactor.
 
-### 3.2 Peta modul
+### 3.2 Module map
 
 ```
-┌────────────────────── Klien (Godot / lainnya) ──────────────────────┐
-│ Creative Canvas · Komposer dialog · Potret (FaceParams) · Peta lokal │
-└───────────────▲──────────────────────────────┬───────────────────────┘
-        Event / Snapshot / Query            Command
-┌───────────────┴──────────────────────────────▼───────────────────────┐
-│                         SIMULATION CORE (headless)                    │
-│  Waktu & LOD ── Planet/Ekologi ── Ekonomi/Politik ── Budaya/Agama     │
-│  NPC: afek · relasi · memori/belief · percakapan · riset              │
-│  Kreativitas: blueprint · validator · variasi · difusi                │
-│  Persistensi: snapshot + event log + catatan sejarah                  │
-│  Antarmuka AI (provider-agnostik, boleh kosong)                       │
-└───────────────────────────────────────────────────────────────────────┘
+┌───────────────────────── Client (Godot / other) ─────────────────────────┐
+│ Creative Canvas · Dialogue composer · Portrait (FaceParams) · Local map  │
+└───────────────▲──────────────────────────────┬───────────────────────────┘
+		Event / Snapshot / Query            Command
+┌───────────────┴──────────────────────────────▼───────────────────────────┐
+│                          SIMULATION CORE (headless)                      │
+│  Time & LOD ── Planet/Ecology ── Economy/Politics ── Culture/Religion    │
+│  NPC: affect · relationships · memory/belief · conversation · research   │
+│  Creativity: blueprint · validator · variation · diffusion               │
+│  Persistence: snapshot + event log + historical record                   │
+│  AI interface (provider-agnostic, may be empty)                          │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3.3 Model data: panas, hangat, dingin **[Usulan]**
+### 3.3 Data model: hot, warm, cold **[Proposed]**
 
-| Kelas | Isi | Penyimpanan |
+| Class | Contents | Storage |
 |---|---|---|
-| Hot | posisi, kebutuhan, aktivitas saat ini | array kolom (ECS/struct-of-arrays), dipindai tiap tick |
-| Warm | relasi, pekerjaan, keluarga | graf jarang, diakses saat ada event |
-| Cold | biografi, memori lama, riwayat | record, dibaca saat dibutuhkan (dialog, UI, retrieval) |
+| Hot | position, needs, current activity | column arrays (ECS/struct-of-arrays), scanned every tick |
+| Warm | relationships, job, family | sparse graph, accessed when an event occurs |
+| Cold | biography, old memories, history | records, read when needed (dialogue, UI, retrieval) |
 
-- Identitas NPC memakai **ID persisten 64-bit**, bukan indeks array, agar stabil lintas save dan lintas LOD.
-- Institusi (pemerintah, agama, bisnis) adalah **entitas aktor** dengan antarmuka keputusan yang sama seperti NPC, bukan sistem global terpisah.
+- NPC identity uses a **persistent 64-bit ID**, not an array index, so it stays stable across saves and across LOD.
+- Institutions (governments, religions, businesses) are **actor entities** with the same decision interface as NPCs, not separate global systems.
 
-### 3.4 Persistensi **[Usulan]**
+### 3.4 Persistence **[Proposed]**
 
-- **State otoritatif:** snapshot biner berkala + log command/event sejak snapshot terakhir.
-- **Catatan sejarah:** tabel terindeks (SQLite untuk tahap awal) berisi event bermakna, biografi, dan provenance, dibaca UI dan "sejarawan dunia".
-- Event sourcing penuh untuk 10.000 NPC × 100 tahun akan membengkak. Log hanya mencatat event bermakna; detail rutin diringkas.
-- Keluaran AI yang diterima dicatat sebagai event.
+- **Authoritative state:** periodic binary snapshots + a command/event log since the last snapshot.
+- **Historical record:** indexed tables (SQLite for the early stage) holding meaningful events, biographies and provenance, read by the UI and the "world historian".
+- Full event sourcing for 10,000 NPCs × 100 years would balloon. The log records only meaningful events; routine detail is summarised.
+- Accepted AI output is recorded as an event.
 
-### 3.5 Ekstensibilitas **[Usulan]**
+### 3.5 Extensibility **[Proposed]**
 
-- Konten (spesies, budaya, pekerjaan, aksi sosial, leksikon, tata bahasa, preset) sebagai **data bersekema dan ber-versi** (RON/JSON).
-- Untuk aturan yang tidak bisa dinyatakan sebagai data, pertimbangkan plugin berbasis **WASM**: terisolasi, aman bagi kontribusi komunitas, dan lebih mudah dijaga deterministik daripada skrip bebas.
+- Content (species, cultures, jobs, social actions, lexicon, grammar, presets) as **schema-backed, versioned data** (RON/JSON).
+- For rules that cannot be expressed as data, consider **WASM**-based plugins: sandboxed, safe for community contributions, and easier to keep deterministic than free-form scripts.
 
 ---
 
-## 4. Determinisme **[Usulan]**
+## 4. Determinism **[Proposed]**
 
-Tiga penyebab utama kerusakan determinisme dan penangkalnya:
+The three main causes of broken determinism and their countermeasures:
 
-1. **Urutan eksekusi memengaruhi RNG.** Gunakan RNG *counter-based* dengan stream turunan dari `(seed, subsistem, entity_id, tick/event_id)`. Hasil tidak bergantung pada urutan pemrosesan sehingga paralelisme aman.
-2. **Iterasi hash map.** Dilarang di jalur simulasi; gunakan struktur terurut atau ID terurut.
-3. **Float lintas platform.** Gunakan integer/fixed-point untuk ekonomi dan logika diskret. Float boleh untuk generasi dunia dan fisika, tetapi diuji lewat *state hash* per tick (golden hash di CI).
+1. **Execution order affects the RNG.** Use a *counter-based* RNG with streams derived from `(seed, subsystem, entity_id, tick/event_id)`. Results do not depend on processing order, so parallelism is safe.
+2. **Hash map iteration.** Forbidden on the simulation path; use ordered structures or sorted IDs.
+3. **Cross-platform floats.** Use integers/fixed-point for the economy and discrete logic. Floats are allowed for world generation and physics, but are tested via a per-tick *state hash* (golden hash in CI).
 
-Paralelisme berbasis fase: setiap sistem membaca state beku, menulis ke buffer command, lalu buffer di-*commit* dalam urutan tetap.
+Phase-based parallelism: every system reads frozen state, writes to a command buffer, and the buffers are then *committed* in a fixed order.
 
-Target determinisme adalah **determinisme terhadap log command**, bukan invariansi terhadap jadwal LOD.
+The determinism target is **determinism with respect to the command log**, not invariance with respect to the LOD schedule.
 
 ---
 
-## 5. Waktu, LOD, dan materialisasi NPC
+## 5. Time, LOD, and NPC materialisation
 
-### 5.1 Prinsip **[Usulan]**
+### 5.1 Principle **[Proposed]**
 
-Data dibagi dua:
+Data is split in two:
 
-- **Fakta (ledger):** identitas, silsilah, relasi bermakna, pekerjaan, tempat tinggal, kepemilikan, kondisi kesehatan, peristiwa penting, kepribadian, tujuan. Tidak boleh hilang atau berubah akibat LOD.
-- **Detail (ephemeral):** posisi tepat, kebutuhan sesaat, suasana hati, aktivitas, percakapan sepele. Boleh dibuang saat turun resolusi dan dibangkitkan ulang saat naik.
+- **Facts (ledger):** identity, lineage, meaningful relationships, job, residence, ownership, health conditions, important events, personality, goals. Must never be lost or changed because of LOD.
+- **Detail (ephemeral):** exact position, momentary needs, mood, activity, trivial conversations. May be discarded when resolution drops and regenerated when it rises.
 
-**Proses peristiwa hidup memakai semantik yang sama di semua level.** Kematian, kelahiran, pernikahan, ganti pekerjaan, dan migrasi dimodelkan sebagai proses berbasis *hazard rate* yang dijadwalkan sebagai event, bukan aturan berbeda per level.
+**Life-event processes use the same semantics at every level.** Death, birth, marriage, job change and migration are modelled as *hazard rate*–based processes scheduled as events, not as different rules per level.
 
-### 5.2 Tingkat fidelitas
+### 5.2 Fidelity levels
 
-| Level | Isi | Dipakai untuk |
+| Level | Contents | Used for |
 |---|---|---|
-| **F0 Penuh** | Per-tick: gerak, aksi, dialog, persepsi, memori episodik detail | NPC di sekitar pemain, adegan aktif |
-| **F1 Jadwal** | Aktivitas harian dari template; posisi adalah fungsi `(npc, waktu)` | Kota/desa yang "hidup" tetapi tidak dilihat langsung |
-| **F2 Event** | Hanya proses peristiwa hidup dan drift relasi per periode | Sebagian besar dunia |
-| **F3 Laten** | Hanya agregat kohort; individu diturunkan deterministik dari `(seed, wilayah, indeks)` | Hanya bila skala melampaui ratusan ribu |
+| **F0 Full** | Per tick: movement, actions, dialogue, perception, detailed episodic memory | NPCs around the player, active scenes |
+| **F1 Schedule** | Daily activity from templates; position is a function of `(npc, time)` | Towns/villages that are "alive" but not directly watched |
+| **F2 Event** | Only life-event processes and per-period relationship drift | Most of the world |
+| **F3 Latent** | Only cohort aggregates; individuals derived deterministically from `(seed, region, index)` | Only when scale exceeds hundreds of thousands |
 
-Untuk target 10.000 NPC, F2 untuk semua orang sudah murah; F3 tidak diperlukan di tahap awal. Individu laten yang berinteraksi "dipromosikan" dan identitasnya dicatat permanen.
+For the 10,000-NPC target, F2 for everyone is already cheap; F3 is not needed in the early stage. Latent individuals who interact are "promoted" and their identity is recorded permanently.
 
-### 5.3 Alokasi fidelitas
+### 5.3 Fidelity allocation
 
 ```
 priority(npc) = max over sources of weight(source) * decay(distance(source, npc))
 ```
 
-Sumber minat: fokus pemain, entitas yang diamati, kerabat dan kenalan dekat pemain (jarak di graf sosial), pihak dalam komitmen aktif, institusi dalam krisis, dan penanda manual.
+Sources of interest: player focus, observed entities, the player's relatives and close acquaintances (distance in the social graph), parties to active commitments, institutions in crisis, and manual markers.
 
-- Alokasi memakai **anggaran**: isi slot F0 sampai kuota, lalu F1, sisanya F2.
-- **Histeresis** (ambang naik lebih rendah dari ambang turun, plus waktu tunggu minimum) mencegah NPC berkedip antar-level.
+- Allocation uses a **budget**: fill F0 slots up to quota, then F1, the rest F2.
+- **Hysteresis** (promotion threshold lower than the demotion threshold, plus a minimum dwell time) keeps NPCs from flickering between levels.
 
-### 5.4 Simulasi kasar
+### 5.4 Coarse simulation
 
-- Peristiwa hidup dijadwalkan dengan waktu yang disampel dari hazard rate memakai RNG berkunci `(npc_id, jenis_proses, nomor_urut)`. Event dibatalkan dan disampel ulang saat kondisi berubah.
-- Relasi bergerak lewat *drift* per periode.
-- Memori hanya terbentuk dari event yang cukup *salient*; sisanya menjadi ringkasan semantik.
-- Komitmen multi-langkah (membangun rumah, merantau) menjadi **event kelanjutan**.
+- Life events are scheduled at times sampled from the hazard rate using an RNG keyed on `(npc_id, process_type, sequence_number)`. Events are cancelled and resampled when conditions change.
+- Relationships move through per-period *drift*.
+- Memories form only from sufficiently *salient* events; the rest become semantic summaries.
+- Multi-step commitments (building a house, moving away to seek work) become **continuation events**.
 
-### 5.5 Materialisasi (naik resolusi)
+### 5.5 Materialisation (raising resolution)
 
-1. Muat fakta dari ledger dan hitung selang waktu sejak simulasi halus terakhir.
-2. Bangkitkan dalam urutan dependensi dan **per kelompok**: tempat → rumah tangga → tempat kerja → individu → keramaian.
-3. Rekonstruksi detail dari fungsi deterministik dengan seed `(npc_id, epoch_materialisasi)` (posisi, kebutuhan, suasana hati, aktivitas).
-4. Patuhi catatan "detail yang pernah teramati" agar tidak ada kontradiksi.
-5. **Aturan komit:** detail yang dibangkitkan bebas sampai ada yang mengamatinya secara bermakna; begitu pemain melihat atau berinteraksi, detail relevan di-*commit* ke ledger (mencegah retcon).
+1. Load facts from the ledger and compute the time elapsed since the last fine simulation.
+2. Generate in dependency order and **per group**: place → household → workplace → individual → crowd.
+3. Reconstruct detail from deterministic functions seeded with `(npc_id, materialization_epoch)` (position, needs, mood, activity).
+4. Respect the record of "details that have been observed" so there are no contradictions.
+5. **Commit rule:** generated detail is free until someone observes it meaningfully; once the player sees or interacts, the relevant detail is *committed* to the ledger (preventing retcons).
 
-### 5.6 Dematerialisasi (turun resolusi)
+### 5.6 Dematerialisation (lowering resolution)
 
-- Tulis delta ledger untuk semua yang bermakna.
-- Konsolidasi memori episodik berkadar salience rendah menjadi ringkasan semantik, dengan provenance dipertahankan.
-- Ubah rencana berjalan dan **thread terbuka** menjadi event kelanjutan.
-- Ubah janji dan komitmen dengan pemain menjadi event keras yang menjamin NPC naik resolusi tepat waktu.
-- Buang posisi, kebutuhan sesaat, dan aktivitas.
+- Write a ledger delta for everything meaningful.
+- Consolidate low-salience episodic memories into semantic summaries, keeping provenance.
+- Turn running plans and **open threads** into continuation events.
+- Turn promises and commitments made to the player into hard events that guarantee the NPC is raised in resolution on time.
+- Discard position, momentary needs and activity.
 
-### 5.7 Interaksi lintas level dan sinkronisasi
+### 5.7 Cross-level interaction and synchronisation
 
-- **Promosi lazy:** command yang menargetkan NPC F2 mempromosikannya, dengan batas kedalaman dan anggaran.
-- **Layanan abstrak:** pasar punya stok dan kapasitas dari ekonomi kasar; pedagang spesifik baru dimaterialisasi bila diperlukan.
-- **Satu jam global, langkah berbeda:** langkah kasar suatu wilayah tidak boleh melebihi latensi minimum antar-wilayah (waktu tempuh surat, pedagang, pengungsi), mengikuti prinsip *conservative parallel DES*.
-- **Fast-forward** berarti seluruh dunia turun ke F2 dengan langkah besar.
+- **Lazy promotion:** a command targeting an F2 NPC promotes it, with a depth limit and a budget.
+- **Abstract services:** a market has stock and capacity from the coarse economy; a specific merchant is materialised only when needed.
+- **One global clock, different step sizes:** a region's coarse step must not exceed the minimum inter-region latency (travel time of letters, merchants, refugees), following the *conservative parallel DES* principle.
+- **Fast-forward** means the whole world drops to F2 with large steps.
 
-### 5.8 Kontrak subsistem
+### 5.8 Subsystem contract
 
 ```rust
 trait LodParticipant {
-    fn summarize(live: &LiveState)                      -> FactsDelta;
-    fn expand(facts: &Facts, rng: &mut Rng, t: Time)    -> LiveState;
-    fn advance_coarse(facts: &Facts, dt: Duration, rng) -> Vec<Event>;
+	fn summarize(live: &LiveState)                      -> FactsDelta;
+	fn expand(facts: &Facts, rng: &mut Rng, t: Time)    -> LiveState;
+	fn advance_coarse(facts: &Facts, dt: Duration, rng) -> Vec<Event>;
 }
 ```
 
-Setiap subsistem (gerak, kebutuhan, relasi, memori, belief, ekonomi) mengimplementasikan ketiganya. LOD manager hanya memanggil, tidak tahu isinya.
+Every subsystem (movement, needs, relationships, memory, belief, economy) implements all three. The LOD manager only calls them and does not know what is inside.
 
 ---
 
-## 6. Planet dan generasi dunia
+## 6. Planet and world generation
 
-### 6.1 Representasi **[Usulan]**
+### 6.1 Representation **[Proposed]**
 
-Grid lintang-bujur memiliki distorsi kutub dan sel tidak seragam. Gunakan **grid geodesik hierarkis** (ikosahedral atau cube-sphere, ala H3/HEALPix):
+A latitude-longitude grid has polar distortion and non-uniform cells. Use a **hierarchical geodesic grid** (icosahedral or cube-sphere, in the style of H3/HEALPix):
 
-- **Level kasar:** geologi, iklim, hidrologi, biome.
-- **Level halus:** peta lokal untuk gameplay, dibangkitkan *on demand* dari seed + data sel induk, ditambah **delta** untuk perubahan (bangunan, erosi, tanaman).
-- Godot 2D hanya menampilkan jendela lokal pada bidang singgung. Wrap-around dan circumnavigation diselesaikan di core.
+- **Coarse level:** geology, climate, hydrology, biome.
+- **Fine level:** local maps for gameplay, generated *on demand* from the seed + parent-cell data, plus **deltas** for changes (buildings, erosion, crops).
+- Godot 2D only displays a local window on the tangent plane. Wrap-around and circumnavigation are resolved in the core.
 
-### 6.2 Pipeline generasi
+### 6.2 Generation pipeline
 
-Geologi → hidrologi → iklim → biome → ekologi → populasi → peradaban → sejarah, dimodelkan sebagai **DAG** dengan artefak ber-versi dan ter-cache, agar perubahan algoritma iklim tidak memaksa regenerasi geologi. Seed menentukan kondisi awal saja; perubahan sesudahnya dicatat sebagai state persisten.
+Geology → hydrology → climate → biome → ecology → population → civilisation → history, modelled as a **DAG** with versioned, cached artifacts, so that a change to the climate algorithm does not force geology to be regenerated. The seed determines only the initial conditions; later changes are recorded as persistent state.
 
-### 6.3 Keputusan skala **[Terbuka]**
+### 6.3 Scale decision **[Open]**
 
-Planet berskala Bumi membuat 20 pemukiman terlalu jarang. Pertimbangkan skala terkompresi agar perjalanan keliling dunia tetap masuk akal.
+An Earth-scale planet makes 20 settlements far too sparse. Consider a compressed scale so that travelling around the world stays reasonable.
 
 ---
 
-## 7. Sistem NPC: afek, appraisal, dan tindakan
+## 7. NPC system: affect, appraisal, and action
 
-Sasaran: setiap NPC bereaksi berbeda terhadap kejadian yang sama (diam, bertanya, lari, menangis, membalas) sebagai hasil waktu, lingkungan, budaya, latar belakang, dan kesehatan mental, bukan enum emosi.
+Goal: every NPC reacts differently to the same event (staying silent, asking, running, crying, retaliating) as a result of time, environment, culture, background and mental health, not an emotion enum.
 
-### 7.1 Lima lapisan data **[Usulan]**
+### 7.1 Five data layers **[Proposed]**
 
-| Lapisan | Perubahan | Isi |
+| Layer | Rate of change | Contents |
 |---|---|---|
-| Temperamen dan sifat | Sangat lambat | sensitivitas ancaman, impulsivitas, empati, keterbukaan, kebutuhan afiliasi, gaya kelekatan, skeptisisme |
-| Latar belakang | Hanya bertambah | pengasuhan, kehilangan, adversitas masa kecil (parameter abstrak, bukan peristiwa), pengalaman kekerasan saat dewasa, status ekonomi (ledger) |
-| Budaya | Lambat, per komunitas | norma kehormatan, deferensi, legitimasi kekerasan, aturan ekspresi emosi, norma mencari bantuan, norma pengungkapan diri |
-| Kesehatan mental | Menengah | beban stres, kapasitas regulasi, baseline suasana hati, sensitisasi trauma, dukungan sosial, kualitas tidur |
-| Keadaan sesaat | Cepat | valence, arousal, dominance, kelelahan, kebutuhan, konteks sekitar |
+| Temperament and traits | Very slow | threat sensitivity, impulsivity, empathy, openness, need for affiliation, attachment style, scepticism |
+| Background | Only grows | upbringing, loss, childhood adversity (abstract parameters, not events), experience of violence as an adult, economic status (ledger) |
+| Culture | Slow, per community | honour norms, deference, legitimacy of violence, emotional display rules, help-seeking norms, self-disclosure norms |
+| Mental health | Medium | stress load, regulation capacity, baseline mood, trauma sensitisation, social support, sleep quality |
+| Momentary state | Fast | valence, arousal, dominance, fatigue, needs, surrounding context |
 
-Kondisi seperti depresi atau trauma tidak berupa flag; ia muncul dari kombinasi parameter. Nama hanya label turunan bila game memerlukannya.
+Conditions such as depression or trauma are not flags; they emerge from a combination of parameters. A name is only a derived label when the game needs one.
 
-### 7.2 Alur dari kejadian ke reaksi
+### 7.2 Flow from event to reaction
 
 ```
-Persepsi → Appraisal → Update afek → Bangkitkan opsi → Pilih tindakan → Eksekusi → Belajar
+Perception → Appraisal → Affect update → Generate options → Choose action → Execute → Learn
 ```
 
-**Appraisal** (berbasis *belief* NPC, bukan kebenaran dunia):
+**Appraisal** (based on the NPC's *belief*, not the world's truth):
 
 ```
 threat_eff   = clamp(threat_raw * (1 + 0.5 * sensitization(trigger)))
@@ -274,11 +274,11 @@ arousal      = clamp(0.5*threat_eff + 0.3*novelty + 0.2*norm_viol + stress_carry
 valence      = -(0.6*threat_eff + 0.4*unfairness) + mood_baseline*0.3
 ```
 
-Dimensi: relevansi, kebaruan, niat, pelanggaran norma, keadilan, potensi melawan/kabur/mencari bantuan (dipisah), ekspektasi pengulangan, dan relevansi pelaku. Untuk aksi sosial ditambah: `face_threat`, `intimacy_claim`, `power_claim`, `humor_fit`, `reciprocity_expectation`, `register_mismatch`, `taboo_offense`, `accommodation`, `comprehension`.
+Dimensions: relevance, novelty, intent, norm violation, fairness, potential to fight/flee/seek help (kept separate), expectation of recurrence, and relevance of the actor. For social actions, add: `face_threat`, `intimacy_claim`, `power_claim`, `humor_fit`, `reciprocity_expectation`, `register_mismatch`, `taboo_offense`, `accommodation`, `comprehension`.
 
-### 7.3 Dorongan (drive)
+### 7.3 Drives
 
-| Drive | Rumus (ilustrasi) |
+| Drive | Formula (illustrative) |
 |---|---|
 | retaliate | `intent * (0.4*unfair + 0.3*norm_viol + 0.3*honor) * (1 - 0.5*agreeableness)` |
 | protect | `threat_eff * (0.5 + 0.5*threat_sensitivity)` |
@@ -287,11 +287,11 @@ Dimensi: relevansi, kebaruan, niat, pelanggaran norma, keadilan, potensi melawan
 | understand | `novelty * (1 - 0.5*threat_eff) * openness * (1 - arousal)` |
 | express | `arousal * abs(valence) * (1 - regulation)` |
 
-### 7.4 Repertoar tindakan dan utilitas
+### 7.4 Action repertoire and utility
 
-Tindakan didefinisikan sebagai **data** (matriks "melayani" per drive):
+Actions are defined as **data** (a "serves" matrix per drive):
 
-| Tindakan | retaliate | protect | appease | seek_help | understand | express | Kelayakan |
+| Action | retaliate | protect | appease | seek_help | understand | express | Feasibility |
 |---|---|---|---|---|---|---|---|
 | freeze | 0 | 0.5 | 0.1 | 0 | 0 | 0.1 | 1 |
 | flee | 0 | 1.0 | 0 | 0 | 0 | 0 | escape_pot |
@@ -303,21 +303,21 @@ Tindakan didefinisikan sebagai **data** (matriks "melayani" per drive):
 
 ```
 U(a) = feasibility(a) * Σ_k drive_k * serves[a][k]
-       - display_cost(a, audience, culture) - risk_cost(a) + habit(a)
+	   - display_cost(a, audience, culture) - risk_cost(a) + habit(a)
 
 T    = 0.15 + 0.5 * arousal * impulsivity * (1 - regulation)
-P(a) = softmax(U(a) / T)          // RNG berkunci (npc_id, event_id)
+P(a) = softmax(U(a) / T)          // RNG keyed on (npc_id, event_id)
 ```
 
-- `display_cost` mewakili aturan ekspresi budaya (menangis di depan umum, lari dari tantangan).
-- `habit` adalah bias kecil dari tindakan yang dulu berhasil bagi NPC itu.
-- Reaksi adalah **urutan**: evaluasi ulang tiap 0,5 sampai 1 detik. Contoh: membeku → menangis → lari.
+- `display_cost` represents cultural display rules (crying in public, running from a challenge).
+- `habit` is a small bias from actions that worked for that NPC in the past.
+- A reaction is a **sequence**: re-evaluate every 0.5 to 1 second. Example: freeze → cry → flee.
 
-### 7.5 Contoh ilustrasi: pemain memukul di depan umum
+### 7.5 Illustrative example: the player hits someone in public
 
-Dua profil (hitungan manual, tidak dikalibrasi):
+Two profiles (hand calculation, not calibrated):
 
-| Tindakan | P untuk NPC A (budaya kehormatan, impulsif, ada teman) | P untuk NPC B (riwayat trauma, tanpa dukungan) |
+| Action | P for NPC A (honour culture, impulsive, friends present) | P for NPC B (trauma history, no support) |
 |---|---|---|
 | fight | ~37% | ~2% |
 | freeze | ~20% | ~31% |
@@ -327,81 +327,81 @@ Dua profil (hitungan manual, tidak dikalibrasi):
 | ask_why | ~11% | ~4% |
 | call_help | ~8% | ~3% |
 
-Bahkan NPC yang paling cenderung membalas hanya memukul balik sekitar sepertiga waktu.
+Even the NPC most inclined to retaliate only hits back about a third of the time.
 
-### 7.6 Jalur cepat dan lambat
+### 7.6 Fast and slow paths
 
-- **Cepat (detik):** appraisal → reaksi segera. Meninggalkan jejak (grievance, luka, ketakutan terkondisi).
-- **Lambat (menit sampai tahun):** deliberasi, tujuan, rencana (dendam, pelaporan, pemulihan). Membaca jejak tadi.
+- **Fast (seconds):** appraisal → immediate reaction. Leaves traces (grievance, injury, conditioned fear).
+- **Slow (minutes to years):** deliberation, goals, plans (revenge, reporting, recovery). Reads those traces.
 
-### 7.7 Pembelajaran dan perubahan sifat
+### 7.7 Learning and trait change
 
-Kejadian berulang menggeser parameter lambat dengan batas dan arah yang bergantung profil: *learned helplessness*, pengerasan, sensitisasi, atau peningkatan resiliensi. Sensitisasi disimpan sebagai asosiasi di memori (tempat, suara, atau orang yang terkait peristiwa traumatis memicu appraisal lebih keras).
+Repeated events shift slow parameters, within limits and in a direction that depends on the profile: *learned helplessness*, hardening, sensitisation, or increased resilience. Sensitisation is stored as associations in memory (places, sounds or people linked to a traumatic event trigger a harsher appraisal).
 
-### 7.8 Rekayasa wajib **[Usulan]**
+### 7.8 Mandatory engineering **[Proposed]**
 
-1. **Keterjelasan:** setiap keputusan menyimpan jejak singkat (appraisal utama, faktor pendorong/penahan, opsi terpilih).
-2. **Keterbacaan:** reaksi harus punya sinyal (gestur, ekspresi, nada) agar tidak terasa acak.
-3. **Kopling sedikit-ke-banyak:** setiap modulator menyentuh maksimal dua suku rumus.
-4. **Tes populasi dan sensitivitas:** lihat Bagian 13.
-5. **LOD:** pipeline penuh hanya untuk F0/F1; pada F2 yang bergerak adalah grievance, vektor relasi, dan parameter kesehatan mental per periode.
-6. **Konten sensitif:** karena sistem memodelkan kekerasan, trauma, dan kehilangan secara realistis, sediakan pengaturan konten dan penanda tema. Model kesehatan mental diperlakukan sebagai dinamika, bukan stereotip.
-
----
-
-## 8. Hubungan, dendam, dan ikatan traumatis
-
-### 8.1 Relasi sebagai vektor **[Usulan]**
-
-```
-Relasi { kepercayaan, afeksi, takut, dendam, ketergantungan, hormat, persepsi_kuasa }
-```
-
-### 8.2 Grievance dan dendam
-
-```
-Grievance { target, intensitas, atribusi(disengaja?), kerugian,
-            dipikirkan_berulang, waktu_terakhir_dipicu }
-```
-
-- Intensitas naik lewat rumination (dipicu mengingat, melihat pelaku, diejek) dan turun lewat peluruhan, dukungan sosial, permintaan maaf, perubahan hidup.
-- Grievance menjadi **tujuan balas dendam** bila intensitas tinggi, ada peluang (kekuatan relatif, sekutu), norma budaya membolehkan, dan sifat mendukung.
-- Rencana dibuat dengan GOAP dan dijadwalkan sebagai event kelanjutan, sehingga balas dendam bertahun-tahun kemudian murah dan konsisten dengan LOD.
-- Jalur sebaliknya: pemaafan, rekonsiliasi, pengalihan ke target lain.
-
-### 8.3 Ikatan traumatis (Stockholm syndrome)
-
-Tidak diimplementasikan sebagai status, tetapi muncul ketika kondisi berikut berkumpul:
-
-- asimetri kuasa tinggi dan NPC tak bisa pergi,
-- ketergantungan (makanan, tempat tinggal, perlindungan) pada pelaku,
-- isolasi sosial,
-- penguatan acak (kekerasan bercampur kebaikan),
-- disonansi kognitif yang memicu rasionalisasi,
-- gaya kelekatan dan riwayat yang rentan.
-
-Afeksi dan ketakutan dapat naik bersamaan. NPC lain dengan dukungan, jalan keluar, atau norma budaya berbeda akan melapor, kabur, atau membalas.
-
-### 8.4 Sosial: pertemanan, inklusif/eksklusif, "baik/jahat"
-
-- **Pertemanan** = paparan berulang × kecocokan nilai × timbal balik × kebutuhan afiliasi, dikurangi hambatan (kecemasan sosial, pengkhianatan, norma kelompok).
-- **Inklusif/eksklusif** adalah hasil gaya kelekatan, riwayat, temperamen, dan budaya.
-- **Tidak ada alignment baik/jahat.** Perilaku merugikan muncul dari empati rendah, kebutuhan mendesak, kesempatan, pembenaran moral, dan tekanan kelompok. "Jahat" adalah penilaian pengamat berdasarkan belief mereka, sama seperti reputasi.
+1. **Explainability:** every decision keeps a short trace (main appraisal, driving/restraining factors, chosen option).
+2. **Legibility:** reactions must have signals (gesture, expression, tone) so they do not feel random.
+3. **Few-to-many coupling:** each modulator touches at most two terms of a formula.
+4. **Population and sensitivity tests:** see Section 13.
+5. **LOD:** the full pipeline only runs for F0/F1; at F2 what moves is grievance, relationship vectors, and mental-health parameters per period.
+6. **Sensitive content:** because the system models violence, trauma and loss realistically, provide content settings and theme warnings. The mental-health model is treated as dynamics, not stereotype.
 
 ---
 
-## 9. Interaksi dan dialog
+## 8. Relationships, grudges, and traumatic bonds
 
-### 9.1 Masalah dan pendekatan **[Usulan]**
-
-Menu yang mendaftar tiap aksi tumbuh secara perkalian (aksi × konteks × nada). Solusinya: pisahkan **niat**, **input**, dan **tampilan**.
+### 8.1 Relationship as a vector **[Proposed]**
 
 ```
-INPUT (komposer/saran/teks bebas/aksi dunia) → SocialAct → SIMULASI
-                                                              ↓
-                       SocialAct balasan + keadaan afektif NPC
+Relationship { trust, affection, fear, grudge, dependence, respect, perceived_power }
+```
+
+### 8.2 Grievance and grudges
+
+```
+Grievance { target, intensity, attribution(intentional?), harm,
+			rumination, last_triggered }
+```
+
+- Intensity rises through rumination (triggered by remembering, seeing the perpetrator, being taunted) and falls through decay, social support, apologies and life changes.
+- A grievance becomes a **revenge goal** when intensity is high, there is an opportunity (relative strength, allies), cultural norms permit it, and traits support it.
+- The plan is built with GOAP and scheduled as a continuation event, so revenge years later is cheap and consistent with LOD.
+- The opposite paths: forgiveness, reconciliation, displacement onto another target.
+
+### 8.3 Traumatic bonding (Stockholm syndrome)
+
+Not implemented as a status; it emerges when the following conditions come together:
+
+- a high power asymmetry and the NPC cannot leave,
+- dependence (food, shelter, protection) on the perpetrator,
+- social isolation,
+- intermittent reinforcement (violence mixed with kindness),
+- cognitive dissonance that triggers rationalisation,
+- a vulnerable attachment style and history.
+
+Affection and fear can rise together. Other NPCs with support, a way out, or different cultural norms will report, flee or retaliate.
+
+### 8.4 Social: friendship, inclusive/exclusive, "good/evil"
+
+- **Friendship** = repeated exposure × value compatibility × reciprocity × need for affiliation, minus barriers (social anxiety, betrayal, group norms).
+- **Inclusive/exclusive** is the result of attachment style, history, temperament and culture.
+- **There is no good/evil alignment.** Harmful behaviour emerges from low empathy, pressing needs, opportunity, moral justification and group pressure. "Evil" is an observer's judgement based on their beliefs, just like reputation.
+
+---
+
+## 9. Interaction and dialogue
+
+### 9.1 Problem and approach **[Proposed]**
+
+A menu that lists every action grows multiplicatively (actions × contexts × tones). The solution: separate **intent**, **input** and **presentation**.
+
+```
+INPUT (composer/suggestions/free text/world action) → SocialAct → SIMULATION
+                                                                      ↓
+                       Reply SocialAct + NPC affective state
                               ↓                       ↓
-                      Realisasi teks            Ekspresi potret
+                      Text realisation          Portrait expression
 ```
 
 ### 9.2 SocialAct
@@ -412,34 +412,34 @@ SocialAct {
   act:     Greet | Ask | Tell | Request | Command | Offer | Promise | Threaten |
            Insult | Compliment | Joke | Flirt | Confess | Apologize | Forgive |
            Gossip | Persuade | Deceive | Comfort | Refuse | Invite | Trade | Claim ...
-  topic:   Proposition / benda / orang / tindakan (opsional)
+  topic:   Proposition / object / person / action (optional)
   manner:  { warmth, dominance, directness, humor, intensity }   // -1..1
   channel: Speech | Gesture | Touch | Gift | Physical
   diction: DictionProfile
 }
 ```
 
-Puluhan jenis aksi ditambah beberapa parameter nada menutup berteman, bermusuhan, bercanda, romantis, dan menyuruh. "Menyuruh dengan ramah" dan "menyuruh dengan mengancam" adalah satu `Command` dengan `manner` berbeda. NPC memakai struktur yang sama saat membalas atau berinteraksi dengan NPC lain; pada LOD rendah interaksi NPC↔NPC berjalan sebagai SocialAct tanpa teks.
+A few dozen action types plus a handful of tone parameters cover befriending, hostility, joking, romance and giving orders. "Ordering kindly" and "ordering threateningly" are one `Command` with a different `manner`. NPCs use the same structure when replying or interacting with other NPCs; at low LOD, NPC↔NPC interaction runs as SocialActs with no text.
 
-### 9.3 Lapisan input
+### 9.3 Input layers
 
-1. **Saran kontekstual (3–6 pilihan)**, diranking dari tahap hubungan, mood NPC, topik terakhir, budaya, dan kejadian terbaru.
-2. **Penjelajah kata kerja** dengan kategori dan pencarian cepat.
-3. **Pengubah nada** (lembut, tegas, bercanda, menusuk).
-4. **Aksi dunia** (memukul, memberi, menyentuh) lewat menu konteks karakter.
-5. **Teks bebas (opsional)**: pencocok leksikon mendeteksi leksem bertanda dan membangun profil diksi; chip pratinjau menampilkan hasil dan pemain mengonfirmasi.
+1. **Contextual suggestions (3–6 choices)**, ranked by relationship stage, NPC mood, last topic, culture and recent events.
+2. **Verb browser** with categories and quick search.
+3. **Tone modifiers** (gentle, firm, joking, cutting).
+4. **World actions** (hitting, giving, touching) via the character's context menu.
+5. **Free text (optional)**: a lexicon matcher detects marked lexemes and builds a diction profile; preview chips show the result and the player confirms.
 
-Semua opsi sosial tetap tersedia; petunjuk risiko berasal dari pengetahuan pemain sendiri, dan konsekuensi nyata datang dari simulasi.
+All social options stay available; risk hints come from the player's own knowledge, and real consequences come from the simulation.
 
-### 9.4 Diksi sebagai variabel simulasi
+### 9.4 Diction as a simulation variable
 
-Kata atau frasa peka-sosial disimpan sebagai **leksem** bertanda:
+Socially sensitive words or phrases are stored as marked **lexemes**:
 
 ```
 Lexeme {
-  concept,                           // makna, terlepas dari bentuk
+  concept,                           // meaning, independent of form
   surface: { dialect_id → string },
-  register: 0..1,                    // 0 = kasar/akrab, 1 = sangat halus/hormat
+  register: 0..1,                    // 0 = kasar/familiar (coarse/familiar), 1 = very refined/respectful (respectful)
   social_marker: Peasant | Warrior | Noble | Priest | Child | Elder | Neutral,
   warmth: -1..1, intimacy: 0..1, vulgarity: 0..1,
   taboo: { culture_id → severity },
@@ -448,97 +448,97 @@ Lexeme {
 }
 ```
 
-Cakupan awal 300–1.000 leksem per paket bahasa cukup untuk sapaan, kata ganti, istilah kekerabatan, penanda permintaan, partikel kesopanan, panggilan sayang, hinaan, kata tabu, eufemisme, dan metafora. Kata konten lain boleh netral. Gaya bahasa bertingkat (seperti ngoko/krama) dimodelkan sebagai satu `concept` dengan beberapa `surface` berregister berbeda. Untuk budaya prosedural, bentuk tulis dibangkitkan generator fonotaktik, sedangkan fitur sosial berasal dari parameter budaya.
+An initial coverage of 300–1,000 lexemes per language pack is enough for greetings, pronouns, kinship terms, request markers, politeness particles, terms of endearment, insults, taboo words, euphemisms and metaphors. Other content words may be neutral. Tiered speech levels (like ngoko/krama) are modelled as one `concept` with several `surface`s of different register. For procedural cultures, written forms are generated by a phonotactic generator, while social features come from culture parameters.
 
-**Profil diksi pada ucapan:**
+**Diction profile on an utterance:**
 
 ```
 diction: { register_level, address_form, honorific_use(Correct|Absent|Wrong),
            vulgarity, directness, hedging, taboo_hits[], dialect_markers, metaphor_domain }
 ```
 
-**Mekanisme penilaian oleh NPC:**
+**How NPCs judge it:**
 
-- **Ketidaksesuaian register:**
+- **Register mismatch:**
   ```
   expected    = f(status_gap, relationship, setting, audience)
   delta       = actual_register - expected
   face_threat = max(0,-delta) * (0.5 + 0.5*status_gap) * (0.6 + 0.4*audience) * culture.deference
   ```
-  Terlalu rendah dibaca kurang ajar; terlalu tinggi bisa dibaca sindiran, penjilat, atau menjaga jarak.
-- **Tabu:** `offense = Σ severity(culture) * conservatism * context * (1 - intimacy)`. Budaya juga memiliki skrip pendekatan (misalnya merayu tidak langsung lewat metafora alam), sehingga `directness` dan `metaphor_domain` ikut dinilai.
-- **Akomodasi:** memakai dialek dan idiom yang sama menaikkan afeksi dan kepercayaan; berlebihan dibaca ejekan.
-- **Pemahaman:** jarak dialek dan kosakata asing menurunkan `comprehension`; salah paham menjadi sumber konflik atau komedi.
+  Too low reads as rude; too high can read as sarcasm, flattery, or keeping one's distance.
+- **Taboo:** `offense = Σ severity(culture) * conservatism * context * (1 - intimacy)`. Cultures also have approach scripts (for example courting indirectly through nature metaphors), so `directness` and `metaphor_domain` are judged too.
+- **Accommodation:** using the same dialect and idioms raises affection and trust; overdoing it reads as mockery.
+- **Comprehension:** dialect distance and foreign vocabulary lower `comprehension`; misunderstanding becomes a source of conflict or comedy.
 
-**Kompetensi bahasa pemain:** pemain hanya melihat register dan kosakata yang dikuasai karakternya, dan dapat terpeleset (`honorific_use = Wrong`) bila kompetensi rendah. Pemain dapat belajar kosakata dan register baru lewat pengalaman.
+**Player language competence:** the player only sees the registers and vocabulary their character has mastered, and can slip (`honorific_use = Wrong`) when competence is low. The player can learn new vocabulary and registers through experience.
 
-### 9.5 NPC berbicara: idiolek
+### 9.5 NPCs speaking: idiolect
 
 ```
 Idiolect { formality_bias, verbosity, directness_bias, favored_variants[concept→lexeme],
-           fillers, catchphrases, metaphor_domain_weights, taboo_avoidance,
-           dialect_id, vocab_size, sentence_pattern_weights }
+		   fillers, catchphrases, metaphor_domain_weights, taboo_avoidance,
+		   dialect_id, vocab_size, sentence_pattern_weights }
 ```
 
-Dibangkitkan dari latar belakang dan seed `npc_id`, lalu disesuaikan `manner` dan keadaan afektif (marah memendekkan kalimat, takut menambah hedging). Karena kata adalah data, **kata dapat menyebar** lewat sistem difusi budaya: slang baru, divergensi dialek antar-desa, kata yang menjadi tabu atau halus antar generasi.
+Generated from background and the `npc_id` seed, then adjusted by `manner` and affective state (anger shortens sentences, fear adds hedging). Because words are data, **words can spread** through the cultural diffusion system: new slang, dialect divergence between villages, words becoming taboo or polite across generations.
 
-### 9.6 Realisasi teks
+### 9.6 Text realisation
 
-- **Perencanaan isi** dari belief store NPC (hanya yang ia ketahui, dengan sumbernya).
-- **Realisasi permukaan** oleh generator berbasis tata bahasa dengan slot yang dikondisikan register budaya dan zaman, idiolek, afek, hubungan, dan memori template yang baru dipakai.
-- **Frame realizer** mengubah proposisi menjadi kalimat dengan penanda **evidensialitas** dari provenance ("kulihat sendiri", "katanya", "kudengar dari ...").
-- **Narasi gestur** sebagai kanal tersendiri, diturunkan dari tubuh dan afek.
-- Teks tidak pernah mengubah state.
+- **Content planning** from the NPC's belief store (only what they know, with its sources).
+- **Surface realisation** by a grammar-based generator with slots conditioned on cultural and era register, idiolect, affect, relationship, and a memory of recently used templates.
+- A **frame realizer** turns propositions into sentences with **evidentiality** markers taken from provenance ("I saw it myself", "they say", "I heard from ...").
+- **Gesture narration** as its own channel, derived from body and affect.
+- Text never changes state.
 
-### 9.7 Ekspresi potret **[Keputusan]**
+### 9.7 Portrait expression **[Decided]**
 
-Potret dihasilkan prosedural tanpa aset gambar manual. Ekspresi dikendalikan parameter kontinu:
+Portraits are generated procedurally with no hand-made image assets. Expression is driven by continuous parameters:
 
 ```
 FaceParams { brow_height, brow_tilt, brow_furrow, eye_open, gaze_x, gaze_y,
              mouth_curve, mouth_open, mouth_tension, cheek_flush, tear, head_tilt }
 ```
 
-Pemetaan tiga lapis:
+Three-layer mapping:
 
-1. **Basis** dari afek (`valence/arousal/dominance`).
-2. **Modifier dari aksi** (seringai saat bercanda, tatapan turun saat menolak).
-3. **Penekanan budaya:** aturan ekspresi mengurangi ekspresi tampak, sebagian "bocor" lewat mikro-ekspresi (rahang kaku, kedipan cepat).
+1. **Base** from affect (`valence/arousal/dominance`).
+2. **Action modifiers** (a smirk when joking, a lowered gaze when refusing).
+3. **Cultural suppression:** display rules reduce visible expression, with some of it "leaking" through micro-expressions (a stiff jaw, rapid blinking).
 
-Tambahan: inersia per parameter, kedipan, mikro-gerak mata, napas. Implementasi disarankan lewat mesh deformasi 2D atau shader pada layer wajah, bukan sprite per ekspresi.
+Additionally: per-parameter inertia, blinking, eye micro-movements, breathing. Recommended implementation is a 2D deformation mesh or a shader on the face layer, not a sprite per expression.
 
 ---
 
-## 10. Pengetahuan, percakapan, klaim, dan riset
+## 10. Knowledge, conversation, claims, and research
 
-### 10.1 Fondasi **[Usulan]**
+### 10.1 Foundations **[Proposed]**
 
 ```
 Proposition { kind: Event|State|Relation|Causal|Capability|Invention,
               subject, predicate, object, polarity, magnitude, time, causes[] }
 
-Belief  { prop, confidence, provenance(lihat/dengar/simpulkan, dari siapa),
+Belief  { prop, confidence, provenance(saw/heard/inferred, from whom),
           learned_at, salience, valence, sensitivity, thread: Open|Closed }
 
 Claim   { prop, speaker, listener, time, truth_hidden }
 ```
 
-Dunia menyimpan **kebenaran**. Ucapan adalah klaim. Reputasi tidak disimpan, tetapi dihitung dari belief pengamat tentang seseorang. SocialAct tambahan: `Tell(prop)`, `Ask(prop)`, `Claim(prop)`.
+The world holds the **truth**. Speech is a claim. Reputation is not stored; it is computed from observers' beliefs about someone. Additional SocialActs: `Tell(prop)`, `Ask(prop)`, `Claim(prop)`.
 
-### 10.2 NPC membuka topik
+### 10.2 NPCs raising topics
 
 ```
 topic_score = salience * stake(NPC, prop) * relevance(listener, prop)
-              * appropriateness(context, culture) * disclosure_ok(prop)
+			  * appropriateness(context, culture) * disclosure_ok(prop)
 ```
 
-- `stake` dari pekerjaan dan kondisi NPC (petani dan pedagang lebih peduli harga pangan).
-- Event menyebar lewat graf sosial; NPC hanya membahas yang sampai kepadanya.
-- **Atribusi kausal:** simulasi ekonomi mencatat penyebab guncangan besar (`price_delta ← event_id, pangsa`). NPC memegang `Causal` belief yang bisa benar, parsial, atau salah menurut lensa pekerjaan, pendidikan, dan budaya (pedagang: jalur dagang; petani: harga jatuh; pendeta: murka dewa).
+- `stake` comes from the NPC's job and situation (farmers and merchants care more about food prices).
+- Events spread through the social graph; an NPC only discusses what has reached them.
+- **Causal attribution:** the economic simulation records the causes of large shocks (`price_delta ← event_id, share`). NPCs hold `Causal` beliefs that can be correct, partial or wrong according to the lens of their job, education and culture (merchant: trade routes; farmer: prices fell; priest: the wrath of the gods).
 
-### 10.3 Topik sensitif dan pengungkapan
+### 10.3 Sensitive topics and disclosure
 
-Setiap belief membawa `sensitivity` yang diturunkan dari appraisal saat terbentuk (kehilangan, malu, rasa bersalah, rahasia).
+Every belief carries a `sensitivity` derived from the appraisal when it was formed (loss, shame, guilt, secrets).
 
 ```
 willingness = σ( a1*trust + a2*intimacy + a3*need_to_share + a4*tact(manner, diction)
@@ -546,182 +546,182 @@ willingness = σ( a1*trust + a2*intimacy + a3*need_to_share + a4*tact(manner, di
                  - a7*audience - a8*trigger_arousal )
 ```
 
-Respons yang mungkin: menjawab penuh, menjawab sebagian atau dengan eufemisme, mengalihkan, diam, menangis, marah karena dicampuri, bertanya balik, atau berbohong. Penolakan adalah informasi yang dapat dibaca pemain (gestur, ekspresi). Pengungkapan diri timbal balik menaikkan keintiman; pertanyaan yang memicu trauma menaikkan sensitisasi dan menurunkan kepercayaan.
+Possible responses: answering fully, answering partially or with euphemism, deflecting, staying silent, crying, getting angry at being pried into, asking back, or lying. A refusal is information the player can read (gesture, expression). Reciprocal self-disclosure raises intimacy; questions that trigger trauma raise sensitisation and lower trust.
 
-### 10.4 NPC bertanya kepada pemain
+### 10.4 NPCs asking the player
 
-- **Thread terbuka:** belief tentang sesuatu yang masih berjalan (misalnya anak pemain sakit) dengan ekspektasi pembaruan. `followup_score = care * thread_age_factor * closeness`. Dijadwalkan sebagai event lanjutan agar konsisten dengan LOD.
-- **Pertanyaan yang menuntut jawaban:** `Ask` membuat `PendingQuestion` dengan jendela waktu. Opsi jawaban pemain diisi dari **kebenaran dunia**, ditambah menghindar, menolak, atau berbohong. Tidak menjawab adalah aksi (`Ignore`) yang dibaca sesuai budaya.
-- Kebohongan dicatat sebagai `Claim`. Bila NPC kemudian mendapat belief yang bertentangan dari sumber lain, terjadi deteksi dusta: kepercayaan dan reputasi turun.
+- **Open threads:** beliefs about something still ongoing (for example the player's child being ill) with an expectation of updates. `followup_score = care * thread_age_factor * closeness`. Scheduled as a follow-up event to stay consistent with LOD.
+- **Questions that demand an answer:** `Ask` creates a `PendingQuestion` with a time window. The player's answer options are filled from the **world's truth**, plus evading, refusing or lying. Not answering is an action (`Ignore`) that is read according to culture.
+- Lies are recorded as a `Claim`. If the NPC later gets a contradicting belief from another source, lie detection happens: trust and reputation drop.
 
-### 10.5 Klaim bebas dan penemuan
+### 10.5 Free claims and discovery
 
-**Batasan jujur:** tanpa model ML, sistem tidak memahami kalimat bebas arbitrer. Tiga jalur yang andal:
+**Honest limitation:** without an ML model, the system does not understand arbitrary free sentences. Three reliable paths:
 
-1. **Komposer teknologi** (bagian Creative Canvas): klaim disusun dari konsep (bahan, proses, alat, prinsip) menjadi *Technology Blueprint*.
-2. **Pencocokan kata kunci** ke graf konsep untuk teks bebas.
-3. **Klaim fantastis/tak terurai:** tetap menghasilkan reaksi sosial (bingung, tawa, dianggap gila) tanpa efek teknologis.
+1. **Technology composer** (part of the Creative Canvas): a claim is assembled from concepts (material, process, tool, principle) into a *Technology Blueprint*.
+2. **Keyword matching** against the concept graph for free text.
+3. **Fantastical/unparseable claims:** still produce a social reaction (confusion, laughter, being thought mad) with no technological effect.
 
-**Penilaian kredibilitas:**
+**Credibility assessment:**
 
 ```
 logit(b') = logit(prior) + w1*cred(speaker) + w2*evidence + w3*group_belief
-            + w4*benefit_to_NPC - w5*skepticism*implausibility
+			+ w4*benefit_to_NPC - w5*skepticism*implausibility
 ```
 
-`prior` dan `implausibility` berasal dari jarak klaim ke model dunia NPC dan kecocokan dengan agama serta tradisi.
+`prior` and `implausibility` come from the claim's distance to the NPC's world model and its fit with religion and tradition.
 
-**Penelitian tidak membutuhkan kepercayaan:**
+**Research does not require belief:**
 
 ```
-EV = b * benefit - cost(experiment)       // eksperimen bila EV > 0
+EV = b * benefit - cost(experiment)       // experiment if EV > 0
 ```
 
-Contoh ilustrasi (klaim "batu merah bisa dilebur jadi logam", `prior=0,05`): dukun skeptis ~3,5% yakin dan EV negatif (memarahi atau melapor); pengrajin penasaran ~10% yakin dengan EV positif (mencoba); pengikut yang mengagumi ~18% yakin (menyebarkan sebagai rumor).
+Illustrative example (the claim "red stone can be smelted into metal", `prior=0.05`): a sceptical shaman is ~3.5% convinced with a negative EV (scolds or reports); a curious craftsperson is ~10% convinced with a positive EV (tries it); an admiring follower is ~18% convinced (spreads it as a rumour).
 
-Tindakan reaksi: Laugh, Scold, Dismiss, AskEvidence, Believe, Investigate, Report, Exploit.
+Reaction actions: Laugh, Scold, Dismiss, AskEvidence, Believe, Investigate, Report, Exploit.
 
-**Dari klaim ke kemajuan teknologi:**
+**From claim to technological progress:**
 
 ```
 IdeaSeed        { claim, concept_graph, originator, cred }
-ResearchProject { owner, hipotesis, syarat: bahan/alat/pengetahuan/keterampilan,
-                  progres, percobaan }
+ResearchProject { owner, hypothesis, requirements: materials/tools/knowledge/skills,
+				  progress, attempts }
 ```
 
-- Tiap percobaan diselesaikan oleh **validator domain** (sifat bahan, fisika sederhana) dengan RNG berkunci `(npc, proyek, percobaan)`.
-- Hasil: gagal (NPC belajar mengapa, mungkin menemukan prasyarat), sebagian (varian), berhasil, atau penemuan tak disengaja.
-- Tidak ada gerbang era kaku, tetapi biaya prasyarat membuat lompatan tidak gratis.
-- **Teknologi adalah pengetahuan yang dipegang manusia**, bukan buka-kunci global; dapat hilang bila pemegangnya meninggal. Penyebarannya memakai model difusi budaya, dengan perlawanan institusi agama atau politik.
-- Provenance menyimpan garis keturunan ("ide berasal dari klaim pemain pada waktu T").
+- Each attempt is resolved by a **domain validator** (material properties, simple physics) with an RNG keyed on `(npc, project, attempt)`.
+- Outcomes: failure (the NPC learns why, possibly discovering a prerequisite), partial (a variant), success, or accidental discovery.
+- There are no rigid era gates, but prerequisite costs keep leaps from being free.
+- **Technology is knowledge held by people**, not a global unlock; it can be lost when its holders die. It spreads using the cultural diffusion model, with resistance from religious or political institutions.
+- Provenance keeps the lineage ("the idea came from a player's claim at time T").
 
 ---
 
-## 11. Sistem kreatif dan evolusi budaya
+## 11. Creative systems and cultural evolution
 
-(Memperluas Bagian 7–9 spesifikasi awal.)
+(Expands Sections 7–9 of the initial specification.)
 
-### 11.1 Creative Blueprint **[Usulan penguatan]**
+### 11.1 Creative Blueprint **[Proposed reinforcement]**
 
-- **Content-addressed:** ID blueprint = hash isinya; turunan dilacak sebagai DAG (`parent_hash`), sehingga provenance dan silsilah gaya gratis.
-- **Skema bertipe per kategori** (arsitektur, kuliner, busana, objek, teknologi) dengan inti umum: komponen, parameter, batasan, material, rentang variasi.
-- **Validator sebagai plugin per domain**, semua mengembalikan `valid | valid-dengan-penyesuaian | ditolak + alasan`.
-- **Variasi** adalah fungsi murni `(blueprint, seed_lokal, konteks) → instans` dalam rentang parameter blueprint.
-- **Editor:** pendekatan komponen/parametrik jauh lebih andal daripada menginterpretasi gambar bebas; gambar bebas menjadi lapisan opsional yang hasilnya tetap wajib lolos validator.
+- **Content-addressed:** blueprint ID = hash of its contents; derivatives are tracked as a DAG (`parent_hash`), so provenance and style lineage come for free.
+- **Typed schema per category** (architecture, cuisine, clothing, objects, technology) with a common core: components, parameters, constraints, materials, variation ranges.
+- **Validators as per-domain plugins**, all returning `valid | valid-with-adjustments | rejected + reason`.
+- **Variation** is a pure function `(blueprint, local_seed, context) → instance` within the blueprint's parameter ranges.
+- **Editor:** a component/parametric approach is far more reliable than interpreting free drawings; free drawing becomes an optional layer whose result must still pass the validator.
 
-### 11.2 Difusi dan adopsi budaya **[Usulan]**
+### 11.2 Cultural diffusion and adoption **[Proposed]**
 
-- Keputusan adopsi = utilitas pribadi (estetika, biaya, manfaat, kesesuaian budaya) + pengaruh sosial (model *threshold* atau Bass).
-- Adaptasi lokal = mutasi parameter blueprint terhadap material dan teknologi setempat, menghasilkan turunan baru di DAG.
-- "Gaya khas kota X" dapat dianalisis sebagai klaster turunan blueprint.
-- Mekanisme yang sama menyebarkan **kata**, **teknologi**, dan **tren**.
+- Adoption decision = personal utility (aesthetics, cost, benefit, cultural fit) + social influence (a *threshold* or Bass model).
+- Local adaptation = mutation of blueprint parameters against local materials and technology, producing new derivatives in the DAG.
+- "The signature style of town X" can be analysed as a cluster of blueprint derivatives.
+- The same mechanism spreads **words**, **technology** and **trends**.
 
-### 11.3 Ekonomi kreatif dan kepemilikan
+### 11.3 Creative economy and ownership
 
-Sesuai spesifikasi awal: kepemilikan, lisensi, penyalinan, dan atribusi sebagai aturan dunia yang dapat dikonfigurasi dan berbeda antar-masyarakat.
+As in the initial specification: ownership, licensing, copying and attribution as world rules that are configurable and differ between societies.
 
 ---
 
-## 12. Lapisan AI hibrid
+## 12. Hybrid AI layer
 
-### 12.1 Tingkat keputusan NPC **[Usulan]**
+### 12.1 NPC decision levels **[Proposed]**
 
-1. **Utility AI** untuk keputusan harian (hampir semua NPC, hampir sepanjang waktu).
-2. **GOAP/HTN** untuk rencana multi-langkah (membangun rumah, merantau, balas dendam).
-3. **LLM** hanya untuk dialog dan interpretasi kreatif opsional, tidak untuk loop simulasi.
+1. **Utility AI** for daily decisions (almost all NPCs, almost all of the time).
+2. **GOAP/HTN** for multi-step plans (building a house, moving away to seek work, revenge).
+3. **LLM** only for dialogue and optional creative interpretation, never in the simulation loop.
 
-### 12.2 Tiga tingkat teknologi dialog
+### 12.2 Three tiers of dialogue technology
 
-| Tingkat | Isi | Biaya | Status |
+| Tier | Contents | Cost | Status |
 |---|---|---|---|
-| 0 | Leksikon + tata bahasa + komposer, tanpa ML | Mikrodetik, ukuran KB | Fondasi, wajib |
-| 1 | Classifier kecil untuk teks bebas → usulan SocialAct | Beberapa MB | Opsional |
-| 2 | LLM lokal/API hanya untuk memperhalus kalimat | Besar | Opsional, tidak mengubah state |
+| 0 | Lexicon + grammar + composer, no ML | Microseconds, KB in size | Foundation, mandatory |
+| 1 | Small classifier for free text → SocialAct proposal | A few MB | Optional |
+| 2 | Local/API LLM only to polish sentences | Large | Optional, does not change state |
 
-### 12.3 Aturan untuk semua keluaran AI
+### 12.3 Rules for all AI output
 
-- Berjalan asinkron, tidak memblokir tick.
-- Keluaran = `Proposal` terstruktur → divalidasi → menjadi Command.
-- Yang diterima **dicatat sebagai event** (syarat replay deterministik).
-- Antarmuka provider generik: lokal, API, atau *null-provider* yang mengembalikan "tidak ada saran".
-
----
-
-## 13. Pengujian dan benchmark
-
-**Determinisme dan LOD**
-
-- **Round-trip fakta:** `facts → expand → summarize` tidak boleh mengubah fakta (property test).
-- **Ekuivalensi statistik:** populasi yang sama di F0 dan F2 selama beberapa dekade menghasilkan distribusi usia kematian, usia menikah, jumlah anak, dan mobilitas pekerjaan yang setara dalam toleransi.
-- **Konsistensi observasi:** lihat NPC, pergi, kembali; detail yang di-commit harus sama.
-- **Ketergantungan pengamat:** jalur kamera berbeda tanpa intervensi pemain idealnya menghasilkan fakta identik di wilayah tak tersentuh (target, selisih harus terukur dan terjelaskan).
-- **Ketahanan batas:** NPC di tepi zona tidak menimbulkan event ganda atau hilang.
-- **State hash per tick** (golden hash lintas platform di CI).
-
-**Sistem NPC dan dialog**
-
-- **Tes populasi:** satu kejadian ke 1.000 NPC berprofil beragam; reaksi harus beragam, berkorelasi masuk akal (riwayat paparan kekerasan atau adversitas naik → membeku/lari naik; honor naik → melawan naik), dan tidak didominasi satu reaksi.
-- **Uji sensitivitas:** perturbasi tiap input ±10%; distribusi reaksi berubah halus, tidak melompat.
-- **Variasi teks:** ukur pengulangan (n-gram unik per 1.000 dialog) dan tulis ulang template yang paling sering muncul.
-- **Klaim:** klaim yang sama ke 1.000 NPC harus menghasilkan campuran tawa, penolakan, keraguan, dan sedikit peneliti.
-- **Thread dan klaim di LOD:** thread yang tersimpan saat NPC diturunkan harus muncul kembali saat dimaterialisasi.
-
-**Benchmark 100 tahun** (dari spesifikasi awal): 1 planet, 20 pemukiman, 10.000 NPC, 100 tahun, tanpa pemain, AI eksternal mati. Disarankan dijadikan tes regresi sejak awal dengan skala yang dinaikkan bertahap.
+- Runs asynchronously and does not block the tick.
+- Output = structured `Proposal` → validated → becomes a Command.
+- Whatever is accepted is **recorded as an event** (a requirement for deterministic replay).
+- Generic provider interface: local, API, or a *null-provider* that returns "no suggestion".
 
 ---
 
-## 14. Risiko utama
+## 13. Testing and benchmarks
 
-1. **Lingkup sangat besar.** Gabungan ekologi, NPC individual, politik, budaya, dan editor kreatif.
-2. **Kopling berlebihan antar-variabel NPC** menghasilkan perilaku seperti bubur acak. Dikendalikan lewat batas kopling dan tes populasi.
-3. **Kalibrasi koefisien** (afek, kredibilitas, pengungkapan, diksi) membutuhkan harness yang menjalankan ribuan kejadian dan menampilkan distribusi.
-4. **Biaya penulisan konten:** leksikon, tata bahasa, dan aksi sosial. Mulai dari slot yang paling berdampak.
-5. **Ekspresivitas teks bebas terbatas** tanpa ML; sarkasme dan ironi lebih baik lewat `manner` eksplisit.
-6. **Pemain "memecahkan" dunia** lewat klaim cerdas. Dikendalikan lewat biaya prasyarat, validator, dan kredibilitas yang diperoleh lewat bukti.
-7. **Biaya promosi berantai** pada skenario teleportasi ke kota padat.
-8. **Janji "observer-independence"** sulit dijaga penuh.
-9. **Konten sensitif** (kekerasan, trauma, duka) memerlukan pengaturan konten dan penanda tema.
-10. **UX antar-peran** (siswa, raja, pemilik restoran) belum dirancang.
+**Determinism and LOD**
 
----
+- **Fact round-trip:** `facts → expand → summarize` must not change facts (property test).
+- **Statistical equivalence:** the same population at F0 and at F2 over several decades produces equivalent distributions, within tolerance, of age at death, age at marriage, number of children and job mobility.
+- **Observation consistency:** look at an NPC, leave, come back; committed details must be the same.
+- **Observer dependence:** different camera paths with no player intervention should ideally produce identical facts in untouched regions (a target; any difference must be measurable and explainable).
+- **Boundary robustness:** NPCs at the edge of a zone do not cause duplicated or lost events.
+- **Per-tick state hash** (cross-platform golden hash in CI).
 
-## 15. Keputusan yang perlu dikunci dan topik lanjutan
+**NPC and dialogue systems**
 
-### 15.1 Keputusan yang sulit diubah belakangan **[Terbuka]**
+- **Population test:** one event applied to 1,000 NPCs with varied profiles; reactions must be diverse, plausibly correlated (more history of exposure to violence or adversity → more freezing/fleeing; more honour → more fighting), and not dominated by a single reaction.
+- **Sensitivity test:** perturb each input by ±10%; the reaction distribution changes smoothly and does not jump.
+- **Text variation:** measure repetition (unique n-grams per 1,000 dialogues) and rewrite the templates that appear most often.
+- **Claims:** the same claim to 1,000 NPCs must produce a mix of laughter, rejection, doubt and a few researchers.
+- **Threads and claims across LOD:** a thread saved when an NPC is demoted must reappear when it is materialised.
 
-1. Bahasa dan bentuk integrasi core (in-process library dengan API pesan).
-2. Representasi dan skala planet.
-3. Kebijakan LOD dan aturan materialisasi.
-4. Strategi determinisme (fixed-point vs float, RNG counter-based).
-5. Skema inti blueprint dan kontrak validator.
-6. Skema `Proposition/Belief/Claim` dan `SocialAct`.
-7. Pencatatan keluaran AI sebagai event.
-8. Kebijakan konten sensitif dan tingkat realisme model trauma.
-
-### 15.2 Topik yang masih perlu didalami
-
-- Skema ledger dan kebijakan salience (apa yang wajib tersimpan).
-- Model relasi dan aturan perubahan vektor relasi secara rinci.
-- Skema leksikon dan katalog awal aksi sosial (sekitar 30 aksi) dengan contoh dua budaya.
-- Mesin tata bahasa dan realisasi frame.
-- Aturan propagasi belief, rumor, dan verifikasi dusta.
-- Model `ResearchProject` dan validator teknologi.
-- Pemetaan afek ke `FaceParams` dan landmark standar generator potret.
-- Antarmuka pemain untuk peran yang sangat berbeda.
+**100-year benchmark** (from the initial specification): 1 planet, 20 settlements, 10,000 NPCs, 100 years, no player, external AI off. Recommended as a regression test from the start, with scale raised step by step.
 
 ---
 
-## Lampiran A. Glosarium
+## 14. Main risks
 
-| Istilah | Arti |
+1. **Very large scope.** The combination of ecology, individual NPCs, politics, culture and creative editors.
+2. **Excessive coupling between NPC variables** produces behaviour like random mush. Controlled through coupling limits and population tests.
+3. **Coefficient calibration** (affect, credibility, disclosure, diction) needs a harness that runs thousands of events and shows the distributions.
+4. **Content authoring cost:** lexicon, grammar and social actions. Start with the highest-impact slots.
+5. **Limited free-text expressiveness** without ML; sarcasm and irony are better handled through explicit `manner`.
+6. **Players "breaking" the world** through clever claims. Controlled through prerequisite costs, validators, and credibility earned through evidence.
+7. **The cost of chain promotion** in the scenario of teleporting into a dense city.
+8. **The "observer-independence" promise** is hard to keep fully.
+9. **Sensitive content** (violence, trauma, grief) needs content settings and theme warnings.
+10. **UX across roles** (student, king, restaurant owner) has not been designed yet.
+
+---
+
+## 15. Decisions to lock and further topics
+
+### 15.1 Decisions that are hard to change later **[Open]**
+
+1. Core language and integration form (in-process library with a message API).
+2. Planet representation and scale.
+3. LOD policy and materialisation rules.
+4. Determinism strategy (fixed-point vs float, counter-based RNG).
+5. Core blueprint schema and validator contract.
+6. `Proposition/Belief/Claim` and `SocialAct` schemas.
+7. Recording AI output as events.
+8. Sensitive-content policy and the level of realism of the trauma model.
+
+### 15.2 Topics that still need deeper work
+
+- Ledger schema and salience policy (what must be stored).
+- Relationship model and detailed rules for how relationship vectors change.
+- Lexicon schema and an initial catalogue of social actions (about 30 actions) with examples from two cultures.
+- Grammar engine and frame realisation.
+- Rules for belief propagation, rumours and lie verification.
+- `ResearchProject` model and technology validators.
+- Mapping affect to `FaceParams` and the portrait generator's standard landmarks.
+- Player interface for very different roles.
+
+---
+
+## Appendix A. Glossary
+
+| Term | Meaning |
 |---|---|
-| Ledger | Kumpulan fakta tak boleh hilang tentang NPC, dunia, dan sejarah |
-| LOD | Level of detail; di sini tingkat fidelitas simulasi per NPC/wilayah |
-| Materialisasi | Menaikkan resolusi NPC dari ringkasan ke detail |
-| Appraisal | Penilaian kejadian oleh NPC pada dimensi psikologis |
-| SocialAct | Struktur tunggal untuk aksi sosial pemain dan NPC |
-| Leksem | Kata/frasa bertanda fitur sosial (register, tabu, kehangatan) |
-| Idiolek | Gaya bahasa pribadi satu NPC |
-| Proposition/Belief/Claim | Pernyataan terstruktur, keyakinan NPC atasnya, dan log ucapan |
-| Thread terbuka | Topik yang statusnya masih berjalan dan layak ditanyakan ulang |
-| Blueprint | Definisi terstruktur dan ber-versi dari sebuah karya kreatif |
+| Ledger | The set of facts about NPCs, the world and history that must never be lost |
+| LOD | Level of detail; here, the simulation fidelity level per NPC/region |
+| Materialisation | Raising an NPC's resolution from a summary to full detail |
+| Appraisal | An NPC's evaluation of an event along psychological dimensions |
+| SocialAct | The single structure for player and NPC social actions |
+| Lexeme | A word/phrase marked with social features (register, taboo, warmth) |
+| Idiolect | One NPC's personal speech style |
+| Proposition/Belief/Claim | A structured statement, an NPC's belief about it, and the log of utterances |
+| Open thread | A topic whose status is still ongoing and worth asking about again |
+| Blueprint | A structured, versioned definition of a creative work |

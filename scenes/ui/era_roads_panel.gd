@@ -19,16 +19,16 @@ extends PanelContainer
 ## refresh() need not be called: the panel listens to SurvivalTechSystem.state_changed,
 ## GameManager.resources_changed and GameManager.era_upgraded itself.
 
-## Emitted when the player presses 'Naik' on a road card. [param path] is the road id ("logam" or "lokal").
+## Emitted when the player presses 'Advance' on a road card. [param path] is the road id ("metal" or "local").
 signal upgrade_requested(path: String)
 
 ## The two upgrade roads shown as cards: id passed to SurvivalTechSystem, an icon (unused, empty) and the player-facing name.
 const ROAD_DEFS: Array[Dictionary] = [
-	{"id": "logam", "icon": "", "name": "Jalur Logam"},
-	{"id": "lokal", "icon": "", "name": "Jalur Lokal"}
+	{"id": "metal", "icon": "", "name": "Metal Road"},
+	{"id": "local", "icon": "", "name": "Local Road"}
 ]
 ## Common resources whose chips show only the numbers; any other resource also gets its name.
-const BASIC_RESOURCES: Array[String] = ["kayu", "makanan", "batu"]
+const BASIC_RESOURCES: Array[String] = ["wood", "food", "stone"]
 ## Colour for requirements that are met.
 const C_OK: Color = Color("#4ade80")
 ## Colour for requirements that are not met.
@@ -99,14 +99,14 @@ func _signature() -> String:
 		parts.append("1" if _sys.is_gate_met(str(id)) else "0")
 	for def in ROAD_DEFS:
 		var p: String = str(def["id"])
-		if p == "lokal" and not _sys.has_era_alt_path():
+		if p == "local" and not _sys.has_era_alt_path():
 			continue
 		var cost: Dictionary = _sys.get_era_upgrade_cost(p)
 		for k in cost.keys():
 			parts.append("%s%d/%d" % [str(k), GameManager.get_resource(str(k)), int(cost[k])])
 	return "|".join(PackedStringArray(parts))
 
-## Clears and rebuilds the header and one card per available road. 'Lokal' only appears when the era has an alternative path.
+## Clears and rebuilds the header and one card per available road. 'Local' only appears when the era has an alternative path.
 func _rebuild() -> void:
 	for ch in _body.get_children():
 		_body.remove_child(ch)
@@ -114,7 +114,7 @@ func _rebuild() -> void:
 	# Already at the last era: nothing to upgrade to.
 	var era: int = int(_sys.current_era)
 	if era >= _sys.ERAS.size() - 1:
-		_body.add_child(UIStyle.make_label("Zaman tertinggi tercapai", 12, UIStyle.GOLD))
+		_body.add_child(UIStyle.make_label("Highest era reached", 12, UIStyle.GOLD))
 		return
 
 	# Header (target era + research status), then the road cards side by side.
@@ -125,30 +125,30 @@ func _rebuild() -> void:
 	_body.add_child(roads)
 	for def in ROAD_DEFS:
 		var p: String = str(def["id"])
-		if p == "lokal" and not _sys.has_era_alt_path():
+		if p == "local" and not _sys.has_era_alt_path():
 			continue
 		roads.add_child(_build_road_card(p, str(def["icon"]), str(def["name"])))
 
-## The header row: 'Menuju <next era>' plus a research status (a green all-done pill, or a red pill per missing gate) for era [param era].
+## The header row: 'Towards <next era>' plus a research status (a green all-done pill, or a red pill per missing gate) for era [param era].
 func _build_header(era: int) -> Control:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 6)
 	row.add_theme_constant_override("v_separation", 3)
-	row.add_child(UIStyle.make_label("Menuju %s" % _sys.get_era_name(era + 1), 12, UIStyle.GOLD))
+	row.add_child(UIStyle.make_label("Towards %s" % _sys.get_era_name(era + 1), 12, UIStyle.GOLD))
 	var gates: Array = _sys.ERAS[era]["req_techs"]
 	var missing: Array[String] = []
 	for id in gates:
 		if not _sys.is_gate_met(str(id)):
 			missing.append(_gate_label(str(id)))
 	if missing.is_empty():
-		row.add_child(UIStyle.pill("Riset %d/%d" % [gates.size(), gates.size()], C_OK, 11))
+		row.add_child(UIStyle.pill("Research %d/%d" % [gates.size(), gates.size()], C_OK, 11))
 	else:
-		row.add_child(UIStyle.make_label("Riset belum:", 11, C_MUTED))
+		row.add_child(UIStyle.make_label("Research missing:", 11, C_MUTED))
 		for m in missing:
 			row.add_child(UIStyle.pill("✗ " + m, C_BAD, 11))
 	return row
 
-## Display name of research gate [param tech_id] with its alternatives, e.g. "Metalurgi Perunggu / Kerajinan Batu Hitam".
+## Display name of research gate [param tech_id] with its alternatives, e.g. "Bronze Metallurgy / Obsidian Craft".
 func _gate_label(tech_id: String) -> String:
 	var names: Array[String] = [_sys.get_tech_name(tech_id)]
 	for alt_id in _sys.get_alternatives_for(tech_id):
@@ -187,7 +187,7 @@ func _build_road_card(path: String, icon: String, title: String) -> Control:
 		costs.add_child(_res_chip(str(k), GameManager.get_resource(str(k)), int(cost[k])))
 
 	var btn := Button.new()
-	btn.text = "Naik"
+	btn.text = "Advance"
 	btn.disabled = not ok
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UIStyle.style_button(btn, "primary" if ok else "secondary", 12, true)

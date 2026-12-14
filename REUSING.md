@@ -40,7 +40,7 @@ points:
 | Procedural portraits (faces, hair, expressions, clothing) | `scenes/ui/portrait/` |
 | Pixel-art houses, district buildings, vehicles, terrain | `scenes/world/CityArt.gd`, `CityDistrictArt.gd`, `VehicleArt.gd`, `TerrainEditArt.gd` |
 | Village and city growth on a street grid, daily routines | `sim/world/village_growth.gd`, `sim/world/city_plan.gd` |
-| Dialogue acts, replies, tone and idiolects | `sim/dialogue/`, `rulesets/dunia_purba/social.json`, `speech.json` |
+| Dialogue acts, replies, tone and idiolects | `sim/dialogue/`, `rulesets/ancient_world/social.json`, `speech.json` |
 | Data-driven rulesets and scenarios | `autoload/Rulesets.gd`, [`docs/modding/rulesets.md`](docs/modding/rulesets.md) |
 
 Everything is GDScript for Godot 4.5.1, and every picture is drawn by code, so there are no

@@ -1,0 +1,69 @@
+{
+	"tenets": [
+		{"id": "war", "name": "War", "desc": "Courage on the battlefield is glory.", "opposes": "peace"},
+		{"id": "peace", "name": "Peace", "desc": "Spilled blood defiles the land of the ancestors.", "opposes": "war"},
+		{"id": "hunting", "name": "The Hunt", "desc": "Game is a gift of the spirits; hunt with respect."},
+		{"id": "harvest", "name": "Harvest", "desc": "Land that is cared for gives back."},
+		{"id": "water", "name": "Water", "desc": "Water is the beginning and the end of all that lives."},
+		{"id": "kinship", "name": "Kinship", "desc": "Blood is thicker than water; kin come first."},
+		{"id": "piety", "name": "Piety", "desc": "There is only one true path; the others are astray.", "opposes": "openness"},
+		{"id": "openness", "name": "Openness", "desc": "Strangers bring knowledge; welcome them.", "opposes": "piety"}
+	],
+	"religions": [
+		{
+			"id": "ancestor_worshippers",
+			"name": "Ancestor Worshippers",
+			"desc": "The spirits of the forebears watch over their descendants from behind standing stones and campfires.",
+			"type": "folk",
+			"form": "ancestor_worship",
+			"spirit": "The Ancestors",
+			"deities": ["Nini Wangi", "Aki Tuah"],
+			"tenets": ["kinship", "peace"],
+			"expansionism": 0
+		},
+		{
+			"id": "forest_spirit_path",
+			"name": "Path of the Forest Spirits",
+			"desc": "Every tree, stream and game animal has a spirit. A hunter asks leave before taking.",
+			"type": "folk",
+			"form": "animism",
+			"spirit": "The Old Forest Spirit",
+			"deities": ["The Forest Warden", "Mother Deer"],
+			"tenets": ["hunting", "openness"],
+			"expansionism": 0
+		},
+		{
+			"id": "sea_reverence",
+			"name": "Reverence of the Deep Sea",
+			"desc": "The sea gives fish and takes lives. Offerings are set adrift so that storms stay away.",
+			"type": "folk",
+			"form": "nature_worship",
+			"spirit": "Lord of the Deep Sea",
+			"deities": ["Queen of the Waves", "Lord of the Reef"],
+			"tenets": ["water", "openness"],
+			"expansionism": 0
+		},
+		{
+			"id": "holy_mountain_teaching",
+			"name": "Teaching of the Holy Mountain",
+			"desc": "The mountain is a stair to the sky. The fire at its peak is wrath and blessing at once.",
+			"type": "folk",
+			"form": "nature_worship",
+			"spirit": "The Breathing Mountain",
+			"deities": ["Hyang Giri", "Crater Goddess"],
+			"tenets": ["piety", "harvest"],
+			"expansionism": 0
+		},
+		{
+			"id": "sky_and_sun",
+			"name": "Faith of Sky and Sun",
+			"desc": "The sun sees everything, and the wind carries its will across the plains.",
+			"type": "folk",
+			"form": "polytheism",
+			"spirit": "Sun and Wind",
+			"deities": ["Surya the Sun", "Bayu the Wanderer", "Rain Goddess"],
+			"tenets": ["war", "kinship"],
+			"expansionism": 0
+		}
+	]
+}

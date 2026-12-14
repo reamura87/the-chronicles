@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## The figure (neck, shoulders, upper arms and chest) is ONE contour, so the arms grow out
 ## of the shoulders. Garments follow the world sprite's cut for each era (0-3), gender and
-## outfit number (`baju` 0-3; outfit 1 striped, outfit 3 plain, the others spotted) and are
+## outfit number (`outfit` 0-3; outfit 1 striped, outfit 3 plain, the others spotted) and are
 ## dressed with hand-made detail:
 ##   era 0 woman: a fur wrap of layered tufts, a braided leather strap with a bone toggle,
 ##       side lacing, a two-strand necklace of bone teeth and stone beads;
@@ -14,8 +14,8 @@ extends RefCounted
 ##   era 2: an embroidered collar; a fringed shawl (woman) or a stitched bag strap (man);
 ##   era 3: a layered bodice with a jewelled pendant and sash (woman), or leather shoulder
 ##       plates with a buckled chest strap (man); the chief's cape from era 2.
-## A worker (appearance "kerja") wears the job's clothes over the tunic instead of the era's
-## extras, as the sprite does (PixelArtFactory._hm_kerja_badan): a soldier's cuirass, a
+## A worker (appearance "job") wears the job's clothes over the tunic instead of the era's
+## extras, as the sprite does (PixelArtFactory._hm_job_body): a soldier's cuirass, a
 ## merchant's sash and purse strap, a scholar's stole, a sculptor's leather apron.
 ## Each surface is shaded by a soft pass cut by its own silhouette.
 ##
@@ -29,7 +29,7 @@ extends RefCounted
 ## Add here: new garments per era, body or shoulder shape, necklaces, pendants, cloth patterns.
 ## Not here: face and ears -> face_renderer.gd; hair and head accessories -> hair_renderer.gd;
 ##           which outfit a villager wears and the colours -> PixelArtFactory.gd
-##           (get_appearance_colors, appearance key baju).
+##           (get_appearance_colors, appearance key outfit_index).
 
 ## Horizontal centre of the figure on the 240-wide canvas (SVG units).
 const CX: float = 120.0
@@ -187,7 +187,7 @@ func draw_garment(ctx: Dictionary) -> void:
 	else:
 		_tunic(ctx)
 	# -> the job's clothes over the garment (soldier, merchant, scholar, sculptor)
-	if str(ctx.get("kerja", "")) != "":
+	if str(ctx.get("job", "")) != "":
 		r.begin_crisp()
 		_job_clothes(ctx)
 	# the chief's cape front goes over the garment
@@ -377,7 +377,7 @@ func _tunic(ctx: Dictionary) -> void:
 		_shell_pendant(ctx, Vector2(CX + 1.0, neck_dip + 10.0))
 	else:
 		_motif_band(ctx, hem, 6.4, trim, true)
-		if str(ctx.get("kerja", "")) != "":
+		if str(ctx.get("job", "")) != "":
 			pass  # a worker wears the job's clothes instead (_job_clothes)
 		elif era == 2:
 			if female:
@@ -398,15 +398,15 @@ func _tunic(ctx: Dictionary) -> void:
 # ==============================================================================
 # LATER ERAS (Renaissance to Contemporary, era_real 7..11)
 # ==============================================================================
-## The later eras' clothes, cut as the world sprite wears them (ctx "gaya_baju" from
-## PixelArtFactory._hm_palet_zaman): shirts, waistcoats, coats, suits, uniforms, T-shirts,
+## The later eras' clothes, cut as the world sprite wears them (ctx "garment" from
+## PixelArtFactory._hm_era_palette): shirts, waistcoats, coats, suits, uniforms, T-shirts,
 ## hoodies, gowns and dresses. A shaped body of the main tone, then collars, lapels, ties,
 ## buttons, pockets and hoods over it.
 func _later_garment(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
 	var s: PainterlyShadingRenderer = ctx["s"]
 	var female: bool = ctx["female"]
-	var gaya_b: String = str(ctx.get("gaya_baju", "kaos"))
+	var garment: String = str(ctx.get("garment", "tshirt"))
 	var cl: Dictionary = ctx["cloth"]
 	var c2: Dictionary = ctx["cloth2"]
 	var trim: Dictionary = ctx["trim"]
@@ -414,12 +414,12 @@ func _later_garment(ctx: Dictionary) -> void:
 	var nw: float = absf(fig[neck_index(fig)].x - CX)
 	var sh: float = SHOULDER_F if female else SHOULDER_M
 	# the base of the garment: a white shirt or blouse under a waistcoat, else the main cloth
-	var base: Dictionary = c2 if gaya_b in ["rompi", "blus_rok"] else cl
+	var base: Dictionary = c2 if garment in ["vest", "blouse_skirt"] else cl
 	var neck_dip: float = NECK_BASE_Y + 12.0
-	match gaya_b:
-		"gaun_korset", "kaos", "gaun_lutut":
+	match garment:
+		"corset_gown", "tshirt", "knee_dress":
 			neck_dip = NECK_BASE_Y + 24.0
-		"gaun_panjang", "hoodie":
+		"long_gown", "hoodie":
 			neck_dip = NECK_BASE_Y + 4.0
 	# sleeved: the outline runs out past the shoulders and arms, and the figure mask cuts it
 	var right: PackedVector2Array = [
@@ -439,8 +439,8 @@ func _later_garment(ctx: Dictionary) -> void:
 	r.fill_masked(bd, r.linear(base["hi"], base["sh"], Vector2(CX - 60.0, 224.0), Vector2(CX + 70.0, BOTTOM)), "garment")
 	_contact_shadow(ctx, PackedVector2Array([left[0], neck_curve[2], neck_curve[1], neck_curve[0], right[0]]), Vector2(0.0, -2.5), 5.0, 0.34)
 	r.begin_clip(bd)
-	match gaya_b:
-		"rompi":
+	match garment:
+		"vest":
 			# the waistcoat over the shirt: two front panels below the collarbones
 			for side: float in [-1.0, 1.0]:
 				var p: PackedVector2Array = [Vector2(CX + side * 2.0, 232.0), Vector2(CX + side * 46.0, 236.0), Vector2(CX + side * 56.0 * sh, 250.0), Vector2(CX + side * 60.0 * sh, BOTTOM + 4.0), Vector2(CX + side * 4.0, BOTTOM + 4.0)]
@@ -448,16 +448,16 @@ func _later_garment(ctx: Dictionary) -> void:
 			for k in range(4):
 				var b: Vector2 = Vector2(CX + 5.0, 246.0 + float(k) * 15.0)
 				r.ellipse(b, 2.4, 2.4, r.radial(trim["hi"], trim["mid"], trim["deep"], b + Vector2(-0.6, -0.6), 2.6))
-		"blus_rok":
+		"blouse_skirt":
 			var sk: PackedVector2Array = [Vector2(CX - 90.0, 292.0), Vector2(CX, 288.0), Vector2(CX + 90.0, 293.0), Vector2(CX + 90.0, BOTTOM + 4.0), Vector2(CX - 90.0, BOTTOM + 4.0)]
 			r.fill(OrganicPathRenderer.smooth_closed(sk, [0, 2, 3, 4]), r.linear(cl["hi"], cl["sh"], Vector2(CX - 40.0, 288.0), Vector2(CX + 40.0, BOTTOM)))
-		"gaun_korset":
+		"corset_gown":
 			# the bodice laced over the gown, a chemise edge in the square neckline
 			var bod: PackedVector2Array = [Vector2(CX - 40.0, 238.0), Vector2(CX + 40.0, 238.0), Vector2(CX + 46.0 * sh, BOTTOM + 4.0), Vector2(CX - 46.0 * sh, BOTTOM + 4.0)]
 			r.fill(OrganicPathRenderer.smooth_closed(bod, [0, 1, 2, 3]), r.linear(c2["hi"], c2["sh"], bod[0], bod[2]))
 			r.ribbon(PackedVector2Array([Vector2(CX - 40.0, 239.0), Vector2(CX, 240.0), Vector2(CX + 40.0, 239.0)]), 3.0, 3.4, 3.0, OrganicPathRenderer.hex(Color("#efe8d8")), 1.0, 0.5)
 			_lacing(ctx, Vector2(CX, 246.0), Vector2(CX, BOTTOM - 4.0), 4, 6.0, trim)
-		"jas_panjang", "setelan":
+		"long_coat", "suit":
 			# a coat or suit jacket open over a white shirt: two lapels and the shirt between
 			var vee: PackedVector2Array = [Vector2(CX - nw * 0.7, NECK_BASE_Y + 6.0), Vector2(CX + nw * 0.7, NECK_BASE_Y + 6.0), Vector2(CX + 4.0, 282.0), Vector2(CX - 4.0, 282.0)]
 			r.fill(OrganicPathRenderer.smooth_closed(vee, [0, 1, 2, 3]), r.linear(c2["hi"], c2["mid"], vee[0], vee[2]))
@@ -465,7 +465,7 @@ func _later_garment(ctx: Dictionary) -> void:
 				var lap: PackedVector2Array = [Vector2(CX + side * nw * 0.75, NECK_BASE_Y + 6.0), Vector2(CX + side * (nw + 14.0), 232.0), Vector2(CX + side * 20.0, 258.0), Vector2(CX + side * 4.0, 282.0)]
 				r.fill(OrganicPathRenderer.smooth_closed(lap, [0, 1, 2, 3]), r.linear(cl["hi"] if side < 0.0 else cl["mid"], cl["deep"], lap[0], lap[3]))
 				_contact_shadow(ctx, PackedVector2Array([lap[0], lap[2], lap[3]]), Vector2(-side * 2.0, 1.0), 4.0, 0.3)
-			if gaya_b == "setelan":
+			if garment == "suit":
 				var tie: PackedVector2Array = [Vector2(CX - 4.0, NECK_BASE_Y + 12.0), Vector2(CX + 4.0, NECK_BASE_Y + 12.0), Vector2(CX + 7.0, 272.0), Vector2(CX, 282.0), Vector2(CX - 7.0, 272.0)]
 				r.fill(OrganicPathRenderer.smooth_closed(tie, [0, 1, 2, 3, 4]), r.linear(trim["hi"], trim["deep"], tie[0], tie[3]))
 				r.ellipse(Vector2(CX, NECK_BASE_Y + 12.0), 5.0, 4.0, r.radial(trim["hi"], trim["mid"], trim["deep"], Vector2(CX - 1.0, NECK_BASE_Y + 11.0), 5.0))
@@ -482,19 +482,19 @@ func _later_garment(ctx: Dictionary) -> void:
 			for k in range(5):
 				var b3: Vector2 = Vector2(CX, 236.0 + float(k) * 14.0)
 				r.ellipse(b3, 2.6, 2.6, r.radial(trim["hi"], trim["mid"], trim["deep"], b3 + Vector2(-0.6, -0.6), 2.8))
-		"kemeja", "seragam", "seragam_sekolah":
+		"shirt", "uniform", "school_uniform":
 			# placket and buttons; pockets for a uniform; a tie and badge for a school uniform
 			r.ribbon(PackedVector2Array([Vector2(CX, NECK_BASE_Y + 10.0), Vector2(CX + 0.5, 262.0), Vector2(CX, BOTTOM)]), 1.0, 1.0, 1.0, OrganicPathRenderer.hex(cl["sh"]), 0.8, 0.5)
 			for k in range(4):
 				var b4: Vector2 = Vector2(CX + 3.0, 240.0 + float(k) * 18.0)
 				r.ellipse(b4, 1.8, 1.8, r.radial(cl["hi"], cl["mid"], cl["deep"], b4, 2.0))
-			if gaya_b == "seragam":
+			if garment == "uniform":
 				for side: float in [-1.0, 1.0]:
 					var pk: PackedVector2Array = [Vector2(CX + side * 18.0, 250.0), Vector2(CX + side * 44.0, 250.0), Vector2(CX + side * 44.0, 276.0), Vector2(CX + side * 18.0, 276.0)]
 					r.fill(OrganicPathRenderer.smooth_closed(pk, [0, 1, 2, 3]), r.linear(cl["mid"], cl["deep"], pk[0], pk[2]), 0.6)
 					r.ribbon(PackedVector2Array([Vector2(CX + side * 50.0 * sh, 226.0), Vector2(CX + side * 64.0 * sh, 234.0)]), 3.0, 3.4, 3.0, OrganicPathRenderer.hex(trim["mid"]), 1.0, 0.4)
 				r.ellipse(Vector2(CX - 30.0, 244.0), 4.0, 4.0, r.radial(trim["hi"], trim["mid"], trim["deep"], Vector2(CX - 31.0, 243.0), 4.4))
-			elif gaya_b == "seragam_sekolah":
+			elif garment == "school_uniform":
 				var tie2: PackedVector2Array = [Vector2(CX - 4.0, NECK_BASE_Y + 12.0), Vector2(CX + 4.0, NECK_BASE_Y + 12.0), Vector2(CX + 6.0, 270.0), Vector2(CX, 279.0), Vector2(CX - 6.0, 270.0)]
 				r.fill(OrganicPathRenderer.smooth_closed(tie2, [0, 1, 2, 3, 4]), r.linear(trim["hi"], trim["deep"], tie2[0], tie2[3]))
 				var badge: PackedVector2Array = [Vector2(CX - 44.0, 246.0), Vector2(CX - 26.0, 246.0), Vector2(CX - 26.0, 262.0), Vector2(CX - 35.0, 268.0), Vector2(CX - 44.0, 262.0)]
@@ -504,7 +504,7 @@ func _later_garment(ctx: Dictionary) -> void:
 			r.ribbon(PackedVector2Array([Vector2(CX + 8.0, NECK_BASE_Y + 14.0), Vector2(CX + 9.0, 252.0), Vector2(CX + 8.0, 264.0)]), 1.2, 1.4, 1.2, OrganicPathRenderer.hex(Color("#f1f1ee")), 1.0, 0.5)
 			var pocket: PackedVector2Array = [Vector2(CX - 40.0, 282.0), Vector2(CX + 40.0, 282.0), Vector2(CX + 48.0, BOTTOM + 4.0), Vector2(CX - 48.0, BOTTOM + 4.0)]
 			r.fill(OrganicPathRenderer.smooth_closed(pocket, [0, 1, 2, 3]), r.linear(cl["mid"], cl["deep"], pocket[0], pocket[2]), 0.55)
-		"kaos":
+		"tshirt":
 			if int(ctx.get("zv", 0)) % 3 == 1:
 				r.ellipse(Vector2(CX + 2.0, 268.0), 16.0, 12.0, r.radial(cl["hi"].lightened(0.3), cl["hi"], cl["mid"], Vector2(CX - 2.0, 264.0), 16.0), 0.8)
 	r.end_clip()
@@ -519,40 +519,40 @@ func _later_garment(ctx: Dictionary) -> void:
 	s.glow(base["deep"], Vector2(CX, BOTTOM), 100.0, 22.0, 0.0, 0.3)
 	r.begin_crisp()
 	# collars over everything at the neck
-	match gaya_b:
-		"kemeja", "seragam", "seragam_sekolah", "rompi", "doublet", "setelan", "jas_panjang", "blus_rok":
-			var col_mat: Dictionary = c2 if gaya_b in ["rompi", "setelan", "jas_panjang", "doublet", "blus_rok"] else cl
+	match garment:
+		"shirt", "uniform", "school_uniform", "vest", "doublet", "suit", "long_coat", "blouse_skirt":
+			var col_mat: Dictionary = c2 if garment in ["vest", "suit", "long_coat", "doublet", "blouse_skirt"] else cl
 			for side: float in [-1.0, 1.0]:
 				var pt: PackedVector2Array = [Vector2(CX + side * (nw * 0.8), NECK_BASE_Y), Vector2(CX + side * (nw + 10.0), NECK_BASE_Y + 8.0), Vector2(CX + side * 4.0, NECK_BASE_Y + 20.0)]
-				if gaya_b == "blus_rok":
+				if garment == "blouse_skirt":
 					pt[2] = Vector2(CX + side * 10.0, NECK_BASE_Y + 14.0)
 				r.fill(OrganicPathRenderer.smooth_closed(pt, [0, 1, 2]), r.linear(col_mat["hi"], col_mat["mid"], pt[0], pt[2]))
 				_contact_shadow(ctx, PackedVector2Array([pt[1], pt[2]]), Vector2(0.0, 2.0), 3.0, 0.3)
-		"kaos":
+		"tshirt":
 			r.ribbon(PackedVector2Array([neck_curve[0], neck_curve[1], neck_curve[2]]), 3.0, 3.4, 3.0, OrganicPathRenderer.hex(cl["sh"]), 1.0, 0.5)
 		"hoodie":
 			# the hood bunched round the neck
 			var hood: PackedVector2Array = [Vector2(CX - nw - 18.0, NECK_BASE_Y + 6.0), Vector2(CX - nw * 0.3, NECK_BASE_Y - 6.0), Vector2(CX + nw * 0.3, NECK_BASE_Y - 6.0), Vector2(CX + nw + 18.0, NECK_BASE_Y + 6.0), Vector2(CX + nw * 0.6, NECK_BASE_Y + 14.0), Vector2(CX - nw * 0.6, NECK_BASE_Y + 14.0)]
 			r.fill(OrganicPathRenderer.smooth_closed(hood, [0, 3]), r.linear(cl["hi"], cl["deep"], hood[0], hood[3]))
-		"gaun_panjang":
+		"long_gown":
 			r.ribbon(PackedVector2Array([Vector2(CX - nw - 2.0, NECK_BASE_Y - 6.0), Vector2(CX, NECK_BASE_Y - 4.0), Vector2(CX + nw + 2.0, NECK_BASE_Y - 6.0)]), 4.0, 4.4, 4.0, OrganicPathRenderer.hex(trim["mid"]), 1.0, 0.5)
 			var cameo: Vector2 = Vector2(CX, NECK_BASE_Y + 8.0)
 			r.ellipse(cameo, 5.0, 6.0, r.radial(trim["hi"], trim["mid"], trim["deep"], cameo + Vector2(-1, -1), 6.0))
 
 
 # ==============================================================================
-# JOB CLOTHES (appearance "kerja", from the Axial age on)
+# JOB CLOTHES (appearance "job", from the Axial age on)
 # ==============================================================================
-## The job's clothes over the tunic, in the job colours from PixelArtFactory._hm_kerja_palet.
+## The job's clothes over the tunic, in the job colours from PixelArtFactory._hm_job_palette.
 func _job_clothes(ctx: Dictionary) -> void:
-	match str(ctx["kerja"]):
-		"prajurit":
+	match str(ctx["job"]):
+		"soldier":
 			_cuirass(ctx)
-		"pedagang":
+		"merchant":
 			_merchant_sash(ctx)
-		"cendekiawan":
+		"scholar":
 			_stole(ctx)
-		"pemahat":
+		"sculptor":
 			_apron(ctx)
 
 
@@ -925,7 +925,7 @@ func _weave(ctx: Dictionary, area: Rect2, cl: Dictionary) -> void:
 ## Outfit pattern, as on the sprite: outfit 1 striped, outfit 3 plain, others patches.
 func _pattern(ctx: Dictionary, area: Rect2, cl: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
-	var b_idx: int = ctx["baju"]
+	var b_idx: int = ctx["outfit"]
 	if b_idx == 3:
 		return
 	if b_idx == 1:

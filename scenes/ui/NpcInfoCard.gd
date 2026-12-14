@@ -25,9 +25,9 @@ const CARD_WIDTH: float = 250.0
 ## Portrait display size in px (width, height).
 const PORTRAIT_SIZE: Vector2 = Vector2(64, 80)
 
-## Display names (player-facing, Indonesian) for each culture type id; also used by VillageAlmanac.gd.
-const CULTURE_TYPE_NAMES: Dictionary = {"generic": "Umum", "naval": "Bahari", "lake": "Danau",
-	"river": "Sungai", "highland": "Dataran tinggi", "hunting": "Pemburu", "nomadic": "Pengembara"}
+## Display names (player-facing) for each culture type id; also used by VillageAlmanac.gd.
+const CULTURE_TYPE_NAMES: Dictionary = {"generic": "Common", "naval": "Seafaring", "lake": "Lake",
+	"river": "River", "highland": "Highland", "hunting": "Hunting", "nomadic": "Nomadic"}
 
 ## The villager the card currently describes (null = card hidden).
 var _npc: Node = null
@@ -118,7 +118,7 @@ func _process(delta: float) -> void:
 		_rom_shown = rom_h
 		_fill(npc, known)
 	_state.text = _state_line(npc)
-	_hint.text = str(npc.call("interact_hint")) if npc.has_method("interact_hint") else "[E] Bicara"
+	_hint.text = str(npc.call("interact_hint")) if npc.has_method("interact_hint") else "[E] Talk"
 	# the portrait follows the wounds, so a hit taken while the card is open shows at once
 	_update_portrait(npc)
 	visible = true
@@ -145,55 +145,55 @@ func _nearest_npc() -> Node:
 ## when [param known] is true it adds culture, religion, home village, family, relationship, house and carried items.
 func _fill(npc: Node, known: bool) -> void:
 	var info: Dictionary = npc.get("info") if npc.get("info") is Dictionary else {}
-	var female: bool = str(npc.get("gender")) == "perempuan"
+	var female: bool = str(npc.get("gender")) == "female"
 	_name.text = str(npc.get("npc_name"))
-	_basics.text = "%s · %d tahun" % ["Perempuan" if female else "Laki-laki", npc_age(npc)]
+	_basics.text = "%s · %d years" % ["Female" if female else "Male", npc_age(npc)]
 	_update_portrait(npc)
 	for c in _details.get_children():
 		c.queue_free()
-	_add_row("Peran", str(npc.get("trait_name")).split(" • ")[0])
+	_add_row("Role", str(npc.get("trait_name")).split(" • ")[0])
 	var rom: Dictionary = GameManager.romance.get(PlayerAffection.key_of(npc), {})
 	if not rom.is_empty():
 		var s: Dictionary = Romance.settings(Rulesets.rules().get("romcom", {}))
-		_add_row("Perasaan", "Pacarmu ♥" if bool(rom.get("pacar", false)) else "%s ♥ %d" % [Romance.band(int(rom.get("rasa", 0)), s), int(rom.get("rasa", 0))])
+		_add_row("Feelings", "Your sweetheart ♥" if bool(rom.get("partner", false)) else "%s ♥ %d" % [Romance.band(int(rom.get("feeling", 0)), s), int(rom.get("feeling", 0))])
 	if not known:
-		var l := UIStyle.make_label("Ajak bicara untuk mengenal budaya, kepercayaan, dan keluarganya.", 11, UIStyle.MUTED)
+		var l := UIStyle.make_label("Talk with them to learn their culture, beliefs and family.", 11, UIStyle.MUTED)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_details.add_child(l)
 		return
 	var culture: Dictionary = Rulesets.culture(str(info.get("culture", _home_def("culture_def"))))
 	var religion: Dictionary = Rulesets.religion(str(info.get("religion", _home_def("religion_def"))))
-	_add_row("Budaya", str(culture.get("name", "—")))
-	_add_row("Kepercayaan", str(religion.get("name", "—")))
-	_add_row("Asal", "Desa %s" % info["village_name"] if info.has("village_name") else "Desamu")
+	_add_row("Culture", str(culture.get("name", "—")))
+	_add_row("Beliefs", str(religion.get("name", "—")))
+	_add_row("From", "%s Village" % info["village_name"] if info.has("village_name") else "Your village")
 	# The villager's world-population record (WorldPopulation via GameManager.population), if they have one.
 	var ch: Dictionary = GameManager.population.character(str(info.get("character_id", ""))) if GameManager.population != null else {}
 	if not ch.is_empty():
 		var pop: WorldPopulation = GameManager.population
 		if ch["dynasty"] != null:
-			_add_row("Wangsa", str(pop.dynasties.get(ch["dynasty"], {}).get("name", "—")))
+			_add_row("Dynasty", str(pop.dynasties.get(ch["dynasty"], {}).get("name", "—")))
 		if ch["spouse"] != null:
-			_add_row("Pasangan", _person(str(ch["spouse"])))
+			_add_row("Spouse", _person(str(ch["spouse"])))
 		var parents: Array[String] = []
 		for pid in [ch["father"], ch["mother"]]:
 			if pid != null:
 				parents.append(_person(str(pid)))
 		if not parents.is_empty():
-			_add_row("Orang tua", ", ".join(parents))
+			_add_row("Parents", ", ".join(parents))
 		if not (ch["children"] as Array).is_empty():
-			_add_row("Anak", "%d orang" % (ch["children"] as Array).size())
+			_add_row("Children", "%d" % (ch["children"] as Array).size())
 	# Relationship score 0..100 and its title word from the villager script.
 	var rel: int = int(npc.get("relationship"))
 	var title: String = str(npc.call("get_relationship_title")) if npc.has_method("get_relationship_title") else ""
-	_add_row("Hubungan", "%d/100 · %s" % [rel, title] if title != "" else "%d/100" % rel)
+	_add_row("Relation", "%d/100 · %s" % [rel, title] if title != "" else "%d/100" % rel)
 	# Only recruited villagers show their house and what they carry (GameManager.house_of / npc_bag).
 	if npc.get("is_recruited") == true:
-		_add_row("Rumah", "Punya" if GameManager.house_of(npc) != null else "Belum (Bicara → Beri Rumah)")
+		_add_row("House", "Has one" if GameManager.house_of(npc) != null else "None yet (Talk → Give a House)")
 		var nb: Dictionary = GameManager.npc_bag(npc)
 		var parts: Array[String] = []
 		for k in nb:
 			parts.append("%d %s" % [int(nb[k]), GameManager.resource_name(str(k))])
-		_add_row("Bawaan", ", ".join(parts) if not parts.is_empty() else "Kosong")
+		_add_row("Carrying", ", ".join(parts) if not parts.is_empty() else "Nothing")
 
 
 ## The NPC's portrait at its current wound stage (a hurt villager looks beaten).
@@ -204,7 +204,7 @@ func _update_portrait(npc: Node) -> void:
 		return
 	# the face follows the villager's mood; a face not built yet is queued and the card keeps
 	# the last one (or the neutral face) until it is ready, so a mood change never stalls a frame
-	var expr: String = str(npc.call("face_expression")) if npc.has_method("face_expression") else "netral"
+	var expr: String = str(npc.call("face_expression")) if npc.has_method("face_expression") else "neutral"
 	var tex: ImageTexture = gen.get_cached_portrait(npc, expr)
 	if tex == null:
 		gen.request_prebuild(npc, expr)
@@ -215,12 +215,12 @@ func _update_portrait(npc: Node) -> void:
 	_portrait_of = npc
 
 
-## The status text under the name: the villager's own status_text(), prefixed with 'Kepala desa' for a village chief.
+## The status text under the name: the villager's own status_text(), prefixed with 'Village chief' for a village chief.
 func _state_line(npc: Node) -> String:
 	var s: String = str(npc.call("status_text")) if npc.has_method("status_text") else ""
 	var info: Dictionary = npc.get("info") if npc.get("info") is Dictionary else {}
 	if bool(info.get("is_village_chief", false)):
-		s = "Kepala desa" + (" · " + s if s != "" else "")
+		s = "Village chief" + (" · " + s if s != "" else "")
 	return s
 
 
@@ -245,12 +245,12 @@ static func _is_family(npc: Node) -> bool:
 	return pop != null and pop.kin_to_player(str(info.get("character_id", ""))) != ""
 
 
-## "Lintang" or "Belukar (alm.)" for world character [param id].
+## "Lintang" or "Belukar (late)" for world character [param id].
 static func _person(id: String) -> String:
 	var c: Dictionary = GameManager.population.character(id)
 	if c.is_empty():
 		return "—"
-	return str(c["name"]) + (" (alm.)" if c["died"] != null else "")
+	return str(c["name"]) + (" (late)" if c["died"] != null else "")
 
 
 ## The player's home village's culture or religion definition id ([param key]).

@@ -1,0 +1,48 @@
+{
+	"cultures": [
+		{"id": "blue_wave", "display": {"expressiveness": 1.15, "mask_negative": 0.15, "leak": 0.5}, "remove": true},
+		{"id": "jungle_roots", "display": {"expressiveness": 0.95, "mask_negative": 0.3, "leak": 0.4}, "remove": true},
+		{"id": "fire_peak", "display": {"expressiveness": 0.8, "mask_negative": 0.45, "leak": 0.4}, "remove": true},
+		{"id": "river_current", "display": {"expressiveness": 0.9, "mask_negative": 0.45, "leak": 0.4}, "remove": true},
+		{"id": "wind_plains", "display": {"expressiveness": 1.2, "mask_negative": 0.1, "leak": 0.5}, "remove": true},
+		{"id": "northern_mist", "display": {"expressiveness": 0.75, "mask_negative": 0.4, "leak": 0.45}, "remove": true},
+		{
+			"id": "moonlight", "display": {"expressiveness": 1.1, "mask_negative": 0.25, "leak": 0.45},
+			"name": "Moonlight Folk",
+			"desc": "Elves who guard the lakes and shores and sing under the full moon.",
+			"type": "lake",
+			"biomes": ["Coast", "Archipelago", "River", "Temperate Forest"],
+			"hearths": 4,
+			"expansionism": 1,
+			"races": ["elf"],
+			"religions": [{"id": "tree_song", "weight": 2}, {"id": "sea_reverence", "weight": 1}],
+			"names": {
+				"male": ["Ilvaren", "Aeron", "Sennar", "Thalor", "Elidir"],
+				"female": ["Lyria", "Naeva", "Sylwen", "Aerin", "Miriel"]
+			},
+			"village_names": {
+				"prefixes": ["Lir", "Ael", "Sil", "Myr"],
+				"suffixes": ["andor", "athil", "wen", "iel", "orin"]
+			}
+		},
+		{
+			"id": "old_roots", "display": {"expressiveness": 0.75, "mask_negative": 0.5, "leak": 0.4},
+			"name": "Old Roots Folk",
+			"desc": "Elves of the ancient forest who live among the roots of giant trees and rarely leave their woods.",
+			"type": "hunting",
+			"biomes": ["Tropical Rainforest", "Tropical Forest", "Taiga", "Mountains"],
+			"hearths": 4,
+			"expansionism": 1,
+			"races": ["elf"],
+			"religions": [{"id": "tree_song", "weight": 3}, {"id": "forest_spirit_path", "weight": 2}],
+			"names": {
+				"male": ["Thandor", "Galen", "Orthil", "Faelan", "Kaelir"],
+				"female": ["Elowen", "Ysolde", "Nimue", "Fenra", "Thaliel"]
+			},
+			"village_names": {
+				"prefixes": ["Tal", "Dor", "Fen", "Ormir"],
+				"suffixes": ["oth", "anar", "ethil", "duin", "oleth"]
+			}
+		}
+	]
+}

@@ -1,0 +1,9 @@
+{
+	"id": "city_student",
+	"name": "Student in the Modern City",
+	"version": "0.1.0",
+	"authors": ["reamura87"],
+	"license": "GPL-3.0",
+	"base": "ancient_world",
+	"description": "You are a 16-year-old high school student in a contemporary city. Live with your family, leave for school at seven, make friends, and maybe get a crush on a classmate. Every other rule is inherited from Ancient World."
+}

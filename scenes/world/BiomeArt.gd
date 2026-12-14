@@ -178,18 +178,18 @@ static func _ground_row(img: Image, row: int, fill_fn: Callable, rim_dark: Color
 
 
 ## A decoration sprite by name: cactus, dry bush and tundra shrub are drawn here (cached); any other name goes to PixelArtFactory.get_sprite().
-## Names are Indonesian ids used by the resource and decoration spawners (WorldEnvironment.gd).
+## Names are the ids used by the resource and decoration spawners (WorldEnvironment.gd).
 static func sprite(sprite_name: String) -> Texture2D:
 	if _sprites.has(sprite_name):
 		return _sprites[sprite_name]
 	var tex: ImageTexture = null
 	match sprite_name:
-		"kaktus":
-			tex = PixelArtFactory._draw_hd(_kaktus)
-		"semak_kering":
-			tex = PixelArtFactory._draw_hd(_semak_kering)
-		"semak_tundra":
-			tex = PixelArtFactory._draw_hd(_semak_tundra)
+		"cactus":
+			tex = PixelArtFactory._draw_hd(_cactus)
+		"dry_shrub":
+			tex = PixelArtFactory._draw_hd(_dry_shrub)
+		"tundra_shrub":
+			tex = PixelArtFactory._draw_hd(_tundra_shrub)
 		_:
 			return PixelArtFactory.get_sprite(sprite_name)
 	_sprites[sprite_name] = tex
@@ -197,8 +197,8 @@ static func sprite(sprite_name: String) -> Texture2D:
 
 
 ## Cactus sprite (36x52): main stem with two arms, spines and a small flower.
-static func _kaktus() -> ImageTexture:
-	var k: Dictionary = PixelArtFactory._buat_kanvas(36, 52)
+static func _cactus() -> ImageTexture:
+	var k: Dictionary = PixelArtFactory._make_canvas(36, 52)
 	var img: Image = k["img"]
 	var dark := Color("#1f4d2b")
 	var mid := Color("#2f7a3e")
@@ -226,12 +226,12 @@ static func _kaktus() -> ImageTexture:
 
 
 ## Dry bush sprite (40x30) with bare twigs; desert and badlands decoration.
-static func _semak_kering() -> ImageTexture:
-	var k: Dictionary = PixelArtFactory._buat_kanvas(40, 30)
+static func _dry_shrub() -> ImageTexture:
+	var k: Dictionary = PixelArtFactory._make_canvas(40, 30)
 	var img: Image = k["img"]
 	PixelArtFactory._oval(img, 20.0, 26.0, 14.0, 3.0, Color(0.15, 0.10, 0.05, 0.30))
 	var pal: Array[Color] = [Color("#3a2a12"), Color("#5e4720"), Color("#8c6f33"), Color("#b8964a"), Color("#dcc27a")]
-	PixelArtFactory._rumpun_daun_organik(img, 20.0, 18.0, 13.0, 7.0, pal, 301)
+	PixelArtFactory._organic_leaf_clump(img, 20.0, 18.0, 13.0, 7.0, pal, 301)
 	# dry twigs
 	var twig := Color("#4a371a")
 	PixelArtFactory._tapered_limb(img, Vector2(20, 25), Vector2(10, 11), 1.2, 0.5, twig, twig, Color("#8c6f33"))
@@ -242,12 +242,12 @@ static func _semak_kering() -> ImageTexture:
 
 
 ## Snow-capped tundra shrub sprite (40x28).
-static func _semak_tundra() -> ImageTexture:
-	var k: Dictionary = PixelArtFactory._buat_kanvas(40, 28)
+static func _tundra_shrub() -> ImageTexture:
+	var k: Dictionary = PixelArtFactory._make_canvas(40, 28)
 	var img: Image = k["img"]
 	PixelArtFactory._oval(img, 20.0, 24.0, 14.0, 3.0, Color(0.10, 0.14, 0.18, 0.30))
 	var pal: Array[Color] = [Color("#2e3f35"), Color("#46604f"), Color("#6b8670"), Color("#93ad98"), Color("#c3d6c6")]
-	PixelArtFactory._rumpun_daun_organik(img, 20.0, 17.0, 13.0, 6.5, pal, 311)
+	PixelArtFactory._organic_leaf_clump(img, 20.0, 17.0, 13.0, 6.5, pal, 311)
 	# snow cap on the bush
 	PixelArtFactory._oval(img, 18.0, 11.0, 8.0, 2.6, Color("#e8f1f5"))
 	PixelArtFactory._oval(img, 25.0, 13.0, 5.0, 1.8, Color("#f6fafc"))

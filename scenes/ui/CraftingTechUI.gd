@@ -295,7 +295,7 @@ func _build_ui() -> void:
 	bar.add_child(btn_craft)
 
 	var btn_tech := Button.new()
-	btn_tech.text = " [T] Teknologi "
+	btn_tech.text = " [T] Technology "
 	btn_tech.pressed.connect(toggle_tech_mode)
 	bar.add_child(btn_tech)
 
@@ -342,7 +342,7 @@ func _build_ui() -> void:
 	_craft_panel.add_child(c_vbox)
 
 	var c_title := Label.new()
-	c_title.text = "CRAFTING PERKAKAS & SENJATA"
+	c_title.text = "CRAFT TOOLS & WEAPONS"
 	c_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c_title.add_theme_color_override("font_color", C_CRAFT)
 	c_vbox.add_child(c_title)
@@ -350,7 +350,7 @@ func _build_ui() -> void:
 	_craft_tabs = TabContainer.new()
 	_craft_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	c_vbox.add_child(_craft_tabs)
-	for pair in [["tools", "Perkakas"], ["weapons", "Senjata"], ["armor", "Pelindung"], ["buildings", "Bangunan"]]:
+	for pair in [["tools", "Tools"], ["weapons", "Weapons"], ["armor", "Armor"], ["buildings", "Buildings"]]:
 		var vb: VBoxContainer = _make_scroll()
 		var sc: ScrollContainer = vb.get_meta("scroll")
 		sc.name = str(pair[1])
@@ -363,7 +363,7 @@ func _build_ui() -> void:
 	)
 
 	var c_hint := Label.new()
-	c_hint.text = "[C] tutup  •  Chief lemah: tanpa alat hanya bisa memetik berry, memungut dahan & kerikil."
+	c_hint.text = "[C] close  •  A weak chief: without tools you can only pick berries and gather twigs & pebbles."
 	c_hint.add_theme_font_size_override("font_size", 11)
 	c_hint.modulate = Color(1, 1, 1, 0.65)
 	c_vbox.add_child(c_hint)
@@ -438,10 +438,10 @@ func _build_ui() -> void:
 	t_vbox.add_child(_debug_box)
 	# [button text, SurvivalTechSystem method it calls]
 	var debug_defs: Array = [
-		["Buka Semua Tech [F8]", "debug_unlock_all_techs"],
-		["Naik Zaman Gratis [F9]", "debug_force_upgrade_era"],
-		["+100 Resource", "debug_grant_resources"],
-		["Beri Semua Alat", "debug_give_all_gear"],
+		["Unlock All Techs [F8]", "debug_unlock_all_techs"],
+		["Free Era Advance [F9]", "debug_force_upgrade_era"],
+		["+100 Resources", "debug_grant_resources"],
+		["Give All Gear", "debug_give_all_gear"],
 		["Reset Progress", "debug_reset_progress"]
 	]
 	for d in debug_defs:
@@ -522,7 +522,7 @@ func _row(info_text: String, buttons: Array, dim: bool = false, icon: Texture2D 
 ## A divider between eras: the era's name between two lines.
 func _era_header(era_idx: int) -> Control:
 	var sys := _get_sys()
-	var name_txt: String = sys.get_era_name(era_idx) if sys != null else "Zaman %d" % (era_idx + 1)
+	var name_txt: String = sys.get_era_name(era_idx) if sys != null else "Era %d" % (era_idx + 1)
 	var wrap := VBoxContainer.new()
 	wrap.add_theme_constant_override("separation", 2)
 	var row := HBoxContainer.new()
@@ -566,7 +566,7 @@ func _refresh_all() -> void:
 		return
 	var sys := _get_sys()
 	_era_label.text = "[%s]" % sys.get_era_name(sys.current_era)
-	_gear_label.text = "Alat: %s   Senjata: %s   Pelindung: %s" % [sys.get_item_label(sys.equipped_tool), sys.get_item_label(sys.equipped_weapon), sys.get_item_label(sys.equipped_armor)]
+	_gear_label.text = "Tool: %s   Weapon: %s   Armor: %s" % [sys.get_item_label(sys.equipped_tool), sys.get_item_label(sys.equipped_weapon), sys.get_item_label(sys.equipped_armor)]
 	if _craft_panel.visible:
 		_refresh_craft(sys)
 	if _tech_panel.visible:
@@ -576,11 +576,11 @@ func _refresh_all() -> void:
 func _refresh_craft(sys: Node) -> void:
 	match CRAFT_TAB_KEYS[clampi(_craft_tabs.current_tab, 0, CRAFT_TAB_KEYS.size() - 1)]:
 		"tools":
-			_fill_craft_tab(sys, "tools", ["axe", "pickaxe"], "Alat dipilih otomatis (yang terkuat) saat menebang/menambang. Kekuatan lebih tinggi = kerja lebih cepat & bisa material lebih keras.")
+			_fill_craft_tab(sys, "tools", ["axe", "pickaxe"], "The strongest tool is picked automatically when chopping/mining. Higher power = faster work & harder materials.")
 		"weapons":
-			_fill_craft_tab(sys, "weapons", ["weapon"], "Tangan kosong hanya 1 damage. Senjata aus tiap serangan mengenai musuh.")
+			_fill_craft_tab(sys, "weapons", ["weapon"], "Bare hands deal only 1 damage. Weapons wear down each time a hit lands.")
 		"armor":
-			_fill_craft_tab(sys, "armor", ["armor"], "Pelindung mengurangi damage yang diterima, tapi aus tiap terkena serangan.")
+			_fill_craft_tab(sys, "armor", ["armor"], "Armor reduces the damage you take, but wears down with every hit.")
 		"buildings":
 			_fill_buildings_tab(sys)
 
@@ -604,7 +604,7 @@ func _fill_craft_tab(sys: Node, key: String, cats: Array, hint: String) -> void:
 			shown += 1
 			_add_recipe_row(box, sys, r)
 	if shown == 0:
-		box.add_child(_hint_label("Belum ada resep di kategori ini. Naiklah zaman untuk menemukan yang baru."))
+		box.add_child(_hint_label("No recipes in this category yet. Advance the era to discover new ones."))
 
 ## One recipe: logo, name and cost, and on hover the full details.
 func _add_recipe_row(box: VBoxContainer, sys: Node, r: Dictionary) -> void:
@@ -614,29 +614,29 @@ func _add_recipe_row(box: VBoxContainer, sys: Node, r: Dictionary) -> void:
 	var icon: Texture2D = PixelArtFactory.get_item_icon(id)
 	var cost_txt: String = _format_cost(r["cost"])
 	if req_tech != "" and not sys.is_tech_unlocked(req_tech):
-		var locked_tip: String = "%s\n%s\nBiaya: %s\nButuh riset: %s [T]" % [r["name"], stat, cost_txt, sys.get_tech_name(req_tech)]
+		var locked_tip: String = "%s\n%s\nCost: %s\nNeeds research: %s [T]" % [r["name"], stat, cost_txt, sys.get_tech_name(req_tech)]
 		box.add_child(_row("%s\n%s" % [r["name"], stat],
-			[{"text": "Terkunci", "disabled": true}], true, icon, locked_tip))
+			[{"text": "Locked", "disabled": true}], true, icon, locked_tip))
 		return
 	var dur: int = int(sys.tool_durabilities.get(id, 0))
-	var owned_txt: String = ("  •  Dimiliki: %d" % dur) if dur > 0 else ""
+	var owned_txt: String = ("  •  Owned: %d" % dur) if dur > 0 else ""
 	var info: String = "%s  (%s)\n%s%s" % [r["name"], cost_txt, stat, owned_txt]
-	var tip: String = "%s\n%s\nBiaya: %s%s\n\n%s" % [r["name"], stat, cost_txt, ("\nDimiliki: %d" % dur) if dur > 0 else "", r["desc"]]
+	var tip: String = "%s\n%s\nCost: %s%s\n\n%s" % [r["name"], stat, cost_txt, ("\nOwned: %d" % dur) if dur > 0 else "", r["desc"]]
 	var btns: Array = []
 	var chk: Dictionary = sys.can_craft(id)
 	if dur > 0:
 		var eq: bool = sys.is_equipped(id)
-		btns.append({"text": "Terpakai ✓" if eq else "Pakai", "disabled": eq, "cb": func() -> void: sys.equip_item(id)})
-		btns.append({"text": "Buat Ulang", "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
+		btns.append({"text": "Equipped ✓" if eq else "Equip", "disabled": eq, "cb": func() -> void: sys.equip_item(id)})
+		btns.append({"text": "Craft Again", "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
 	else:
-		btns.append({"text": "Buat" if chk["ok"] else str(chk["reason"]), "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
+		btns.append({"text": "Craft" if chk["ok"] else str(chk["reason"]), "disabled": not chk["ok"], "cb": func() -> void: sys.craft_item(id)})
 	box.add_child(_row(info, btns, false, icon, tip))
 
 ## Fills the buildings tab with every building up to the current era, sorted by era then id, showing cost, kind and lock status (GameManager.buildings).
 func _fill_buildings_tab(sys: Node) -> void:
 	var box: VBoxContainer = _craft_lists["buildings"]
 	_clear(box)
-	box.add_child(_hint_label("Riset teknologi [T] untuk membuka bentuk rumah & bangunan baru. Bangun lewat Mode Build."))
+	box.add_child(_hint_label("Research technology [T] to unlock new houses & buildings. Build them in Build Mode."))
 	var ids: Array = GameManager.buildings.keys()
 	ids.sort_custom(func(a, b) -> bool:
 		var ea: int = int(GameManager.buildings[a].get("era", 0))
@@ -649,14 +649,14 @@ func _fill_buildings_tab(sys: Node) -> void:
 			continue
 		var reason: String = GameManager.get_building_lock_reason(str(b_id))
 		var locked: bool = reason != ""
-		var status: String = ("" + reason) if locked else "Terbuka"
-		var kind: String = "Rumah" if str(b.get("kategori", "")) == "rumah" else "Fasilitas"
-		box.add_child(_row("%s  (%s)\n%s • %s" % [b.get("nama", b_id), _format_cost(b.get("cost", {})), kind, status], [], locked))
+		var status: String = ("" + reason) if locked else "Unlocked"
+		var kind: String = "House" if str(b.get("category", "")) == "house" else "Facility"
+		box.add_child(_row("%s  (%s)\n%s • %s" % [b.get("name", b_id), _format_cost(b.get("cost", {})), kind, status], [], locked))
 
 ## Rebuilds the technology window: header text, tree and era panel, and shows the debug row in debug builds.
 func _refresh_tech(sys: Node) -> void:
 	_tech_header.modulate = Color.WHITE
-	_tech_header.text = "TEKNOLOGI — %s     ★ syarat naik zaman     [T]/[Esc] tutup" % sys.get_era_name(sys.current_era)
+	_tech_header.text = "TECHNOLOGY — %s     ★ needed for the next era     [T]/[Esc] close" % sys.get_era_name(sys.current_era)
 	_tech_tree.visible = true
 	_tech_tree.setup(sys)
 	_tech_tree.refresh()
@@ -673,7 +673,7 @@ func _refresh_tech(sys: Node) -> void:
 # ==============================================================================
 # UTIL
 # ==============================================================================
-## Formats a cost dictionary {resource: amount} as '10 Kayu, 5 Batu'.
+## Formats a cost dictionary {resource: amount} as '10 Wood, 5 Stone'.
 func _format_cost(cost: Dictionary) -> String:
 	var parts: Array[String] = []
 	for k in cost.keys():
@@ -726,19 +726,19 @@ func _spawn_system() -> Node:
 			node.name = "SurvivalTechSystem"
 			node.set_script(load(path))
 			get_tree().root.add_child.call_deferred(node)
-			push_warning("SurvivalTechSystem dibuat otomatis dari %s. Disarankan didaftarkan sebagai Autoload." % path)
+			push_warning("SurvivalTechSystem was created automatically from %s. Registering it as an Autoload is recommended." % path)
 			return node
 	return null
 
 ## Checks that GameManager and SurvivalTechSystem have the functions this UI needs. Returns "" when all is fine, else the player-facing problem text.
 func _diagnose() -> String:
 	if not GameManager.has_method("has_resources") or not GameManager.has_method("get_building_lock_reason"):
-		return "game_manager.gd masih versi LAMA. Ganti dengan game_manager.gd terbaru (butuh has_resources, spend_resource, get_building_lock_reason)."
+		return "game_manager.gd is an OLD version. Replace it with the latest game_manager.gd (needs has_resources, spend_resource, get_building_lock_reason)."
 	var sys: Node = _get_sys()
 	if sys == null:
-		return "SurvivalTechSystem tidak ditemukan. Daftarkan survival_tech_system.gd di Project > Project Settings > Globals (Autoload) dengan nama SurvivalTechSystem."
+		return "SurvivalTechSystem not found. Register survival_tech_system.gd under Project > Project Settings > Globals (Autoload) with the name SurvivalTechSystem."
 	if not sys.has_method("get_era_name") or not sys.has_signal("state_changed"):
-		return "survival_tech_system.gd masih versi LAMA. Ganti dengan survival_tech_system.gd terbaru, lalu jalankan ulang game."
+		return "survival_tech_system.gd is an OLD version. Replace it with the latest survival_tech_system.gd, then restart the game."
 	return ""
 
 ## Shows [param msg] in red in the tech header and in every crafting tab, hiding the tree, era panel and debug row.

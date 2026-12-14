@@ -71,11 +71,11 @@ Each rung keeps the jobs of the ones below, and adds more.
 
 | Status | How you get there | What it gives |
 |---|---|---|
-| **Villager** (*warga*) | Start | Family, a home, any job the village offers |
-| **Nomad** (*nomaden*) | Leave your birth village with followers | Freedom; no land; the group travels, forages, trades and raids |
-| **Village chief** (*kepala desa*) | Claim land (an unclaimed place) as a nomad; or take over a village (§6, §7) | A village to build, workers to command, relations with neighbours |
-| **King** (*raja*) | Rule several villages (conquered, sworn or inherited). **The number needed grows with the era**, as ruleset data per era | A kingdom: vassal villages, tribute, armies |
-| **Emperor** (*kaisar*) | Conquer or subordinate kingdoms | An empire: kings beneath you |
+| **Villager** | Start | Family, a home, any job the village offers |
+| **Nomad** | Leave your birth village with followers | Freedom; no land; the group travels, forages, trades and raids |
+| **Village chief** | Claim land (an unclaimed place) as a nomad; or take over a village (§6, §7) | A village to build, workers to command, relations with neighbours |
+| **King** | Rule several villages (conquered, sworn or inherited). **The number needed grows with the era**, as ruleset data per era | A kingdom: vassal villages, tribute, armies |
+| **Emperor** | Conquer or subordinate kingdoms | An empire: kings beneath you |
 
 Other ways up and down:
 - **Serving:** become a follower of a village or kingdom, rise in its service (warrior,

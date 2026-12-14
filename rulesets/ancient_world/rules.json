@@ -1,0 +1,1614 @@
+{
+	"terrain_edits": {"ditch": {"label": "Dig Ditch", "era_min": 0}, "mound": {"label": "Raise Mound", "era_min": 0}, "field": {"label": "Till Field", "era_min": 2, "seed": {"food": 1}, "grow_days": 60, "yield": 8}, "sapling": {"label": "Plant Tree", "era_min": 0, "seed": {"food": 1}, "grow_days": 240}},
+	"settlement": {"min_followers": 4, "house_reach": 520.0, "follow_speed": 152.0, "follow_gap": 46.0, "catch_up": 1100.0, "name_first": ["Hope", "Green", "Fair", "Bright", "New", "Shady", "First"], "name_second": ["Land", "Vale", "Hill", "Field", "Ford", "Glen", "Spring"]},
+	"village_growth": {"every_days": 15, "people_base": 3, "people_per_era": 1, "income": {"farm": {"food": 1, "wood": 2, "stone": 1}, "herd": {"food": 2, "wood": 2, "stone": 1}, "forage": {"food": 2, "wood": 2, "stone": 1}}, "start_stock": {"wood": 20, "stone": 10, "food": 20}, "field_ring": [12, 18], "fields_per_person": 3, "fields_per_step": 5, "field_plan": 60, "field_water_pull": 1.0, "field_ring_pull": 0.15, "field_ragged": 1.5, "ditch_reach": 20, "ditch_per_step": 6, "road_len": 14, "road_per_step": 6, "pen_ring": 13, "pen_size": [7, 5], "pen_animals": 4, "house_ring": [9, 12], "people_per_house": 2, "max_houses": 6, "houses": {"0": "ancient_house", "1": "wooden_hut", "2": "stilt_house", "3": "joglo_house", "4": "stone_house", "5": "town_house", "6": "multistory_house", "7": "renaissance_house", "8": "industrial_house", "9": "imperial_house", "10": "modern_house", "11": "contemporary_house"}, "town_era": 4, "stone_road_era": 5, "town_road_len": 26, "town_max_houses": 10, "town_clear_radius": 420.0, "grid_era": 2, "grid_road_width": 5, "grid_road_lanes": 3, "grid_block_len": 38, "grid_block_depth": 17, "grid_lot_gap": 3, "grid_road_per_step": 90, "grid_rings": 2, "grid_seed_houses": 3, "grid_clear_south": 10, "civic": {"4": ["statue", "market", "academy"], "5": ["barracks", "statue"], "6": ["university", "statue"]}, "civic_cost": {"statue": {"stone": 40}, "market": {"wood": 50, "stone": 30}, "academy": {"wood": 60, "stone": 70}, "barracks": {"wood": 70, "stone": 60}, "university": {"wood": 110, "stone": 80}}, "town_layout": {"4": [["statue", 0, -14], ["market", -150, 118], ["academy", 175, 126]], "5": [["statue", 0, -14], ["market", -150, 118], ["academy", 175, 126], ["barracks", -190, -96]], "6": [["statue", 0, -14], ["market", -150, 118], ["university", 190, 150], ["barracks", -190, -96]]}, "granary": "village_granary", "granary_era": 1, "granary_fields": 8, "projects_per_step": 2, "gather_reach": 420.0, "gather_cap": {"wood": 120, "stone": 80, "food": 80}},
+	"city": {"city_era": 7, "sidewalk_era": 8, "electric_era": 9, "asphalt_era": 9, "rail_era": 8, "school_era": 9, "max_buildings": 40, "seed_buildings": 16, "lamp_every": 7, "vehicles": {"8": {"horse_carriage": 4}, "10": {"car": 8, "bus": 1}, "11": {"car": 10, "bus": 2}}, "vehicle_speed": {"horse_carriage": 46.0, "car": 92.0, "bus": 66.0}, "station_block": [0, -2], "school_block": [1, 1], "park_block": [-1, 1], "industry_column": -2, "industry_era": 8, "buildings": {"downtown": {"7": ["shop", "cafe", "shop"], "9": ["shop", "office", "cafe"], "10": ["office", "shop", "cafe"]}, "residential": {"7": ["@house"], "10": ["@house", "apartment"]}, "industrial": {"8": ["factory", "warehouse"]}, "station": {"8": ["station", "warehouse"]}, "school": {"9": ["school", "park"]}, "park": {"7": ["park", "park"]}}, "hours": {"open": 8, "close": 21, "school_in": 7, "school_out": 14, "work_in": 8, "work_out": 17, "dark_from": 18.5, "dark_to": 5.5}, "day_seconds": 480.0, "walkers": 12},
+	"resources": [{"id": "wood", "name": "Wood"}, {"id": "food", "name": "Food"}, {"id": "stone", "name": "Stone"}, {"id": "fiber", "name": "Fiber", "desc": "From bushes, branches and trees. For rope, tool bindings and roofs."}, {"id": "hide", "name": "Hide", "desc": "From hunted animals. For tents and clothing."}, {"id": "bone", "name": "Bone", "desc": "From hunted animals. For needles and tools."}, {"id": "flint", "name": "Flint", "desc": "Sharp flakes from pebbles and stone. For spearheads and lighting fires."}, {"id": "clay", "name": "Clay", "desc": "From digging ditches and breaking stone. For walls and granaries."}, {"id": "resin", "name": "Resin", "desc": "From trees. Glue for bows and wooden houses."}, {"id": "coin", "name": "Coin", "desc": "Stamped pieces of metal. Earned by selling goods at the market."}],
+	"inventory": {"bag_capacity": 40, "npc_bag_capacity": 25, "deposit_reach": 180.0, "storage_buildings": ["campfire", "ancient_tent", "village_granary"], "dig_clay": 1, "hide_per_food": 0.2, "bone_per_food": 0.15, "porter_reach": 320.0},
+	"market": {
+		"lot": 10,
+		"reach": 240.0,
+		"values": {
+			"wood": 1,
+			"food": 1,
+			"stone": 1,
+			"fiber": 2,
+			"hide": 3,
+			"bone": 2,
+			"flint": 3,
+			"clay": 2,
+			"resin": 3,
+			"copper": 6,
+			"iron": 8
+		},
+		"sell_rate": 0.7,
+		"buy_rate": 1.3,
+		"specialty_discount": 0.25,
+		"merchant_bonus": 0.05,
+		"merchant_bonus_max": 3
+	},
+	"jobs": {
+		"soldier": {
+			"name": "Soldier",
+			"desc": "Stands guard and fights for you. Tougher, and hits harder.",
+			"buildings": [
+				"barracks"
+			],
+			"hp_bonus": 60,
+			"damage_mult": 1.6
+		},
+		"merchant": {
+			"name": "Merchant",
+			"desc": "Haggles at the market: better selling and buying prices for you.",
+			"buildings": [
+				"market"
+			]
+		},
+		"scholar": {
+			"name": "Scholar",
+			"desc": "Studies and teaches: technology research costs less.",
+			"buildings": [
+				"academy",
+				"university"
+			],
+			"research_discount": 0.08,
+			"discount_max": 0.4
+		},
+		"sculptor": {
+			"name": "Sculptor",
+			"desc": "Carves stone statues for your village.",
+			"tech": "sculpture",
+			"statue_cost": {
+				"stone": 80
+			}
+		}
+	},
+	"jobs_era": 4,
+	"roles_by_era": [
+		[
+			"Forager",
+			"Hunter"
+		],
+		[
+			"Farmer",
+			"Woodcutter",
+			"Guard"
+		],
+		[
+			"Bronzesmith",
+			"Merchant",
+			"Soldier",
+			"Farmer"
+		],
+		[
+			"Blacksmith",
+			"Knight",
+			"Trader",
+			"Healer",
+			"Architect"
+		],
+		[
+			"Soldier",
+			"Merchant",
+			"Philosopher",
+			"Sculptor",
+			"Farmer",
+			"Blacksmith"
+		],
+		[
+			"Soldier",
+			"Trader",
+			"Scholar",
+			"Sculptor",
+			"Stonemason",
+			"Farmer"
+		],
+		[
+			"Soldier",
+			"Trader",
+			"Master Teacher",
+			"Sculptor",
+			"Carpenter",
+			"Farmer",
+			"Town Guard"
+		],
+		["Trader", "Painter", "Printer", "Sailor", "Scholar", "Town Guard", "Farmer"],
+		["Factory Worker", "Train Driver", "Engineer", "Trader", "Teacher", "Police Officer", "Farmer"],
+		["Engineer", "Train Driver", "Telegraph Operator", "Teacher", "Police Officer", "Soldier", "Trader", "Factory Worker"],
+		["Teacher", "Doctor", "Driver", "Police Officer", "Office Worker", "Merchant", "Mechanic", "Army Soldier"],
+		["Teacher", "Student", "Barista", "Programmer", "Doctor", "Police Officer", "Shop Clerk", "Office Worker"]
+	],
+	"role_jobs": {
+		"Soldier": "soldier",
+		"Knight": "soldier",
+		"Town Guard": "soldier",
+		"Merchant": "merchant",
+		"Trader": "merchant",
+		"Philosopher": "scholar",
+		"Scholar": "scholar",
+		"Master Teacher": "scholar",
+		"Teacher": "scholar",
+		"Engineer": "scholar",
+		"Police Officer": "soldier",
+		"Army Soldier": "soldier",
+		"Sculptor": "sculptor"
+	},
+	"chief_titles": [
+		"Tribal Elder",
+		"Village Headman",
+		"Bronze Chieftain",
+		"Petty King",
+		"King",
+		"Governor",
+		"Mayor",
+		"Mayor",
+		"Mayor",
+		"Mayor",
+		"Mayor",
+		"Mayor"
+	],
+	"agriculture": {"era_min": 2, "scan_tiles": 12, "water_reach": 6, "sea_credit": 0.4, "w_water": 0.55, "w_climate": 0.45, "arid_moisture": 0.15, "lush_moisture": 0.6, "farm_min": 0.35, "herd_min": 0.25, "pasture_dry_floor": 0.55, "biome": {"Desert": 0.8, "Badlands": 0.6, "Tundra": 0.25, "Polar Ice": 0.0, "Mountains": 0.45, "Taiga": 0.6, "Grassland": 1.0, "Temperate Forest": 1.0, "Tropical Forest": 0.95, "Tropical Rainforest": 0.8, "Coast": 0.5}, "pasture": {"Grassland": 1.0, "Badlands": 0.6, "Desert": 0.6, "Tundra": 0.55, "Mountains": 0.55, "Temperate Forest": 0.6, "Taiga": 0.4, "Tropical Forest": 0.35, "Tropical Rainforest": 0.2, "Polar Ice": 0.05, "Coast": 0.4}},
+	"affection": {
+		"family_start": 70,
+		"home_start": 28, "home_collective": 30,
+		"home_spread": 14,
+		"family_friend_bonus": 8,
+		"foreign_base": 8,
+		"foreign_from_village": 0.4,
+		"hit_victim": 15,
+		"hit_witness": 6,
+		"kill_witness": 25,
+		"kill_per_bond": 0.8,
+		"kill_village_relation": 20,
+		"heal_patient": 15,
+		"heal_close": 4,
+		"close_bond": 40,
+		"witness_radius": 320,
+		"refuse_below": 8,
+		"revenge_below": 12,
+		"revenge_sight": 260
+	},
+	"start_resources": {
+		"wood": 0,
+		"food": 0,
+		"stone": 0,
+		"fiber": 0,
+		"hide": 0,
+		"bone": 0,
+		"flint": 0,
+		"clay": 0,
+		"resin": 0,
+		"coin": 0
+	},
+	"eras": [
+		{
+			"id": "paleolithic", "collectivism": 1.0,
+			"settlement": "camp",
+			"name": "Old Stone Age",
+			"desc": "Survive by picking up fallen branches and pebbles. The chief is still weak.",
+			"req_techs": [
+				"stone_tools",
+				"division_of_labor",
+				"early_construction"
+			],
+			"upgrade_cost": {
+				"wood": 40,
+				"food": 30,
+				"stone": 20
+			}
+		},
+		{
+			"id": "neolithic", "collectivism": 0.9,
+			"settlement": "village",
+			"name": "New Stone Age",
+			"desc": "Sharpened stone tools, an orderly division of tasks, and better homes.",
+			"req_techs": [
+				"stone_sharpening",
+				"village_logistics"
+			],
+			"upgrade_cost": {
+				"wood": 100,
+				"food": 80,
+				"stone": 60
+			}
+		},
+		{
+			"id": "bronze_age", "collectivism": 0.7,
+			"settlement": "town",
+			"name": "Bronze Age",
+			"desc": "Bronze metalworking to conquer the dense forest.",
+			"req_techs": [
+				"bronze_metallurgy",
+				"expert_felling",
+				"iron_smelting"
+			],
+			"upgrade_cost": {
+				"wood": 220,
+				"food": 180,
+				"stone": 150,
+				"iron": 15
+			},
+			"alt_upgrade": {
+				"cost": {
+					"wood": 300,
+					"food": 240,
+					"stone": 220
+				},
+				"slot": "iron_age"
+			}
+		},
+		{
+			"id": "iron_age", "collectivism": 0.5,
+			"settlement": "city",
+			"name": "Iron Age",
+			"desc": "An advanced civilization with the strongest iron tools and weapons.",
+			"req_techs": ["philosophy", "currency"],
+			"upgrade_cost": {"wood": 320, "food": 260, "stone": 300}
+		},
+		{
+			"id": "axial_age",
+			"collectivism": 0.45,
+			"settlement": "city",
+			"name": "Axial Age",
+			"desc": "Thinkers ask about goodness and the world. Coins, markets, statues and academies are born.",
+			"req_techs": [
+				"city_law",
+				"standing_army"
+			],
+			"upgrade_cost": {
+				"wood": 400,
+				"food": 320,
+				"stone": 450,
+				"coin": 60
+			}
+		},
+		{
+			"id": "classical",
+			"collectivism": 0.4,
+			"settlement": "city",
+			"name": "Classical Age",
+			"desc": "Stone cities with paved roads, tile-roofed houses and standing armies.",
+			"req_techs": [
+				"university",
+				"multistory_architecture"
+			],
+			"upgrade_cost": {
+				"wood": 520,
+				"food": 400,
+				"stone": 600,
+				"coin": 120
+			}
+		},
+		{
+			"id": "middle_ages",
+			"collectivism": 0.35,
+			"settlement": "city",
+			"name": "Middle Ages",
+			"desc": "Crowded towns with multistory houses, merchant guilds and universities.",
+			"req_techs": ["printing_press", "ocean_navigation"],
+			"upgrade_cost": {"wood": 650, "food": 500, "stone": 750, "coin": 200}
+		},
+		{
+			"id": "renaissance",
+			"collectivism": 0.32,
+			"settlement": "city",
+			"name": "Renaissance",
+			"desc": "Art, science and trade rise again. Books are printed, ships sail far, and plastered houses have symmetrical windows.",
+			"req_techs": ["scientific_method", "steam_engine"],
+			"upgrade_cost": {"wood": 800, "food": 600, "stone": 900, "coin": 300}
+		},
+		{
+			"id": "industrial",
+			"collectivism": 0.28,
+			"settlement": "city",
+			"name": "Industrial Age",
+			"desc": "Steam engines and factories. Smoking chimneys, rows of brick houses, and the first railways.",
+			"req_techs": ["railway", "steel"],
+			"upgrade_cost": {"wood": 900, "food": 750, "stone": 1100, "iron": 120, "coin": 420}
+		},
+		{
+			"id": "imperial",
+			"collectivism": 0.25,
+			"settlement": "city",
+			"name": "Imperial Age",
+			"desc": "Great empires, trains and the telegraph. Grand cities with boulevards and gas lamps.",
+			"req_techs": ["electricity", "combustion_engine"],
+			"upgrade_cost": {"wood": 1000, "food": 900, "stone": 1300, "iron": 200, "coin": 600}
+		},
+		{
+			"id": "modern",
+			"collectivism": 0.22,
+			"settlement": "city",
+			"name": "Modern Age",
+			"desc": "Electricity in every home, cars on the streets, school for every child, and tall concrete buildings.",
+			"req_techs": ["computer", "internet"],
+			"upgrade_cost": {"wood": 1100, "food": 1000, "stone": 1500, "iron": 300, "coin": 850}
+		},
+		{
+			"id": "contemporary",
+			"collectivism": 0.2,
+			"settlement": "city",
+			"name": "Contemporary Age",
+			"desc": "Cities of glass and steel, a phone in every pocket, cafes, and high schools where teenagers grow up.",
+			"req_techs": []
+		}
+	],
+	"techs": [
+		{
+			"id": "stone_tools",
+			"era": 0,
+			"name": "Basic Stone Tools",
+			"desc": "Binding stone to wood: the first axe and pickaxe.",
+			"cost": {
+				"wood": 2,
+				"stone": 1
+			},
+			"requires": []
+		},
+		{
+			"id": "division_of_labor",
+			"era": 0,
+			"name": "Division of Labor",
+			"desc": "Villagers can fell trees and mine stone.",
+			"cost": {
+				"wood": 6,
+				"food": 5
+			},
+			"requires": []
+		},
+		{
+			"id": "early_construction",
+			"era": 0,
+			"name": "Early Wooden Construction",
+			"desc": "Basic knowledge of building shelters from wood.",
+			"cost": {
+				"wood": 10,
+				"stone": 6
+			},
+			"requires": []
+		},
+		{
+			"id": "primitive_weapons",
+			"era": 0,
+			"name": "Primitive Weapons & Armor",
+			"desc": "Wooden spears, stone clubs and hide clothing for fighting wild beasts.",
+			"cost": {
+				"wood": 5,
+				"stone": 3,
+				"food": 3
+			},
+			"requires": [
+				"stone_tools"
+			]
+		},
+		{
+			"id": "stone_sharpening",
+			"era": 1,
+			"name": "Stone Sharpening",
+			"desc": "Stone/wood tools +1 power & +35% durability. Villager work +30%.",
+			"cost": {
+				"wood": 25,
+				"stone": 25
+			},
+			"requires": [
+				"stone_tools"
+			]
+		},
+		{
+			"id": "village_logistics",
+			"era": 1,
+			"name": "Village Logistics & Storage",
+			"desc": "Villager output +1 per tree felled or stone mined.",
+			"cost": {
+				"wood": 35,
+				"food": 25
+			},
+			"requires": [
+				"division_of_labor"
+			]
+		},
+		{
+			"id": "stilt_architecture",
+			"era": 1,
+			"name": "Stilt House Architecture",
+			"desc": "Houses on wooden posts: safe from floods and animals.",
+			"cost": {
+				"wood": 30,
+				"stone": 15
+			},
+			"requires": [
+				"early_construction"
+			]
+		},
+		{
+			"id": "stone_foundations",
+			"era": 1,
+			"name": "Stone Foundations & Walls",
+			"desc": "Stacking stone into sturdy house walls.",
+			"cost": {
+				"wood": 20,
+				"stone": 40
+			},
+			"requires": [
+				"stone_sharpening",
+				"early_construction"
+			]
+		},
+		{
+			"id": "sharpened_spears",
+			"era": 1,
+			"name": "Sharpened Spearheads",
+			"desc": "Sharpened stone weapons and wooden bows for hunting.",
+			"cost": {
+				"wood": 15,
+				"stone": 30
+			},
+			"requires": [
+				"stone_sharpening",
+				"primitive_weapons"
+			]
+		},
+		{
+			"id": "bronze_metallurgy",
+			"era": 2,
+			"name": "Bronze Metallurgy",
+			"desc": "Smelting copper & tin: the first metal tools.",
+			"cost": {
+				"wood": 60,
+				"stone": 60,
+				"copper": 12
+			},
+			"requires": [
+				"stone_sharpening"
+			],
+			"path": "metal",
+			"path_slot": "bronze"
+		},
+		{
+			"id": "obsidian_craft",
+			"era": 2,
+			"name": "Obsidian Craft",
+			"desc": "Shaping obsidian and bone into sharp tools without metal. The local culture path.",
+			"cost": {
+				"wood": 70,
+				"stone": 90,
+				"food": 30
+			},
+			"requires": [
+				"stone_sharpening"
+			],
+			"satisfies": "bronze_metallurgy",
+			"path": "local",
+			"path_slot": "bronze"
+		},
+		{
+			"id": "expert_felling",
+			"era": 2,
+			"name": "Expert Felling Crews",
+			"desc": "Villagers fell trees 2x faster.",
+			"cost": {
+				"wood": 80,
+				"food": 50
+			},
+			"requires": [
+				"village_logistics"
+			]
+		},
+		{
+			"id": "iron_smelting",
+			"era": 2,
+			"name": "Iron Ore Smelting",
+			"desc": "High-temperature furnaces: the gateway to the Iron Age.",
+			"cost": {
+				"wood": 90,
+				"stone": 80,
+				"food": 40
+			},
+			"requires": [
+				"bronze_metallurgy"
+			],
+			"accepts_alt": true
+		},
+		{
+			"id": "bronze_weapons",
+			"era": 2,
+			"name": "Bronze Weapons & Armor",
+			"desc": "Bronze swords, spears and armor.",
+			"cost": {
+				"wood": 55,
+				"stone": 50
+			},
+			"requires": [
+				"bronze_metallurgy",
+				"sharpened_spears"
+			]
+		},
+		{
+			"id": "joglo_architecture",
+			"era": 2,
+			"name": "Joglo House Architecture",
+			"desc": "Large high-roofed houses on four main pillars (soko guru).",
+			"cost": {
+				"wood": 90,
+				"stone": 50
+			},
+			"requires": [
+				"stilt_architecture"
+			]
+		},
+		{
+			"id": "iron_forging",
+			"era": 3,
+			"name": "Iron Forging",
+			"desc": "Forging iron axes & pickaxes that hardly ever break.",
+			"cost": {
+				"wood": 140,
+				"stone": 120
+			},
+			"requires": [
+				"iron_smelting"
+			]
+		},
+		{
+			"id": "iron_weapons",
+			"era": 3,
+			"name": "Iron Weapons & Armor",
+			"desc": "Iron swords and armor to face the greatest threats.",
+			"cost": {
+				"wood": 130,
+				"stone": 110,
+				"food": 60
+			},
+			"requires": [
+				"iron_forging",
+				"bronze_weapons"
+			]
+		},
+		{
+			"id": "fortification",
+			"era": 3,
+			"name": "Fortifications & Noble Houses",
+			"desc": "Thick walls, towers and a grand chieftain's house.",
+			"cost": {
+				"wood": 160,
+				"stone": 180
+			},
+			"requires": [
+				"stone_foundations",
+				"iron_forging"
+			]
+		},
+		{
+			"id": "philosophy",
+			"era": 3,
+			"name": "Philosophy & Writing",
+			"desc": "Elders write and debate about goodness. Unlocks the Academy.",
+			"cost": {
+				"wood": 120,
+				"food": 120,
+				"stone": 60
+			},
+			"requires": [
+				"iron_forging"
+			]
+		},
+		{
+			"id": "currency",
+			"era": 3,
+			"name": "Metal Currency",
+			"desc": "Stamped metal pieces: the basis of markets and trade. Unlocks the Market.",
+			"cost": {
+				"wood": 80,
+				"food": 80,
+				"stone": 140
+			},
+			"requires": [
+				"iron_forging"
+			]
+		},
+		{
+			"id": "sculpture",
+			"era": 3,
+			"name": "Stone Sculpture",
+			"desc": "Carving stone into the shapes of people and gods. Unlocks the Statue and the Sculptor job.",
+			"cost": {
+				"stone": 160,
+				"food": 60
+			},
+			"requires": [
+				"philosophy"
+			]
+		},
+		{
+			"id": "city_law",
+			"era": 4,
+			"name": "Law & Town Planning",
+			"desc": "Paved roads and tile-roofed town houses.",
+			"cost": {
+				"wood": 160,
+				"stone": 220,
+				"coin": 30
+			},
+			"requires": [
+				"philosophy",
+				"currency"
+			]
+		},
+		{
+			"id": "standing_army",
+			"era": 4,
+			"name": "Standing Army",
+			"desc": "Paid soldiers who train in barracks.",
+			"cost": {
+				"wood": 150,
+				"food": 200,
+				"coin": 40
+			},
+			"requires": [
+				"iron_weapons",
+				"currency"
+			]
+		},
+		{
+			"id": "university",
+			"era": 5,
+			"name": "University",
+			"desc": "Scholars gather to learn and to teach.",
+			"cost": {
+				"wood": 260,
+				"stone": 300,
+				"coin": 80
+			},
+			"requires": [
+				"city_law"
+			]
+		},
+		{
+			"id": "multistory_architecture",
+			"era": 5,
+			"name": "Multistory House",
+			"desc": "Timber frames on stone bases: two- and three-story houses for crowded towns.",
+			"cost": {
+				"wood": 320,
+				"stone": 260,
+				"coin": 60
+			},
+			"requires": [
+				"city_law"
+			]
+		},
+		{
+			"id": "printing_press",
+			"era": 6,
+			"name": "Printing Press",
+			"desc": "Movable metal type: books become cheap and knowledge spreads.",
+			"cost": {"wood": 300, "stone": 200, "coin": 120},
+			"requires": ["university"]
+		},
+		{
+			"id": "ocean_navigation",
+			"era": 6,
+			"name": "Ocean Navigation",
+			"desc": "Compasses, charts and great sailing ships to cross the oceans.",
+			"cost": {"wood": 380, "food": 200, "coin": 100},
+			"requires": ["multistory_architecture"]
+		},
+		{
+			"id": "perspective",
+			"era": 6,
+			"name": "Perspective",
+			"desc": "Painters and architects learn to draw deep space. Town facades become symmetrical.",
+			"cost": {"stone": 260, "coin": 90},
+			"requires": ["printing_press"]
+		},
+		{
+			"id": "scientific_method",
+			"era": 7,
+			"name": "Scientific Method",
+			"desc": "Observe, measure and test: science stands on experiment.",
+			"cost": {"wood": 300, "stone": 300, "coin": 180},
+			"requires": ["perspective"]
+		},
+		{
+			"id": "steam_engine",
+			"era": 7,
+			"name": "Steam Engine",
+			"desc": "Fire heats water, steam drives the piston. Power without muscle.",
+			"cost": {"wood": 420, "stone": 350, "iron": 60, "coin": 150},
+			"requires": ["ocean_navigation"]
+		},
+		{
+			"id": "stock_exchange",
+			"era": 7,
+			"name": "Banks and Stocks",
+			"desc": "Capital gathered from many people for great ventures.",
+			"cost": {"food": 300, "coin": 260},
+			"requires": ["scientific_method"]
+		},
+		{
+			"id": "railway",
+			"era": 8,
+			"name": "Railway",
+			"desc": "Steam locomotives on iron rails link the cities.",
+			"cost": {"wood": 500, "stone": 400, "iron": 120, "coin": 200},
+			"requires": ["steam_engine"]
+		},
+		{
+			"id": "steel",
+			"era": 8,
+			"name": "Steel",
+			"desc": "Blast furnaces make steel: stronger and cheaper than wrought iron.",
+			"cost": {"stone": 500, "iron": 150, "coin": 220},
+			"requires": ["steam_engine"]
+		},
+		{
+			"id": "telegraph",
+			"era": 8,
+			"name": "Telegraph",
+			"desc": "Wires and code carry news between cities in minutes.",
+			"cost": {"iron": 100, "coin": 240},
+			"requires": ["railway"]
+		},
+		{
+			"id": "electricity",
+			"era": 9,
+			"name": "Electricity",
+			"desc": "Power plants and wires bring light to every street and home.",
+			"cost": {"stone": 500, "iron": 200, "coin": 320},
+			"requires": ["telegraph"]
+		},
+		{
+			"id": "combustion_engine",
+			"era": 9,
+			"name": "Combustion Engine",
+			"desc": "Small fuel-burning engines: cars, buses and trucks on paved roads.",
+			"cost": {"iron": 250, "coin": 300},
+			"requires": ["steel"]
+		},
+		{
+			"id": "public_school",
+			"era": 9,
+			"name": "Public School",
+			"desc": "Every child learns to read and count at a public school.",
+			"cost": {"wood": 400, "stone": 400, "coin": 260},
+			"requires": ["electricity"]
+		},
+		{
+			"id": "computer",
+			"era": 10,
+			"name": "Computer",
+			"desc": "Machines that calculate and store knowledge, and then fit on a desk.",
+			"cost": {"iron": 300, "coin": 500},
+			"requires": ["electricity"]
+		},
+		{
+			"id": "internet",
+			"era": 10,
+			"name": "Internet",
+			"desc": "A network that connects every computer in the world.",
+			"cost": {"iron": 200, "coin": 550},
+			"requires": ["computer"]
+		},
+		{
+			"id": "mobile_phone",
+			"era": 10,
+			"name": "Mobile Phone",
+			"desc": "Phone and internet in your pocket. Texts, photos and rumors spread in an instant.",
+			"cost": {"iron": 150, "coin": 400},
+			"requires": ["internet"]
+		}
+	],
+	"recipes": [
+		{
+			"id": "stone_axe",
+			"name": "Stone Axe",
+			"category": "axe",
+			"material": "stone",
+			"power": 2,
+			"max_durability": 35,
+			"req_tech": "stone_tools",
+			"req_era": 0,
+			"cost": {
+				"wood": 3,
+				"stone": 2,
+				"fiber": 1
+			},
+			"desc": "Fells trees (slowly). Big trees take a long time."
+		},
+		{
+			"id": "stone_pickaxe",
+			"name": "Stone Pickaxe",
+			"category": "pickaxe",
+			"material": "stone",
+			"power": 2,
+			"max_durability": 35,
+			"req_tech": "stone_tools",
+			"req_era": 0,
+			"cost": {
+				"wood": 3,
+				"stone": 3,
+				"fiber": 1
+			},
+			"desc": "Breaks up large boulders."
+		},
+		{
+			"id": "bronze_axe",
+			"name": "Bronze Axe",
+			"category": "axe",
+			"material": "bronze",
+			"power": 5,
+			"max_durability": 85,
+			"req_tech": "bronze_metallurgy",
+			"req_era": 2,
+			"cost": {
+				"wood": 12,
+				"stone": 10
+			},
+			"desc": "A metal axe: fells much faster."
+		},
+		{
+			"id": "bronze_pickaxe",
+			"name": "Bronze Pickaxe",
+			"category": "pickaxe",
+			"material": "bronze",
+			"power": 5,
+			"max_durability": 85,
+			"req_tech": "bronze_metallurgy",
+			"req_era": 2,
+			"cost": {
+				"wood": 10,
+				"stone": 14
+			},
+			"desc": "Can break hard rock that a stone pickaxe cannot."
+		},
+		{
+			"id": "obsidian_axe",
+			"name": "Obsidian Axe",
+			"category": "axe",
+			"material": "obsidian",
+			"power": 4,
+			"max_durability": 60,
+			"req_tech": "obsidian_craft",
+			"req_era": 2,
+			"cost": {
+				"wood": 8,
+				"stone": 12
+			},
+			"desc": "An obsidian axe with a bone handle: sharp, without metal."
+		},
+		{
+			"id": "obsidian_pickaxe",
+			"name": "Obsidian Pickaxe",
+			"category": "pickaxe",
+			"material": "obsidian",
+			"power": 4,
+			"max_durability": 60,
+			"req_tech": "obsidian_craft",
+			"req_era": 2,
+			"cost": {
+				"wood": 8,
+				"stone": 14
+			},
+			"desc": "An obsidian pickaxe: stronger than plain stone, but iron ore is still too hard."
+		},
+		{
+			"id": "iron_axe",
+			"name": "Iron Axe",
+			"category": "axe",
+			"material": "iron",
+			"power": 8,
+			"max_durability": 140,
+			"req_tech": "iron_forging",
+			"req_era": 3,
+			"cost": {
+				"wood": 18,
+				"stone": 20
+			},
+			"desc": "The best axe. Even giant trees fall quickly."
+		},
+		{
+			"id": "iron_pickaxe",
+			"name": "Iron Pickaxe",
+			"category": "pickaxe",
+			"material": "iron",
+			"power": 8,
+			"max_durability": 140,
+			"req_tech": "iron_forging",
+			"req_era": 3,
+			"cost": {
+				"wood": 16,
+				"stone": 24
+			},
+			"desc": "The best pickaxe for the hardest rock."
+		},
+		{
+			"id": "wooden_stick",
+			"name": "Wooden Stick",
+			"category": "weapon",
+			"material": "wood",
+			"damage": 3,
+			"max_durability": 25,
+			"req_tech": "",
+			"req_era": 0,
+			"cost": {
+				"wood": 2
+			},
+			"desc": "Better than bare hands. Only good enough for small animals."
+		},
+		{
+			"id": "wooden_spear",
+			"name": "Wooden Spear",
+			"category": "weapon",
+			"material": "wood",
+			"damage": 7,
+			"max_durability": 30,
+			"req_tech": "primitive_weapons",
+			"req_era": 0,
+			"cost": {
+				"wood": 4,
+				"flint": 1
+			},
+			"desc": "A wooden point hardened in fire."
+		},
+		{
+			"id": "stone_club",
+			"name": "Stone Club",
+			"category": "weapon",
+			"material": "stone",
+			"damage": 10,
+			"max_durability": 28,
+			"req_tech": "primitive_weapons",
+			"req_era": 0,
+			"cost": {
+				"wood": 3,
+				"stone": 4,
+				"fiber": 1
+			},
+			"desc": "Heavy and crushing, but wears out quickly."
+		},
+		{
+			"id": "stone_spear",
+			"name": "Stone Spear",
+			"category": "weapon",
+			"material": "stone",
+			"damage": 15,
+			"max_durability": 45,
+			"req_tech": "sharpened_spears",
+			"req_era": 1,
+			"cost": {
+				"wood": 6,
+				"stone": 6,
+				"flint": 2,
+				"fiber": 1
+			},
+			"desc": "A sharpened stone spearhead, keen and well balanced."
+		},
+		{
+			"id": "wooden_bow",
+			"name": "Wooden Bow",
+			"category": "weapon",
+			"material": "wood",
+			"ranged": true,
+			"damage": 12,
+			"max_durability": 40,
+			"req_tech": "sharpened_spears",
+			"req_era": 1,
+			"cost": {
+				"wood": 10,
+				"fiber": 4,
+				"resin": 1
+			},
+			"desc": "A ranged weapon for hunting from afar."
+		},
+		{
+			"id": "bronze_spear",
+			"name": "Bronze Spear",
+			"category": "weapon",
+			"material": "bronze",
+			"damage": 22,
+			"max_durability": 65,
+			"req_tech": "bronze_weapons",
+			"req_era": 2,
+			"cost": {
+				"wood": 7,
+				"stone": 12
+			},
+			"desc": "A metal spearhead that pierces thick hide."
+		},
+		{
+			"id": "bronze_sword",
+			"name": "Bronze Sword",
+			"category": "weapon",
+			"material": "bronze",
+			"damage": 26,
+			"max_durability": 70,
+			"req_tech": "bronze_weapons",
+			"req_era": 2,
+			"cost": {
+				"wood": 8,
+				"stone": 18
+			},
+			"desc": "A cast bronze sword, a symbol of power."
+		},
+		{
+			"id": "iron_sword",
+			"name": "Iron Sword",
+			"category": "weapon",
+			"material": "iron",
+			"damage": 42,
+			"max_durability": 130,
+			"req_tech": "iron_weapons",
+			"req_era": 3,
+			"cost": {
+				"wood": 14,
+				"stone": 32
+			},
+			"desc": "The strongest weapon. Sharp, durable and deadly."
+		},
+		{
+			"id": "leather_clothes",
+			"name": "Leather Clothes",
+			"category": "armor",
+			"material": "leather",
+			"reduction": 0.15,
+			"max_durability": 40,
+			"req_tech": "primitive_weapons",
+			"req_era": 0,
+			"cost": {
+				"hide": 5,
+				"fiber": 2,
+				"bone": 1
+			},
+			"desc": "Reduces damage by 15%. Wears out when hit."
+		},
+		{
+			"id": "bronze_armor",
+			"name": "Bronze Armor",
+			"category": "armor",
+			"material": "bronze",
+			"reduction": 0.3,
+			"max_durability": 80,
+			"req_tech": "bronze_weapons",
+			"req_era": 2,
+			"cost": {
+				"wood": 10,
+				"stone": 20,
+				"food": 10
+			},
+			"desc": "Bronze plates on the chest and shoulders."
+		},
+		{
+			"id": "iron_armor",
+			"name": "Iron Armor",
+			"category": "armor",
+			"material": "iron",
+			"reduction": 0.45,
+			"max_durability": 140,
+			"req_tech": "iron_weapons",
+			"req_era": 3,
+			"cost": {
+				"wood": 14,
+				"stone": 36,
+				"food": 12
+			},
+			"desc": "The best protection of its age."
+		}
+	],
+	"gather": {
+		"berry": {
+			"tool": "",
+			"extra": [{"resource": "fiber", "chance": 0.5, "amount": 1}],
+			"resource": "food",
+			"yield": 2
+		},
+		"branch": {
+			"tool": "",
+			"extra": [{"resource": "fiber", "chance": 0.35, "amount": 1}],
+			"resource": "wood",
+			"yield": 1
+		},
+		"pebble": {
+			"tool": "",
+			"extra": [{"resource": "flint", "chance": 0.3, "amount": 1}],
+			"resource": "stone",
+			"yield": 1
+		},
+		"tree": {
+			"tool": "axe",
+			"min_power": 1,
+			"hardness": 3.0,
+			"extra": [{"resource": "resin", "chance": 0.5, "amount": 1}, {"resource": "fiber", "chance": 0.4, "amount": 1}],
+			"resource": "wood",
+			"yield": 3,
+			"need_msg": "Your hands are too weak to fell a tree. Make an Axe first [C]."
+		},
+		"big_tree": {
+			"tool": "axe",
+			"min_power": 2,
+			"hardness": 8.0,
+			"extra": [{"resource": "resin", "chance": 1.0, "amount": 2}],
+			"resource": "wood",
+			"yield": 6,
+			"need_msg": "A tree this big needs an axe. Make an Axe first [C]."
+		},
+		"boulder": {
+			"tool": "pickaxe",
+			"min_power": 1,
+			"hardness": 3.0,
+			"extra": [{"resource": "flint", "chance": 0.5, "amount": 1}, {"resource": "clay", "chance": 0.3, "amount": 1}],
+			"resource": "stone",
+			"yield": 3,
+			"need_msg": "A boulder can't be broken with bare hands. Make a Pickaxe first [C]."
+		},
+		"hard_rock": {
+			"tool": "pickaxe",
+			"min_power": 5,
+			"hardness": 8.0,
+			"extra": [{"resource": "flint", "chance": 0.6, "amount": 2}],
+			"resource": "stone",
+			"yield": 6,
+			"need_msg": "Hard rock needs a metal pickaxe (Bronze or better)."
+		}
+	},
+	"buildings": {
+		"campfire": {
+			"min_people": 1,
+			"name": "Campfire",
+			"era": 0,
+			"category": "facility",
+			"req_tech": "",
+			"cost": {
+				"wood": 5,
+				"stone": 2,
+				"flint": 1
+			}
+		},
+		"ancient_tent": {
+			"min_people": 1,
+			"name": "Primitive Tent",
+			"era": 0,
+			"category": "house",
+			"req_tech": "",
+			"cost": {
+				"wood": 10,
+				"hide": 3,
+				"fiber": 2
+			}
+		},
+		"berry_field": {
+			"min_people": 2,
+			"name": "Berry Patch",
+			"era": 0,
+			"category": "facility",
+			"req_tech": "",
+			"cost": {
+				"wood": 6,
+				"food": 4
+			}
+		},
+		"ancient_house": {
+			"min_people": 1,
+			"name": "Primitive House",
+			"era": 0,
+			"category": "house",
+			"req_tech": "",
+			"cost": {
+				"wood": 6,
+				"stone": 2
+			}
+		},
+		"wooden_hut": {
+			"min_people": 3,
+			"name": "Wooden Hut",
+			"era": 0,
+			"category": "house",
+			"req_tech": "early_construction",
+			"cost": {
+				"wood": 25,
+				"stone": 6,
+				"fiber": 6
+			}
+		},
+		"stilt_house": {
+			"min_people": 5,
+			"needs_village": true,
+			"name": "Stilt House",
+			"era": 1,
+			"category": "house",
+			"req_tech": "stilt_architecture",
+			"cost": {
+				"wood": 40,
+				"stone": 12,
+				"fiber": 10,
+				"resin": 4
+			}
+		},
+		"stone_house": {
+			"min_people": 5,
+			"needs_village": true,
+			"name": "Stone House",
+			"era": 1,
+			"category": "house",
+			"req_tech": "stone_foundations",
+			"cost": {
+				"wood": 20,
+				"stone": 50,
+				"clay": 12
+			}
+		},
+		"village_granary": {
+			"min_people": 5,
+			"needs_village": true,
+			"name": "Village Granary",
+			"era": 1,
+			"category": "facility",
+			"req_tech": "village_logistics",
+			"cost": {
+				"wood": 45,
+				"stone": 15,
+				"clay": 10,
+				"fiber": 8
+			}
+		},
+		"bronze_workshop": {
+			"min_people": 6,
+			"needs_village": true,
+			"name": "Bronze Workshop",
+			"era": 2,
+			"category": "facility",
+			"req_tech": "bronze_metallurgy",
+			"path": "metal",
+			"cost": {
+				"wood": 40,
+				"stone": 35,
+				"copper": 8
+			}
+		},
+		"obsidian_workshop": {
+			"min_people": 6,
+			"needs_village": true,
+			"name": "Obsidian Workshop",
+			"era": 2,
+			"category": "facility",
+			"req_tech": "obsidian_craft",
+			"path": "local",
+			"cost": {
+				"wood": 45,
+				"stone": 50
+			}
+		},
+		"joglo_house": {
+			"min_people": 8,
+			"needs_village": true,
+			"name": "Joglo House",
+			"era": 2,
+			"category": "house",
+			"req_tech": "joglo_architecture",
+			"cost": {
+				"wood": 90,
+				"stone": 40,
+				"resin": 10
+			}
+		},
+		"noble_house": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Chieftain's House",
+			"era": 3,
+			"category": "house",
+			"req_tech": "fortification",
+			"cost": {
+				"wood": 120,
+				"stone": 100
+			}
+		},
+		"village_fort": {
+			"min_people": 12,
+			"needs_village": true,
+			"name": "Village Fort",
+			"era": 3,
+			"category": "facility",
+			"req_tech": "fortification",
+			"cost": {
+				"wood": 150,
+				"stone": 160
+			}
+		},
+		"market": {
+			"min_people": 6,
+			"needs_village": true,
+			"name": "Market",
+			"era": 4,
+			"category": "facility",
+			"req_tech": "currency",
+			"cost": {
+				"wood": 90,
+				"stone": 60,
+				"fiber": 20,
+				"hide": 10
+			}
+		},
+		"statue": {
+			"min_people": 4,
+			"needs_village": true,
+			"name": "Statue",
+			"era": 4,
+			"category": "facility",
+			"req_tech": "sculpture",
+			"cost": {
+				"stone": 80
+			}
+		},
+		"academy": {
+			"min_people": 8,
+			"needs_village": true,
+			"name": "Academy",
+			"era": 4,
+			"category": "facility",
+			"req_tech": "philosophy",
+			"cost": {
+				"wood": 120,
+				"stone": 160,
+				"clay": 20
+			}
+		},
+		"town_house": {
+			"min_people": 8,
+			"needs_village": true,
+			"name": "Town House",
+			"era": 5,
+			"category": "house",
+			"req_tech": "city_law",
+			"cost": {
+				"wood": 70,
+				"stone": 120,
+				"clay": 30
+			}
+		},
+		"barracks": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Barracks",
+			"era": 5,
+			"category": "facility",
+			"req_tech": "standing_army",
+			"cost": {
+				"wood": 140,
+				"stone": 120,
+				"coin": 20
+			}
+		},
+		"university": {
+			"min_people": 14,
+			"needs_village": true,
+			"name": "University",
+			"era": 6,
+			"category": "facility",
+			"req_tech": "university",
+			"cost": {
+				"wood": 220,
+				"stone": 300,
+				"clay": 40,
+				"coin": 60
+			}
+		},
+		"multistory_house": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Multistory House",
+			"era": 6,
+			"category": "house",
+			"req_tech": "multistory_architecture",
+			"cost": {
+				"wood": 140,
+				"stone": 90,
+				"clay": 30,
+				"coin": 10
+			}
+		},
+		"renaissance_house": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Renaissance House",
+			"era": 7,
+			"category": "house",
+			"req_tech": "perspective",
+			"cost": {
+				"wood": 150,
+				"stone": 120,
+				"clay": 30,
+				"coin": 20
+			}
+		},
+		"industrial_house": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Brick House",
+			"era": 8,
+			"category": "house",
+			"req_tech": "steam_engine",
+			"cost": {
+				"wood": 120,
+				"stone": 160,
+				"iron": 20,
+				"coin": 30
+			}
+		},
+		"imperial_house": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Stone Townhouse",
+			"era": 9,
+			"category": "house",
+			"req_tech": "steel",
+			"cost": {
+				"wood": 120,
+				"stone": 200,
+				"iron": 30,
+				"coin": 40
+			}
+		},
+		"modern_house": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Modern House",
+			"era": 10,
+			"category": "house",
+			"req_tech": "electricity",
+			"cost": {
+				"wood": 80,
+				"stone": 220,
+				"iron": 40,
+				"coin": 60
+			}
+		},
+		"contemporary_house": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Contemporary House",
+			"era": 11,
+			"category": "house",
+			"req_tech": "internet",
+			"cost": {
+				"wood": 100,
+				"stone": 200,
+				"iron": 50,
+				"coin": 80
+			}
+		},
+		"shop": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Shop",
+			"era": 7,
+			"category": "facility",
+			"req_tech": "perspective",
+			"cost": {
+				"wood": 120,
+				"stone": 120,
+				"coin": 60
+			}
+		},
+		"cafe": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Cafe",
+			"era": 7,
+			"category": "facility",
+			"req_tech": "perspective",
+			"cost": {
+				"wood": 100,
+				"stone": 100,
+				"coin": 60
+			}
+		},
+		"park": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "City Park",
+			"era": 7,
+			"category": "facility",
+			"req_tech": "perspective",
+			"cost": {
+				"wood": 40,
+				"stone": 60,
+				"coin": 30
+			}
+		},
+		"office": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Office",
+			"era": 8,
+			"category": "facility",
+			"req_tech": "steam_engine",
+			"cost": {
+				"stone": 300,
+				"iron": 40,
+				"coin": 150
+			}
+		},
+		"factory": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Factory",
+			"era": 8,
+			"category": "facility",
+			"req_tech": "steam_engine",
+			"cost": {
+				"stone": 300,
+				"iron": 120,
+				"coin": 120
+			}
+		},
+		"warehouse": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Warehouse",
+			"era": 8,
+			"category": "facility",
+			"req_tech": "steam_engine",
+			"cost": {
+				"wood": 200,
+				"stone": 150,
+				"coin": 60
+			}
+		},
+		"station": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Train Station",
+			"era": 8,
+			"category": "facility",
+			"req_tech": "railway",
+			"cost": {
+				"stone": 300,
+				"iron": 150,
+				"coin": 150
+			}
+		},
+		"school": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "School",
+			"era": 9,
+			"category": "facility",
+			"req_tech": "public_school",
+			"cost": {
+				"wood": 200,
+				"stone": 250,
+				"coin": 120
+			}
+		},
+		"apartment": {
+			"min_people": 10,
+			"needs_village": true,
+			"name": "Apartment Block",
+			"era": 10,
+			"category": "facility",
+			"req_tech": "electricity",
+			"cost": {
+				"stone": 350,
+				"iron": 120,
+				"coin": 160
+			}
+		}
+	},
+	"name_generation": {
+		"length_distribution": [{"min": 1, "max": 3, "weight": 25}, {"min": 4, "max": 6, "weight": 50}, {"min": 7, "max": 10, "weight": 25}],
+		"patterns": [{"pattern": "VKVK", "weight": 25}, {"pattern": "KVKV", "weight": 25}, {"pattern": "VKKV", "weight": 25}, {"pattern": "KVVK", "weight": 25}],
+		"vowels": ["a", "i", "u", "e", "o"],
+		"consonants": ["b", "c", "d", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "w", "y", "z"],
+		"extra_vowels": ["ae", "ou", "y", "ai", "au"],
+		"extra_consonants": ["sh", "th", "kh", "ng", "v", "f", "q", "x", "ch"],
+		"pattern_pool": ["KV", "KVK", "VKV", "KVKV", "VKVK", "VKKV", "KVVK", "KVKK"]
+	},
+	"world_cultures": {
+		"count_min": 8, "count_max": 12, "hearths_min": 2, "hearths_max": 3,
+		"culture_label": "Clan",
+		"faith_label": "Faith of",
+		"faith_labels": {"animism": "Spirit Way of", "ancestor_worship": "Ancestors of", "nature_worship": "Worshippers of", "polytheism": "Gods of"},
+		"shared_faith": "ancestor_worshippers", "shared_weight": 1,
+		"names_per_gender": 24, "village_parts": 8
+	}
+}

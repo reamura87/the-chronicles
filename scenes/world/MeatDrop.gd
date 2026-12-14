@@ -2,13 +2,13 @@ extends Area2D
 ## A piece of meat dropped by a dead animal: it hops out, bobs on the ground and flies to the player when picked up, adding food (and any extra parts of the kill) to the stock.
 ##
 ## Runs as: MeatDrop.tscn root (Area2D), or created with this script by Fauna.gd (res://scenes/world/MeatDrop.gd) and placed with [method setup].
-## Uses: GameManager (pick_up, skilled_yield, resource_name, is_dead), PixelArtFactory ("drop_daging" sprite).
+## Uses: GameManager (pick_up, skilled_yield, resource_name, is_dead), PixelArtFactory ("meat_drop" sprite).
 ## Used by: Fauna.gd (spawns it when an animal dies).
 ## Add here: pickup behaviour/visuals of meat drops (auto-collect range, fly-in speed, popup text).
 ## Not here: what the animal drops and how much -> Fauna.gd; generic resource gathering -> ResourceNode.gd.
 
 
-## Meat ("makanan") granted on pickup, before the hunter skill bonus. Set by [method setup].
+## Meat ("food") granted on pickup, before the hunter skill bonus. Set by [method setup].
 var food_amount: int = 1
 ## Other parts of the kill carried with this cut: resource -> amount (Fauna sets it).
 var extra: Dictionary = {}
@@ -53,7 +53,7 @@ func _ready() -> void:
 
 	# Meat sprite, scaled back to world size (art is drawn at a higher resolution).
 	_sprite = Sprite2D.new()
-	_sprite.texture = PixelArtFactory.get_sprite("drop_daging")
+	_sprite.texture = PixelArtFactory.get_sprite("meat_drop")
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sprite.scale = Vector2.ONE / PixelArtFactory.art_scale_of(_sprite.texture)
 	add_child(_sprite)
@@ -126,12 +126,12 @@ func _finish_collect() -> void:
 		return
 	_collected_done = true
 	# A hunter's skill brings home more meat (design/social-ladder.md section 2).
-	# -> GameManager.gd: applies the "buru" skill bonus to the meat amount.
-	food_amount = GameManager.skilled_yield("makanan", food_amount, "buru")
+	# -> GameManager.gd: applies the "hunt" skill bonus to the meat amount.
+	food_amount = GameManager.skilled_yield("food", food_amount, "hunt")
 	# -> GameManager.gd: adds to stock (bag/village); returns how much was actually kept.
-	var kept: int = GameManager.pick_up("makanan", food_amount)
+	var kept: int = GameManager.pick_up("food", food_amount)
 	# One popup line per resource gained.
-	var parts: Array[String] = ["+%d Makanan" % kept]
+	var parts: Array[String] = ["+%d Food" % kept]
 	for k in extra:
 		if int(extra[k]) > 0:
 			parts.append("+%d %s" % [GameManager.pick_up(str(k), int(extra[k])), GameManager.resource_name(str(k))])

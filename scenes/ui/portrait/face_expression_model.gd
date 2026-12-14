@@ -61,7 +61,7 @@ static func data() -> Dictionary:
 	if _data.is_empty():
 		var f := FileAccess.open(DATA_PATH, FileAccess.READ)
 		var parsed: Variant = JSON.parse_string(f.get_as_text()) if f != null else null
-		_data = parsed if parsed is Dictionary else {"expressions": {"netral": {}}, "person": {}, "coupling": {}}
+		_data = parsed if parsed is Dictionary else {"expressions": {"neutral": {}}, "person": {}, "coupling": {}}
 	return _data
 
 
@@ -71,7 +71,7 @@ static func names() -> Array:
 
 
 ## Final controls of [param expression] for the person [param person_seed] (unknown
-## names give "netral"): one value per control, sided controls as name_l / name_r.
+## names give "neutral"): one value per control, sided controls as name_l / name_r.
 ## [param overrides] (control -> value) replace values before coupling (talking frames).
 ## [param moment] picks one occasion: 0 is the person's usual face; any other number
 ## re-rolls the occasion's share of each control (1 - moment_style_weight), so the same person
@@ -98,7 +98,7 @@ static func _raw(expression: String, person_seed: int, moment: int) -> Dictionar
 	# expression ranges and person parameters from data/portrait/expressions.json
 	var d: Dictionary = data()
 	var exprs: Dictionary = d["expressions"]
-	var ex: Dictionary = exprs.get(expression, exprs.get("netral", {}))
+	var ex: Dictionary = exprs.get(expression, exprs.get("neutral", {}))
 	var person: Dictionary = d.get("person", {})
 	# an occasion leans less on the person's manner than their usual face does
 	var style_w: float = float(person.get("style_weight", 0.65)) if moment == 0 else float(person.get("moment_style_weight", 0.3))
@@ -144,13 +144,13 @@ static func favourite_side(person_seed: int) -> float:
 ## Marks an expression name built by [method shown_name].
 const SHOWN_PREFIX: String = "~"
 ## The expression the body's pain draws over the face.
-const PAIN_EXPRESSION: String = "kesakitan"
+const PAIN_EXPRESSION: String = "in_pain"
 
 
-## [valence, arousal, dominance] anchor of a named expression (netral's when it has none).
+## [valence, arousal, dominance] anchor of a named expression (neutral's when it has none).
 static func anchor(expression: String) -> Array:
 	var exprs: Dictionary = data()["expressions"]
-	var ex: Dictionary = exprs.get(expression, exprs.get("netral", {}))
+	var ex: Dictionary = exprs.get(expression, exprs.get("neutral", {}))
 	var v: Variant = ex.get("vad", [0.0, 0.2, 0.5])
 	return [float(v[0]), float(v[1]), float(v[2])]
 
@@ -233,7 +233,7 @@ static func _shown(spec: String, person_seed: int) -> Dictionary:
 		for k in felt:
 			felt[k] = lerpf(float(felt[k]), float(hurt[k]), pain)
 		valence = minf(valence, 0.0) - pain
-	var rest: Dictionary = _raw("netral", person_seed, moment)
+	var rest: Dictionary = _raw("neutral", person_seed, moment)
 	# a strong feeling breaks through: the mask weakens as arousal rises past a point
 	var bl: Dictionary = data().get("affect_blend", {})
 	var breaks: float = clampf((arousal - float(bl.get("mask_break_from", 0.5))) * float(bl.get("mask_break", 1.2)), 0.0, float(bl.get("mask_break_max", 0.6)))
@@ -298,8 +298,8 @@ static func validate(d: Dictionary) -> Array[String]:
 	# checks used by Rulesets.gd when data is loaded
 	var errs: Array[String] = []
 	var exprs: Variant = d.get("expressions", null)
-	if not exprs is Dictionary or not (exprs as Dictionary).has("netral"):
-		errs.append("expressions.json: expressions: must be an object with \"netral\"")
+	if not exprs is Dictionary or not (exprs as Dictionary).has("neutral"):
+		errs.append("expressions.json: expressions: must be an object with \"neutral\"")
 		return errs
 	for name in exprs:
 		var ex: Variant = exprs[name]

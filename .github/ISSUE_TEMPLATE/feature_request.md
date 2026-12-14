@@ -17,7 +17,7 @@ What life or story does it make possible?
 ## Canon
 
 Which laws in `CANON.md` does it touch? Does it need a decision on an item the vision
-documents mark **[Terbuka]**? Does it stay clear of everything in `forbidden.md`?
+documents mark **[Open]**? Does it stay clear of everything in `forbidden.md`?
 
 ## Data or code?
 

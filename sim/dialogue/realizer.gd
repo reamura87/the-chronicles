@@ -19,7 +19,7 @@ extends RefCounted
 ## the words and patterns themselves -> rulesets/*/speech.json.
 
 ## "kin": the speaker roles (ActRegistry.KIN_ROLES, comma-separated) a family word is for,
-## "to": the gender of the player it is said to ("laki" / "perempuan"), when it matters.
+## "to": the gender of the player it is said to ("male" / "female"), when it matters.
 const LEXEME_SCHEMA: Dictionary = {"id": "s", "concept": "s", "surface": "s", "register": "n", "warmth": "n?", "era_min": "i?", "kin": "s?", "to": "s?"}
 ## Default coefficients; speech.json "settings" overrides any key.
 ## register_*: shifts of the wanted register (0..1 scale) by relationship and mood; warmth_*: wanted warmth by band;
@@ -72,7 +72,7 @@ static func from_data(d: Dictionary) -> Realizer:
 
 
 ## Lexeme ids of a concept, for the idiolect generator.
-## Used by NPCDialogueUI._idiolect_of with "pengisi" (fillers) and "ungkapan" (sayings).
+## Used by NPCDialogueUI._idiolect_of with "filler" (fillers) and "interjection" (sayings).
 func ids_of(concept: String) -> Array:
 	return (_by_concept.get(concept, []) as Array).map(func(l): return str(l["id"]))
 
@@ -148,16 +148,16 @@ func realize(act: String, reply: String, mood: Dictionary, idio: Idiolect, rng: 
 func _word(concept: String, r_star: float, w_target: float, idio: Idiolect, rng: KeyedRng, recent: Array, era: int, optional: bool, kin: String = "", to: String = "") -> String:
 	var s: Dictionary = settings
 	var cands: Array = []
-	if concept == "pengisi":
+	if concept == "filler":
 		for id in idio.fillers:
 			if _by_id.has(id):
 				cands.append(_by_id[id])
-	elif concept == "ungkapan":
+	elif concept == "interjection":
 		# a saying is a habit: only its owner says it, and not every time
 		if idio.saying != "" and _by_id.has(idio.saying) and not idio.saying in recent and rng.next_float() < float(s["saying_chance"]) * 2.0:
 			cands.append(_by_id[idio.saying])
 	else:
-		# family words ("Nak", "Kak", "Ibu") are said only by that kin, and in their place
+		# family words ("son", "sis", "Mum") are said only by that kin, and in their place
 		var family: Array = []
 		for l in _by_concept.get(concept, []):
 			if int(l.get("era_min", 0)) > era:

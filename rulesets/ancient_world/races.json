@@ -1,0 +1,49 @@
+{
+	"races": [
+		{
+			"id": "human",
+			"name": "Human",
+			"desc": "Ancient humans from every corner of the world: hunters, foragers, sailors, wanderers, and builders of the first villages.",
+			"ears": "round",
+			"npc_weight": 1,
+			"skin": [
+				{"id": "light_tan", "name": "Light Tan", "hex": "#f2c29b"},
+				{"id": "warm_tan", "name": "Warm Tan", "hex": "#d99b6c"},
+				{"id": "jungle_brown", "name": "Jungle Brown", "hex": "#a86b43"},
+				{"id": "deep_brown", "name": "Deep Brown", "hex": "#6e4228"},
+				{"id": "mountain_pale", "name": "Mountain Pale", "hex": "#fae0c8"}
+			],
+			"hair": [
+				{"id": "charcoal_black", "name": "Charcoal Black", "hex": "#1f1916"},
+				{"id": "wood_brown", "name": "Wood Brown", "hex": "#54331d"},
+				{"id": "wheat_blond", "name": "Wheat Blond", "hex": "#d4a437"},
+				{"id": "copper_red", "name": "Copper Red", "hex": "#9e331e"},
+				{"id": "elder_white", "name": "Elder White", "hex": "#e2e8f0", "age_min": 45}
+			],
+			"hair_styles": [
+				{"id": "wild_long", "name": "Wild Long", "style": 0},
+				{"id": "ancient_ponytail", "name": "Ancient Ponytail", "style": 1},
+				{"id": "jungle_spiky", "name": "Jungle Spiky", "style": 2},
+				{"id": "tough_crew_cut", "name": "Tough Crew Cut", "style": 3},
+				{"id": "tribal_braid", "name": "Tribal Braid", "style": 4}
+			],
+			"faces": [
+				{"id": "friendly_calm", "name": "Friendly & Calm", "face": 0},
+				{"id": "stern_dignified", "name": "Stern & Dignified", "face": 1},
+				{"id": "scarred_tough", "name": "Scarred & Tough", "face": 2},
+				{"id": "wise_bearded", "name": "Wise & Bearded", "face": 3}
+			],
+			"outfits": [
+				{"id": "classic_deerskin", "name": "Classic Deerskin", "chief": ["#c27038", "#7c3f16", "#e39259"], "npc": ["#b86b35", "#783e16", "#db8b51"]},
+				{"id": "dark_wolfskin", "name": "Dark Wolfskin", "chief": ["#525d6e", "#252c38", "#7b889c"], "npc": ["#57534e", "#292524", "#78716c"]},
+				{"id": "leopard_skin", "name": "Leopard Skin", "chief": ["#d97706", "#854108", "#f59e0b"], "npc": ["#c2410c", "#7c2d12", "#ea580c"]},
+				{"id": "green_jungle_fiber", "name": "Green Jungle Fiber", "chief": ["#4d7c0f", "#2f4f09", "#73ab1f"], "npc": ["#4d7c0f", "#365314", "#65a30d"]}
+			],
+			"names": {
+				"male": ["Raka", "Bima", "Arga", "Damar", "Wira", "Bayu", "Saka", "Genta", "Jaya", "Pandu"],
+				"female": ["Sari", "Tara", "Kirana", "Sekar", "Ayu", "Laras", "Naya", "Ratih", "Candra", "Wulan"]
+			},
+			"traits": ["Hard Worker", "Skilled Hunter", "Friendly & Cheerful", "Wise", "Brave"]
+		}
+	]
+}

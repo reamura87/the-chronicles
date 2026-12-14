@@ -47,15 +47,15 @@ const PREBUILD_KEYS: Array[String] = [
 	"chop_hit", "chop", "mine_hit", "mine", "forage", "build",
 	"swing", "step", "step_water", "ui_click", "era_up", "dialogue", "hurt",
 	"death", "respawn", "claim_home", "punch", "crawl",
-	"fauna_ayam", "fauna_kelinci", "fauna_rusa", "fauna_babi", "fauna_serigala", "fauna_harimau"
+	"fauna_chicken", "fauna_rabbit", "fauna_deer", "fauna_boar", "fauna_wolf", "fauna_tiger"
 ]
 
 ## Length in seconds of each synthesised sound key; unknown keys default to 0.3.
 const SFX_DURATIONS: Dictionary = {
-	"era_up": 1.45, "death": 0.95, "fauna_serigala": 0.95, "fauna_harimau": 0.85,
-	"chop": 0.95, "respawn": 0.9, "claim_home": 0.9, "fauna_rusa": 0.6,
-	"fauna_babi": 0.6, "build": 0.5, "fauna_ayam": 0.46, "forage": 0.4,
-	"dialogue": 0.4, "fauna_kelinci": 0.34, "chop_hit": 0.34, "mine_hit": 0.34,
+	"era_up": 1.45, "death": 0.95, "fauna_wolf": 0.95, "fauna_tiger": 0.85,
+	"chop": 0.95, "respawn": 0.9, "claim_home": 0.9, "fauna_deer": 0.6,
+	"fauna_boar": 0.6, "build": 0.5, "fauna_chicken": 0.46, "forage": 0.4,
+	"dialogue": 0.4, "fauna_rabbit": 0.34, "chop_hit": 0.34, "mine_hit": 0.34,
 	"mine": 0.34, "step_water": 0.3, "hurt": 0.3, "swing": 0.28,
 	"step": 0.2, "ui_click": 0.18, "punch": 0.24, "crawl": 0.34
 }
@@ -66,9 +66,9 @@ const SFX_PEAKS: Dictionary = {
 	"forage": 0.40, "chop_hit": 0.55, "chop": 0.58, "mine_hit": 0.52,
 	"mine": 0.52, "build": 0.52, "hurt": 0.50, "death": 0.55,
 	"dialogue": 0.36, "respawn": 0.45, "claim_home": 0.45, "era_up": 0.58,
-	"fauna_ayam": 0.30, "fauna_kelinci": 0.26, "fauna_rusa": 0.34,
-	"punch": 0.62, "crawl": 0.26, "fauna_babi": 0.36, "fauna_serigala": 0.38,
-	"fauna_harimau": 0.44
+	"fauna_chicken": 0.30, "fauna_rabbit": 0.26, "fauna_deer": 0.34,
+	"punch": 0.62, "crawl": 0.26, "fauna_boar": 0.36, "fauna_wolf": 0.38,
+	"fauna_tiger": 0.44
 }
 
 # ---- Volume state (set from GameSettings.gd through the setters below) ----
@@ -126,8 +126,6 @@ var _was_in_world: bool = false
 var _last_era: int = -1
 
 
-## Resource node instance id -> last seen hp; a drop means it was hit, so its hit sound plays.
-var _tracked_res_hp: Dictionary = {}
 ## Seconds until the next ambient animal cry.
 var _fauna_voice_timer: float = 1.2
 
@@ -229,12 +227,10 @@ func _physics_process(delta: float) -> void:
 
 	if in_world and not _was_in_world:
 		_last_era = era
-		_tracked_res_hp.clear()
 		_prebuild_era_sfx(_sfx_era())
 		play_bgm("era_%d" % era)
 	elif not in_world and _was_in_world:
 		_last_era = -1
-		_tracked_res_hp.clear()
 		if is_instance_valid(_water_player) and _water_player.playing:
 			_water_player.stop()
 		play_bgm("menu")
@@ -260,53 +256,13 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(GameManager) and bool(GameManager.is_dead):
 		return
 
-	# footsteps and swings are played by Chief.gd itself, where the step happens
-	_monitor_nearby_resources(player)
+	# footsteps and swings are played by Chief.gd itself, where the step happens; hit sounds of
+	# gatherables are played by ResourceNode._apply_harvest (a second watcher here doubled them).
 
 	_fauna_voice_timer -= delta
 	if _fauna_voice_timer <= 0.0:
 		_fauna_voice_timer = randf_range(FAUNA_AMBIENT_INTERVAL_MIN, FAUNA_AMBIENT_INTERVAL_MAX)
 		_trigger_nearby_fauna_voice(player)
-
-## Watches gatherable nodes within 135 px of [param player]; when one loses hp, plays the matching hit sound at its position (stone, food or wood; the felling sound when hp reaches 0).
-func _monitor_nearby_resources(player: Node2D) -> void:
-	var p_pos: Vector2 = player.global_position
-	var seen: Dictionary = {}
-
-	for res in get_tree().get_nodes_in_group("gatherable"):
-		if not is_instance_valid(res) or res.is_queued_for_deletion() or not (res is Node2D):
-			continue
-		var r_node := res as Node2D
-		if r_node.global_position.distance_to(p_pos) > 135.0:
-			continue
-
-		var oid: int = r_node.get_instance_id()
-		seen[oid] = true
-
-		var cur_hp: int = -1
-		if "current_hp" in r_node:
-			cur_hp = int(r_node.get("current_hp"))
-		elif r_node.has_meta("hp"):
-			cur_hp = int(r_node.get_meta("hp"))
-
-		if cur_hp >= 0:
-			if _tracked_res_hp.has(oid) and cur_hp < int(_tracked_res_hp[oid]):
-				var r_type: String = str(r_node.get("resource_type")) if "resource_type" in r_node else "kayu"
-				var r_pos: Vector2 = r_node.global_position
-				if r_type == "batu":
-					play_sfx_at("mine_hit", r_pos, randf_range(0.93, 1.07), 4.0)
-				elif r_type == "makanan":
-					play_sfx_at("forage", r_pos, randf_range(0.95, 1.10), 3.5)
-				else:
-					if cur_hp <= 0:
-						play_sfx_at("chop", r_pos, randf_range(0.94, 1.06), 4.5)
-					else:
-						play_sfx_at("chop_hit", r_pos, randf_range(0.92, 1.08), 4.5)
-			_tracked_res_hp[oid] = cur_hp
-
-	for old_id in _tracked_res_hp.keys():
-		if not seen.has(old_id):
-			_tracked_res_hp.erase(old_id)
 
 ## Picks one animal within HEAR_FAR of [param player] (group "fauna", property species_id) and plays its cry at its position.
 func _trigger_nearby_fauna_voice(player: Node2D) -> void:
@@ -716,7 +672,7 @@ func _synthesize_water_ambient_loop() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
-## Adds one note into [param buf] from [param start_sec] for [param dur_sec] at [param freq] Hz and amplitude [param amp]. [param inst] picks the instrument: bone_flute, wood_marimba, bronze_saron, royal_gong, kecapi_pluck, tribal_drum, harp, chant, horn, organ, bell, lute, frame_drum, harpsichord, piano, strings, e_piano, bass, pluck, kick, snare, hihat, clank, or a soft pad by default. A note longer than the loop wraps to its start.
+## Adds one note into [param buf] from [param start_sec] for [param dur_sec] at [param freq] Hz and amplitude [param amp]. [param inst] picks the instrument: bone_flute, wood_marimba, bronze_saron, royal_gong, zither_pluck, tribal_drum, harp, chant, horn, organ, bell, lute, frame_drum, harpsichord, piano, strings, e_piano, bass, pluck, kick, snare, hihat, clank, or a soft pad by default. A note longer than the loop wraps to its start.
 func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: float, amp: float, inst: String) -> void:
 	if freq <= 1.0:
 		return
@@ -751,7 +707,7 @@ func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: 
 				var beat: float = 1.0 + 0.16 * sin(TAU * 2.4 * t)
 				var ph_g: float = TAU * freq * t
 				val = (sin(ph_g) * 0.75 + sin(ph_g * 2.0) * 0.20) * env_g * beat
-			"kecapi_pluck":
+			"zither_pluck":
 				var env_k: float = minf(1.0, t * 120.0) * exp(-t * 3.4)
 				var ph_k: float = TAU * freq * t
 				val = (sin(ph_k) * 0.62 + sin(ph_k * 2.0) * 0.26 + sin(ph_k * 3.0) * 0.12) * env_k
@@ -917,11 +873,11 @@ func _synthesize_era1_neolithic_bgm() -> AudioStreamWAV:
 		if step % 4 == 0:
 			_mix_note(buf, t0, 0.35, 82.0, 0.20, "tribal_drum")
 
-	var bambu: Array[Array] = [
+	var bamboo: Array[Array] = [
 		[0.0, 1.4, 523.25], [1.5, 1.3, 587.33], [3.0, 1.8, 659.25],
 		[6.0, 1.4, 587.33], [7.5, 1.3, 523.25], [9.0, 2.4, 440.00]
 	]
-	for bn in bambu:
+	for bn in bamboo:
 		_mix_note(buf, float(bn[0]), float(bn[1]), float(bn[2]), 0.14, "bone_flute")
 
 	return _pack_pcm16_loop(buf, true)
@@ -936,7 +892,7 @@ func _synthesize_era2_bronze_age_bgm() -> AudioStreamWAV:
 	for step in range(32):
 		var t0: float = float(step) * 0.375
 		if step % 2 == 0:
-			_mix_note(buf, t0, 0.55, bass_pattern[(step / 2) % bass_pattern.size()], 0.15, "kecapi_pluck")
+			_mix_note(buf, t0, 0.55, bass_pattern[(step / 2) % bass_pattern.size()], 0.15, "zither_pluck")
 		if step % 4 == 0:
 			_mix_note(buf, t0, 0.40, 68.0, 0.22, "tribal_drum")
 		elif step % 4 == 2:
@@ -961,10 +917,10 @@ func _synthesize_era3_iron_kingdom_bgm() -> AudioStreamWAV:
 	_mix_note(buf, 0.0, 5.8, 65.41, 0.22, "royal_gong")
 	_mix_note(buf, 6.0, 5.8, 73.42, 0.22, "royal_gong")
 
-	var siter_arp: Array[float] = [261.63, 329.63, 392.00, 493.88, 523.25, 493.88, 392.00, 329.63]
+	var zither_arp: Array[float] = [261.63, 329.63, 392.00, 493.88, 523.25, 493.88, 392.00, 329.63]
 	for step in range(48):
 		var t0: float = float(step) * 0.25
-		_mix_note(buf, t0, 0.42, siter_arp[step % siter_arp.size()], 0.11, "kecapi_pluck")
+		_mix_note(buf, t0, 0.42, zither_arp[step % zither_arp.size()], 0.11, "zither_pluck")
 		if step % 4 == 0:
 			_mix_note(buf, t0, 0.35, 74.0, 0.20, "tribal_drum")
 		elif step % 4 == 3:
@@ -1275,12 +1231,12 @@ func _synthesize_era_sfx(sfx_name: String, era_in: int) -> AudioStreamWAV:
 		"death": _sfx_death(buf, rng)
 		"punch": _sfx_punch(buf, rng)
 		"crawl": _sfx_crawl(buf, rng)
-		"fauna_ayam": _sfx_fauna_ayam(buf, rng)
-		"fauna_kelinci": _sfx_fauna_kelinci(buf, rng)
-		"fauna_rusa": _sfx_fauna_rusa(buf, rng)
-		"fauna_babi": _sfx_fauna_babi(buf, rng)
-		"fauna_serigala": _sfx_fauna_serigala(buf, rng)
-		"fauna_harimau": _sfx_fauna_harimau(buf, rng)
+		"fauna_chicken": _sfx_fauna_chicken(buf, rng)
+		"fauna_rabbit": _sfx_fauna_rabbit(buf, rng)
+		"fauna_deer": _sfx_fauna_deer(buf, rng)
+		"fauna_boar": _sfx_fauna_boar(buf, rng)
+		"fauna_wolf": _sfx_fauna_wolf(buf, rng)
+		"fauna_tiger": _sfx_fauna_tiger(buf, rng)
 
 	if sfx_name.begins_with("fauna_"):
 		buf = _filter(buf, "lp", FAUNA_LOWPASS_HZ, 0.7)
@@ -1705,7 +1661,7 @@ func _sfx_crawl(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 
 # ---- SFX: animal cries (formant voices; species ids match Fauna.gd species_id) ----
 ## Chicken: three clucks and a longer call.
-func _sfx_fauna_ayam(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+func _sfx_fauna_chicken(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	var fm: Array = [[900.0, 5.0, 1.0], [2300.0, 6.0, 0.7]]
 	var starts: Array[float] = [0.0, 0.10, 0.20]
 	for s in starts:
@@ -1719,7 +1675,7 @@ func _sfx_fauna_ayam(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> voi
 	})
 
 ## Rabbit: a foot thump and a tiny squeak.
-func _sfx_fauna_kelinci(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+func _sfx_fauna_rabbit(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_modes(buf, 0.0, 85.0, [1.0, 1.7], [30.0, 45.0], [1.0, 0.4], 0.8)  # foot thump
 	_add_voice(buf, rng, 0.06, 0.13, {
 		"f_a": 1800.0, "f_b": 2300.0, "f_c": 1700.0, "breath": 0.05,
@@ -1727,7 +1683,7 @@ func _sfx_fauna_kelinci(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> 
 	})
 
 ## Deer: one wavering call.
-func _sfx_fauna_rusa(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+func _sfx_fauna_deer(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_voice(buf, rng, 0.0, 0.48, {
 		"f_a": 300.0, "f_b": 420.0, "f_c": 340.0, "vib_hz": 7.0, "vib_depth": 0.03,
 		"jitter": 0.02, "breath": 0.2, "attack": 0.04, "release": 0.15,
@@ -1735,7 +1691,7 @@ func _sfx_fauna_rusa(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> voi
 	})
 
 ## Pig: two low grunts.
-func _sfx_fauna_babi(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+func _sfx_fauna_boar(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	var fm: Array = [[450.0, 4.0, 1.0], [1100.0, 5.0, 0.7], [2200.0, 6.0, 0.3]]
 	_add_voice(buf, rng, 0.0, 0.20, {
 		"f_a": 130.0, "f_b": 95.0, "f_c": 85.0, "jitter": 0.08, "breath": 0.35,
@@ -1747,7 +1703,7 @@ func _sfx_fauna_babi(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> voi
 	})
 
 ## Wolf: a long rising howl.
-func _sfx_fauna_serigala(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+func _sfx_fauna_wolf(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_voice(buf, rng, 0.0, 0.95, {
 		"f_a": 300.0, "f_b": 560.0, "f_c": 420.0, "vib_hz": 5.5, "vib_depth": 0.012,
 		"jitter": 0.01, "breath": 0.12, "attack": 0.15, "release": 0.35,
@@ -1755,7 +1711,7 @@ func _sfx_fauna_serigala(buf: PackedFloat32Array, rng: RandomNumberGenerator) ->
 	})
 
 ## Tiger: a low rumbling growl.
-func _sfx_fauna_harimau(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+func _sfx_fauna_tiger(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	_add_voice(buf, rng, 0.0, 0.85, {
 		"f_a": 95.0, "f_b": 130.0, "f_c": 70.0, "jitter": 0.10, "breath": 0.45,
 		"am_hz": 28.0, "am_depth": 0.45, "attack": 0.08, "release": 0.30,

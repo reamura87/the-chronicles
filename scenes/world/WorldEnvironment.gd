@@ -132,7 +132,7 @@ var _chunk_load_queue: Array[Vector2i] = []
 var _last_hud_tx: int = 999999
 ## Last tile Y sent to the HUD text.
 var _last_hud_ty: int = 999999
-## Status word ("Diam", "Berjalan", "Mengumpulkan") at the last HUD text update.
+## Status word ("Idle", "Walking", "Gathering") at the last HUD text update.
 var _last_hud_status: String = ""
 
 
@@ -508,23 +508,23 @@ func _process(_delta: float) -> void:
 			_update_chunks_around(pos)
 
 		# Status word for the HUD text (player-facing strings)
-		var status_str: String = "Diam"
-		if "sedang_aksi" in player and player.sedang_aksi:
-			status_str = "Mengumpulkan"
+		var status_str: String = "Idle"
+		if "is_acting" in player and player.is_acting:
+			status_str = "Gathering"
 		elif "velocity" in player and player.velocity.length() > 1.0:
-			status_str = "Berjalan"
+			status_str = "Walking"
 
 		# Rebuild the HUD text only when the tile or status changed
 		if tx != _last_hud_tx or ty != _last_hud_ty or status_str != _last_hud_status:
 			_last_hud_tx = tx
 			_last_hud_ty = ty
 			_last_hud_status = status_str
-			var bioma_nama: String = _get_biome_name_at(tx, ty)
+			var biome_name: String = _get_biome_name_at(tx, ty)
 			# The coordinates shown are always wrapped: -16000..15999
 			var wtx: int = WorldGen.wrap_tile(tx)
 			var wty: int = WorldGen.wrap_tile(ty)
-			var hud_text: String = "Pos: X: %d, Y: %d  |  Chunk: [%d, %d]  |  Bioma: %s\nTokoh: %s  |  Status: %s  |  Seed: %d" % [
-				wtx, wty, WorldGen.wrap_chunk(cx), WorldGen.wrap_chunk(cy), bioma_nama,
+			var hud_text: String = "Pos: X: %d, Y: %d  |  Chunk: [%d, %d]  |  Biome: %s\nCharacter: %s  |  Status: %s  |  Seed: %d" % [
+				wtx, wty, WorldGen.wrap_chunk(cx), WorldGen.wrap_chunk(cy), biome_name,
 				GameManager.player_name, status_str, world_seed
 			]
 			# -> hud.gd: set_coord_text shows the text
@@ -612,7 +612,7 @@ func _chunk_fields(c_coord: Vector2i) -> Dictionary:
 				if rn < 0.026 + 0.022 * gen.s_mois:
 					river[idx] = 1
 
-	# --- 1b. heaped earth (terrain edit "gundukan") stands as high ground: its tile rises
+	# --- 1b. heaped earth (terrain edit "mound") stands as high ground: its tile rises
 	# above the cliff line, so the land around it gets a real cliff face and collider ---
 	if not _edit_chunks.is_empty():
 		var near_edit: bool = false
@@ -623,7 +623,7 @@ func _chunk_fields(c_coord: Vector2i) -> Dictionary:
 		if near_edit:
 			for iy in range(EX_H):
 				for ix in range(EX_W):
-					if str(edit_at_tile(base_tx + ix - 1, base_ty + iy - 5).get("k", "")) == "gundukan":
+					if str(edit_at_tile(base_tx + ix - 1, base_ty + iy - 5).get("k", "")) == "mound":
 						elev[iy * EX_W + ix] = maxf(elev[iy * EX_W + ix], MOUND_ELEV)
 						mound[iy * EX_W + ix] = 1
 
@@ -737,27 +737,28 @@ func _classify_tile(wx: int, wy: int) -> int:
 	return int(_code_cache.get(key, 4))
 
 
-## Display name of the biome at tile ([param tx], [param ty]) (shown in the HUD text; Indonesian, player-facing).
+## Display name of the biome at tile ([param tx], [param ty]) (shown in the HUD text, player-facing). It doubles as an id:
+## cultures.json "biomes" and village biome sniffing (VillageDiplomacyManager) match these words.
 func _get_biome_name_at(tx: int, ty: int) -> String:
 	var code: int = _classify_tile(tx, ty)
 	match code:
 		4:
 			return WorldGen.BIOME_NAMES[gen.ocean_biome_at(float(WorldGen.wrap_tile(tx) + WORLD_HALF), float(WorldGen.wrap_tile(ty) + WORLD_HALF))]
 		5:
-			return "Perairan Dangkal"
+			return "Shallow Water"
 		2:
-			return "Pesisir Pantai"
+			return "Coast"
 		6:
-			return "Sungai Dalam"
+			return "Deep River"
 		13:
-			return "Sungai Dangkal (Dapat Diseberangi)"
+			return "Shallow River (Fordable)"
 		11, 12:
-			return "Air Terjun"
+			return "Waterfall"
 	var cx_i: int = posmod(tx + WORLD_HALF, WORLD_TILES)
 	var cy_i: int = posmod(ty + WORLD_HALF, WORLD_TILES)
 	var name_b: String = WorldGen.BIOME_NAMES[_biome_tile(cx_i, cy_i)]
 	if code in [7, 8, 9, 10]:
-		return "Tebing · " + name_b
+		return "Cliff · " + name_b
 	return name_b
 
 
@@ -851,9 +852,9 @@ func is_footprint_buildable(world_rect: Rect2) -> String:
 		for tx in range(min_tx, max_tx + 1):
 			var code: int = _classify_tile(tx, ty)
 			if code in [4, 5, 6, 11, 12, 13]:
-				return "Tidak bisa membangun di atas air!"
+				return "You cannot build on water!"
 			if code in [7, 8, 9, 10]:
-				return "Tidak bisa membangun di tebing!"
+				return "You cannot build on a cliff!"
 	return ""
 
 
@@ -935,11 +936,11 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 	var can_wx: int = int(f["base_tx"])
 	var can_wy: int = int(f["base_ty"])
 
-	# Bridged water tiles (edit "jembatan") are walked on, not swum or blocked
+	# Bridged water tiles (edit "bridge") are walked on, not swum or blocked
 	var bridged: Dictionary = {}
 	var ed0: Dictionary = data.get("edits", {})
 	for lt in ed0:
-		if str((ed0[lt] as Dictionary).get("k", "")) == "jembatan":
+		if str((ed0[lt] as Dictionary).get("k", "")) == "bridge":
 			bridged[lt] = true
 
 	# Walk every tile of the chunk: set ground tiles and collect solid runs for colliders
@@ -1061,7 +1062,7 @@ func _load_or_generate_chunk(c_coord: Vector2i) -> void:
 		var art: float = PixelArtFactory.art_scale_of(spr.texture)
 		spr.offset = Vector2(0, -10) * art
 		spr.scale = dec["scale"] / art
-		if dec["kind"] in ["bunga_liar", "pakis_hutan", "semak_kering", "semak_tundra"]:
+		if dec["kind"] in ["wildflower", "forest_fern", "dry_shrub", "tundra_shrub"]:
 			EnvironmentFX.apply_sway(spr)
 		chunk_node.add_child(spr)
 
@@ -1162,10 +1163,10 @@ func _spawn_fauna(chunk_node: Node2D, cc: Vector2i, f: Dictionary) -> void:
 
 ## Megafauna (Fauna.SPECIES_CONFIG "mega") per biome, spawned only while the era is at most MEGAFAUNA_ERA_MAX.
 const MEGAFAUNA_BY_BIOME: Dictionary = {
-	WorldGen.TUNDRA: ["mamut", "badak_berbulu", "mamut"],
-	WorldGen.TAIGA: ["beruang_gua", "mamut", "badak_berbulu"],
-	WorldGen.GRASSLAND: ["mamut", "singa_gua", "badak_berbulu"],
-	WorldGen.TEMPERATE: ["beruang_gua", "singa_gua", "mamut"],
+	WorldGen.TUNDRA: ["mammoth", "woolly_rhino", "mammoth"],
+	WorldGen.TAIGA: ["cave_bear", "mammoth", "woolly_rhino"],
+	WorldGen.GRASSLAND: ["mammoth", "cave_lion", "woolly_rhino"],
+	WorldGen.TEMPERATE: ["cave_bear", "cave_lion", "mammoth"],
 }
 ## Last era index in which ice-age giants still spawn.
 const MEGAFAUNA_ERA_MAX: int = 1
@@ -1177,7 +1178,7 @@ const MEGAFAUNA_CHANCE: float = 0.06
 ## contains the roll wins. Megafauna take the top slice of the roll in the stone ages.
 func _pick_species(b: int, code: int, roll: float, e: float) -> String:
 	if code == 2:
-		return "ayam" if (roll < 0.45 and b != WorldGen.POLAR) else ""
+		return "chicken" if (roll < 0.45 and b != WorldGen.POLAR) else ""
 	# ice-age giants roam the cold and open lands in the stone ages
 	if GameManager.current_era <= MEGAFAUNA_ERA_MAX and roll >= 1.0 - MEGAFAUNA_CHANCE and (code == 0 or code == 1):
 		var pool: Array = MEGAFAUNA_BY_BIOME.get(b, [])
@@ -1188,45 +1189,45 @@ func _pick_species(b: int, code: int, roll: float, e: float) -> String:
 		return ""
 	if b == WorldGen.TEMPERATE:
 		if code == 1:
-			if roll < 0.15: return "kelinci"
-			if roll < 0.30: return "rusa"
-			if roll < 0.40: return "babi"
-			if roll < 0.52: return "serigala"
+			if roll < 0.15: return "rabbit"
+			if roll < 0.30: return "deer"
+			if roll < 0.40: return "boar"
+			if roll < 0.52: return "wolf"
 		else:
-			if roll < 0.25: return "kelinci"
-			if roll < 0.40: return "rusa"
+			if roll < 0.25: return "rabbit"
+			if roll < 0.40: return "deer"
 	elif b == WorldGen.GRASSLAND:
-		if roll < 0.25: return "kelinci"
-		if roll < 0.50: return "rusa"
-		if roll < 0.58: return "serigala"
+		if roll < 0.25: return "rabbit"
+		if roll < 0.50: return "deer"
+		if roll < 0.58: return "wolf"
 	elif b == WorldGen.TROPICAL:
-		if roll < 0.20: return "babi"
-		if roll < 0.30 and e > 0.06: return "harimau"
-		if roll < 0.45: return "ayam"
+		if roll < 0.20: return "boar"
+		if roll < 0.30 and e > 0.06: return "tiger"
+		if roll < 0.45: return "chicken"
 	elif b == WorldGen.RAINFOREST:
-		if roll < 0.20: return "babi"
-		if roll < 0.32 and e > 0.06: return "harimau"
-		if roll < 0.45: return "ayam"
+		if roll < 0.20: return "boar"
+		if roll < 0.32 and e > 0.06: return "tiger"
+		if roll < 0.45: return "chicken"
 	elif b == WorldGen.TAIGA:
-		if roll < 0.30: return "serigala"
-		if roll < 0.50: return "rusa"
-		if roll < 0.62: return "kelinci"
+		if roll < 0.30: return "wolf"
+		if roll < 0.50: return "deer"
+		if roll < 0.62: return "rabbit"
 	elif b == WorldGen.TUNDRA:
-		if roll < 0.25: return "serigala"
-		if roll < 0.40: return "rusa"
-		if roll < 0.55: return "kelinci"
+		if roll < 0.25: return "wolf"
+		if roll < 0.40: return "deer"
+		if roll < 0.55: return "rabbit"
 	elif b == WorldGen.POLAR:
-		if roll < 0.10: return "serigala"
+		if roll < 0.10: return "wolf"
 	elif b == WorldGen.DESERT:
-		if roll < 0.10: return "kelinci"
-		if roll < 0.18: return "serigala"
+		if roll < 0.10: return "rabbit"
+		if roll < 0.18: return "wolf"
 	elif b == WorldGen.BADLANDS:
-		if roll < 0.20: return "serigala"
-		if roll < 0.30: return "kelinci"
+		if roll < 0.20: return "wolf"
+		if roll < 0.30: return "rabbit"
 	elif b == WorldGen.MOUNTAIN:
-		if roll < 0.20: return "serigala"
-		if roll < 0.30: return "babi"
-		if roll < 0.42: return "rusa"
+		if roll < 0.20: return "wolf"
+		if roll < 0.30: return "boar"
+		if roll < 0.42: return "deer"
 	return ""
 
 
@@ -1341,7 +1342,7 @@ func _generate_chunk_data(cc: Vector2i, f: Dictionary) -> Dictionary:
 			var lat: float = WorldGen.lat_of_tile(base_wy + gy)
 			_populate(cc, b_id, code, roll, lat, rng, local_pos, resources, decors, placed_local)
 
-	# Ground forage (hand-gathered kayu/batu) and ore deposits come after the biome pass so the uids of existing resources stay stable in older saves.
+	# Ground forage (hand-gathered wood/stone) and ore deposits come after the biome pass so the uids of existing resources stay stable in older saves.
 	_add_ground_forage(cc, codes, biomes, home_px, resources, placed_local)
 	_add_ore_deposits(cc, codes, biomes, home_px, resources, placed_local)
 
@@ -1450,23 +1451,23 @@ func _add_ore_deposits(cc: Vector2i, codes: PackedByteArray, biomes: PackedByteA
 # ============================== GROUND FORAGE (STICKS & PEBBLES) ==============================
 # Hand-gatherable forage (no tool needed) is the only way to get the first wood and stone before an axe exists.
 # Without it, biomes that spawn no rocks (tropical, rainforest, dense forest) could leave the home village with no stone at all.
-## Chance per 4x4-tile cell of a pebble (kerikil), any land biome.
-const FORAGE_KERIKIL_CHANCE: float = 0.05      # per 4x4-tile cell, any land biome
-## Chance per 4x4-tile cell of a stick (dahan) on forest tiles (code 1).
-const FORAGE_DAHAN_CHANCE: float = 0.06        # per 4x4-tile cell, forest tiles (code 1)
+## Chance per 4x4-tile cell of a pebble, any land biome.
+const FORAGE_PEBBLE_CHANCE: float = 0.05      # per 4x4-tile cell, any land biome
+## Chance per 4x4-tile cell of a stick (branch) on forest tiles (code 1).
+const FORAGE_BRANCH_CHANCE: float = 0.06        # per 4x4-tile cell, forest tiles (code 1)
 ## Chance per 4x4-tile cell of a stick on open land.
-const FORAGE_DAHAN_OPEN_CHANCE: float = 0.02   # per 4x4-tile cell, open land
+const FORAGE_BRANCH_OPEN_CHANCE: float = 0.02   # per 4x4-tile cell, open land
 ## Radius (px) around the home village that gets extra starter forage.
 const FORAGE_STARTER_RADIUS: float = 640.0     # px around the home village
 ## Inner radius (px) kept clear so the village plaza itself has none.
 const FORAGE_STARTER_MIN_DIST: float = 140.0   # keep the village plaza itself clear
 ## Chance per cell inside the starter ring (about 15 pebbles + 15 sticks; the first tools need 8 wood + 6 stone).
-const FORAGE_STARTER_CHANCE: float = 0.22      # per cell inside the starter ring (~15 kerikil + ~15 dahan;
-											   # first tools need 8 kayu + 6 batu)
+const FORAGE_STARTER_CHANCE: float = 0.22      # per cell inside the starter ring (~15 pebbles + ~15 branches;
+											   # first tools need 8 wood + 6 stone)
 ## Minimum distance (px) between forage items and other resources.
 const FORAGE_MIN_SPACING: float = 22.0
 
-## Adds hand-gatherable "dahan" and "kerikil" to a chunk, deterministically per chunk.
+## Adds hand-gatherable "branch" and "pebble" to a chunk, deterministically per chunk.
 ## Uses its own RNG stream so the biome pass is unchanged.
 func _add_ground_forage(cc: Vector2i, codes: PackedByteArray, biomes: PackedByteArray, home_px: Vector2,
 		resources: Array[Dictionary], placed: Array[Vector2]) -> void:
@@ -1480,7 +1481,7 @@ func _add_ground_forage(cc: Vector2i, codes: PackedByteArray, biomes: PackedByte
 				float(gx * TILE_PX) + rng.randf_range(6.0, 58.0),
 				float(gy * TILE_PX) + rng.randf_range(6.0, 58.0))
 			var roll: float = rng.randf()
-			var pick_kerikil: bool = rng.randf() < 0.5
+			var pick_pebble: bool = rng.randf() < 0.5
 			# Cell terrain: skip water, cliffs and other non-walkable codes
 			var tx: int = clampi(int(local_pos.x / TILE_PX), 0, CHUNK_SIZE - 1)
 			var ty: int = clampi(int(local_pos.y / TILE_PX), 0, CHUNK_SIZE - 1)
@@ -1502,11 +1503,11 @@ func _add_ground_forage(cc: Vector2i, codes: PackedByteArray, biomes: PackedByte
 			var rtype: String = ""
 			if d_home < FORAGE_STARTER_RADIUS:
 				if d_home >= FORAGE_STARTER_MIN_DIST and roll < FORAGE_STARTER_CHANCE:
-					rtype = "kerikil" if pick_kerikil else "dahan"
-			elif roll < FORAGE_KERIKIL_CHANCE:
-				rtype = "kerikil"
-			elif roll < FORAGE_KERIKIL_CHANCE + (FORAGE_DAHAN_CHANCE if code == 1 else FORAGE_DAHAN_OPEN_CHANCE):
-				rtype = "dahan"
+					rtype = "pebble" if pick_pebble else "branch"
+			elif roll < FORAGE_PEBBLE_CHANCE:
+				rtype = "pebble"
+			elif roll < FORAGE_PEBBLE_CHANCE + (FORAGE_BRANCH_CHANCE if code == 1 else FORAGE_BRANCH_OPEN_CHANCE):
+				rtype = "branch"
 			if rtype == "":
 				continue
 
@@ -1519,7 +1520,7 @@ func _add_ground_forage(cc: Vector2i, codes: PackedByteArray, biomes: PackedByte
 const OPEN_LAND_FILL: float = 0.35
 
 ## Fills one spot at [param pos] with biome [param b] vegetation or resources by chance [param roll] (0..1, lower = rarer item first).
-## Adds to [param resources] (trees "kayu", berries "makanan", rocks "batu") and [param decors] (plain sprites) and records [param pos]
+## Adds to [param resources] (trees "wood", berries "food", rocks "stone") and [param decors] (plain sprites) and records [param pos]
 ## in [param placed]. Tree variants: 0 oak, 1 pine, 2 banyan, 3 birch, 4 fern/palm, 5 willow. [param lat] is latitude 0..1.
 func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: RandomNumberGenerator,
 		pos: Vector2, resources: Array[Dictionary], decors: Array[Dictionary], placed: Array[Vector2]) -> void:
@@ -1536,7 +1537,7 @@ func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: Ra
 		# beach: palms in the tropics
 		if (b == WorldGen.TROPICAL or b == WorldGen.RAINFOREST) and roll < 0.10:
 			placed.append(pos)
-			_add_resource(resources, cc, "kayu", pos, 4, tree_sc)
+			_add_resource(resources, cc, "wood", pos, 4, tree_sc)
 		return
 
 	# Per biome: forest tiles (code 1) hold trees, berries and ferns; open tiles hold a few trees, berries, rocks and flowers
@@ -1545,26 +1546,26 @@ func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: Ra
 			if roll < 0.58:
 				placed.append(pos)
 				var tv: Array[int] = [0, 3, 5, 0, 3]
-				_add_resource(resources, cc, "kayu", pos, _pick_int(tv, rng), tree_sc)
+				_add_resource(resources, cc, "wood", pos, _pick_int(tv, rng), tree_sc)
 			elif roll < 0.72:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, berry_var, Vector2(small_sc.x, small_sc.x))
+				_add_resource(resources, cc, "food", pos, berry_var, Vector2(small_sc.x, small_sc.x))
 			elif roll < 0.88:
-				var dk: Array[String] = ["pakis_hutan", "pakis_hutan", "kayu_tumbang", "tunggul"]
+				var dk: Array[String] = ["forest_fern", "forest_fern", "fallen_log", "stump"]
 				decors.append({ "kind": _pick_str(dk, rng), "pos": pos, "scale": Vector2(dsc, dsc) })
 		else:
 			if roll < 0.10:
 				placed.append(pos)
 				var tv2: Array[int] = [0, 3]
-				_add_resource(resources, cc, "kayu", pos, _pick_int(tv2, rng), small_sc)
+				_add_resource(resources, cc, "wood", pos, _pick_int(tv2, rng), small_sc)
 			elif roll < 0.18:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, berry_var, Vector2.ONE)
+				_add_resource(resources, cc, "food", pos, berry_var, Vector2.ONE)
 			elif roll < 0.23:
 				placed.append(pos)
-				_add_resource(resources, cc, "batu", pos, 0, rock_sc)
+				_add_resource(resources, cc, "stone", pos, 0, rock_sc)
 			elif roll < 0.45:
-				decors.append({ "kind": "bunga_liar", "pos": pos, "scale": Vector2.ONE })
+				decors.append({ "kind": "wildflower", "pos": pos, "scale": Vector2.ONE })
 
 	# Grassland: mostly open, scattered trees
 	elif b == WorldGen.GRASSLAND:
@@ -1572,24 +1573,24 @@ func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: Ra
 			if roll < 0.50:
 				placed.append(pos)
 				var tv3: Array[int] = [0, 3]
-				_add_resource(resources, cc, "kayu", pos, _pick_int(tv3, rng), tree_sc)
+				_add_resource(resources, cc, "wood", pos, _pick_int(tv3, rng), tree_sc)
 			elif roll < 0.62:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, berry_var, Vector2.ONE)
+				_add_resource(resources, cc, "food", pos, berry_var, Vector2.ONE)
 			elif roll < 0.75:
-				decors.append({ "kind": "pakis_hutan", "pos": pos, "scale": Vector2(dsc, dsc) })
+				decors.append({ "kind": "forest_fern", "pos": pos, "scale": Vector2(dsc, dsc) })
 		else:
 			if roll < 0.04:
 				placed.append(pos)
-				_add_resource(resources, cc, "kayu", pos, 0, small_sc)
+				_add_resource(resources, cc, "wood", pos, 0, small_sc)
 			elif roll < 0.11:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, berry_var, Vector2.ONE)
+				_add_resource(resources, cc, "food", pos, berry_var, Vector2.ONE)
 			elif roll < 0.15:
 				placed.append(pos)
-				_add_resource(resources, cc, "batu", pos, 0, rock_sc)
+				_add_resource(resources, cc, "stone", pos, 0, rock_sc)
 			elif roll < 0.40:
-				decors.append({ "kind": "bunga_liar", "pos": pos, "scale": Vector2.ONE })
+				decors.append({ "kind": "wildflower", "pos": pos, "scale": Vector2.ONE })
 
 	# Tropical: fern/palm/banyan trees, berries, flowers
 	elif b == WorldGen.TROPICAL:
@@ -1597,22 +1598,22 @@ func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: Ra
 			if roll < 0.52:
 				placed.append(pos)
 				var tv4: Array[int] = [2, 4, 5, 4]
-				_add_resource(resources, cc, "kayu", pos, _pick_int(tv4, rng), tree_sc)
+				_add_resource(resources, cc, "wood", pos, _pick_int(tv4, rng), tree_sc)
 			elif roll < 0.70:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, 1, Vector2(small_sc.x, small_sc.x))
+				_add_resource(resources, cc, "food", pos, 1, Vector2(small_sc.x, small_sc.x))
 			elif roll < 0.86:
-				var dk2: Array[String] = ["pakis_hutan", "pakis_hutan", "kayu_tumbang"]
+				var dk2: Array[String] = ["forest_fern", "forest_fern", "fallen_log"]
 				decors.append({ "kind": _pick_str(dk2, rng), "pos": pos, "scale": Vector2(dsc, dsc) })
 		else:
 			if roll < 0.06:
 				placed.append(pos)
-				_add_resource(resources, cc, "kayu", pos, 2, small_sc)
+				_add_resource(resources, cc, "wood", pos, 2, small_sc)
 			elif roll < 0.14:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, 1, Vector2.ONE)
+				_add_resource(resources, cc, "food", pos, 1, Vector2.ONE)
 			elif roll < 0.34:
-				decors.append({ "kind": "bunga_liar", "pos": pos, "scale": Vector2.ONE })
+				decors.append({ "kind": "wildflower", "pos": pos, "scale": Vector2.ONE })
 
 	# Rainforest: dense trees
 	elif b == WorldGen.RAINFOREST:
@@ -1620,91 +1621,91 @@ func _populate(cc: Vector2i, b: int, code: int, roll: float, lat: float, rng: Ra
 			if roll < 0.72:
 				placed.append(pos)
 				var tv5: Array[int] = [2, 4, 5, 2, 4]
-				_add_resource(resources, cc, "kayu", pos, _pick_int(tv5, rng), tree_sc)
+				_add_resource(resources, cc, "wood", pos, _pick_int(tv5, rng), tree_sc)
 			elif roll < 0.86:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, 1, Vector2(small_sc.x, small_sc.x))
+				_add_resource(resources, cc, "food", pos, 1, Vector2(small_sc.x, small_sc.x))
 			elif roll < 0.97:
-				decors.append({ "kind": "pakis_hutan", "pos": pos, "scale": Vector2(dsc, dsc) })
+				decors.append({ "kind": "forest_fern", "pos": pos, "scale": Vector2(dsc, dsc) })
 		else:
 			if roll < 0.20:
 				placed.append(pos)
 				var tv6: Array[int] = [4, 2]
-				_add_resource(resources, cc, "kayu", pos, _pick_int(tv6, rng), small_sc)
+				_add_resource(resources, cc, "wood", pos, _pick_int(tv6, rng), small_sc)
 			elif roll < 0.30:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, 1, Vector2.ONE)
+				_add_resource(resources, cc, "food", pos, 1, Vector2.ONE)
 			elif roll < 0.50:
-				decors.append({ "kind": "bunga_liar", "pos": pos, "scale": Vector2.ONE })
+				decors.append({ "kind": "wildflower", "pos": pos, "scale": Vector2.ONE })
 
 	# Taiga: pines, rocks, hardy bushes
 	elif b == WorldGen.TAIGA:
 		if code == 1:
 			if roll < 0.60:
 				placed.append(pos)
-				_add_resource(resources, cc, "kayu", pos, 1, tree_sc)
+				_add_resource(resources, cc, "wood", pos, 1, tree_sc)
 			elif roll < 0.66:
 				placed.append(pos)
-				_add_resource(resources, cc, "batu", pos, 0, rock_sc)
+				_add_resource(resources, cc, "stone", pos, 0, rock_sc)
 			elif roll < 0.72:
 				placed.append(pos)
-				_add_resource(resources, cc, "makanan", pos, 0, Vector2(small_sc.x, small_sc.x))
+				_add_resource(resources, cc, "food", pos, 0, Vector2(small_sc.x, small_sc.x))
 			elif roll < 0.80:
-				var dk3: Array[String] = ["kayu_tumbang", "tunggul"]
+				var dk3: Array[String] = ["fallen_log", "stump"]
 				decors.append({ "kind": _pick_str(dk3, rng), "pos": pos, "scale": Vector2(dsc, dsc) })
 		else:
 			if roll < 0.08:
 				placed.append(pos)
-				_add_resource(resources, cc, "kayu", pos, 1, small_sc)
+				_add_resource(resources, cc, "wood", pos, 1, small_sc)
 			elif roll < 0.16:
 				placed.append(pos)
-				_add_resource(resources, cc, "batu", pos, 0, rock_sc)
+				_add_resource(resources, cc, "stone", pos, 0, rock_sc)
 			elif roll < 0.26:
-				decors.append({ "kind": "semak_tundra", "pos": pos, "scale": Vector2(dsc, dsc) })
+				decors.append({ "kind": "tundra_shrub", "pos": pos, "scale": Vector2(dsc, dsc) })
 
 	# Tundra: rocks and low shrubs, almost no trees
 	elif b == WorldGen.TUNDRA:
 		if roll < 0.015:
 			placed.append(pos)
-			_add_resource(resources, cc, "kayu", pos, 1, Vector2(0.75, 0.75))
+			_add_resource(resources, cc, "wood", pos, 1, Vector2(0.75, 0.75))
 		elif roll < 0.12:
 			placed.append(pos)
-			_add_resource(resources, cc, "batu", pos, 0, rock_sc)
+			_add_resource(resources, cc, "stone", pos, 0, rock_sc)
 		elif roll < 0.30:
-			decors.append({ "kind": "semak_tundra", "pos": pos, "scale": Vector2(dsc, dsc) })
+			decors.append({ "kind": "tundra_shrub", "pos": pos, "scale": Vector2(dsc, dsc) })
 
 	# Polar: only a few rocks
 	elif b == WorldGen.POLAR:
 		if roll < 0.04:
 			placed.append(pos)
-			_add_resource(resources, cc, "batu", pos, 0, rock_sc)
+			_add_resource(resources, cc, "stone", pos, 0, rock_sc)
 
 	# Desert: rocks, cactus, dry shrubs
 	elif b == WorldGen.DESERT:
 		if roll < 0.05:
 			placed.append(pos)
-			_add_resource(resources, cc, "batu", pos, 0, rock_sc)
+			_add_resource(resources, cc, "stone", pos, 0, rock_sc)
 		elif roll < 0.15:
-			decors.append({ "kind": "kaktus", "pos": pos, "scale": Vector2(dsc, dsc) })
+			decors.append({ "kind": "cactus", "pos": pos, "scale": Vector2(dsc, dsc) })
 		elif roll < 0.32:
-			decors.append({ "kind": "semak_kering", "pos": pos, "scale": Vector2(dsc, dsc) })
+			decors.append({ "kind": "dry_shrub", "pos": pos, "scale": Vector2(dsc, dsc) })
 
 	# Badlands: rocks and dry shrubs
 	elif b == WorldGen.BADLANDS:
 		if roll < 0.14:
 			placed.append(pos)
-			_add_resource(resources, cc, "batu", pos, 0, rock_sc)
+			_add_resource(resources, cc, "stone", pos, 0, rock_sc)
 		elif roll < 0.24:
-			decors.append({ "kind": "semak_kering", "pos": pos, "scale": Vector2(dsc, dsc) })
+			decors.append({ "kind": "dry_shrub", "pos": pos, "scale": Vector2(dsc, dsc) })
 
 	# Mountain: rocks, and pines at lower latitudes
 	elif b == WorldGen.MOUNTAIN:
 		if roll < 0.30:
 			placed.append(pos)
-			_add_resource(resources, cc, "batu", pos, 0, Vector2(rng.randf_range(0.95, 1.25), rng.randf_range(0.95, 1.25)))
+			_add_resource(resources, cc, "stone", pos, 0, Vector2(rng.randf_range(0.95, 1.25), rng.randf_range(0.95, 1.25)))
 		elif roll < 0.42 and lat >= 0.35:
 			placed.append(pos)
-			_add_resource(resources, cc, "kayu", pos, 1, small_sc)
+			_add_resource(resources, cc, "wood", pos, 1, small_sc)
 
 
 ## Removes harvested resource [param resource_uid] from chunk [param c_coord]'s saved data so it does not come back. Called by ResourceNode.gd after harvest.
@@ -1872,13 +1873,13 @@ func _set_edit(tx: int, ty: int, e: Dictionary) -> void:
 	else:
 		_edit_chunks[cc] = true
 	var key: Vector2i = cc * CHUNK_SIZE + (s[1] as Vector2i)
-	if str(e.get("k", "")) == "parit" and bool(e.get("w", false)):
+	if str(e.get("k", "")) == "ditch" and bool(e.get("w", false)):
 		_wet_tiles[key] = true
 	else:
 		_wet_tiles.erase(key)
 
 
-## Lays plank bridges on water tiles [param tiles] (edit "jembatan", [param axes] the road
+## Lays plank bridges on water tiles [param tiles] (edit "bridge", [param axes] the road
 ## through each: bit 1 north-south, bit 2 east-west, as VillageGrowth.lane_axis). A bridged
 ## tile has no water collider and is not water to walk on; the loaded chunks that hold
 ## them are rebuilt at once so the way is open.
@@ -1889,7 +1890,7 @@ func build_bridge(tiles: Array[Vector2i], axes: Array[int]) -> void:
 	var chunks: Dictionary = {}
 	for i in tiles.size():
 		var t: Vector2i = tiles[i]
-		_set_edit(t.x, t.y, {"k": "jembatan", "ax": axes[i], "d": day})
+		_set_edit(t.x, t.y, {"k": "bridge", "ax": axes[i], "d": day})
 		for o in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var tt: Vector2i = t + o
 			chunks[Vector2i(int(floor(float(tt.x) / float(CHUNK_SIZE))), int(floor(float(tt.y) / float(CHUNK_SIZE))))] = true
@@ -1929,9 +1930,9 @@ func work_ground(world_pos: Vector2, kind: String, era: int, pays: bool = true, 
 	var day: int = GameManager.game_day()
 	var d: Dictionary = TerrainEdits.def(kind, own)
 	# a ripe field worked again is harvested and sown anew
-	if kind == "ladang" and str(have.get("k", "")) == "ladang":
+	if kind == "field" and str(have.get("k", "")) == "field":
 		if TerrainEdits.crop_stage(have, day, d) < TerrainEdits.STAGES.size() - 1:
-			return {"ok": false, "msg": "Tanamannya belum masak.", "food": 0}
+			return {"ok": false, "msg": "The crop is not ripe yet.", "food": 0}
 		var food: int = TerrainEdits.crop_yield(have, d)
 		var again: Dictionary = have.duplicate()
 		again["d"] = day
@@ -1939,19 +1940,19 @@ func work_ground(world_pos: Vector2, kind: String, era: int, pays: bool = true, 
 		again["f"] = float(fertility_at(world_pos)["fertility"])
 		_set_edit(tx, ty, again)
 		_refresh_or_queue([Vector2i(tx, ty)], false, refresh)
-		return {"ok": true, "msg": "Panen! +%d makanan" % food, "food": food}
+		return {"ok": true, "msg": "Harvest! +%d food" % food, "food": food}
 	# refusal checks: terrain under the tile, wild plants/buildings in the way, heap safety
 	# a heap's own tile reads as raised ground; underneath it is the land it was heaped on
-	var under: int = 0 if str(have.get("k", "")) == "gundukan" else natural_code(tx, ty)
+	var under: int = 0 if str(have.get("k", "")) == "mound" else natural_code(tx, ty)
 	if under in [7, 8, 9]:
 		# a slope thrown down by a heap above is still the old ground: it can be heaped too
 		for oy in range(1, 5):
-			if str(edit_at_tile(tx, ty - oy).get("k", "")) == "gundukan":
+			if str(edit_at_tile(tx, ty - oy).get("k", "")) == "mound":
 				under = 0
 	var why: String = TerrainEdits.refusal(kind, under, have, era, own)
 	if why == "" and have.is_empty() and _tile_occupied(tx, ty):
-		why = "Ada pohon, batu atau bangunan di sini. Singkirkan dulu."
-	if why == "" and kind == "gundukan" and have.is_empty():
+		why = "There is a tree, a rock or a building here. Clear it first."
+	if why == "" and kind == "mound" and have.is_empty():
 		why = _mound_blocked(tx, ty)
 	if why != "":
 		return {"ok": false, "msg": why, "food": 0}
@@ -1959,19 +1960,19 @@ func work_ground(world_pos: Vector2, kind: String, era: int, pays: bool = true, 
 	# the seed costs resources: -> GameManager.gd has_resources / spend_resource check and pay them
 	if pays and not seed.is_empty():
 		if not GameManager.has_resources(seed):
-			return {"ok": false, "msg": "Butuh benih: %s." % ", ".join(seed.keys().map(func(k): return "%d %s" % [int(seed[k]), k])), "food": 0}
+			return {"ok": false, "msg": "Needs seed: %s." % ", ".join(seed.keys().map(func(k): return "%d %s" % [int(seed[k]), k])), "food": 0}
 		for k in seed:
 			GameManager.spend_resource(str(k), int(seed[k]))
 	# fertility is recorded on the field when it is first sown
-	var fert: float = float(fertility_at(world_pos)["fertility"]) if kind == "ladang" else 0.0
+	var fert: float = float(fertility_at(world_pos)["fertility"]) if kind == "field" else 0.0
 	# -> TerrainEdits.gd: apply() returns the new edit dictionary for this kind of work
 	var e: Dictionary = TerrainEdits.apply(kind, have, day, fert)
 	_set_edit(tx, ty, e)
 	# tiles to redraw: this one, plus ditches whose water changed
 	var changed: Array[Vector2i] = [Vector2i(tx, ty)]
-	if kind == "parit" or str(have.get("k", "")) == "parit":
+	if kind == "ditch" or str(have.get("k", "")) == "ditch":
 		changed.append_array(_rewet_around(tx, ty))
-	if kind == "gundukan" or str(have.get("k", "")) == "gundukan":
+	if kind == "mound" or str(have.get("k", "")) == "mound":
 		# the ground itself rose or fell: the land and its cliff face below are drawn anew
 		_code_cache.clear()
 		for oy in range(-1, 3):
@@ -2019,7 +2020,7 @@ func unwork_tile(tx: int, ty: int, refresh: bool = true) -> void:
 		return
 	_set_edit(tx, ty, {})
 	var changed: Array[Vector2i] = [Vector2i(tx, ty)]
-	if str(have.get("k", "")) == "parit":
+	if str(have.get("k", "")) == "ditch":
 		changed.append_array(_rewet_around(tx, ty))
 	_refresh_or_queue(changed, true, refresh)
 
@@ -2164,7 +2165,7 @@ func _codes_without_edited(codes: PackedByteArray, data: Dictionary) -> PackedBy
 		return codes
 	var out: PackedByteArray = codes.duplicate()
 	for lt in ed:
-		if str((ed[lt] as Dictionary).get("k", "")) != "gundukan":   # grass grows on a heap
+		if str((ed[lt] as Dictionary).get("k", "")) != "mound":   # grass grows on a heap
 			out[((lt as Vector2i).y + 1) * 18 + (lt as Vector2i).x + 1] = 99
 	return out
 
@@ -2176,16 +2177,16 @@ func _mound_blocked(tx: int, ty: int) -> String:
 	var face := Rect2(Vector2(tx * TILE_PX, ty * TILE_PX), Vector2(TILE_PX, TILE_PX * 2))
 	for oy in range(1, 2):
 		if natural_code(tx, ty + oy) in TerrainEdits.WATER_CODES:
-			return "Timbunan akan longsor ke air di bawahnya."
+			return "The heap would slide into the water below."
 	# nobody (player, villagers, animals) may stand where the heap's bank will fall
 	for g in ["player", "npc", "fauna"]:
 		for n in get_tree().get_nodes_in_group(g):
 			if n is Node2D and face.grow(4).has_point((n as Node2D).global_position):
-				return "Mundur dulu: lereng timbunan akan menutup tempat berdiri." if g == "player" else "Ada yang berdiri di bawah timbunan."
+				return "Step back first: the heap's slope would cover where you stand." if g == "player" else "Someone is standing below the heap."
 	# a building at the foot of the heap blocks it
 	for fp in building_footprints(face.get_center(), 200.0):
 		if fp.intersects(face):
-			return "Lereng timbunan akan menimpa bangunan."
+			return "The heap's slope would bury a building."
 	return ""
 
 
@@ -2217,13 +2218,13 @@ func _rewet_around(tx: int, ty: int) -> Array[Vector2i]:
 	var queue: Array[Vector2i] = []
 	# flood fill over connected ditch tiles (capped at 4096)
 	for t in [Vector2i(tx, ty), Vector2i(tx + 1, ty), Vector2i(tx - 1, ty), Vector2i(tx, ty + 1), Vector2i(tx, ty - 1)]:
-		if str(edit_at_tile(t.x, t.y).get("k", "")) == "parit" and not ditches.has(t):
+		if str(edit_at_tile(t.x, t.y).get("k", "")) == "ditch" and not ditches.has(t):
 			ditches[t] = true
 			queue.append(t)
 	while not queue.is_empty() and ditches.size() < 4096:
 		var t: Vector2i = queue.pop_back()
 		for n in [t + Vector2i.LEFT, t + Vector2i.RIGHT, t + Vector2i.UP, t + Vector2i.DOWN]:
-			if not ditches.has(n) and str(edit_at_tile(n.x, n.y).get("k", "")) == "parit":
+			if not ditches.has(n) and str(edit_at_tile(n.x, n.y).get("k", "")) == "ditch":
 				ditches[n] = true
 				queue.append(n)
 	# -> TerrainEdits.gd: wet_ditches decides which ditches connect to water
@@ -2260,26 +2261,26 @@ func _refresh_edited_tiles(tiles: Array[Vector2i], reload: bool = false) -> void
 			_build_edit_layer(active_chunks[c], saved_chunks.get(_canon_chunk(c), {}), c)
 
 
-## Saplings old enough become trees (rules.json "terrain_edits".bibit.grow_days): the edit
+## Saplings old enough become trees (rules.json "terrain_edits".sapling.grow_days): the edit
 ## goes and a tree resource takes its place in chunk [param cc]'s saved data.
 func _mature_saplings(cc: Vector2i, data: Dictionary, f: Dictionary) -> void:
 	var ed: Dictionary = data.get("edits", {})
 	if ed.is_empty():
 		return
-	var d: Dictionary = TerrainEdits.def("bibit", Rulesets.rules().get("terrain_edits", {}))
+	var d: Dictionary = TerrainEdits.def("sapling", Rulesets.rules().get("terrain_edits", {}))
 	var day: int = GameManager.game_day()
 	var biomes: PackedByteArray = f["biome"]
 	# a sapling that is old enough (TerrainEdits.sapling_grown) leaves a tree resource in the chunk data
 	for lt in ed.keys():
 		var e: Dictionary = ed[lt]
-		if str(e.get("k", "")) != "bibit" or not TerrainEdits.sapling_grown(e, day, d):
+		if str(e.get("k", "")) != "sapling" or not TerrainEdits.sapling_grown(e, day, d):
 			continue
 		var b: int = biomes[((lt as Vector2i).y + 1) * 18 + (lt as Vector2i).x + 1]
 		# tree variant by biome: 2 banyan (tropics), 1 pine (cold), 0 oak
 		var variant: int = 2 if b in [WorldGen.TROPICAL, WorldGen.RAINFOREST] else (1 if b in [WorldGen.TAIGA, WorldGen.TUNDRA] else 0)
 		(data["resources"] as Array).append({
-			"uid": "tanam_%d_%d_%d_%d" % [cc.x, cc.y, (lt as Vector2i).x * 100 + (lt as Vector2i).y, int(e.get("d", 0))],
-			"type": "kayu",
+			"uid": "planted_%d_%d_%d_%d" % [cc.x, cc.y, (lt as Vector2i).x * 100 + (lt as Vector2i).y, int(e.get("d", 0))],
+			"type": "wood",
 			"pos": Vector2(float((lt as Vector2i).x * TILE_PX) + 8.0, float((lt as Vector2i).y * TILE_PX) + 12.0),
 			"variant": variant,
 			"scale": Vector2(0.95, 1.0),
@@ -2323,12 +2324,12 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 			# mounds stay separate heaps: joined they read as a log
 			# a ditch runs on into water and into the field it waters
 			# a road runs on onto its bridge and the bridge onto the road
-			if (nk == kind and kind != "gundukan") or (kind == "parit" and (nk == "ladang" or natural_code(tx + n.x, ty + n.y) in TerrainEdits.WATER_CODES)) \
-					or (kind == "jalan" and nk == "jembatan") or (kind == "jembatan" and nk == "jalan"):
+			if (nk == kind and kind != "mound") or (kind == "ditch" and (nk == "field" or natural_code(tx + n.x, ty + n.y) in TerrainEdits.WATER_CODES)) \
+					or (kind == "road" and nk == "bridge") or (kind == "bridge" and nk == "road"):
 				mask |= 1 << i
 		# ditches and roads that meet in a block fill it: the corner between two joined
 		# sides is dug too when the diagonal tile is the same work (NE=16 SE=32 SW=64 NW=128)
-		if kind == "parit" or kind == "jalan":
+		if kind == "ditch" or kind == "road":
 			for q in 4:
 				var a: int = 1 << q
 				var b: int = 1 << ((q + 1) % 4)
@@ -2338,21 +2339,21 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 		# stable variant 0..3 for the art, and the tile center in chunk-local pixels
 		var seed: int = int(PixelArtFactory._hash2d(tx, ty, world_seed + 77) * 4.0)
 		var centre := Vector2(float((lt as Vector2i).x * TILE_PX) + 8.0, float((lt as Vector2i).y * TILE_PX) + 8.0)
-		if kind == "gundukan":
+		if kind == "mound":
 			continue   # the heap is the land itself now: drawn by the terrain and its cliff
 		# a city's streets: asphalt lanes, sidewalks with kerbs and lamps, the railway
-		if kind == "trotoar" or kind == "rel" or (kind == "jalan" and e.has("ln") and GameManager.current_era >= int(city["asphalt_era"])):
+		if kind == "sidewalk" or kind == "rail" or (kind == "road" and e.has("ln") and GameManager.current_era >= int(city["asphalt_era"])):
 			_draw_street_tile(layer, e, kind, tx, ty, mask, seed, centre, city)
 			continue
 		# ground mark art; -> TerrainEditArt.gd builds the texture for kind, join mask, wetness and variant
 		var ground := Sprite2D.new()
 		var paint_kind: String = kind
 		# from the stone-road era every road is laid in stone
-		if kind == "jalan" and GameManager.current_era >= int(VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))["stone_road_era"]):
-			paint_kind = "jalan_batu"
+		if kind == "road" and GameManager.current_era >= int(VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))["stone_road_era"]):
+			paint_kind = "stone_road"
 		# a bridge's planks lie across its road: "ax" bit 1 a north-south road, bit 2 east-west
-		elif kind == "jembatan":
-			paint_kind = "jembatan_h" if int(e.get("ax", 1)) == 2 else "jembatan_v"
+		elif kind == "bridge":
+			paint_kind = "bridge_h" if int(e.get("ax", 1)) == 2 else "bridge_v"
 		ground.texture = TerrainEditArt.ground(paint_kind, mask, bool(e.get("w", false)), seed)
 		ground.scale = Vector2.ONE / float(TerrainEditArt.ART)
 		ground.position = centre
@@ -2361,11 +2362,11 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 		layer.add_child(ground)
 		# plant sprite: crop stage, sapling or fence post
 		var stage: int = -1
-		if kind == "ladang":
-			stage = TerrainEdits.crop_stage(e, day, TerrainEdits.def("ladang", own))
-		elif kind == "bibit":
+		if kind == "field":
+			stage = TerrainEdits.crop_stage(e, day, TerrainEdits.def("field", own))
+		elif kind == "sapling":
 			stage = 0
-		elif kind == "pagar":
+		elif kind == "fence":
 			stage = mask
 		if stage >= 0:
 			var plant := Sprite2D.new()
@@ -2378,14 +2379,14 @@ func _build_edit_layer(chunk_node: Node2D, data: Dictionary, c_coord: Vector2i) 
 			layer.add_child(plant)
 
 
-## Draws one city street tile of edit [param e] ([param kind] "jalan" in the asphalt era,
-## "trotoar" or "rel") at [param centre] in [param layer]: an asphalt lane with its
+## Draws one city street tile of edit [param e] ([param kind] "road" in the asphalt era,
+## "sidewalk" or "rail") at [param centre] in [param layer]: an asphalt lane with its
 ## markings (a zebra crossing where the lane meets a crossroads), a sidewalk with a kerb
 ## on its road sides and a street lamp every "lamp_every" tiles, or a railway track.
 func _draw_street_tile(layer: Node2D, e: Dictionary, kind: String, tx: int, ty: int, mask: int, seed: int, centre: Vector2, city: Dictionary) -> void:
 	var tex: Texture2D
-	var road_kinds: Array[String] = ["jalan", "jembatan", "rel"]
-	if kind == "jalan":
+	var road_kinds: Array[String] = ["road", "bridge", "rail"]
+	if kind == "road":
 		var ax: int = int(e.get("ax", 3))
 		var zebra: bool = false
 		if ax == 1 or ax == 2:
@@ -2393,20 +2394,20 @@ func _draw_street_tile(layer: Node2D, e: Dictionary, kind: String, tx: int, ty: 
 			for d in along:
 				if int(edit_at_tile(tx + d.x, ty + d.y).get("ax", 0)) == 3:
 					zebra = true
-		tex = TerrainEditArt.street("aspal", 0, ax, int(e.get("ln", -1)), zebra, seed)
-	elif kind == "trotoar":
+		tex = TerrainEditArt.street("asphalt", 0, ax, int(e.get("ln", -1)), zebra, seed)
+	elif kind == "sidewalk":
 		var road: int = 0
 		for i in 4:
 			var n: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][i]
 			if str(edit_at_tile(tx + n.x, ty + n.y).get("k", "")) in road_kinds:
 				road |= 1 << i
-		tex = TerrainEditArt.street("trotoar", road, 0, 0, false, seed)
+		tex = TerrainEditArt.street("sidewalk", road, 0, 0, false, seed)
 		# a lamp on the kerb, every few tiles along the street
 		var every: int = maxi(2, int(city["lamp_every"]))
 		if road != 0 and posmod(tx + ty, every) == 0 and GameManager.current_era >= int(city["sidewalk_era"]):
 			_street_lamp(layer, centre, road, city)
 	else:
-		tex = TerrainEditArt.street("rel", mask, 0, 1 if bool(e.get("x", false)) else 0, false, seed)
+		tex = TerrainEditArt.street("rail", mask, 0, 1 if bool(e.get("x", false)) else 0, false, seed)
 	var ground := Sprite2D.new()
 	ground.texture = tex
 	ground.scale = Vector2.ONE / float(TerrainEditArt.ART)
@@ -2480,7 +2481,7 @@ func _tick_edits_daily() -> void:
 	_edit_day = day
 	if _edit_chunks.is_empty() or posmod(day, 5) != 0:
 		return
-	var sap: Dictionary = TerrainEdits.def("bibit", Rulesets.rules().get("terrain_edits", {}))
+	var sap: Dictionary = TerrainEdits.def("sapling", Rulesets.rules().get("terrain_edits", {}))
 	for c in active_chunks.keys():
 		var cc: Vector2i = _canon_chunk(c)
 		if not _edit_chunks.has(cc):
@@ -2488,7 +2489,7 @@ func _tick_edits_daily() -> void:
 		var data: Dictionary = saved_chunks[cc]
 		var grown: bool = false
 		for e in (data.get("edits", {}) as Dictionary).values():
-			if str(e.get("k", "")) == "bibit" and TerrainEdits.sapling_grown(e, day, sap):
+			if str(e.get("k", "")) == "sapling" and TerrainEdits.sapling_grown(e, day, sap):
 				grown = true
 				break
 		if grown:

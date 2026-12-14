@@ -1,0 +1,9 @@
+{
+	"id": "elf_forest",
+	"name": "Elf Forest",
+	"version": "0.1.0",
+	"authors": ["reamura87"],
+	"license": "GPL-3.0",
+	"base": "ancient_world",
+	"description": "Example ruleset: an ancient world inhabited by pointed-eared elves, with hand-written tribes and beliefs (not generated from the seed). Every other rule is inherited from Ancient World."
+}

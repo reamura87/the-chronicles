@@ -1,0 +1,1164 @@
+{
+ "settings": {},
+ "lexemes": [
+  {
+   "id": "glad_to_see.1",
+   "concept": "glad_to_see",
+   "surface": "good to see you again",
+   "register": 0.4,
+   "warmth": 0.8
+  },
+  {
+   "id": "glad_to_see.2",
+   "concept": "glad_to_see",
+   "surface": "so you came",
+   "register": 0.25,
+   "warmth": 0.5
+  },
+  {
+   "id": "glad_to_see.3",
+   "concept": "glad_to_see",
+   "surface": "it's been a long time",
+   "register": 0.45,
+   "warmth": 0.4
+  },
+  {
+   "id": "glad_to_see.4",
+   "concept": "glad_to_see",
+   "surface": "thank goodness you're well",
+   "register": 0.6,
+   "warmth": 0.6
+  },
+  {
+   "id": "filler.1",
+   "concept": "filler",
+   "surface": "um,",
+   "register": 0.2,
+   "warmth": 0
+  },
+  {
+   "id": "filler.2",
+   "concept": "filler",
+   "surface": "well,",
+   "register": 0.25,
+   "warmth": 0
+  },
+  {
+   "id": "filler.3",
+   "concept": "filler",
+   "surface": "hmm,",
+   "register": 0.35,
+   "warmth": 0
+  },
+  {
+   "id": "filler.4",
+   "concept": "filler",
+   "surface": "look,",
+   "register": 0.4,
+   "warmth": 0
+  },
+  {
+   "id": "filler.5",
+   "concept": "filler",
+   "surface": "eh,",
+   "register": 0.15,
+   "warmth": 0
+  },
+  {
+   "id": "interjection.1",
+   "concept": "interjection",
+   "surface": "still waters run deep.",
+   "register": 0.5,
+   "warmth": 0
+  },
+  {
+   "id": "interjection.2",
+   "concept": "interjection",
+   "surface": "you reap what you sow.",
+   "register": 0.5,
+   "warmth": 0
+  },
+  {
+   "id": "interjection.3",
+   "concept": "interjection",
+   "surface": "a small fire is a friend, a big fire a foe.",
+   "register": 0.5,
+   "warmth": 0
+  },
+  {
+   "id": "interjection.4",
+   "concept": "interjection",
+   "surface": "the sky isn't always blue.",
+   "register": 0.5,
+   "warmth": 0
+  },
+  {
+   "id": "interjection.5",
+   "concept": "interjection",
+   "surface": "full belly, easy heart.",
+   "register": 0.3,
+   "warmth": 0.2
+  },
+  {
+   "id": "interjection.6",
+   "concept": "interjection",
+   "surface": "the forest gives to the patient.",
+   "register": 0.6,
+   "warmth": 0.1
+  },
+  {
+   "id": "pleasantry.1",
+   "concept": "pleasantry",
+   "surface": "same as always today: work, eat, sleep",
+   "register": 0.3,
+   "warmth": 0
+  },
+  {
+   "id": "pleasantry.2",
+   "concept": "pleasantry",
+   "surface": "wind's from the north, might rain later",
+   "register": 0.4,
+   "warmth": 0
+  },
+  {
+   "id": "pleasantry.3",
+   "concept": "pleasantry",
+   "surface": "the fruit in the forest is starting to ripen",
+   "register": 0.4,
+   "warmth": 0.3
+  },
+  {
+   "id": "pleasantry.4",
+   "concept": "pleasantry",
+   "surface": "the river's running fast",
+   "register": 0.35,
+   "warmth": 0
+  },
+  {
+   "id": "pleasantry.5",
+   "concept": "pleasantry",
+   "surface": "the children have been noisy since morning",
+   "register": 0.25,
+   "warmth": 0.2
+  },
+  {
+   "id": "pleasantry.6",
+   "concept": "pleasantry",
+   "surface": "yesterday's hunt went well enough",
+   "register": 0.3,
+   "warmth": 0.2
+  },
+  {
+   "id": "pleasantry.7",
+   "concept": "pleasantry",
+   "surface": "the hearth fire wouldn't catch this morning",
+   "register": 0.3,
+   "warmth": 0
+  },
+  {
+   "id": "pleasantry.8",
+   "concept": "pleasantry",
+   "surface": "clear skies, let's hope they hold",
+   "register": 0.5,
+   "warmth": 0.3
+  },
+  {
+   "id": "pleasantry.9",
+   "concept": "pleasantry",
+   "surface": "yesterday I nearly slipped on the riverbank",
+   "register": 0.2,
+   "warmth": 0.5
+  },
+  {
+   "id": "cold_pleasantry.1",
+   "concept": "cold_pleasantry",
+   "surface": "hm, it is what it is",
+   "register": 0.3,
+   "warmth": -0.3
+  },
+  {
+   "id": "cold_pleasantry.2",
+   "concept": "cold_pleasantry",
+   "surface": "nothing much",
+   "register": 0.35,
+   "warmth": -0.1
+  },
+  {
+   "id": "cold_pleasantry.3",
+   "concept": "cold_pleasantry",
+   "surface": "nothing special",
+   "register": 0.45,
+   "warmth": -0.2
+  },
+  {
+   "id": "later.1",
+   "concept": "later",
+   "surface": "later",
+   "register": 0.3,
+   "warmth": 0
+  },
+  {
+   "id": "later.2",
+   "concept": "later",
+   "surface": "I've got a lot on my mind",
+   "register": 0.4,
+   "warmth": 0
+  },
+  {
+   "id": "later.3",
+   "concept": "later",
+   "surface": "another time",
+   "register": 0.45,
+   "warmth": 0.1
+  },
+  {
+   "id": "no_business.1",
+   "concept": "no_business",
+   "surface": "I've no business with you",
+   "register": 0.4,
+   "warmth": -0.6
+  },
+  {
+   "id": "no_business.2",
+   "concept": "no_business",
+   "surface": "I'm busy",
+   "register": 0.3,
+   "warmth": -0.3
+  },
+  {
+   "id": "no_business.3",
+   "concept": "no_business",
+   "surface": "don't bother me",
+   "register": 0.3,
+   "warmth": -0.5
+  },
+  {
+   "id": "no_business.4",
+   "concept": "no_business",
+   "surface": "I've no time for idle talk",
+   "register": 0.45,
+   "warmth": -0.5
+  },
+  {
+   "id": "thanks.1",
+   "concept": "thanks",
+   "surface": "thanks",
+   "register": 0.15,
+   "warmth": 0.3
+  },
+  {
+   "id": "thanks.2",
+   "concept": "thanks",
+   "surface": "thank you",
+   "register": 0.5,
+   "warmth": 0.3
+  },
+  {
+   "id": "thanks.3",
+   "concept": "thanks",
+   "surface": "that's very kind of you",
+   "register": 0.4,
+   "warmth": 0.6
+  },
+  {
+   "id": "thanks.4",
+   "concept": "thanks",
+   "surface": "I'm in your debt",
+   "register": 0.8,
+   "warmth": 0.6
+  },
+  {
+   "id": "modest.1",
+   "concept": "modest",
+   "surface": "ah, it's nothing",
+   "register": 0.3,
+   "warmth": 0.1
+  },
+  {
+   "id": "modest.2",
+   "concept": "modest",
+   "surface": "others are better",
+   "register": 0.45,
+   "warmth": 0.1
+  },
+  {
+   "id": "modest.3",
+   "concept": "modest",
+   "surface": "don't exaggerate",
+   "register": 0.4,
+   "warmth": 0
+  },
+  {
+   "id": "modest.4",
+   "concept": "modest",
+   "surface": "you flatter me",
+   "register": 0.55,
+   "warmth": 0.2
+  },
+  {
+   "id": "suspicious_question.1",
+   "concept": "suspicious_question",
+   "surface": "what do you really want?",
+   "register": 0.3,
+   "warmth": -0.5
+  },
+  {
+   "id": "suspicious_question.2",
+   "concept": "suspicious_question",
+   "surface": "praise, from you?",
+   "register": 0.25,
+   "warmth": -0.6
+  },
+  {
+   "id": "suspicious_question.3",
+   "concept": "suspicious_question",
+   "surface": "what are you after?",
+   "register": 0.3,
+   "warmth": -0.6
+  },
+  {
+   "id": "suspicious_question.4",
+   "concept": "suspicious_question",
+   "surface": "don't think I'm easily swayed.",
+   "register": 0.5,
+   "warmth": -0.4
+  },
+  {
+   "id": "ask_away.1",
+   "concept": "ask_away",
+   "surface": "go ahead. what do you want to know?",
+   "register": 0.55,
+   "warmth": 0.2
+  },
+  {
+   "id": "ask_away.2",
+   "concept": "ask_away",
+   "surface": "ask. if I know, I'll answer",
+   "register": 0.35,
+   "warmth": 0.2
+  },
+  {
+   "id": "ask_away.3",
+   "concept": "ask_away",
+   "surface": "what do you want to know?",
+   "register": 0.35,
+   "warmth": 0.1
+  },
+  {
+   "id": "ask_away.4",
+   "concept": "ask_away",
+   "surface": "make it quick. what do you want to know?",
+   "register": 0.2,
+   "warmth": -0.4
+  },
+  {
+   "id": "dont_know.1",
+   "concept": "dont_know",
+   "surface": "who knows",
+   "register": 0.3,
+   "warmth": 0
+  },
+  {
+   "id": "dont_know.2",
+   "concept": "dont_know",
+   "surface": "ask someone else",
+   "register": 0.3,
+   "warmth": -0.2
+  },
+  {
+   "id": "dont_know.3",
+   "concept": "dont_know",
+   "surface": "I don't know about that",
+   "register": 0.4,
+   "warmth": 0
+  },
+  {
+   "id": "not_your_business.1",
+   "concept": "not_your_business",
+   "surface": "none of your business",
+   "register": 0.25,
+   "warmth": -0.6
+  },
+  {
+   "id": "not_your_business.2",
+   "concept": "not_your_business",
+   "surface": "that's not for you to know",
+   "register": 0.45,
+   "warmth": -0.4
+  },
+  {
+   "id": "accept_offer.1",
+   "concept": "accept_offer",
+   "surface": "all right. what did you bring?",
+   "register": 0.45,
+   "warmth": 0
+  },
+  {
+   "id": "accept_offer.2",
+   "concept": "accept_offer",
+   "surface": "sure. let's see",
+   "register": 0.35,
+   "warmth": 0.2
+  },
+  {
+   "id": "accept_offer.3",
+   "concept": "accept_offer",
+   "surface": "with pleasure",
+   "register": 0.7,
+   "warmth": 0.6
+  },
+  {
+   "id": "accept_offer.4",
+   "concept": "accept_offer",
+   "surface": "for me? really?",
+   "register": 0.35,
+   "warmth": 0.6
+  },
+  {
+   "id": "decline.1",
+   "concept": "decline",
+   "surface": "no",
+   "register": 0.4,
+   "warmth": -0.3
+  },
+  {
+   "id": "decline.2",
+   "concept": "decline",
+   "surface": "no need",
+   "register": 0.25,
+   "warmth": -0.2
+  },
+  {
+   "id": "decline.3",
+   "concept": "decline",
+   "surface": "keep it",
+   "register": 0.3,
+   "warmth": -0.3
+  },
+  {
+   "id": "decline.4",
+   "concept": "decline",
+   "surface": "I won't be in your debt",
+   "register": 0.45,
+   "warmth": -0.5
+  },
+  {
+   "id": "decline.5",
+   "concept": "decline",
+   "surface": "no way",
+   "register": 0.05,
+   "warmth": -0.6
+  },
+  {
+   "id": "decline_request.1",
+   "concept": "decline_request",
+   "surface": "my place is here",
+   "register": 0.4,
+   "warmth": 0
+  },
+  {
+   "id": "decline_request.2",
+   "concept": "decline_request",
+   "surface": "I won't come",
+   "register": 0.35,
+   "warmth": -0.3
+  },
+  {
+   "id": "decline_request.3",
+   "concept": "decline_request",
+   "surface": "not yet",
+   "register": 0.45,
+   "warmth": 0
+  },
+  {
+   "id": "decline_request.4",
+   "concept": "decline_request",
+   "surface": "come with you? you can't be serious",
+   "register": 0.15,
+   "warmth": -0.5
+  },
+  {
+   "id": "hesitate.1",
+   "concept": "hesitate",
+   "surface": "I need to think about it first",
+   "register": 0.45,
+   "warmth": 0
+  },
+  {
+   "id": "hesitate.2",
+   "concept": "hesitate",
+   "surface": "not just yet",
+   "register": 0.3,
+   "warmth": 0
+  },
+  {
+   "id": "hesitate.3",
+   "concept": "hesitate",
+   "surface": "I don't know, give me time",
+   "register": 0.4,
+   "warmth": 0.1
+  },
+  {
+   "id": "pardon.1",
+   "concept": "pardon",
+   "surface": "all right, I accept your apology",
+   "register": 0.45,
+   "warmth": 0.4
+  },
+  {
+   "id": "pardon.2",
+   "concept": "pardon",
+   "surface": "fine, let's forget it",
+   "register": 0.3,
+   "warmth": 0.5
+  },
+  {
+   "id": "pardon.3",
+   "concept": "pardon",
+   "surface": "your apology is accepted",
+   "register": 0.6,
+   "warmth": 0.3
+  },
+  {
+   "id": "dont_repeat.1",
+   "concept": "dont_repeat",
+   "surface": "don't do it again",
+   "register": 0.35,
+   "warmth": -0.1
+  },
+  {
+   "id": "dont_repeat.2",
+   "concept": "dont_repeat",
+   "surface": "next time, watch your mouth",
+   "register": 0.2,
+   "warmth": -0.3
+  },
+  {
+   "id": "dont_repeat.3",
+   "concept": "dont_repeat",
+   "surface": "just this once",
+   "register": 0.45,
+   "warmth": 0
+  },
+  {
+   "id": "reject_apology.1",
+   "concept": "reject_apology",
+   "surface": "sorry doesn't change anything",
+   "register": 0.45,
+   "warmth": -0.5
+  },
+  {
+   "id": "reject_apology.2",
+   "concept": "reject_apology",
+   "surface": "sorry? you think it's that easy?",
+   "register": 0.25,
+   "warmth": -0.6
+  },
+  {
+   "id": "reject_apology.3",
+   "concept": "reject_apology",
+   "surface": "keep your apology",
+   "register": 0.3,
+   "warmth": -0.6
+  },
+  {
+   "id": "slur.1",
+   "concept": "slur",
+   "surface": "look at yourself first",
+   "register": 0.3,
+   "warmth": -0.7
+  },
+  {
+   "id": "slur.2",
+   "concept": "slur",
+   "surface": "your mouth is fouler than rotten meat",
+   "register": 0.1,
+   "warmth": -0.9
+  },
+  {
+   "id": "slur.3",
+   "concept": "slur",
+   "surface": "you coward",
+   "register": 0.1,
+   "warmth": -0.9
+  },
+  {
+   "id": "slur.4",
+   "concept": "slur",
+   "surface": "you're no better than a fly",
+   "register": 0.2,
+   "warmth": -0.8
+  },
+  {
+   "id": "dare.1",
+   "concept": "dare",
+   "surface": "say that again if you dare",
+   "register": 0.2,
+   "warmth": -0.8
+  },
+  {
+   "id": "dare.2",
+   "concept": "dare",
+   "surface": "watch your tongue",
+   "register": 0.4,
+   "warmth": -0.6
+  },
+  {
+   "id": "dare.3",
+   "concept": "dare",
+   "surface": "I won't stay quiet a second time",
+   "register": 0.35,
+   "warmth": -0.8
+  },
+  {
+   "id": "dare.4",
+   "concept": "dare",
+   "surface": "go on, say it once more",
+   "register": 0.3,
+   "warmth": -0.8
+  },
+  {
+   "id": "go_away.1",
+   "concept": "go_away",
+   "surface": "get out of my sight",
+   "register": 0.3,
+   "warmth": -0.8
+  },
+  {
+   "id": "go_away.2",
+   "concept": "go_away",
+   "surface": "get lost",
+   "register": 0.1,
+   "warmth": -0.9
+  },
+  {
+   "id": "go_away.3",
+   "concept": "go_away",
+   "surface": "leave me alone",
+   "register": 0.45,
+   "warmth": -0.5
+  },
+  {
+   "id": "go_away.4",
+   "concept": "go_away",
+   "surface": "please go",
+   "register": 0.7,
+   "warmth": -0.4
+  },
+  {
+   "id": "goodbye.1",
+   "concept": "goodbye",
+   "surface": "see you",
+   "register": 0.45,
+   "warmth": 0.2
+  },
+  {
+   "id": "goodbye.2",
+   "concept": "goodbye",
+   "surface": "safe travels",
+   "register": 0.5,
+   "warmth": 0.6
+  },
+  {
+   "id": "goodbye.3",
+   "concept": "goodbye",
+   "surface": "come again",
+   "register": 0.3,
+   "warmth": 0.7
+  },
+  {
+   "id": "goodbye.4",
+   "concept": "goodbye",
+   "surface": "take care",
+   "register": 0.4,
+   "warmth": 0.5
+  },
+  {
+   "id": "goodbye.5",
+   "concept": "goodbye",
+   "surface": "yes, go on",
+   "register": 0.2,
+   "warmth": -0.2
+  },
+  {
+   "id": "greeting.1",
+   "concept": "greeting",
+   "surface": "hey",
+   "register": 0.15,
+   "warmth": 0.4
+  },
+  {
+   "id": "greeting.2",
+   "concept": "greeting",
+   "surface": "greetings",
+   "register": 0.5,
+   "warmth": 0
+  },
+  {
+   "id": "greeting.3",
+   "concept": "greeting",
+   "surface": "peace be with you",
+   "register": 0.8,
+   "warmth": 0.3
+  },
+  {
+   "id": "greeting.4",
+   "concept": "greeting",
+   "surface": "welcome",
+   "register": 0.6,
+   "warmth": 0.3
+  },
+  {
+   "id": "cold_greeting.1",
+   "concept": "cold_greeting",
+   "surface": "greetings",
+   "register": 0.5,
+   "warmth": -0.2
+  },
+  {
+   "id": "cold_greeting.2",
+   "concept": "cold_greeting",
+   "surface": "hm",
+   "register": 0.2,
+   "warmth": -0.4
+  },
+  {
+   "id": "cold_greeting.3",
+   "concept": "cold_greeting",
+   "surface": "yes",
+   "register": 0.3,
+   "warmth": -0.3
+  },
+  {
+   "id": "cold_greeting.4",
+   "concept": "cold_greeting",
+   "surface": "oh, it's you",
+   "register": 0.2,
+   "warmth": -0.4
+  },
+  {
+   "id": "address.1",
+   "concept": "address",
+   "surface": "friend",
+   "register": 0.3,
+   "warmth": 0.6
+  },
+  {
+   "id": "address.2",
+   "concept": "address",
+   "surface": "my friend",
+   "register": 0.5,
+   "warmth": 0.8
+  },
+  {
+   "id": "address.3",
+   "concept": "address",
+   "surface": "neighbour",
+   "register": 0.75,
+   "warmth": 0.3
+  },
+  {
+   "id": "address.4",
+   "concept": "address",
+   "surface": "stranger",
+   "register": 0.4,
+   "warmth": -0.9
+  },
+  {
+   "id": "address.5",
+   "concept": "address",
+   "surface": "my lord",
+   "register": 0.85,
+   "warmth": 0.1
+  },
+  {
+   "id": "particle.1",
+   "concept": "particle",
+   "surface": ", then",
+   "register": 0.3,
+   "warmth": 0.3
+  },
+  {
+   "id": "particle.2",
+   "concept": "particle",
+   "surface": "",
+   "register": 0.6,
+   "warmth": 0
+  },
+  {
+   "id": "address.k1",
+   "concept": "address",
+   "surface": "child",
+   "register": 0.3,
+   "warmth": 0.8,
+   "kin": "parent"
+  },
+  {
+   "id": "address.k2",
+   "concept": "address",
+   "surface": "my child",
+   "register": 0.35,
+   "warmth": 0.9,
+   "kin": "parent"
+  },
+  {
+   "id": "address.k3",
+   "concept": "address",
+   "surface": "kiddo",
+   "register": 0.3,
+   "warmth": 0.7,
+   "kin": "elder_sibling"
+  },
+  {
+   "id": "address.k4",
+   "concept": "address",
+   "surface": "little one",
+   "register": 0.3,
+   "warmth": 0.8,
+   "kin": "elder_sibling"
+  },
+  {
+   "id": "address.k5",
+   "concept": "address",
+   "surface": "big brother",
+   "register": 0.45,
+   "warmth": 0.7,
+   "kin": "younger_sibling",
+   "to": "male"
+  },
+  {
+   "id": "address.k12",
+   "concept": "address",
+   "surface": "big sister",
+   "register": 0.45,
+   "warmth": 0.7,
+   "kin": "younger_sibling",
+   "to": "female"
+  },
+  {
+   "id": "address.k6",
+   "concept": "address",
+   "surface": "love",
+   "register": 0.2,
+   "warmth": 0.95,
+   "kin": "spouse"
+  },
+  {
+   "id": "address.k7",
+   "concept": "address",
+   "surface": "my heart",
+   "register": 0.4,
+   "warmth": 0.9,
+   "kin": "spouse"
+  },
+  {
+   "id": "address.k8",
+   "concept": "address",
+   "surface": "Dad",
+   "register": 0.6,
+   "warmth": 0.8,
+   "kin": "child",
+   "to": "male"
+  },
+  {
+   "id": "address.k9",
+   "concept": "address",
+   "surface": "Father",
+   "register": 0.7,
+   "warmth": 0.6,
+   "kin": "child",
+   "to": "male"
+  },
+  {
+   "id": "address.k10",
+   "concept": "address",
+   "surface": "Mother",
+   "register": 0.6,
+   "warmth": 0.8,
+   "kin": "child",
+   "to": "female"
+  },
+  {
+   "id": "address.k11",
+   "concept": "address",
+   "surface": "Mum",
+   "register": 0.3,
+   "warmth": 0.9,
+   "kin": "child",
+   "to": "female"
+  },
+  {
+   "id": "blessing.1",
+   "concept": "blessing",
+   "surface": "my blessing goes with you",
+   "register": 0.5,
+   "warmth": 0.8
+  },
+  {
+   "id": "blessing.2",
+   "concept": "blessing",
+   "surface": "my prayers are with you",
+   "register": 0.4,
+   "warmth": 0.8
+  },
+  {
+   "id": "blessing.3",
+   "concept": "blessing",
+   "surface": "go safely",
+   "register": 0.6,
+   "warmth": 0.6
+  },
+  {
+   "id": "hug.1",
+   "concept": "hug",
+   "surface": "come here, come here",
+   "register": 0.2,
+   "warmth": 0.9
+  },
+  {
+   "id": "hug.2",
+   "concept": "hug",
+   "surface": "there, I'm here",
+   "register": 0.3,
+   "warmth": 0.8
+  }
+ ],
+ "grammar": {
+  "greet>greet": {
+   "patterns": [
+	{
+	 "w": 3,
+	 "tpl": "{filler?} {greeting}, {address}."
+	},
+	{
+	 "w": 2,
+	 "tpl": "{greeting}. {glad_to_see}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{greeting}. {interjection?}"
+	}
+   ]
+  },
+  "greet>greet:cold": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{cold_greeting}."
+	}
+   ]
+  },
+  "greet>refuse": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{no_business}."
+	}
+   ]
+  },
+  "small_talk>small_talk": {
+   "patterns": [
+	{
+	 "w": 3,
+	 "tpl": "{filler?} {pleasantry}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{pleasantry}. {interjection?}"
+	}
+   ]
+  },
+  "small_talk>small_talk:cold": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{cold_pleasantry}."
+	}
+   ]
+  },
+  "small_talk>deflect": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{filler?} {later}."
+	}
+   ]
+  },
+  "small_talk>refuse": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{no_business}."
+	}
+   ]
+  },
+  "compliment>thank": {
+   "patterns": [
+	{
+	 "w": 2,
+	 "tpl": "{filler?} {thanks}, {address}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{thanks}{particle?}."
+	}
+   ]
+  },
+  "compliment>deflect": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{filler?} {modest}."
+	}
+   ]
+  },
+  "compliment>refuse": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{suspicious_question}"
+	}
+   ]
+  },
+  "ask>tell": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{filler?} {ask_away}"
+	}
+   ]
+  },
+  "ask>deflect": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{dont_know}."
+	}
+   ]
+  },
+  "ask>refuse": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{not_your_business}."
+	}
+   ]
+  },
+  "offer>thank": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{accept_offer}"
+	}
+   ]
+  },
+  "offer>accept": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{accept_offer}"
+	}
+   ]
+  },
+  "offer>refuse": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{decline}."
+	}
+   ]
+  },
+  "request>refuse": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{decline_request}."
+	}
+   ]
+  },
+  "request>deflect": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{filler?} {hesitate}."
+	}
+   ]
+  },
+  "apologize>forgive": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{pardon}. {dont_repeat}."
+	}
+   ]
+  },
+  "apologize>refuse": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{reject_apology}."
+	}
+   ]
+  },
+  "insult>insult": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{slur}!"
+	}
+   ]
+  },
+  "insult>challenge": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{dare}!"
+	}
+   ]
+  },
+  "insult>refuse": {
+   "patterns": [
+	{
+	 "w": 1,
+	 "tpl": "{go_away}."
+	}
+   ]
+  },
+  "farewell>farewell": {
+   "patterns": [
+	{
+	 "w": 2,
+	 "tpl": "{goodbye}{particle?}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{goodbye}. {interjection?}"
+	}
+   ]
+  },
+  "seek_blessing>bless": {
+   "patterns": [
+	{
+	 "w": 2,
+	 "tpl": "{blessing}, {address}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{address}, {blessing}."
+	}
+   ]
+  },
+  "embrace>accept": {
+   "patterns": [
+	{
+	 "w": 2,
+	 "tpl": "{hug}, {address}."
+	},
+	{
+	 "w": 1,
+	 "tpl": "{address}. {hug}."
+	}
+   ]
+  }
+ }
+}

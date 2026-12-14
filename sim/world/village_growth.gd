@@ -26,7 +26,7 @@ extends RefCounted
 ## Add here: new kinds of village project (add to PROJECTS and choose()), new growth numbers (DEFAULTS), tile-planning helpers.
 ## Not here: placing buildings and nodes in the scene -> autoload/VillageDiplomacyManager.gd; the ground edits themselves -> sim/world/terrain_edits.gd.
 
-## Fallback settings; rules.json "village_growth" overrides any key. Resource ids are Indonesian (makanan food, kayu wood, batu stone).
+## Fallback settings; rules.json "village_growth" overrides any key. Resource ids: food, wood, stone.
 ## Distances are tiles unless marked px.
 const DEFAULTS: Dictionary = {
 	# Days between growth steps.
@@ -36,12 +36,12 @@ const DEFAULTS: Dictionary = {
 	"people_per_era": 1,
 	# Resources gathered per person per step, by livelihood.
 	"income": {
-		"farm": {"makanan": 1, "kayu": 2, "batu": 1},
-		"herd": {"makanan": 2, "kayu": 2, "batu": 1},
-		"forage": {"makanan": 2, "kayu": 2, "batu": 1},
+		"farm": {"food": 1, "wood": 2, "stone": 1},
+		"herd": {"food": 2, "wood": 2, "stone": 1},
+		"forage": {"food": 2, "wood": 2, "stone": 1},
 	},
 	# Stock a freshly seen village starts with.
-	"start_stock": {"kayu": 20, "batu": 10, "makanan": 20},
+	"start_stock": {"wood": 20, "stone": 10, "food": 20},
 	# Fields: [min, max] distance from the village centre; fields wanted per person; fields started per step; plan size (tiles);
 	# and the weights of plan_fields() scoring (water pull, ring pull, random ragged edge).
 	"field_ring": [12, 18],
@@ -65,7 +65,7 @@ const DEFAULTS: Dictionary = {
 	"house_ring": [9, 12],
 	"people_per_house": 2,
 	"max_houses": 6,
-	"houses": {"0": "rumah_purba", "1": "gubuk_kayu", "2": "rumah_panggung", "3": "rumah_joglo"},
+	"houses": {"0": "ancient_house", "1": "wooden_hut", "2": "stilt_house", "3": "joglo_house"},
 	## From this era the village is a town: a paved plaza, streets out in four directions,
 	## more houses, and civic buildings (statues, market, academy...) it raises itself.
 	"town_era": 4,
@@ -100,14 +100,14 @@ const DEFAULTS: Dictionary = {
 	## Houses a grid village already has when the player first sees it.
 	"grid_seed_houses": 3,
 	# Granary: building id, first era, and fields needed before it is built.
-	"granary": "lumbung_desa",
+	"granary": "village_granary",
 	"granary_era": 1,
 	"granary_fields": 8,
 	# Max projects chosen by choose() per step.
 	"projects_per_step": 2,
 	# How far (px) villagers gather resources from, and the cap of stock per resource.
 	"gather_reach": 420.0,
-	"gather_cap": {"kayu": 120, "batu": 80, "makanan": 80},
+	"gather_cap": {"wood": 120, "stone": 80, "food": 80},
 }
 ## The work a village can take up, in the order it weighs them.
 const PROJECTS: Array[String] = ["fields", "pen", "ditch", "road", "house", "granary", "civic"]
@@ -183,12 +183,12 @@ static func town_layout(era: int, s: Dictionary) -> Array[Dictionary]:
 ## A building cost as a village pays it: a village keeps only wood, stone and food, so fibre
 ## and resin count as wood, clay as stone and coin as food (what it trades for them).
 static func village_cost(cost: Dictionary) -> Dictionary:
-	var as_stock: Dictionary = {"serat": "kayu", "getah": "kayu", "kulit": "kayu", "tanah_liat": "batu", "batu_api": "batu", "tulang": "batu", "koin": "makanan"}
+	var as_stock: Dictionary = {"fiber": "wood", "resin": "wood", "hide": "wood", "clay": "stone", "flint": "stone", "bone": "stone", "coin": "food"}
 	var out: Dictionary = {}
 	for k in cost:
 		var key: String = str(as_stock.get(str(k), str(k)))
-		if not key in ["kayu", "batu", "makanan"]:
-			key = "kayu"
+		if not key in ["wood", "stone", "food"]:
+			key = "wood"
 		out[key] = int(out.get(key, 0)) + int(cost[k])
 	return out
 
@@ -222,9 +222,9 @@ static func choose(st: Dictionary, s: Dictionary) -> Array[String]:
 	# Each rule below appends a project when it is needed and affordable; order = priority.
 	var want_fields: int = n * int(s["fields_per_person"])
 	if liv == "farm" and bool(st.get("farming_known", false)) and not bool(st.get("fields_full", false)) \
-			and int(st.get("fields", 0)) < want_fields and int(stock.get("makanan", 0)) >= 1:
+			and int(st.get("fields", 0)) < want_fields and int(stock.get("food", 0)) >= 1:
 		out.append("fields")
-	if liv == "herd" and not bool(st.get("pen_done", false)) and int(stock.get("kayu", 0)) >= 2 * _perimeter(s):
+	if liv == "herd" and not bool(st.get("pen_done", false)) and int(stock.get("wood", 0)) >= 2 * _perimeter(s):
 		out.append("pen")
 	if liv == "farm" and int(st.get("fields", 0)) > 0 and bool(st.get("water_near", false)) and not bool(st.get("ditch_done", false)):
 		out.append("ditch")

@@ -4,9 +4,9 @@ extends CanvasLayer
 ## Chief.gd and the HUD need no touch-specific code. Hidden on desktop unless [F9] toggles a preview.
 ##
 ## Runs as: autoload "MobileTouchControls" (project.godot), a CanvasLayer drawn above the HUD (layer 22).
-## Uses: GameManager (is_in_world, is_building_mode, is_dead, get_resource("makanan") for the stock badge),
+## Uses: GameManager (is_in_world, is_building_mode, is_dead, get_resource("food") for the stock badge),
 ## NPCDialogueUI (autoload, hides the controls while its panel is open), hud.gd overlays (group "hud").
-## Used by: nobody calls it (Chief.gd just reads the injected ui_* actions and WASD keys); Chief.gd reads the injected ui_* actions and WASD keys; it reacts to touch events and to GameManager state every frame.
+## Used by: nobody calls it (Chief.gd just reads the injected ui_* actions and WASD keys); it reacts to touch events and to GameManager state every frame.
 ## Add here: more touch buttons, a different joystick behaviour, rules for when the controls hide.
 ## Not here: the real key bindings -> project.godot InputMap; movement itself -> scenes/player/Chief.gd;
 ## desktop HUD buttons -> scenes/ui/hud.gd.
@@ -87,9 +87,9 @@ func _process(_delta: float) -> void:
 		return
 
 	# Refresh the food count on the EAT button.
-	# -> GameManager.gd: current food stock ("makanan").
+	# -> GameManager.gd: current food stock ("food").
 	if is_instance_valid(_eat_stock_lbl):
-		var food_count: int = GameManager.get_resource("makanan")
+		var food_count: int = GameManager.get_resource("food")
 		_eat_stock_lbl.text = str(food_count)
 		_btn_eat.modulate = Color(1.0, 1.0, 1.0, 1.0) if food_count > 0 else Color(0.65, 0.65, 0.65, 0.78)
 
@@ -170,7 +170,7 @@ func _build_touch_ui() -> void:
 
 	# ACTION button: presses both [E] (talk / interact) and [F] (chop / attack), plus the matching actions.
 	_btn_action = _create_circle_button(
-		"", "AKSI", Color("#b45309"), Color("#fde68a"), 92.0,
+		"", "ACTION", Color("#b45309"), Color("#fde68a"), 92.0,
 		func(pressed: bool) -> void:
 			_set_virtual_key(KEY_E, pressed)
 			_set_virtual_action("interact", pressed)
@@ -183,7 +183,7 @@ func _build_touch_ui() -> void:
 
 	# EAT button: [H] restores stamina.
 	_btn_eat = _create_circle_button(
-		"", "MAKAN", Color("#15803d"), Color("#bbf7d0"), 68.0,
+		"", "EAT", Color("#15803d"), Color("#bbf7d0"), 68.0,
 		func(pressed: bool) -> void:
 			_set_virtual_key(KEY_H, pressed)
 			_set_virtual_action("eat", pressed)

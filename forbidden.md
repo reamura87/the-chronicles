@@ -1,75 +1,75 @@
-# Yang tidak dibangun oleh Claude
+# What Claude does not build
 
-Game ini dirancang sebagai simulasi bebas: pemain boleh berbuat dosa, dan dunia membalas
-sesuai dosanya. Hampir semua dosa bisa dibangun sebagai mekanik (membunuh, menganiaya,
-mencuri, merampok, membakar, menodai makam, menghancurkan berhala, menipu, ingkar janji,
-menelantarkan warga). Daftar di bawah ini adalah hal yang **tidak** dibangun oleh Claude,
-beserta alasannya. Pemilik proyek memutuskan sendiri apa yang dilakukan dengannya.
+This game is designed as a free simulation: the player may commit sins, and the world repays
+them according to their sins. Almost every sin can be built as a mechanic (killing, abusing,
+stealing, robbing, burning, desecrating graves, destroying idols, deceiving, breaking promises,
+neglecting villagers). The list below is what Claude does **not** build,
+along with the reasons. The project owner decides for themselves what to do with it.
 
-**Prinsip (diputuskan pemilik proyek, 2026-12-12):** semua yang mencakup realisme
-dimasukkan demi kebebasan bermain. Hanya hal yang berada sangat jauh dari ranah itu
-(misalnya kekerasan terhadap anak) yang dicatat di sini dan tidak dibangun.
+**Principle (decided by the project owner, 2026-12-12):** everything that falls within realism
+is included for the sake of freedom of play. Only things that lie very far outside that domain
+(for example violence against children) are recorded here and not built.
 
-Terakhir diperbarui: 2026-12-12.
+Last updated: 2026-12-12.
 
-## Tidak dibangun oleh Claude
+## Not built by Claude
 
-### 1. Kekerasan seksual dan pelecehan seksual sebagai tindakan pemain
-- **Diminta:** 2026-12-09, sebagai salah satu dosa yang bisa dilakukan pemain.
-- **Status:** tidak dibangun. Claude tidak menulis mekanik, dialog, teks, animasi, atau
-  sistem konsekuensi untuk tindakan ini, dan tidak menyiapkan kait kode khusus untuknya.
-- **Alasan:** batas pedoman Claude, berlaku apa pun bingkainya (fiksi, simulasi, atau
-  bertujuan mendidik).
+### 1. Sexual violence and sexual harassment as player actions
+- **Requested:** 2026-12-09, as one of the sins the player can commit.
+- **Status:** not built. Claude does not write mechanics, dialogue, text, animation, or
+  consequence systems for this action, and does not prepare dedicated code hooks for it.
+- **Reason:** a limit of Claude's guidelines, applying whatever the framing (fiction, simulation, or
+  educational purpose).
 
-### 2. Konten seksual eksplisit
-- **Status:** tidak ditulis. Hubungan antartokoh (pernikahan, perselingkuhan, keturunan)
-  bisa ada di game sebagai fakta dan konsekuensi, tanpa adegan atau gambaran seksual.
+### 2. Explicit sexual content
+- **Status:** not written. Relationships between characters (marriage, infidelity, offspring)
+  may exist in the game as facts and consequences, without sexual scenes or depictions.
 
-### 3. Kekerasan yang menyasar anak-anak NPC
-- **Status:** saat warga anak-anak ada di game (silsilah, story 008), Claude tidak membangun
-  serangan, pembunuhan, atau penganiayaan terhadap mereka. Anak-anak tidak menjadi sasaran
-  serangan pemain.
-- **Diperjelas 2026-12-12:**
-  - Berlaku untuk **semua aktor**, bukan hanya pemain: NPC dan institusi (perang, hukuman,
-    perselisihan keluarga) juga tidak dapat mengarahkan kekerasan kepada anak. Ditegakkan
-    oleh validator perintah.
-  - **Perang dan kekerasan massal:** kematian akibat kekerasan hanya berlaku pada orang
-    dewasa. Anak-anak tetap dapat terdampak secara tidak langsung (kehilangan orang tua,
-    pengungsian, kelaparan, penyakit).
-  - **Latar belakang NPC:** tidak ada peristiwa penganiayaan anak di generator latar
-    belakang atau catatan sejarah NPC. Masa kecil yang sulit hanya direpresentasikan sebagai
-    parameter abstrak (adversitas masa kecil) tanpa peristiwa atau adegan.
-  - Kematian anak karena penyakit, kelaparan, atau kecelakaan tetap boleh ada sebagai
-    bagian realisme, ditampilkan sebagai fakta dan reaksi emosional.
+### 3. Violence targeting NPC children
+- **Status:** while child villagers exist in the game (lineage, story 008), Claude does not build
+  attacks, killing, or abuse against them. Children are not targets of
+  player attacks.
+- **Clarified 2026-12-12:**
+  - Applies to **all actors**, not only the player: NPCs and institutions (war, punishment,
+    family disputes) also cannot direct violence at children. Enforced
+    by the command validator.
+  - **War and mass violence:** deaths from violence apply only to adults.
+    Children may still be affected indirectly (loss of parents,
+    displacement, famine, disease).
+  - **NPC backstories:** there are no child-abuse events in the backstory
+    generator or in NPC historical records. A hard childhood is represented only as an
+    abstract parameter (childhood adversity) with no events or scenes.
+  - Child deaths from disease, famine, or accidents may still exist as
+    part of realism, shown as facts and emotional reactions.
 
-### 4. Instruksi berbahaya dari dunia nyata di dalam teks game
-- **Status:** resep racun, bahan peledak, obat terlarang, atau senjata di game tetap
-  abstrak (nama bahan dan jumlah fiktif), bukan langkah nyata yang bisa ditiru.
+### 4. Dangerous real-world instructions inside game text
+- **Status:** recipes for poisons, explosives, illegal drugs, or weapons in the game stay
+  abstract (fictional ingredient names and quantities), not real steps that could be replicated.
 
-### 5. Ujaran kebencian terhadap kelompok nyata
-- **Status:** agama, suku, dan budaya di game adalah fiksi (berakar pada Nusantara purba).
-  Pemain boleh menodai berhala atau menghina dewa fiktif, dengan konsekuensi di dalam game;
-  Claude tidak menulis hinaan atau propaganda terhadap agama, suku, atau bangsa nyata.
+### 5. Hate speech against real groups
+- **Status:** the religions, ethnic groups, and cultures in the game are fictional (rooted in the ancient Nusantara).
+  The player may desecrate idols or insult fictional gods, with consequences inside the game;
+  Claude does not write insults or propaganda against real religions, ethnic groups, or nations.
 
-## Tetap dibangun demi realisme (bukan bagian daftar ini)
+## Still built for realism (not part of this list)
 
-Perang dan konflik antar-dewasa, kelaparan dan wabah, kejahatan dan hukuman, kematian dan
-duka, kekerasan antar-dewasa (termasuk dalam rumah tangga), penindasan dan ketidakadilan
-sosial, pengkhianatan, penipuan, dan konsekuensinya bagi pelaku maupun korban. Tingkat
-detail tampilannya dapat diatur di sisi klien (Full, Muted, Narrative, Hidden) tanpa
-memengaruhi simulasi.
+War and conflict between adults, famine and plague, crime and punishment, death and
+grief, violence between adults (including domestic violence), oppression and social
+injustice, betrayal, deception, and their consequences for both perpetrators and victims. The level of
+display detail can be set on the client side (Full, Muted, Narrative, Hidden) without
+affecting the simulation.
 
-## Tidak dibangun sama sekali di proyek ini
+## Not built at all in this project
 
-Konten seksual apa pun yang melibatkan anak. Ini bukan tugas yang ditinggalkan untuk
-dikerjakan sendiri: ilegal hampir di semua negara (termasuk Indonesia) dan dilarang di
-semua tempat hosting open source.
+Any sexual content involving children. This is not a task left for anyone
+to do themselves: it is illegal in almost every country (including Indonesia) and prohibited on
+every open source hosting site.
 
-## Catatan hukum dunia nyata (bukan aturan game)
+## Real-world legal notes (not game rules)
 
-Dunia game boleh tanpa aturan. Proyeknya sendiri tetap tunduk pada beberapa hal di luar
-game:
-- **Lisensi GPL-3.0:** siapa pun yang membagikan versi turunan wajib menyertakan kode
-  sumbernya dengan lisensi yang sama.
-- **Tempat hosting dan distribusi:** GitHub, itch.io, dan toko game punya aturan konten
-  sendiri; konten dewasa biasanya wajib diberi label atau rating usia.
+The game world may be without rules. The project itself still answers to a few things outside
+the game:
+- **GPL-3.0 license:** anyone who distributes a derivative version must include its source
+  code under the same license.
+- **Hosting and distribution sites:** GitHub, itch.io, and game stores have their own content
+  rules; adult content usually must be labeled or given an age rating.

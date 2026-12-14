@@ -796,7 +796,7 @@ func _pole(x: float, y: float, h: float) -> void:
 	_ground_shadow(x, y, 3, 10)
 
 
-## A house on posts with a long roof (rumah panggung), seen three-quarters on: a lit gable
+## A house on posts with a long roof (a stilt house), seen three-quarters on: a lit gable
 ## end on the left, the long front in half light, a deep eave shadow on the wall. The town
 ## era sweeps the ridge up at both ends; the city era roofs it with clay tiles on a brick
 ## footing.
@@ -1075,7 +1075,7 @@ func _fire(x: float, y: float) -> void:
 func _work(x: float, y: float, w: float) -> void:
 	var wood: Array = p["wood"]
 	match str(d.get("job", "")):
-		"penebang":
+		"woodcutter":
 			_ground_shadow(x - 4, y, 30, 10)
 			for row in 3:
 				for k in 4 - row:
@@ -1088,10 +1088,10 @@ func _work(x: float, y: float, w: float) -> void:
 								var ring: float = 0.75 - (0.25 if int(dd * 1.8) % 2 == 0 else 0.0)
 								_put(xx, yy, _ramp(p["thatch"], ring, xx, yy) if dd < 2.2 else _ramp(p["bark"], 0.5 - (yy - cy) * 0.1, xx, yy))
 			_clump(x + 34, y - 2, 3.5, p["bark"], 0.1, 0.2, 0.15, 0.0, 1.3, y)
-		"penambang":
+		"miner":
 			for k in 9:
 				_clump(x + rng.randf_range(0, 26), y - rng.randf_range(0, 8), rng.randf_range(2.0, 4.0), p["rock"], 0.25, 0.3)
-		"petani":
+		"farmer":
 			# Tilled beds of dark soil, rows of young plants as small lit leaf tufts.
 			for row in 5:
 				var yy0: int = int(y - 12 + row * 5)

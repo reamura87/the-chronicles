@@ -1,6 +1,6 @@
 class_name StudentLife
 extends Node
-## The student's life in the "Pelajar di Kota Modern" scenario (GameManager.is_student()):
+## The student's life in the student-in-a-modern-city scenario (GameManager.is_student()):
 ## the home city grown at the start and the player put at their family's door, the classmates
 ## who go to the city's school, the school day (present or skipped, with pocket money or the
 ## parents' frown), love letters from a classmate who likes the player, and a line on screen
@@ -12,10 +12,10 @@ extends Node
 ##       "school" and "romcom", WorldPopulation (looks), VillagerNPC.
 ## Used by: WorldEnvironment.gd (adds it), NPCDialogueUI.gd (classmate_key, romcom lines).
 ## Add here: a new part of the school day. Not here: the romance rules -> sim/social/romance.gd;
-##           the menu -> NPCDialogueUI.gd "romansa".
+##           the menu -> NPCDialogueUI.gd "romance".
 
-## Id prefix of the classmates (their npc_id is "kelas_<n>").
-const CLASSMATE_PREFIX: String = "kelas_"
+## Id prefix of the classmates (their npc_id is "class_<n>").
+const CLASSMATE_PREFIX: String = "class_"
 ## Days of the school week; the last one is Sunday, a day off.
 const WEEK: int = 7
 
@@ -73,7 +73,7 @@ func _setup(v: Dictionary) -> void:
 	var g: Dictionary = wm.village_store(v["center_pos"])
 	if not g.has("stock"):
 		return
-	for k in ["kayu", "batu", "besi", "koin", "makanan"]:
+	for k in ["wood", "stone", "iron", "coin", "food"]:
 		g["stock"][k] = int(g["stock"].get(k, 0)) + 20000
 	for i in int(st.get("grow_steps", 14)):
 		VillageDiplomacyManager.grow_step(v, g, s, wm)
@@ -89,7 +89,7 @@ func _setup(v: Dictionary) -> void:
 	if p != null:
 		p.global_position = home
 	TimeManager.hour = 6.5
-	GameManager.job_notice.emit("Pagi pertama di kota. Sekolah mulai pukul 07.00 — jangan telat!")
+	GameManager.job_notice.emit("First morning in the city. School starts at 07:00 — don't be late!")
 
 
 ## The fronts of the houses of the city round [param v] (where classmates live).
@@ -100,18 +100,19 @@ func _houses(v: Dictionary) -> Array:
 		return out
 	for b in (wm.village_store(v["center_pos"]) as Dictionary).get("built", []):
 		var id: String = str(b["id"])
-		if CityArt.ERA_HOUSES.has(id) or id.begins_with("rumah") or id == "apartemen":
+		if CityArt.ERA_HOUSES.has(id) or id.ends_with("_house") or id == "apartment":
 			out.append((b["pos"] as Vector2) + Vector2(0, 26))
 	return out
 
 
-## The front of the family's house: the house nearest the plaza (a lot of a house id).
+## The front of the family's house: the house nearest the plaza (a lot of a house id; every
+## house id ends in "_house", and "warehouse" has no underscore so it does not match).
 func _home_house(g: Dictionary, center: Vector2) -> Vector2:
 	var best: Vector2 = center + Vector2(0, 60)
 	var best_d: float = INF
 	for b in g.get("built", []):
 		var id: String = str(b["id"])
-		if not (CityArt.ERA_HOUSES.has(id) or id.begins_with("rumah")):
+		if not (CityArt.ERA_HOUSES.has(id) or id.ends_with("_house")):
 			continue
 		var pos: Vector2 = b["pos"]
 		if pos.distance_to(center) < best_d:
@@ -132,8 +133,8 @@ func _ensure_classmates(v: Dictionary) -> void:
 		var id: String = str(npc.get("npc_id"))
 		if id.begins_with(CLASSMATE_PREFIX):
 			have[id] = true
-			if not npc.has_meta("pelajar"):
-				npc.set_meta("pelajar", true)
+			if not npc.has_meta("student"):
+				npc.set_meta("student", true)
 				npc.set_meta("home_village", str(v["village_id"]))
 	var school: Node2D = school_building(get_tree(), v["center_pos"])
 	# the sidewalk in front of the school
@@ -147,7 +148,7 @@ func _ensure_classmates(v: Dictionary) -> void:
 		var npc := CharacterBody2D.new()
 		npc.set_script(load("res://scenes/world/VillagerNPC.gd"))
 		# no "village_id" meta: a classmate is the player's own townsfolk, not a foreign visitor
-		npc.set_meta("pelajar", true)
+		npc.set_meta("student", true)
 		npc.set_meta("home_village", str(v["village_id"]))
 		var homes: Array = _houses(v)
 		if not homes.is_empty():
@@ -163,27 +164,27 @@ func _ensure_classmates(v: Dictionary) -> void:
 ## school's "age_min" and "age_max") and look, drawn from the world seed.
 static func classmate_profile(i: int, v: Dictionary, sc: Dictionary) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%d|kelas|%d" % [GameManager.world_seed, i])
+	rng.seed = hash("%d|class|%d" % [GameManager.world_seed, i])
 	var female: bool = i % 2 == 0
-	var gender: String = "perempuan" if female else "laki"
+	var gender: String = "female" if female else "male"
 	var age: int = rng.randi_range(int(sc.get("age_min", 15)), int(sc.get("age_max", 17)))
 	var race: Dictionary = Rulesets.race_of(v.get("chief_appearance", {}) as Dictionary)
 	var culture: Dictionary = Rulesets.culture(str(v.get("culture", "")))
 	var names: Array[String] = VillageDiplomacyManager._culture_names(culture, race, female)
-	var nm: String = names[rng.randi() % names.size()] if not names.is_empty() else "Teman %d" % (i + 1)
+	var nm: String = names[rng.randi() % names.size()] if not names.is_empty() else "Friend %d" % (i + 1)
 	var look: Dictionary = {
 		"gender": gender,
-		"kulit": rng.randi() % (race["skin"] as Array).size(),
-		"rambut": rng.randi() % (race["hair"] as Array).size(),
-		"gaya": int(race["hair_styles"][rng.randi() % (race["hair_styles"] as Array).size()]["style"]),
-		"baju": rng.randi() % (race["outfits"] as Array).size(),
+		"skin_index": rng.randi() % (race["skin"] as Array).size(),
+		"hair_index": rng.randi() % (race["hair"] as Array).size(),
+		"hair_style": int(race["hair_styles"][rng.randi() % (race["hair_styles"] as Array).size()]["style"]),
+		"outfit_index": rng.randi() % (race["outfits"] as Array).size(),
 	}
 	Rulesets.tag_race(look, race)
 	return {
 		"npc_id": CLASSMATE_PREFIX + str(i),
 		"npc_name": nm,
 		"gender": gender,
-		"trait_name": "Teman Sekelas • %s" % str(sc.get("class_name", "Kelas")),
+		"trait_name": "Classmate • %s" % str(sc.get("class_name", "Class")),
 		"relationship": 25,
 		"is_recruited": false,
 		# no "village_id": a classmate is the player's own townsfolk (a personal relationship),
@@ -198,13 +199,13 @@ static func classmate_profile(i: int, v: Dictionary, sc: Dictionary) -> Dictiona
 	}
 
 
-## The school of the city round [param near]: the nearest "sekolah" building; null when the
+## The school of the city round [param near]: the nearest "school" building; null when the
 ## city has none.
 static func school_building(tree: SceneTree, near: Vector2) -> Node2D:
 	var best: Node2D = null
 	var best_d: float = 2400.0
 	for b in tree.get_nodes_in_group("buildings"):
-		if str(b.get("building_id")) == "sekolah" and (b as Node2D).global_position.distance_to(near) < best_d:
+		if str(b.get("building_id")) == "school" and (b as Node2D).global_position.distance_to(near) < best_d:
 			best_d = (b as Node2D).global_position.distance_to(near)
 			best = b
 	return best
@@ -233,9 +234,9 @@ func _day(v: Dictionary) -> void:
 		st["today"] = true
 		st["attended"] = int(st.get("attended", 0)) + 1
 		var pay: int = int(sc.get("allowance", 15))
-		GameManager.resources["koin"] = int(GameManager.resources.get("koin", 0)) + pay
+		GameManager.resources["coin"] = int(GameManager.resources.get("coin", 0)) + pay
 		GameManager.resources_changed.emit()
-		GameManager.job_notice.emit("Hadir di kelas. Uang saku hari ini: %d koin." % pay)
+		GameManager.job_notice.emit("Present in class. Today's pocket money: %d coins." % pay)
 
 
 ## The turn of the day: a skipped school day is counted and the parents hear of it; then
@@ -254,7 +255,7 @@ func _end_of_day() -> void:
 		for npc in get_tree().get_nodes_in_group("npc"):
 			if str((npc.get("info") as Dictionary).get("character_id", "")) in fam and GameManager.population.kin_role(str((npc.get("info") as Dictionary).get("character_id", ""))) == "parent":
 				npc.call("change_relationship", loss)
-		GameManager.job_notice.emit("Kamu bolos sekolah hari ini. Orang tuamu kecewa.")
+		GameManager.job_notice.emit("You skipped school today. Your parents are disappointed.")
 	st["today"] = false
 	st["school_days"] = int(st.get("school_days", 0)) + 1
 	_letters()
@@ -267,14 +268,14 @@ func _letters() -> void:
 	var sent: Array = GameManager.student.get("letters", [])
 	for key in GameManager.romance:
 		var r: Dictionary = GameManager.romance[key]
-		if int(r.get("rasa", 0)) < int(s["letter_from"]) or bool(r.get("pacar", false)) or key in sent:
+		if int(r.get("feeling", 0)) < int(s["letter_from"]) or bool(r.get("partner", false)) or key in sent:
 			continue
 		sent.append(key)
 		GameManager.student["letters"] = sent
 		r["letter"] = true
-		var lines: Array = (s["lines"] as Dictionary).get("surat", [])
-		var text: String = str((lines[0] as Array)[0]) if not lines.is_empty() else "Ada surat di lacimu."
-		GameManager.job_notice.emit(text.replace("{nama}", str(r.get("nama", "seseorang"))))
+		var lines: Array = (s["lines"] as Dictionary).get("letter", [])
+		var text: String = str((lines[0] as Array)[0]) if not lines.is_empty() else "There's a letter in your desk."
+		GameManager.job_notice.emit(text.replace("{name}", str(r.get("name", "someone"))))
 		return
 
 
@@ -291,13 +292,13 @@ func _show_line() -> void:
 	var h: float = TimeManager.hour
 	var now: String
 	if _is_sunday():
-		now = "Hari Minggu — libur"
+		now = "Sunday — day off"
 	elif bool(st.get("today", false)):
-		now = "Sudah hadir di kelas ✓" if h < float(hr["school_out"]) else "Pulang sekolah — waktu bebas"
+		now = "Attended class ✓" if h < float(hr["school_out"]) else "School's out — free time"
 	elif h < float(hr["school_in"]):
-		now = "Berangkat sekolah sebelum %02d.00" % int(hr["school_in"])
+		now = "Leave for school before %02d:00" % int(hr["school_in"])
 	elif h < float(hr["school_out"]):
-		now = "Jam pelajaran! Pergi ke sekolah" if _school != null else "Jam pelajaran"
+		now = "Class time! Go to school" if _school != null else "Class time"
 	else:
-		now = "Pulang sekolah — waktu bebas"
-	_label.text = "%s · %s   |   %s" % [str(st.get("title", "Pelajar")), str(sc.get("class_name", "")), now]
+		now = "School's out — free time"
+	_label.text = "%s · %s   |   %s" % [str(st.get("title", "Student")), str(sc.get("class_name", "")), now]

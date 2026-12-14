@@ -9,8 +9,8 @@ extends Node
 ## Add here: how a villager picks, reaches and harvests a work target; work speed rules.
 ## Not here: the villager's own movement, mood and needs (VillagerNPC.gd); what a village stocks (VillageDiplomacyManager.gd).
 
-## Which resource group the worker looks for: "penebang" (wood, group res_kayu), "penambang" (stone, res_batu), "pengumpul" (food, res_makanan), "otomatis" (wood or stone at random).
-@export_enum("otomatis", "penebang", "penambang", "pengumpul") var job_role: String = "penebang"
+## Which resource group the worker looks for: "woodcutter" (wood, group res_wood), "miner" (stone, res_stone), "gatherer" (food, res_food), "auto" (wood or stone at random).
+@export_enum("auto", "woodcutter", "miner", "gatherer") var job_role: String = "woodcutter"
 ## Walking speed in px/s (only used by the player-village branch; world villages walk via the parent's _work_vel).
 @export var move_speed: float = 48.0
 ## How far (px) from the villager a resource is searched for (player-village branch).
@@ -62,8 +62,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var sys := _get_tech_system()
-	# Player-village workers need the tech "pembagian_kerja" (division of labour) -> SurvivalTechSystem.
-	if sys != null and not sys.is_tech_unlocked("pembagian_kerja"):
+	# Player-village workers need the tech "division_of_labor" (division of labour) -> SurvivalTechSystem.
+	if sys != null and not sys.is_tech_unlocked("division_of_labor"):
 		return
 
 	if not is_instance_valid(_target) or _target.get("is_depleted") == true:
@@ -90,9 +90,9 @@ func _physics_process(delta: float) -> void:
 		if _work_timer <= 0.0:
 			var speed_mult: float = 1.0
 			if sys != null:
-				if sys.is_tech_unlocked("asah_batu"):
+				if sys.is_tech_unlocked("stone_sharpening"):
 					speed_mult *= 1.3
-				if sys.is_tech_unlocked("ahli_tebang"):
+				if sys.is_tech_unlocked("expert_felling"):
 					speed_mult *= 2.0
 			_work_timer = base_work_interval / speed_mult
 			_perform_work()
@@ -115,13 +115,13 @@ func _perform_work() -> void:
 
 ## Finds the nearest non-depleted resource of the group for [member job_role] within [member search_radius]. Returns null when none.
 func _find_nearest_resource() -> Node2D:
-	var group_name := "res_kayu"
-	if job_role == "penambang":
-		group_name = "res_batu"
-	elif job_role == "pengumpul":
-		group_name = "res_makanan"
-	elif job_role == "otomatis":
-		group_name = "res_kayu" if randf() < 0.7 else "res_batu"
+	var group_name := "res_wood"
+	if job_role == "miner":
+		group_name = "res_stone"
+	elif job_role == "gatherer":
+		group_name = "res_food"
+	elif job_role == "auto":
+		group_name = "res_wood" if randf() < 0.7 else "res_stone"
 
 	# Scan the group and keep the closest node.
 	var candidates := get_tree().get_nodes_in_group(group_name)
@@ -168,10 +168,10 @@ func _work_for_village(delta: float) -> void:
 	_work_timer = base_work_interval
 	if body.has_method("_face_towards"):
 		body.call("_face_towards", _target.global_position)
-	body.set("sedang_aksi", true)
+	body.set("is_acting", true)
 	get_tree().create_timer(0.35).timeout.connect(func() -> void:
 		if is_instance_valid(body):
-			body.set("sedang_aksi", false))
+			body.set("is_acting", false))
 	# The harvest callback credits the village stock -> VillageDiplomacyManager.village_gain.
 	if _target.has_method("harvest_for"):
 		var vid: String = village_id
@@ -179,7 +179,7 @@ func _work_for_village(delta: float) -> void:
 			VillageDiplomacyManager.village_gain(vid, res, n))
 
 
-## Nearest non-depleted resource node of group "res_" + [param want] (e.g. "res_kayu") that lies within the village's gather reach of its center. Null when none.
+## Nearest non-depleted resource node of group "res_" + [param want] (e.g. "res_wood") that lies within the village's gather reach of its center. Null when none.
 func _nearest_for_village(want: String) -> Node2D:
 	# Village center and how far from it workers may roam come from VillageDiplomacyManager.gd.
 	var home: Vector2 = VillageDiplomacyManager.village_center(village_id)

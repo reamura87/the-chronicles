@@ -212,7 +212,7 @@ func _add_home(home: Dictionary, player: Dictionary) -> void:
 	var v: Dictionary = _add_village({"region": Vector2i(-1, -1), "tile": home["tile"], "pos": home["pos"],
 		"biome": home["biome"]})
 	var look: Dictionary = (player.get("look", {}) as Dictionary).duplicate(true)
-	var pc: Dictionary = _new_character(str(player.get("name", "")), str(look.get("gender", "laki")),
+	var pc: Dictionary = _new_character(str(player.get("name", "")), str(look.get("gender", "male")),
 		-int(player.get("age", 20)), v, look)
 	pc["race"] = str(Rulesets.race_of(look)["id"])
 	pc["role"] = "player"
@@ -233,9 +233,9 @@ func _add_player_family(pc: Dictionary, v: Dictionary) -> void:
 		race = Rulesets.race(str(v["race"]))
 	var born: int = int(pc["born"])
 	var used: Array[String] = [str(pc["name"])]
-	var father: Dictionary = _new_character(_fresh_name(culture, race, false, used, rng), "laki",
+	var father: Dictionary = _new_character(_fresh_name(culture, race, false, used, rng), "male",
 		born - rng.randi_range(FATHER_AGE_AT_BIRTH.x, FATHER_AGE_AT_BIRTH.y), v, {})
-	var mother: Dictionary = _new_character(_fresh_name(culture, race, true, used, rng), "perempuan",
+	var mother: Dictionary = _new_character(_fresh_name(culture, race, true, used, rng), "female",
 		born - rng.randi_range(MOTHER_AGE_AT_BIRTH.x, MOTHER_AGE_AT_BIRTH.y), v, {})
 	for p in [father, mother]:
 		p["race"] = str(pc["race"])
@@ -255,10 +255,10 @@ func _add_player_family(pc: Dictionary, v: Dictionary) -> void:
 			mother_born + MOTHER_AGE_AT_BIRTH.x, mini(mother_born + MOTHER_AGE_AT_BIRTH.y + 10, 0))
 		if sb == born:
 			sb = mini(born + 1, 0) if born < 0 else born - 1
-		var g: String = "laki" if rng.randf() < 0.5 else "perempuan"
+		var g: String = "male" if rng.randf() < 0.5 else "female"
 		var age: int = -sb
 		var look: Dictionary = _inherit_look(_random_look(race, g, age, rng), father["look"], mother["look"], race, age, rng)
-		var sib: Dictionary = _new_character(_fresh_name(culture, race, g == "perempuan", used, rng), g, sb, v, look)
+		var sib: Dictionary = _new_character(_fresh_name(culture, race, g == "female", used, rng), g, sb, v, look)
 		sib["race"] = str(pc["race"])
 		sib["dynasty"] = dyn
 		_add_child(father, mother, sib)
@@ -271,16 +271,16 @@ func _add_player_family(pc: Dictionary, v: Dictionary) -> void:
 static func _parents_fit(child_look: Dictionary, father: Dictionary, mother: Dictionary, race: Dictionary, rng: RandomNumberGenerator) -> void:
 	var first: Dictionary = father if rng.randf() < 0.5 else mother
 	var other: Dictionary = mother if first == father else father
-	var skin: int = int(child_look.get("kulit", 0))
-	first["look"]["kulit"] = skin
+	var skin: int = int(child_look.get("skin_index", 0))
+	first["look"]["skin_index"] = skin
 	var shades: Array[int] = _skins_by_shade(race)
 	var at: int = shades.find(skin)
 	if at >= 0:
-		other["look"]["kulit"] = shades[clampi(at + rng.randi_range(-1, 1), 0, shades.size() - 1)]
-	var hair: int = int(child_look.get("rambut", 0))
+		other["look"]["skin_index"] = shades[clampi(at + rng.randi_range(-1, 1), 0, shades.size() - 1)]
+	var hair: int = int(child_look.get("hair_index", 0))
 	var keeper: Dictionary = father if rng.randf() < 0.5 else mother
 	if hair in _hairs_for_age(race, -int(keeper["born"])):
-		keeper["look"]["rambut"] = hair
+		keeper["look"]["hair_index"] = hair
 
 
 ## The eldest living son of [param father] (the player counts), or the player.
@@ -288,7 +288,7 @@ func _eldest_living_son(father: Dictionary, pc: Dictionary) -> String:
 	var best: Dictionary = {}
 	for id in father["children"]:
 		var c: Dictionary = character(str(id))
-		if c["died"] == null and str(c["gender"]) == "laki" and (best.is_empty() or int(c["born"]) < int(best["born"])):
+		if c["died"] == null and str(c["gender"]) == "male" and (best.is_empty() or int(c["born"]) < int(best["born"])):
 			best = c
 	return str(best["id"]) if not best.is_empty() else str(pc["id"])
 
@@ -331,22 +331,22 @@ func player_family() -> Array[Dictionary]:
 	return out
 
 
-## What character [param id] is to the player: "Ayah", "Ibu", "Kakak laki-laki",
-## "Adik perempuan" and so on; "" for anyone else.
+## What character [param id] is to the player: "Father", "Mother", "Older brother",
+## "Younger sister" and so on; "" for anyone else.
 func kin_to_player(id: String) -> String:
 	var c: Dictionary = character(id)
-	var female: bool = str(c.get("gender", "")) == "perempuan"
+	var female: bool = str(c.get("gender", "")) == "female"
 	match kin_role(id):
 		"parent":
-			return "Ibu" if female else "Ayah"
+			return "Mother" if female else "Father"
 		"elder_sibling":
-			return "Kakak %s" % ("perempuan" if female else "laki-laki")
+			return "Older sister" if female else "Older brother"
 		"younger_sibling":
-			return "Adik %s" % ("perempuan" if female else "laki-laki")
+			return "Younger sister" if female else "Younger brother"
 		"spouse":
-			return "Istri" if female else "Suami"
+			return "Wife" if female else "Husband"
 		"child":
-			return "Anak %s" % ("perempuan" if female else "laki-laki")
+			return "Daughter" if female else "Son"
 	return ""
 
 
@@ -379,24 +379,24 @@ func _add_village(site: Dictionary) -> Dictionary:
 	var culture: Dictionary = Rulesets.culture(str(v["culture_def"]))
 	var race: Dictionary = Rulesets.race(str(v["race"]))
 
-	var chief_gender: String = "laki" if rng.randf() < 0.5 else "perempuan"
+	var chief_gender: String = "male" if rng.randf() < 0.5 else "female"
 	var chief_age: int = rng.randi_range(CHIEF_AGE_MIN, CHIEF_AGE_MAX)
 	var chief_born: int = -chief_age
 	var chief_look: Dictionary = _random_look(race, chief_gender, chief_age, rng)
 
 	# The chief's parents: the father founds the house; either may have died.
-	var father: Dictionary = _new_character(_pick_name(culture, race, false, rng), "laki",
+	var father: Dictionary = _new_character(_pick_name(culture, race, false, rng), "male",
 		chief_born - rng.randi_range(FATHER_AGE_AT_BIRTH.x, FATHER_AGE_AT_BIRTH.y), v, {})
-	var mother: Dictionary = _new_character(_pick_name(culture, race, true, rng), "perempuan",
+	var mother: Dictionary = _new_character(_pick_name(culture, race, true, rng), "female",
 		chief_born - rng.randi_range(MOTHER_AGE_AT_BIRTH.x, MOTHER_AGE_AT_BIRTH.y), v, {})
-	father["look"] = _random_look(race, "laki", -int(father["born"]), rng)
-	mother["look"] = _random_look(race, "perempuan", -int(mother["born"]), rng)
+	father["look"] = _random_look(race, "male", -int(father["born"]), rng)
+	mother["look"] = _random_look(race, "female", -int(mother["born"]), rng)
 	_maybe_died(father, chief_born, rng)
 	_maybe_died(mother, chief_born, rng)
 	_marry(father, mother)
 	# The chief looks like a child of these parents.
 	chief_look = _inherit_look(chief_look, father["look"], mother["look"], race, chief_age, rng)
-	var chief: Dictionary = _new_character(_pick_name(culture, race, chief_gender == "perempuan", rng),
+	var chief: Dictionary = _new_character(_pick_name(culture, race, chief_gender == "female", rng),
 		chief_gender, chief_born, v, chief_look)
 	chief["role"] = "chief"
 	_add_child(father, mother, chief)
@@ -407,9 +407,9 @@ func _add_village(site: Dictionary) -> Dictionary:
 	v["chief"] = chief["id"]
 
 	if chief_age >= PARENT_AGE_MIN + 2 and rng.randf() < SPOUSE_CHANCE:
-		var sp_gender: String = "perempuan" if chief_gender == "laki" else "laki"
+		var sp_gender: String = "female" if chief_gender == "male" else "male"
 		var sp_age: int = clampi(chief_age + rng.randi_range(-8, 8), PARENT_AGE_MIN + 2, CHIEF_AGE_MAX + 8)
-		var spouse: Dictionary = _new_character(_pick_name(culture, race, sp_gender == "perempuan", rng),
+		var spouse: Dictionary = _new_character(_pick_name(culture, race, sp_gender == "female", rng),
 			sp_gender, -sp_age, v, _random_look(race, sp_gender, sp_age, rng))
 		_marry(chief, spouse)
 		# Children are born once the younger parent is grown.
@@ -420,10 +420,10 @@ func _add_village(site: Dictionary) -> Dictionary:
 			births.append(rng.randi_range(first_year, 0))
 		births.sort()
 		for b in births:
-			var g: String = "laki" if rng.randf() < 0.5 else "perempuan"
-			var mom: Dictionary = spouse if sp_gender == "perempuan" else chief
-			var dad: Dictionary = chief if sp_gender == "perempuan" else spouse
-			var kid: Dictionary = _new_character(_pick_name(culture, race, g == "perempuan", rng), g, b, v,
+			var g: String = "male" if rng.randf() < 0.5 else "female"
+			var mom: Dictionary = spouse if sp_gender == "female" else chief
+			var dad: Dictionary = chief if sp_gender == "female" else spouse
+			var kid: Dictionary = _new_character(_pick_name(culture, race, g == "female", rng), g, b, v,
 				_inherit_look(_random_look(race, g, -b, rng), dad["look"], mom["look"], race, -b, rng))
 			kid["dynasty"] = dyn
 			_add_child(dad, mom, kid)
@@ -455,11 +455,11 @@ func _new_village(site: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	return v
 
 
-## A village name from [param culture]'s parts: "Tanjung Biru"; a lowercase suffix joins
+## A village name from [param culture]'s parts: "Blue Cape"; a lowercase suffix joins
 ## the prefix as one word ("Lirandor"). Two draws from [param rng].
 static func village_name(culture: Dictionary, rng: RandomNumberGenerator) -> String:
-	var prefixes: Array[String] = ["Desa"]
-	var suffixes: Array[String] = ["Baru"]
+	var prefixes: Array[String] = ["New"]
+	var suffixes: Array[String] = ["Village"]
 	if not culture.is_empty():
 		prefixes = Rulesets.strings(culture["village_names"]["prefixes"])
 		suffixes = Rulesets.strings(culture["village_names"]["suffixes"])
@@ -490,7 +490,7 @@ func _new_character(nm: String, gender: String, born: int, v: Dictionary, look: 
 func _new_dynasty(founder: Dictionary, v: Dictionary) -> String:
 	_next_dynasty += 1
 	var id: String = "dyn_%04d" % _next_dynasty
-	dynasties[id] = {"id": id, "name": "Wangsa %s" % str(founder["name"]), "founder": str(founder["id"]),
+	dynasties[id] = {"id": id, "name": "House of %s" % str(founder["name"]), "founder": str(founder["id"]),
 		"head": str(founder["id"]), "culture": str(v["culture"])}
 	return id
 
@@ -525,11 +525,11 @@ static func _random_look(race: Dictionary, gender: String, age: int, rng: Random
 	var hairs: Array[int] = _hairs_for_age(race, age)
 	var look: Dictionary = {
 		"gender": gender,
-		"kulit": rng.randi() % (race["skin"] as Array).size(),
-		"rambut": hairs[rng.randi() % hairs.size()],
-		"gaya": int(styles[rng.randi() % styles.size()]["style"]),
-		"wajah": int(faces[rng.randi() % faces.size()]["face"]),
-		"baju": rng.randi() % (race["outfits"] as Array).size(),
+		"skin_index": rng.randi() % (race["skin"] as Array).size(),
+		"hair_index": hairs[rng.randi() % hairs.size()],
+		"hair_style": int(styles[rng.randi() % styles.size()]["style"]),
+		"face_shape": int(faces[rng.randi() % faces.size()]["face"]),
+		"outfit_index": rng.randi() % (race["outfits"] as Array).size(),
 	}
 	Rulesets.tag_race(look, race)
 	return look
@@ -542,20 +542,20 @@ static func _random_look(race: Dictionary, gender: String, age: int, rng: Random
 ## fits [param age].
 static func _inherit_look(own: Dictionary, dad: Dictionary, mom: Dictionary, race: Dictionary, age: int, rng: RandomNumberGenerator) -> Dictionary:
 	var out: Dictionary = own.duplicate(true)
-	var skin: int = int((dad if rng.randf() < 0.5 else mom).get("kulit", out["kulit"]))
+	var skin: int = int((dad if rng.randf() < 0.5 else mom).get("skin_index", out["skin_index"]))
 	if rng.randf() < SKIN_DRIFT_CHANCE:
 		var shades: Array[int] = _skins_by_shade(race)
 		var at: int = shades.find(skin)
 		skin = shades[clampi(at + (1 if rng.randf() < 0.5 else -1), 0, shades.size() - 1)]
-	out["kulit"] = skin
+	out["skin_index"] = skin
 	var hairs: Array[int] = _hairs_for_age(race, age)
 	var first: Dictionary = dad if rng.randf() < 0.5 else mom
 	for parent in [first, mom if first == dad else dad]:
-		var h: int = int(parent.get("rambut", -1))
+		var h: int = int(parent.get("hair_index", -1))
 		if h in hairs:
-			out["rambut"] = h
+			out["hair_index"] = h
 			break
-	out["wajah"] = int((dad if rng.randf() < 0.5 else mom).get("wajah", out.get("wajah", 0)))
+	out["face_shape"] = int((dad if rng.randf() < 0.5 else mom).get("face_shape", out.get("face_shape", 0)))
 	return out
 
 

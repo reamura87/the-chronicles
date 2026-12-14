@@ -121,7 +121,7 @@ func reset() -> void:
 ## The date as shown to the player: month and day only. The year is kept internally for the
 ## age of the chief, and is shown only once the calendar has been designed (see the brief).
 func get_date_text() -> String:
-	return "Bln %d · Hr %d · %02d:%02d" % [month, day, int(hour), int(fmod(hour, 1.0) * 60.0)]
+	return "Month %d · Day %d · %02d:%02d" % [month, day, int(hour), int(fmod(hour, 1.0) * 60.0)]
 
 
 ## Full years from [param birth] ({"day","month","year"}) to today.

@@ -27,16 +27,16 @@ property and changes one default:
 @onready var music_player: AudioStreamPlayer = %MusicPlayer
 
 func play_sfx(stream: AudioStream) -> void:
-    sfx_player.stream = stream
-    sfx_player.play()
+	sfx_player.stream = stream
+	sfx_player.play()
 
 func play_music(stream: AudioStream, fade_time: float = 1.0) -> void:
-    var tween: Tween = create_tween()
-    tween.tween_property(music_player, "volume_db", -80.0, fade_time)
-    await tween.finished
-    music_player.stream = stream
-    music_player.volume_db = 0.0
-    music_player.play()
+	var tween: Tween = create_tween()
+	tween.tween_property(music_player, "volume_db", -80.0, fade_time)
+	await tween.finished
+	music_player.stream = stream
+	music_player.volume_db = 0.0
+	music_player.play()
 ```
 
 ### 3D Spatial Audio
@@ -44,9 +44,9 @@ func play_music(stream: AudioStream, fade_time: float = 1.0) -> void:
 @onready var audio_3d: AudioStreamPlayer3D = %AudioPlayer3D
 
 func _ready() -> void:
-    audio_3d.max_distance = 50.0
-    audio_3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-    audio_3d.unit_size = 10.0
+	audio_3d.max_distance = 50.0
+	audio_3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	audio_3d.unit_size = 10.0
 ```
 
 ### Audio Buses
@@ -65,18 +65,18 @@ AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Music"), true)
 var _sfx_pool: Array[AudioStreamPlayer] = []
 
 func _ready() -> void:
-    for i in range(8):
-        var player := AudioStreamPlayer.new()
-        player.bus = &"SFX"
-        add_child(player)
-        _sfx_pool.append(player)
+	for i in range(8):
+		var player := AudioStreamPlayer.new()
+		player.bus = &"SFX"
+		add_child(player)
+		_sfx_pool.append(player)
 
 func play_pooled(stream: AudioStream) -> void:
-    for player in _sfx_pool:
-        if not player.playing:
-            player.stream = stream
-            player.play()
-            return
+	for player in _sfx_pool:
+		if not player.playing:
+			player.stream = stream
+			player.play()
+			return
 ```
 
 ## Common Mistakes

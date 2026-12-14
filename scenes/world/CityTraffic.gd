@@ -11,7 +11,7 @@ extends Node2D
 ##
 ## Runs as: one node added by WorldEnvironment._ready under the y-sorted world root.
 ## Uses: CityPlan, VillageGrowth (grid geometry), VillageDiplomacyManager (the villages),
-##       VehicleArt, PixelArtFactory.gambar_npc, the world manager's edit_at_tile.
+##       VehicleArt, PixelArtFactory.draw_npc, the world manager's edit_at_tile.
 ## Used by: WorldEnvironment.gd (adds it), VillagerNPC.gd (routine_anchor).
 ## Add here: a new kind of street life, how lights switch.
 ## Not here: the art -> VehicleArt.gd / TerrainEditArt.gd; the hours -> CityPlan.
@@ -67,7 +67,7 @@ func _lights() -> void:
 	for n in get_tree().get_nodes_in_group("city_window"):
 		var id: String = str(n.get_meta("building_id", ""))
 		var on: bool = dark
-		if id in CityPlan.DISTRICT_IDS and id != "apartemen":
+		if id in CityPlan.DISTRICT_IDS and id != "apartment":
 			on = on and CityPlan.is_open(id, h, c)
 		else:
 			on = on and not asleep
@@ -153,7 +153,7 @@ func _open(n: Vector2i, d: Vector2i) -> bool:
 func _is_road(t: Vector2i) -> bool:
 	var e: Dictionary = _wm.edit_at_tile(t.x, t.y)
 	var k: String = str(e.get("k", ""))
-	return k == "jalan" or k == "jembatan" or (k == "rel" and bool(e.get("x", false)))
+	return k == "road" or k == "bridge" or (k == "rail" and bool(e.get("x", false)))
 
 
 ## The roads out of crossroads [param n].
@@ -185,7 +185,7 @@ func _fill() -> void:
 			(m["node"] as Node).queue_free()
 			_movers.remove_at(i)
 	var want: Dictionary = CityPlan.vehicles(_era, c).duplicate()
-	want["orang"] = int(c.get("walkers", 10))
+	want["pedestrian"] = int(c.get("walkers", 10))
 	var have: Dictionary = {}
 	for m in _movers:
 		have[m["kind"]] = int(have.get(m["kind"], 0)) + 1
@@ -196,7 +196,7 @@ func _fill() -> void:
 				return
 
 
-## Puts a new [param kind] ("orang" a walker) on a road near the player, off screen when it
+## Puts a new [param kind] ("pedestrian" a walker) on a road near the player, off screen when it
 ## can. False when no road is laid near.
 func _spawn(kind: String) -> bool:
 	var here: Vector2i = _node_near(_player.global_position)
@@ -217,7 +217,7 @@ func _spawn(kind: String) -> bool:
 	var n0: Vector2i = spots[randi() % spots.size()]
 	var ways: Array[Vector2i] = _ways(n0)
 	var d: Vector2i = ways[randi() % ways.size()]
-	var walker: bool = kind == "orang"
+	var walker: bool = kind == "pedestrian"
 	var m: Dictionary = {"kind": kind, "d": d, "next": d, "at": n0, "pts": [], "side": 1.0,
 		"paint": randi() % VehicleArt.PAINTS.size(), "phase": 0, "step": 0.0}
 	var c: Dictionary = CityPlan.current()
@@ -244,7 +244,7 @@ func _spawn(kind: String) -> bool:
 ## The offset from a road's middle of mover [param m] heading [param d]: a vehicle in the
 ## left lane, a walker on its sidewalk.
 func _offset(m: Dictionary, d: Vector2i) -> Vector2:
-	if m["kind"] == "orang":
+	if m["kind"] == "pedestrian":
 		return _left(d) * 32.0 * float(m["side"])
 	return _left(d) * 16.0
 
@@ -287,7 +287,7 @@ func _move(m: Dictionary, delta: float) -> void:
 	var target: Vector2 = m["pts"][0]
 	var to: Vector2 = target - node.global_position
 	var step: float = float(m["speed"]) * delta
-	if m["kind"] != "orang" and _blocked(m, to.normalized()):
+	if m["kind"] != "pedestrian" and _blocked(m, to.normalized()):
 		return
 	if to.length() <= step:
 		node.global_position = target
@@ -297,7 +297,7 @@ func _move(m: Dictionary, delta: float) -> void:
 		return
 	node.global_position += to.normalized() * step
 	_look(m, to)
-	if m["kind"] == "orang":
+	if m["kind"] == "pedestrian":
 		m["step"] = float(m["step"]) + delta
 		if float(m["step"]) >= 0.2:
 			m["step"] = 0.0
@@ -312,7 +312,7 @@ func _blocked(m: Dictionary, dir: Vector2) -> bool:
 	if ahead.dot(dir) > 0.0 and ahead.dot(dir) < 56.0 and absf(ahead.cross(dir)) < 20.0:
 		return true
 	for o in _movers:
-		if is_same(o, m) or o["kind"] == "orang":
+		if is_same(o, m) or o["kind"] == "pedestrian":
 			continue
 		var rel: Vector2 = (o["node"] as Node2D).global_position - p
 		var along: float = rel.dot(dir)
@@ -325,12 +325,12 @@ func _blocked(m: Dictionary, dir: Vector2) -> bool:
 func _look(m: Dictionary, v: Vector2) -> void:
 	var sp: Sprite2D = m["sprite"]
 	var side: bool = absf(v.x) >= absf(v.y)
-	if m["kind"] == "orang":
-		var arah: String = "samping" if side else ("atas" if v.y < 0.0 else "bawah")
-		sp.texture = _walker_texture(arah, int(m["phase"]), m["look"])
+	if m["kind"] == "pedestrian":
+		var dir_name: String = "side" if side else ("up" if v.y < 0.0 else "down")
+		sp.texture = _walker_texture(dir_name, int(m["phase"]), m["look"])
 		sp.flip_h = side and v.x < 0.0
-		sp.scale = Vector2.ONE / float(PixelArtFactory.SKALA_DUNIA)
-		sp.offset = Vector2(0, -27) * float(PixelArtFactory.SKALA_DUNIA)
+		sp.scale = Vector2.ONE / float(PixelArtFactory.WORLD_SCALE)
+		sp.offset = Vector2(0, -27) * float(PixelArtFactory.WORLD_SCALE)
 		return
 	var view: String = "side" if side else ("back" if v.y < 0.0 else "front")
 	var tex: ImageTexture = VehicleArt.texture(str(m["kind"]), view, int(m["paint"]), _era)
@@ -346,21 +346,21 @@ func _walker_look() -> Dictionary:
 	var race: Dictionary = Rulesets.race_of(v.get("chief_appearance", {}) as Dictionary)
 	var i: int = randi() % 64
 	var look: Dictionary = {
-		"gender": "perempuan" if i % 2 == 0 else "laki",
-		"kulit": i % maxi(1, (race.get("skin", [0]) as Array).size()),
-		"rambut": (i * 3 + 1) % maxi(1, (race.get("hair", [0]) as Array).size()),
-		"gaya": i % 4,
-		"baju": 3,
+		"gender": "female" if i % 2 == 0 else "male",
+		"skin_index": i % maxi(1, (race.get("skin", [0]) as Array).size()),
+		"hair_index": (i * 3 + 1) % maxi(1, (race.get("hair", [0]) as Array).size()),
+		"hair_style": i % 4,
+		"outfit_index": 3,
 	}
 	Rulesets.tag_race(look, race)
 	return look
 
 
 ## The walking sprite of a passer-by, cached (few looks, four steps, three facings).
-func _walker_texture(arah: String, phase: int, look: Dictionary) -> ImageTexture:
-	var key: String = "%d|%s|%d|%d" % [_era, arah, phase, look.hash()]
+func _walker_texture(dir_name: String, phase: int, look: Dictionary) -> ImageTexture:
+	var key: String = "%d|%s|%d|%d" % [_era, dir_name, phase, look.hash()]
 	if not _walker_tex.has(key):
-		_walker_tex[key] = PixelArtFactory.gambar_npc(arah, phase, false, _era, look)
+		_walker_tex[key] = PixelArtFactory.draw_npc(dir_name, phase, false, _era, look)
 	return _walker_tex[key]
 
 
@@ -374,13 +374,13 @@ static func routine_anchor(tree: SceneTree, era: int, home: Vector2, key: int, p
 	if not CityPlan.is_city(era, c):
 		return home
 	var what: String = CityPlan.routine(pupil, TimeManager.hour, c)
-	if what == "rumah":
+	if what == "home":
 		return home
-	var ids: Array = ["taman", "kafe"]
-	if what == "kerja":
-		ids = ["toko", "kafe", "kantor", "pabrik", "gudang", "stasiun", "sekolah"]
-	elif what == "sekolah":
-		ids = ["sekolah"]
+	var ids: Array = ["park", "cafe"]
+	if what == "work":
+		ids = ["shop", "cafe", "office", "factory", "warehouse", "station", "school"]
+	elif what == "school":
+		ids = ["school"]
 	var best: Array[Vector2] = []
 	for b in tree.get_nodes_in_group("buildings"):
 		if str(b.get("building_id")) in ids and (b as Node2D).global_position.distance_to(home) < 1400.0:

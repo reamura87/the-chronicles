@@ -12,7 +12,7 @@ extends StaticBody2D
 
 
 ## Which building this is; key into PixelArtFactory.get_sprite(), BUILDING_SHAPES and building plans.
-@export var building_id: String = "tenda_purba"
+@export var building_id: String = "ancient_tent"
 
 ## Main body sprite (found as child "Sprite2D" or created in _ready()).
 var sprite: Sprite2D
@@ -37,7 +37,7 @@ var _is_player_near_tent: bool = false
 ## Cached first node of group "player" (looked up lazily).
 var _cached_player: Node2D
 
-## Layout (stair buildings: rumah_panggung, rumah_joglo, rumah_bangsawan, benteng_desa, lumbung_desa) from PixelArtFactory.get_building_plan(): keys "foot" (ground rects), "stair" (x, half_w, run, rise), "deck" (Rect2). Empty for ordinary buildings.
+## Layout (stair buildings: stilt_house, joglo_house, noble_house, village_fort, village_granary) from PixelArtFactory.get_building_plan(): keys "foot" (ground rects), "stair" (x, half_w, run, rise), "deck" (Rect2). Empty for ordinary buildings.
 var plan: Dictionary = {}
 ## True while the player stands on the deck of a stair building.
 var _on_deck: bool = false
@@ -50,11 +50,11 @@ var _xray_targets: Array = []
 
 ## Collision size (px) of buildings without stairs; ids not listed fall back to CityArt.SHAPE, then 40x22.
 const BUILDING_SHAPES := {
-	"rumah_purba": Vector2(92, 36),
-	"gubuk_kayu": Vector2(84, 34),
-	"rumah_batu": Vector2(150, 50),
-	"bengkel_perunggu": Vector2(94, 36),
-	"bengkel_batu_hitam": Vector2(88, 34)
+	"ancient_house": Vector2(92, 36),
+	"wooden_hut": Vector2(84, 34),
+	"stone_house": Vector2(150, 50),
+	"bronze_workshop": Vector2(94, 36),
+	"obsidian_workshop": Vector2(88, 34)
 }
 
 ## Canvas shader that cuts a dithered, semi-transparent hole around the player's position so the player stays visible behind big buildings.
@@ -93,15 +93,15 @@ func _ready() -> void:
 		sprite.name = "Sprite2D"
 		add_child(sprite)
 	if sprite and sprite.texture == null:
-		sprite.texture = PixelArtFactory.get_sprite("tenda_purba")
+		sprite.texture = PixelArtFactory.get_sprite("ancient_tent")
 	# Warm tint only for the tent; other buildings keep their original colours.
-	if building_id == "tenda_purba":
+	if building_id == "ancient_tent":
 		sprite.modulate = Color(0.92, 0.85, 0.72, 1.0)
 
 	# Tents are claimable as the player's home: add the badge and the prompt labels.
-	if building_id == "tenda_purba":
+	if building_id == "ancient_tent":
 		home_badge_lbl = Label.new()
-		home_badge_lbl.text = "Tempat Tinggal"
+		home_badge_lbl.text = "Home"
 		home_badge_lbl.position = Vector2(-52, -138)
 		home_badge_lbl.add_theme_font_size_override("font_size", 11)
 		home_badge_lbl.add_theme_color_override("font_color", Color("#fde047"))
@@ -110,7 +110,7 @@ func _ready() -> void:
 		add_child(home_badge_lbl)
 
 		claim_prompt_lbl = Label.new()
-		claim_prompt_lbl.text = "[E] Klaim Tempat Tinggal"
+		claim_prompt_lbl.text = "[E] Claim as Home"
 		claim_prompt_lbl.position = Vector2(-68, -154)
 		claim_prompt_lbl.add_theme_font_size_override("font_size", 11)
 		claim_prompt_lbl.add_theme_color_override("font_color", Color("#86efac"))
@@ -151,7 +151,7 @@ func _setup_building_visuals() -> void:
 	var shape := RectangleShape2D.new()
 
 	# Campfire: animated frames, small collider, needs _process for the animation.
-	if building_id == "api_unggun":
+	if building_id == "campfire":
 		anim_frames = PixelArtFactory.get_campfire_frames()
 		sprite.texture = anim_frames[0]
 		_fit_art(sprite, Vector2(0, -18))
@@ -164,21 +164,21 @@ func _setup_building_visuals() -> void:
 
 	# Everything else: static sprite from the factory.
 	sprite.texture = PixelArtFactory.get_sprite(building_id)
-	if building_id == "patung":
+	if building_id == "statue":
 		# each statue has its own subject: pose and stone come from its variant
-		sprite.texture = CityArt.building("patung", int(get_meta("variant", absi(int(global_position.x) * 7 + int(global_position.y) * 13))))
+		sprite.texture = CityArt.building("statue", int(get_meta("variant", absi(int(global_position.x) * 7 + int(global_position.y) * 13))))
 	if sprite.texture:
 		# Tents sit a bit higher on the ground than other buildings (world px above the sprite bottom).
-		var bottom_pad: float = 16.0 if building_id == "tenda_purba" else 8.0
+		var bottom_pad: float = 16.0 if building_id == "ancient_tent" else 8.0
 		_fit_art(sprite, Vector2(0, bottom_pad), true)
 
 	# Collision and process mode per type: tent (x-ray + claim prompt), berry field (walkable, no collision), others (size from tables).
-	if building_id == "tenda_purba":
+	if building_id == "ancient_tent":
 		shape.size = Vector2(116, 36)
 		collision.position = Vector2(0, -14)
 		_attach_xray_shader(sprite)
 		set_process(true)
-	elif building_id == "ladang_berry":
+	elif building_id == "berry_field":
 		shape.size = Vector2(42, 24)
 		collision.disabled = true
 		z_index = -2
@@ -187,7 +187,7 @@ func _setup_building_visuals() -> void:
 		var sz: Vector2 = BUILDING_SHAPES.get(building_id, CityArt.shape_of(building_id, lot_variant()))
 		shape.size = sz
 		collision.position = Vector2(0, -sz.y * 0.3)
-		if building_id == "rumah_tingkat" or CityArt.ERA_HOUSES.has(building_id) or (building_id in CityPlan.DISTRICT_IDS and building_id != "taman"):
+		if building_id == "multistory_house" or CityArt.ERA_HOUSES.has(building_id) or (building_id in CityPlan.DISTRICT_IDS and building_id != "park"):
 			# a deep town house: its body stands wholly behind its front wall
 			collision.position = Vector2(0, -sz.y * 0.5 - 2.0)
 		# Big buildings get the x-ray hole so the player stays visible when walking behind them.
@@ -209,7 +209,7 @@ func _setup_planned_building() -> void:
 	# Roof layer: always above the player, fades when the player is on the deck.
 	roof_sprite = Sprite2D.new()
 	roof_sprite.name = "RoofSprite"
-	roof_sprite.texture = PixelArtFactory.get_sprite(building_id + "_atap")
+	roof_sprite.texture = PixelArtFactory.get_sprite(building_id + "_roof")
 	roof_sprite.offset = sprite.offset
 	roof_sprite.scale = sprite.scale
 	roof_sprite.z_index = 6
@@ -395,7 +395,7 @@ func _attach_xray_shader(spr: Sprite2D) -> void:
 ## Per-frame: campfire animation, roof fade, x-ray hole around the player, market prompt and tent claim prompt.
 func _process(delta: float) -> void:
 	# 1. Campfire: 6-frame animation.
-	if building_id == "api_unggun" and anim_frames.size() > 0:
+	if building_id == "campfire" and anim_frames.size() > 0:
 		anim_timer += delta
 		if anim_timer >= 0.11:
 			anim_timer = 0.0
@@ -442,11 +442,11 @@ func _process(delta: float) -> void:
 				mat.set_shader_parameter("active", 0.0)
 
 	# Market: shows the [E] trade prompt when the player is at its stalls.
-	if building_id == "pasar" and is_instance_valid(_cached_player):
+	if building_id == "market" and is_instance_valid(_cached_player):
 		var near_market: bool = global_position.distance_to(_cached_player.global_position) <= 130.0
 		if near_market and claim_prompt_lbl == null:
 			claim_prompt_lbl = Label.new()
-			claim_prompt_lbl.text = "[E] Berdagang"
+			claim_prompt_lbl.text = "[E] Trade"
 			claim_prompt_lbl.position = Vector2(-40, -158)
 			claim_prompt_lbl.add_theme_font_size_override("font_size", 11)
 			claim_prompt_lbl.add_theme_color_override("font_color", Color("#fde047"))
@@ -456,7 +456,7 @@ func _process(delta: float) -> void:
 		_is_player_near_tent = near_market
 
 	# 4. Tent: shows the claim prompt, or the home badge once claimed.
-	if building_id == "tenda_purba" and is_instance_valid(_cached_player):
+	if building_id == "ancient_tent" and is_instance_valid(_cached_player):
 		var dist_tent: float = global_position.distance_to(_cached_player.global_position)
 		var is_claimed: bool = GameManager.is_claimed_home_tent(global_position)
 		_is_player_near_tent = (dist_tent <= 68.0)
@@ -467,13 +467,13 @@ func _process(delta: float) -> void:
 
 ## E key: opens the market (-> hud.gd open_market) or claims this tent as home (-> GameManager.gd claim_home_tent) when the player is near.
 func _unhandled_input(event: InputEvent) -> void:
-	if building_id == "pasar" and _is_player_near_tent and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
+	if building_id == "market" and _is_player_near_tent and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
 		var hud: Node = get_tree().get_first_node_in_group("hud")
 		if hud != null and hud.has_method("open_market"):
 			hud.open_market(self)
 			get_viewport().set_input_as_handled()
 		return
-	if building_id != "tenda_purba" or not _is_player_near_tent:
+	if building_id != "ancient_tent" or not _is_player_near_tent:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
 		if not GameManager.is_claimed_home_tent(global_position):

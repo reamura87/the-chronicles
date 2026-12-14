@@ -1,0 +1,108 @@
+{
+	"time": {"seconds_per_day": 480.0},
+	"start": {
+		"era": 11,
+		"age": 16,
+		"role": "student",
+		"title": "High School Student",
+		"family_min_age": 6,
+		"coins": 150,
+		"grow_steps": 14
+	},
+	"school": {
+		"class_name": "Grade 11",
+		"classmates": 10,
+		"age_min": 15,
+		"age_max": 17,
+		"near": 150.0,
+		"allowance": 15,
+		"skip_parent_rel": -3
+	},
+	"romcom": {
+		"min_age": 15,
+		"peer_max_gap": 2,
+		"gain": {"chat": 4, "praise": 5, "date": 12},
+		"cooldown_hours": {"chat": 3.0, "praise": 6.0, "date": 20.0},
+		"date_from": 14.0,
+		"date_until": 21.0,
+		"date_hours": 2.0,
+		"confess_from": 40,
+		"confess_base": 0.05,
+		"confess_per_point": 0.016,
+		"letter_from": 70,
+		"refuse_loss": 15,
+		"bands": [[0, "Acquaintance"], [20, "Friend"], [45, "Close"], [70, "Has a crush on you"]],
+		"costs": {"cafe": 20},
+		"places": {
+			"cafe": "Get ice cream at the cafe",
+			"park": "Evening walk in the city park",
+			"walk_home": "Walk home from school together"
+		},
+		"lines": {
+			"chat>warm": [
+				["“Wait, you like that song too? Seriously?!”", "[i]{name} laughs so hard they forget to cover their mouth, then hurriedly fake a cough.[/i]"],
+				["[i]You talk about the maths homework... which somehow turns into a debate about cats versus dogs.[/i]", "“Okay, okay. Cats win. This time.”"],
+				["“You know, your presentation earlier... it was kind of cool, actually.”", "[i]{name} immediately stares out the window as if something fascinating were out there.[/i]"]
+			],
+			"chat>plain": [
+				["“Hm? Oh, right. Biology test tomorrow. Don't forget.”"],
+				["[i]You chat for a bit about the canteen raising the price of fried snacks.[/i]", "“It's crazy. Two thousand for one.”"]
+			],
+			"chat>awkward": [
+				["“Uh... yeah. I'll head off first, okay?”", "[i]{name} hurries off. Maybe next time.[/i]"]
+			],
+			"praise>flustered": [
+				["“W-what are you saying...”", "[i]{name}'s ears go red. They look down, but can't hide the smile.[/i]"],
+				["“My hair? Oh, I just... changed shampoo, that's all.”", "[i]{name} fiddles with the ends of their hair, flustered.[/i]"]
+			],
+			"praise>plain": [
+				["“Thanks. You look good today too.”"]
+			],
+			"praise>uneasy": [
+				["“Hmm. Okay...?”", "[i]{name} looks unsure how to answer. Maybe it's too soon.[/i]"]
+			],
+			"date>yes": [
+				["“After school? Sure... but you're paying.”"],
+				["“Huh? Just the two of us? ...Yeah, okay.”", "[i]{name} answers too quickly, then hides behind a book.[/i]"]
+			],
+			"date>no": [
+				["“Sorry, I have tutoring today. Another time?”"],
+				["“Hmm, I don't know you that well yet. Let's just talk for now, okay?”"]
+			],
+			"date>bad_time": [
+				["“Now? It's still class time! The school counselor will catch us.”"],
+				["“It's already late. My mum will tell me off. Tomorrow after school, okay?”"]
+			],
+			"place>cafe": [
+				["[i]You sit in the corner of the cafe with two cups of ice cream. {name} orders chocolate-strawberry, then insists you try it.[/i]", "“Good, right? Right! Told you so.”", "[i]The afternoon goes by far too quickly.[/i]"],
+				["[i]Your ice cream melts because you're both too caught up talking about a film. {name} hands you a tissue, laughing.[/i]", "“Honestly... you're like a little kid.”"]
+			],
+			"place>park": [
+				["[i]You walk around the fountain in the city park. Pigeons chase the breadcrumbs {name} throws.[/i]", "“Look, look, that one's so fat! His name is Mr. Boss.”", "[i]You sit on a bench until the park lights come on.[/i]"],
+				["[i]The evening breeze stirs the leaves. {name} points at a cloud that supposedly looks like your homeroom teacher's face.[/i]", "[i]You both laugh until your stomachs hurt.[/i]"]
+			],
+			"place>walk_home": [
+				["[i]You take the long way home, and neither of you complains.[/i]", "“Tomorrow... walk to school together too?”", "[i]{name} asks quietly, without looking over.[/i]"],
+				["[i]At the zebra crossing, the red light seems longer than usual. Nobody minds.[/i]"]
+			],
+			"confess>accepted": [
+				["[i]You take a deep breath and say it.[/i]", "[i]{name} is silent for a long time. Then gives a small nod.[/i]", "“...Me too. For ages, actually. You were just slow to notice.”"],
+				["[i]Your voice shakes a little, but you manage to say it.[/i]", "“Are you... serious?” [i]{name} covers their face with both hands.[/i] “Yes. Yes, I'd like that.”"]
+			],
+			"confess>rejected": [
+				["[i]You say it. {name} smiles, but their eyes are apologetic.[/i]", "“Thanks for being honest. But... I can only see you as a friend. Sorry.”", "[i]It feels like falling down the stairs, only slowly.[/i]"],
+				["“Um... I haven't really thought about that. Let's just be friends for now, okay?”", "[i]{name} smiles awkwardly. Class tomorrow is going to be weird.[/i]"]
+			],
+			"letter": [
+				["There's a neatly folded letter in your desk drawer. The handwriting is tiny: “Don't laugh, okay... I like you. — {name}”"]
+			],
+			"break_up": [
+				["[i]You talk it through calmly. Nobody is angry, just a little sad.[/i]", "“We're still friends, right?” [i]{name} holds out a pinky.[/i]"]
+			],
+			"partner>chat": [
+				["“You were daydreaming in class earlier. Thinking about what? ...Don't say me, I'll get a big head.”"],
+				["[i]{name} hands you a bread roll from the canteen.[/i] “You skipped breakfast, didn't you? Caught you.”"]
+			]
+		}
+	}
+}

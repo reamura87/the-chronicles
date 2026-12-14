@@ -11,7 +11,7 @@ extends RefCounted
 ## Everything follows from the seed: nothing here is saved.
 ##
 ## Config: {"count_min": int, "count_max": int, "hearths_min": int, "hearths_max": int,
-##  "culture_label": "Suku", "faith_labels": {"<form>": "Jalan", ...}, "faith_label": "Ajaran",
+##  "culture_label": "Tribe", "faith_labels": {"<form>": "Path", ...}, "faith_label": "Teaching",
 ##  "shared_faith": "<religion id kept as a second faith of every culture>", "shared_weight": int,
 ##  "names_per_gender": int, "village_parts": int}
 ##
@@ -26,7 +26,7 @@ extends RefCounted
 ## village_parts: prefixes and suffixes generated for village names.
 const DEFAULTS: Dictionary = {
 	"count_min": 8, "count_max": 12, "hearths_min": 2, "hearths_max": 3,
-	"culture_label": "Suku", "faith_label": "Ajaran", "faith_labels": {},
+	"culture_label": "Tribe", "faith_label": "Teaching", "faith_labels": {},
 	"shared_faith": "", "shared_weight": 1, "names_per_gender": 24, "village_parts": 8,
 }
 
@@ -67,7 +67,7 @@ static func forge(world_seed: int, base_cultures: Array[Dictionary], base_religi
 		var lang: NameLanguage = NameLanguage.invent(rng, pools)
 		var word: String = _fresh_word(lang, rng, used_words, 3, 6)
 		var cul: Dictionary = tpl.duplicate(true)
-		cul["id"] = "bud_%02d" % (i + 1)
+		cul["id"] = "cul_%02d" % (i + 1)
 		cul["name"] = "%s %s" % [str(c["culture_label"]), NameLanguage.capitalize(word)]
 		cul["language"] = lang.to_dict()
 		cul["hearths"] = rng.randi_range(int(c["hearths_min"]), maxi(int(c["hearths_min"]), int(c["hearths_max"])))
@@ -90,7 +90,7 @@ static func forge(world_seed: int, base_cultures: Array[Dictionary], base_religi
 		# Its own faith, shaped like the template's main faith, named in its own words.
 		var main_id: String = _main_faith(tpl)
 		var faith: Dictionary = (rel_by_id.get(main_id, base_religions[0]) as Dictionary).duplicate(true)
-		faith["id"] = "agm_%02d" % (i + 1)
+		faith["id"] = "fth_%02d" % (i + 1)
 		var labels: Dictionary = c["faith_labels"]
 		var label: String = str(labels.get(str(faith["form"]), c["faith_label"]))
 		faith["name"] = "%s %s" % [label, NameLanguage.capitalize(_fresh_word(lang, rng, used_words, 3, 6))]

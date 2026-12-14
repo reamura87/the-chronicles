@@ -7,17 +7,17 @@ extends RefCounted
 ##
 ## Identity: every villager has TRAITS that change the underlying geometry, not just where
 ## features sit:
-##   eye type  (normal, sipit/narrow, besar/big, tegas/hunter, sayu/droopy): lid shapes,
+##   eye type  (normal, narrow, large, sharp/hunter, droopy): lid shapes,
 ##             opening, tilt, iris size, where the upper lid peaks and how flat it runs;
-##   lip type  (normal = the chosen base face's small mouth, kecil, lebar, penuh, tipis);
+##   lip type  (normal = the chosen base face's small mouth, small, wide, full, thin);
 ##   iris      colour (dark brown, brown, amber, hazel, green, blue, grey);
-##   face age  (normal, baby face, dewasa/mature): face length, roundness, eye line, nose
+##   face age  (normal, baby face, adult/mature): face length, roundness, eye line, nose
 ##             length, cheekbones, jaw;
 ##   pose      a slight turn of the head (features shift, the far side narrows) and tilt.
-## Traits come from the appearance keys "mata", "bibir", "usia_wajah" when present, else
-## from the appearance seed with odds set by the ancestry archetype (`fitur`). On top come
-## small per-villager differences and the `fitur`/`wajah` tables the sprite uses
-## (PixelArtFactory._hm_param_fitur / _hm_param_wajah, handed in through the context).
+## Traits come from the appearance keys "eye_type", "lip_type", "face_age" when present, else
+## from the appearance seed with odds set by the ancestry archetype (`features`). On top come
+## small per-villager differences and the `features`/`face_shape` tables the sprite uses
+## (PixelArtFactory._hm_feature_params / _hm_face_params, handed in through the context).
 ##
 ## Painting: crisp base shape, soft light and shadow (blurred, cut by the face silhouette),
 ## semi-soft shadow shapes and form-following brush strokes, then crisp features.
@@ -100,8 +100,8 @@ const EYE_H_F: float = 6.8
 const EYE_H_M: float = 5.0
 ## Iris radius as a fraction of the eye half-width.
 const IRIS_OF_EYE_W: float = 0.5
-## How strongly the ancestry archetype (`fitur`) departs from the average face.
-const FITUR_GAIN: float = 1.7
+## How strongly the ancestry archetype (`features`) departs from the average face.
+const FEATURE_GAIN: float = 1.7
 ## White of the eye and how much skin colour tints it.
 const SCLERA: Color = Color("#ece4da")
 ## How much the skin colour tints the white of the eye, 0..1.
@@ -161,20 +161,20 @@ const BODY_TILT_MAX: float = 1.6
 ## upper lid runs from the inner corner; lower: lower lid depth; iris: iris size; lash.
 const EYE_TYPES: Array[Dictionary] = [
 	{"name": "normal", "open": 1.0, "w": 1.0, "tilt": 0.0, "lid": 0.0, "peak": -0.12, "flat": 0.0, "lower": 1.0, "iris": 1.0, "lash": 1.0, "brow_dy": 0.0, "brow_tilt": 0.0},
-	{"name": "sipit", "open": 0.58, "w": 1.06, "tilt": 0.9, "lid": 0.35, "peak": 0.0, "flat": 0.3, "lower": 0.78, "iris": 0.94, "lash": 0.8, "brow_dy": 0.5, "brow_tilt": 0.0},
-	{"name": "besar", "open": 1.32, "w": 1.1, "tilt": 0.0, "lid": -0.1, "peak": -0.1, "flat": 0.0, "lower": 1.15, "iris": 1.08, "lash": 1.3, "brow_dy": -1.0, "brow_tilt": 0.0},
-	{"name": "tegas", "open": 0.76, "w": 1.05, "tilt": 2.0, "lid": 0.15, "peak": 0.32, "flat": 0.7, "lower": 0.72, "iris": 0.98, "lash": 1.0, "brow_dy": 2.0, "brow_tilt": -0.8},
-	{"name": "sayu", "open": 0.8, "w": 1.02, "tilt": -2.0, "lid": 0.42, "peak": -0.28, "flat": 0.2, "lower": 1.05, "iris": 1.0, "lash": 0.9, "brow_dy": 0.0, "brow_tilt": 0.9},
+	{"name": "narrow", "open": 0.58, "w": 1.06, "tilt": 0.9, "lid": 0.35, "peak": 0.0, "flat": 0.3, "lower": 0.78, "iris": 0.94, "lash": 0.8, "brow_dy": 0.5, "brow_tilt": 0.0},
+	{"name": "large", "open": 1.32, "w": 1.1, "tilt": 0.0, "lid": -0.1, "peak": -0.1, "flat": 0.0, "lower": 1.15, "iris": 1.08, "lash": 1.3, "brow_dy": -1.0, "brow_tilt": 0.0},
+	{"name": "sharp", "open": 0.76, "w": 1.05, "tilt": 2.0, "lid": 0.15, "peak": 0.32, "flat": 0.7, "lower": 0.72, "iris": 0.98, "lash": 1.0, "brow_dy": 2.0, "brow_tilt": -0.8},
+	{"name": "droopy", "open": 0.8, "w": 1.02, "tilt": -2.0, "lid": 0.42, "peak": -0.28, "flat": 0.2, "lower": 1.05, "iris": 1.0, "lash": 0.9, "brow_dy": 0.0, "brow_tilt": 0.9},
 ]
 ## Lip types. w: mouth width; u/l: upper/lower lip thickness; bow: cupid's bow depth.
 ## "normal" is the base face the user chose (2026-11-30): a small mouth with a defined bow;
 ## no type is wider than about the distance between the pupils.
 const LIP_TYPES: Array[Dictionary] = [
 	{"name": "normal", "w": 0.8, "u": 1.0, "l": 1.15, "bow": 1.25},
-	{"name": "kecil", "w": 0.68, "u": 1.0, "l": 1.2, "bow": 1.35},
-	{"name": "lebar", "w": 0.98, "u": 0.9, "l": 1.0, "bow": 0.9},
-	{"name": "penuh", "w": 0.86, "u": 1.5, "l": 1.55, "bow": 1.15},
-	{"name": "tipis", "w": 0.82, "u": 0.55, "l": 0.6, "bow": 0.7},
+	{"name": "small", "w": 0.68, "u": 1.0, "l": 1.2, "bow": 1.35},
+	{"name": "wide", "w": 0.98, "u": 0.9, "l": 1.0, "bow": 0.9},
+	{"name": "full", "w": 0.86, "u": 1.5, "l": 1.55, "bow": 1.15},
+	{"name": "thin", "w": 0.82, "u": 0.55, "l": 0.6, "bow": 0.7},
 ]
 ## Face ages. len: face length; lower_w: width of the lower face; eye_line: eye line shift;
 ## eye: eye size; nose/nose_w: nose length/width; mouth_gap; cheek: cheekbone; chin; jaw;
@@ -183,7 +183,7 @@ const LIP_TYPES: Array[Dictionary] = [
 const FACE_AGES: Array[Dictionary] = [
 	{"name": "normal", "len": 1.0, "lower_w": 1.0, "eye_line": 0.0, "eye": 1.0, "nose": 1.0, "nose_w": 1.0, "mouth_gap": 1.0, "cheek": 0.0, "chin": 1.0, "jaw": 1.0, "brow": 1.0, "mature": 0.0},
 	{"name": "baby", "len": 0.95, "lower_w": 1.03, "eye_line": 0.012, "eye": 1.03, "nose": 0.88, "nose_w": 0.92, "mouth_gap": 0.92, "cheek": -0.1, "chin": 0.92, "jaw": 0.96, "brow": 0.88, "mature": -0.7},
-	{"name": "dewasa", "len": 1.05, "lower_w": 0.97, "eye_line": -0.012, "eye": 0.93, "nose": 1.08, "nose_w": 1.05, "mouth_gap": 1.06, "cheek": 0.38, "chin": 1.08, "jaw": 1.06, "brow": 1.06, "mature": 1.0},
+	{"name": "adult", "len": 1.05, "lower_w": 0.97, "eye_line": -0.012, "eye": 0.93, "nose": 1.08, "nose_w": 1.05, "mouth_gap": 1.06, "cheek": 0.38, "chin": 1.08, "jaw": 1.06, "brow": 1.06, "mature": 1.0},
 ]
 ## Odds of each eye / lip type when the appearance does not set one, by archetype group.
 const EYE_ODDS_DEFAULT: Array[float] = [3.0, 1.5, 2.0, 2.0, 1.5]
@@ -195,7 +195,7 @@ const LIP_ODDS_DEFAULT: Array[float] = [3.0, 2.0, 2.0, 1.5, 1.5]
 const LIP_ODDS_FULL: Array[float] = [2.0, 1.0, 2.0, 4.0, 0.5]
 ## Lip-type odds for archetypes with thin lips.
 const LIP_ODDS_THIN: Array[float] = [3.0, 2.0, 1.5, 0.8, 2.5]
-## Odds of face age normal / baby / dewasa.
+## Odds of face age normal / baby / adult.
 const AGE_ODDS: Array[float] = [3.0, 2.0, 2.0]
 ## Largest combined eye width and opening from eye type x face age (keeps big eyes human).
 const EYE_W_CAP: float = 1.1
@@ -203,7 +203,7 @@ const EYE_W_CAP: float = 1.1
 const EYE_OPEN_CAP: float = 1.32
 ## Iris colours: dark brown, brown, amber, hazel, green, blue, grey.
 const IRIS_COLOURS: Array[Color] = [Color("#3e2618"), Color("#5a3822"), Color("#9a6a2c"), Color("#7e6a3a"), Color("#4f7d4a"), Color("#4a78a2"), Color("#77858e")]
-## Odds of each iris colour by archetype group (appearance key "warna_mata" 0-6 overrides).
+## Odds of each iris colour by archetype group (appearance key "eye_color" 0-6 overrides).
 const IRIS_ODDS_DEFAULT: Array[float] = [3.0, 3.0, 1.2, 1.2, 1.0, 1.0, 0.6]
 ## Iris-colour odds for light-eyed archetypes (same order as IRIS_COLOURS).
 const IRIS_ODDS_LIGHT: Array[float] = [0.6, 1.5, 0.8, 1.5, 2.0, 2.5, 1.2]
@@ -285,14 +285,14 @@ static func expression_names() -> Array:
 	return FaceExpressionModel.names()
 
 
-## A multiplier from the archetype table, pushed further from 1.0 by FITUR_GAIN.
+## A multiplier from the archetype table, pushed further from 1.0 by FEATURE_GAIN.
 static func _gain(v: float) -> float:
-	return 1.0 + (v - 1.0) * FITUR_GAIN
+	return 1.0 + (v - 1.0) * FEATURE_GAIN
 
 
-## A 0..1 archetype value pushed further from its average `base` by FITUR_GAIN.
+## A 0..1 archetype value pushed further from its average `base` by FEATURE_GAIN.
 static func _gain_abs(v: float, base: float) -> float:
-	return maxf(base + (v - base) * FITUR_GAIN, 0.0)
+	return maxf(base + (v - base) * FEATURE_GAIN, 0.0)
 
 
 ## Picks an index from [param odds] (relative weights) using [param rng].
@@ -309,18 +309,18 @@ static func _pick(rng: RandomNumberGenerator, odds: Array[float]) -> int:
 
 
 ## The villager's traits (eye type, lip type, face age, pose), stable for an appearance.
-## Appearance keys "mata" (0-4), "bibir" (0-4), "usia_wajah" (0-2) and "warna_mata" (0-6)
+## Appearance keys "eye_type" (0-4), "lip_type" (0-4), "face_age" (0-2) and "eye_color" (0-6)
 ## override the odds.
-static func pick_traits(app: Dictionary, fitur: int, wajah: int, seed_value: int) -> Dictionary:
+static func pick_traits(app: Dictionary, features: int, face: int, seed_value: int) -> Dictionary:
 	# own seeded generator so traits do not disturb the layer random numbers
 	var t: RandomNumberGenerator = RandomNumberGenerator.new()
 	t.seed = hash("traits:%d" % seed_value)
-	# odds depend on the ancestry archetype (fitur)
-	var eye_odds: Array[float] = EYE_ODDS_EAST_ASIA if fitur == 1 else EYE_ODDS_DEFAULT
+	# odds depend on the ancestry archetype (features)
+	var eye_odds: Array[float] = EYE_ODDS_EAST_ASIA if features == 1 else EYE_ODDS_DEFAULT
 	var lip_odds: Array[float] = LIP_ODDS_DEFAULT
-	if fitur == 2 or fitur == 5:
+	if features == 2 or features == 5:
 		lip_odds = LIP_ODDS_FULL
-	elif fitur == 1 or fitur == 4:
+	elif features == 1 or features == 4:
 		lip_odds = LIP_ODDS_THIN
 	# roll eye type, lip type, face age
 	var eye: int = _pick(t, eye_odds)
@@ -328,22 +328,22 @@ static func pick_traits(app: Dictionary, fitur: int, wajah: int, seed_value: int
 	var age: int = _pick(t, AGE_ODDS)
 	# iris colour odds by archetype
 	var iris_odds: Array[float] = IRIS_ODDS_DEFAULT
-	if fitur == 4:
+	if features == 4:
 		iris_odds = IRIS_ODDS_LIGHT
-	elif fitur == 2 or fitur == 5:
+	elif features == 2 or features == 5:
 		iris_odds = IRIS_ODDS_DARK
 	var iris: int = _pick(t, iris_odds)
 	# explicit appearance keys override the rolled values
-	if app.has("warna_mata"):
-		iris = clampi(int(app["warna_mata"]), 0, IRIS_COLOURS.size() - 1)
-	if wajah == 3:
+	if app.has("eye_color"):
+		iris = clampi(int(app["eye_color"]), 0, IRIS_COLOURS.size() - 1)
+	if face == 3:
 		age = 2
-	if app.has("mata"):
-		eye = clampi(int(app["mata"]), 0, EYE_TYPES.size() - 1)
-	if app.has("bibir"):
-		lip = clampi(int(app["bibir"]), 0, LIP_TYPES.size() - 1)
-	if app.has("usia_wajah"):
-		age = clampi(int(app["usia_wajah"]), 0, FACE_AGES.size() - 1)
+	if app.has("eye_type"):
+		eye = clampi(int(app["eye_type"]), 0, EYE_TYPES.size() - 1)
+	if app.has("lip_type"):
+		lip = clampi(int(app["lip_type"]), 0, LIP_TYPES.size() - 1)
+	if app.has("face_age"):
+		age = clampi(int(app["face_age"]), 0, FACE_AGES.size() - 1)
 	# pose values (turn, tilt, head and body offset) are rolled in fixed ranges
 	return {
 		"eye": eye, "lip": lip, "age": age, "iris": iris,
@@ -360,7 +360,7 @@ static func pick_traits(app: Dictionary, fitur: int, wajah: int, seed_value: int
 func layout(ctx: Dictionary) -> Dictionary:
 	var r: OrganicPathRenderer = ctx["r"]
 	var female: bool = ctx["female"]
-	# f: archetype (fitur) table, w: face-type (wajah) table, e: expression values, tr: traits
+	# f: archetype (features) table, w: face-type (face_shape) table, e: expression values, tr: traits
 	var f: Dictionary = ctx["f"]
 	var w: Dictionary = ctx["w"]
 	var e: Dictionary = ctx["e"]
@@ -829,7 +829,7 @@ func _soft_light(ctx: Dictionary) -> void:
 		s.glow(sk["deep"], Vector2(CX + side * thw * 0.86, FACE_TOP + 16.0), 7.0, 18.0, 0.0, 0.3 if side > 0.0 else 0.2)
 	var bounce: Color = Color(ctx["cloth"]["mid"]).lerp(sk["hi"], 0.4)
 	s.glow(bounce, Vector2(chin.x, chin.y - 4.0), jhw * 0.7, 5.0, 0.0, BOUNCE_LIGHT)
-	if float(ctx["hair_geo"].get("back_len", 0.0)) > 0.0 or int(ctx["gaya"]) == 4:
+	if float(ctx["hair_geo"].get("back_len", 0.0)) > 0.0 or int(ctx["hair_style"]) == 4:
 		for side: float in [-1.0, 1.0]:
 			s.glow(Color(ctx["hair"]["deep"]), Vector2(CX + side * thw * 0.92, ey + 18.0), 6.0, 22.0, 0.0, 0.32 if side > 0.0 else 0.2)
 	var yaw: float = g["yaw"]
@@ -1298,7 +1298,7 @@ func _tears(ctx: Dictionary) -> void:
 
 
 # ------------------------------------------------------------------------------
-# CHARACTER MARKS (wajah)
+# CHARACTER MARKS (face type)
 # ------------------------------------------------------------------------------
 ## Marks painted under the features (in the semi-soft pass, cut by the face mask).
 func _marks_under(ctx: Dictionary) -> void:

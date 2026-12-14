@@ -13,9 +13,9 @@ to go on:
 
 | Choice | What happens | Available when |
 |---|---|---|
-| **Continue as your child** (*Lanjut sebagai anak*) | Play one of the character's children at once. Same era, no time skip. | The character has a living child. |
-| **Rise with your descendants** (*Naik zaman dengan keturunan*) | Time skips to the next era. The whole world is simulated through the skip (births, deaths, villages growing, merging, razed, cultures advancing or forgotten). Play a descendant: a grandchild, great-grandchild or later. | The character married or had children, and the line survives the skip. |
-| **Another character** (*Karakter lain*) | Play any other character in the same world. | Always. |
+| **Continue as your child** | Play one of the character's children at once. Same era, no time skip. | The character has a living child. |
+| **Rise with your descendants** | Time skips to the next era. The whole world is simulated through the skip (births, deaths, villages growing, merging, razed, cultures advancing or forgotten). Play a descendant: a grandchild, great-grandchild or later. | The character married or had children, and the line survives the skip. |
+| **Another character** | Play any other character in the same world. | Always. |
 
 Rules:
 
@@ -48,14 +48,14 @@ deeper:
   chance). They inherit **no traits**.
 - A child's traits form from three sources over their childhood:
   1. **Upbringing by the player:**
-     - what the child is taught;
-     - who teaches them (a parent, an elder, a school);
-     - what the child is allowed to do.
+	 - what the child is taught;
+	 - who teaches them (a parent, an elder, a school);
+	 - what the child is allowed to do.
   2. **Culture:** what the culture prizes, and its customs.
   3. **Surroundings:**
-     - the village and its tier;
-     - what the child lives through, such as famine, war, a death or a festival;
-     - the people around them.
+	 - the village and its tier;
+	 - what the child lives through, such as famine, war, a death or a festival;
+	 - the people around them.
 - The same applies to every character in the world, simulated by rules. A child raised
   in a warlike culture through a famine grows up differently from one raised in a
   trading town.

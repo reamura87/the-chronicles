@@ -20,7 +20,6 @@ const GRID_SIZE: float = 32.0
 
 ## HUD themes per era (index = GameManager.current_era; eras past the list use the last theme). Early eras are warm and
 ## rounded (earth, fire), later ones cooler and sharper. Keys: glyph (unused), accent, bg, edge, text colours and corner radius.
-# Tema HUD per zaman (indeks = GameManager.current_era; zaman di luar daftar memakai tema terakhir).
 const ERA_THEMES: Array[Dictionary] = [
 	{ "glyph": "", "accent": Color("#f59e0b"), "bg": Color(0.10, 0.075, 0.05), "edge": Color("#6b4a2a"), "text": Color("#fff3d6"), "radius": 9 },
 	{ "glyph": "", "accent": Color("#d98a4a"), "bg": Color(0.11, 0.08, 0.06), "edge": Color("#8a5a35"), "text": Color("#fde7cf"), "radius": 6 },
@@ -43,16 +42,16 @@ var toast_box: VBoxContainer
 ## Current era name in the top bar.
 var era_label: Label
 ## Wood count label.
-var kayu_label: Label
+var wood_label: Label
 ## Food count label.
-var makanan_label: Label
+var food_label: Label
 ## Stone count label.
-var batu_label: Label
-## 'Zaman' button: advance to the next era (explains why when it cannot).
+var stone_label: Label
+## 'Era' button: advance to the next era (explains why when it cannot).
 var upgrade_btn: Button
-## 'Bangun' / 'Tutup' button that toggles build mode [B].
+## 'Build' / 'Close' button that toggles build mode [B].
 var build_toggle_btn: Button
-## "Dirikan Desa": shown while the player's band still wanders (GameManager.settled false).
+## "Found Village": shown while the player's band still wanders (GameManager.settled false).
 var found_btn: Button
 ## The open 'found a village' dialog, if any.
 var _found_dialog: Control
@@ -72,7 +71,7 @@ var hp_bar: ProgressBar
 var hp_fill: StyleBoxFlat
 ## 'current/max' text over the health bar.
 var hp_label: Label
-## 'Makan' button: eat food to heal (GameManager.eat_food_to_heal).
+## 'Eat' button: eat food to heal (GameManager.eat_food_to_heal).
 var heal_btn: Button
 ## Full-screen death / succession screen, built on first death.
 var death_overlay: ColorRect
@@ -84,7 +83,7 @@ var death_title_lbl: Label
 var date_panel: PanelContainer
 ## Date and the chief's age (from TimeManager).
 var date_label: Label
-## The player's job: "🛠️ Penebang · 12/20 kayu", tooltip with the village and pay.
+## The player's job: "Woodcutter · 12/20 wood", tooltip with the village and pay.
 var job_panel: PanelContainer
 ## Job pill text (job name and quota progress).
 var job_label: Label
@@ -95,21 +94,21 @@ var coord_panel: PanelContainer
 ## Detailed coordinates text (shown with F3).
 var coord_label: Label
 ## Location pill: "<biome> · <village>" where the village name is a button opening its
-## almanac (VillageAlmanac), or "Wilayah Bebas" outside any village. F3 shows the
+## almanac (VillageAlmanac), or "Free Land" outside any village. F3 shows the
 ## coordinates and the rest instead.
 var _loc_row: HBoxContainer
 ## Biome name in the location pill.
 var _loc_biome: Label
 ## Village-name button in the location pill (opens the almanac).
 var _loc_village: Button
-## 'Wilayah Bebas' label shown outside any village.
+## 'Free Land' label shown outside any village.
 var _loc_wild: Label
 ## VillageDiplomacyManager id of the village the player stands in ('' = none).
 var _loc_village_id: String = ""
 ## Info card of the nearby villager (NpcInfoCard.gd).
 var npc_card: NpcInfoCard
 ## Number of recruited villagers.
-var warga_label: Label
+var citizens_label: Label
 
 ## Id of the building being dragged from a card ('' = not dragging).
 var dragging_building_id: String = ""
@@ -123,19 +122,19 @@ var invalid_reason: String = ""
 var _last_drag_screen_pos: Vector2 = Vector2.ZERO
 
 ## Last shown wood count (-1 = nothing shown yet); used to detect changes and flash increases.
-var _cached_kayu: int = -1
+var _cached_wood: int = -1
 ## Last shown food count.
-var _cached_makanan: int = -1
+var _cached_food: int = -1
 ## Last shown stone count.
-var _cached_batu: int = -1
+var _cached_stone: int = -1
 ## Unique resource chips (story-002): id -> value Label. A chip shows only once the player has ever owned the resource.
 var unique_labels: Dictionary = {}
-## Village-stock chips of the other materials (serat, kulit, ...): id -> Label; a chip shows
+## Village-stock chips of the other materials (fibre, hide, ...): id -> Label; a chip shows
 ## once the village holds some.
 var stock_labels: Dictionary = {}
 ## The player's bag chip ("12/40") and the band panel (R).
 var bag_label: Label
-## 'Rombongan' button: opens the band and bag panel [R].
+## 'Band' button: opens the band and bag panel [R].
 var band_btn: Button
 ## The open band and bag panel (null/invalid when closed).
 var _band_panel: Control
@@ -144,7 +143,7 @@ var _market_panel: Control
 ## The market building or merchant villager the panel trades with.
 var _market_node: Node
 ## The three base resources that have their own fixed chips.
-const BASE_STOCK: Array[String] = ["kayu", "makanan", "batu"]
+const BASE_STOCK: Array[String] = ["wood", "food", "stone"]
 ## id -> last shown count, or -1 while the chip is hidden (never owned); drives change detection.
 var _cached_unique: Dictionary = {}
 ## Era index last used for the theme and labels.
@@ -186,7 +185,7 @@ func _ready() -> void:
 	layer = 20
 	visible = true
 	add_to_group("hud")
-	_coord_re.compile("X:\\s*(-?\\d+),\\s*Y:\\s*(-?\\d+).*?Bioma:\\s*([^\\n]+)")
+	_coord_re.compile("X:\\s*(-?\\d+),\\s*Y:\\s*(-?\\d+).*?Biom[ea]:\\s*([^\\n]+)")
 	_th = _theme_for_era(int(GameManager.current_era))
 	_setup_hud_nodes()
 
@@ -212,7 +211,7 @@ func _ready() -> void:
 	_refresh_date()
 	if GameManager.has_signal("home_tent_changed"):
 		GameManager.home_tent_changed.connect(func(_h: bool, _p: Vector2) -> void:
-			_show_toast_notification("Tenda diklaim sebagai Tempat Tinggal!")
+			_show_toast_notification("Tent claimed as your home!")
 		)
 
 	_rebuild_building_cards()
@@ -362,23 +361,23 @@ func _setup_hud_nodes() -> void:
 	var res_group := HBoxContainer.new()
 	res_group.add_theme_constant_override("separation", 10)
 	l_row.add_child(res_group)
-	kayu_label = _buat_badge_resource(res_group, "icon_kayu", "Jumlah Kayu")
-	makanan_label = _buat_badge_resource(res_group, "icon_makanan", "Jumlah Makanan")
-	batu_label = _buat_badge_resource(res_group, "icon_batu", "Jumlah Batu")
+	wood_label = _make_resource_badge(res_group, "icon_wood", "Wood")
+	food_label = _make_resource_badge(res_group, "icon_food", "Food")
+	stone_label = _make_resource_badge(res_group, "icon_stone", "Stone")
 	for uid in UniqueResources.IDS:
-		var u_lbl: Label = _buat_badge_resource(res_group, "icon_" + uid, "Jumlah " + str(UniqueResources.DATA[uid]["name"]))
+		var u_lbl: Label = _make_resource_badge(res_group, "icon_" + uid, str(UniqueResources.DATA[uid]["name"]))
 		unique_labels[uid] = u_lbl
 		_cached_unique[uid] = -1
 		(u_lbl.get_parent() as Control).visible = false   # shown by _refresh_ui once unique_seen has the id
 	for rid in GameManager.resource_ids():
 		if rid in BASE_STOCK or UniqueResources.IDS.has(rid):
 			continue
-		var s_lbl: Label = _buat_badge_resource(res_group, "icon_" + rid, "Stok desa: " + GameManager.resource_name(rid))
+		var s_lbl: Label = _make_resource_badge(res_group, "icon_" + rid, "Village stock: " + GameManager.resource_name(rid))
 		stock_labels[rid] = s_lbl
 		(s_lbl.get_parent() as Control).visible = false
-	warga_label = _buat_badge_resource(res_group, "icon_warga", "Populasi Warga Desa")
+	citizens_label = _make_resource_badge(res_group, "icon_citizens", "Village population")
 	l_row.add_child(_vline())
-	bag_label = _buat_badge_resource(l_row, "icon_tas", "Isi tasmu (klik atau [R] untuk melihat)")
+	bag_label = _make_resource_badge(l_row, "icon_bag", "Your bag (click or [R] to look)")
 	(bag_label.get_parent() as Control).mouse_filter = Control.MOUSE_FILTER_STOP
 	(bag_label.get_parent() as Control).gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -408,8 +407,8 @@ func _setup_hud_nodes() -> void:
 	right_cluster.add_child(r_row)
 
 	upgrade_btn = Button.new()
-	upgrade_btn.text = "Zaman"
-	upgrade_btn.tooltip_text = "Naik ke zaman berikutnya (butuh resource)"
+	upgrade_btn.text = "Era"
+	upgrade_btn.tooltip_text = "Advance to the next era (needs resources)"
 	upgrade_btn.custom_minimum_size = Vector2(0, 28)
 	upgrade_btn.add_theme_font_size_override("font_size", 12)
 	upgrade_btn.pressed.connect(_on_upgrade_pressed)
@@ -417,8 +416,8 @@ func _setup_hud_nodes() -> void:
 	r_row.add_child(upgrade_btn)
 
 	build_toggle_btn = Button.new()
-	build_toggle_btn.text = "Bangun"
-	build_toggle_btn.tooltip_text = "Mode bangun [B]"
+	build_toggle_btn.text = "Build"
+	build_toggle_btn.tooltip_text = "Build mode [B]"
 	build_toggle_btn.custom_minimum_size = Vector2(0, 28)
 	build_toggle_btn.add_theme_font_size_override("font_size", 12)
 	build_toggle_btn.pressed.connect(_on_toggle_build_mode)
@@ -426,8 +425,8 @@ func _setup_hud_nodes() -> void:
 	r_row.add_child(build_toggle_btn)
 
 	band_btn = Button.new()
-	band_btn.text = "Rombongan"
-	band_btn.tooltip_text = "Perintah untuk pengikut, isi tas, friendly fire [R]"
+	band_btn.text = "Band"
+	band_btn.tooltip_text = "Orders for followers, bag contents, friendly fire [R]"
 	band_btn.custom_minimum_size = Vector2(0, 28)
 	band_btn.add_theme_font_size_override("font_size", 12)
 	band_btn.pressed.connect(_toggle_band_panel)
@@ -435,8 +434,8 @@ func _setup_hud_nodes() -> void:
 	r_row.add_child(band_btn)
 
 	found_btn = Button.new()
-	found_btn.text = "Dirikan Desa"
-	found_btn.tooltip_text = "Menetap di sini: butuh pengikut yang cukup dan rumah untuk masing-masing"
+	found_btn.text = "Found Village"
+	found_btn.tooltip_text = "Settle here: needs enough followers and a house for each"
 	found_btn.custom_minimum_size = Vector2(0, 28)
 	found_btn.add_theme_font_size_override("font_size", 12)
 	found_btn.pressed.connect(_on_found_pressed)
@@ -447,7 +446,7 @@ func _setup_hud_nodes() -> void:
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Menu"
-	menu_btn.tooltip_text = "Simpan / Muat / Keluar"
+	menu_btn.tooltip_text = "Save / Load / Quit"
 	menu_btn.custom_minimum_size = Vector2(0, 28)
 	menu_btn.add_theme_font_size_override("font_size", 12)
 	menu_btn.pressed.connect(_toggle_save_menu)
@@ -474,7 +473,7 @@ func _setup_hud_nodes() -> void:
 	hp_pill.add_child(hp_row)
 
 	var heart_ic := TextureRect.new()
-	heart_ic.texture = PixelArtFactory.get_sprite("icon_hati")
+	heart_ic.texture = PixelArtFactory.get_sprite("icon_heart")
 	heart_ic.custom_minimum_size = Vector2(16, 16)
 	heart_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	heart_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -505,10 +504,10 @@ func _setup_hud_nodes() -> void:
 	hp_holder.add_child(hp_label)
 
 	heal_btn = Button.new()
-	heal_btn.text = "Makan"
+	heal_btn.text = "Eat"
 	heal_btn.custom_minimum_size = Vector2(26, 20)
 	heal_btn.add_theme_font_size_override("font_size", 11)
-	heal_btn.tooltip_text = "Makan 2 Makanan untuk memulihkan +25 HP [H]"
+	heal_btn.tooltip_text = "Eat 2 Food to restore +25 HP [H]"
 	heal_btn.pressed.connect(func() -> void: GameManager.eat_food_to_heal())
 	_reg_btn(heal_btn)
 	hp_row.add_child(heal_btn)
@@ -516,7 +515,7 @@ func _setup_hud_nodes() -> void:
 	coord_panel = PanelContainer.new()
 	coord_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	coord_panel.add_to_group("hud_blocker")
-	coord_panel.tooltip_text = "Tekan [F3] untuk detail posisi"
+	coord_panel.tooltip_text = "Press [F3] for position details"
 	_reg_panel(coord_panel, 0.55, 8.0, 4.0)
 	sub_header_row.add_child(coord_panel)
 
@@ -560,13 +559,13 @@ func _setup_hud_nodes() -> void:
 	_loc_village.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_loc_village.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	_loc_village.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
-	_loc_village.tooltip_text = "Klik untuk membuka almanak desa"
+	_loc_village.tooltip_text = "Click to open the village almanac"
 	_loc_village.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_loc_village.pressed.connect(_open_village_almanac)
 	_loc_row.add_child(_loc_village)
-	_loc_wild = _make_label("Wilayah Bebas", 11, Color("#b8a58c"))
+	_loc_wild = _make_label("Free Land", 11, Color("#b8a58c"))
 	_loc_row.add_child(_loc_wild)
-	coord_panel.tooltip_text = "Tekan [F3] untuk koordinat"
+	coord_panel.tooltip_text = "Press [F3] for coordinates"
 	npc_card = NpcInfoCard.new()
 	add_child(npc_card)
 	# A village can appear while the player stands still (it spawns a moment after the
@@ -578,7 +577,7 @@ func _setup_hud_nodes() -> void:
 		if _loc_row and not _coord_detail:
 			_refresh_location_village())
 	add_child(loc_timer)
-	set_coord_text("Pos: X: 0, Y: 0 | Chunk: [0, 0] | Bioma: Padang Rumput\nTokoh: %s | Status: Diam | Seed: %d" % [
+	set_coord_text("Pos: X: 0, Y: 0 | Chunk: [0, 0] | Biome: Grassland\nCharacter: %s | Status: Idle | Seed: %d" % [
 		GameManager.player_name, GameManager.world_seed
 	])
 
@@ -615,7 +614,7 @@ func _setup_hud_nodes() -> void:
 	var b_vbox := VBoxContainer.new()
 	b_vbox.add_theme_constant_override("separation", 4)
 	build_panel.add_child(b_vbox)
-	b_vbox.add_child(_make_label("Bangunan — seret kartu ke peta · [B] tutup · [Esc]/klik kanan batal", 10, DIM_TEXT))
+	b_vbox.add_child(_make_label("Buildings — drag a card onto the map · [B] close · [Esc]/right-click cancel", 10, DIM_TEXT))
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -632,7 +631,7 @@ func _setup_hud_nodes() -> void:
 
 
 ## Adds an icon + number chip with a tooltip to [param parent]; [param icon_key] is a PixelArtFactory sprite. Returns the number Label.
-func _buat_badge_resource(parent: Control, icon_key: String, tooltip: String) -> Label:
+func _make_resource_badge(parent: Control, icon_key: String, tooltip: String) -> Label:
 	var chip := HBoxContainer.new()
 	chip.tooltip_text = tooltip
 	chip.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -673,7 +672,7 @@ func set_coord_text(txt: String) -> void:
 		_refresh_location_village()
 
 
-## Names the village the player stands in, or "Wilayah Bebas".
+## Names the village the player stands in, or "Free Land".
 func _refresh_location_village() -> void:
 	var v: Dictionary = {}
 	var player := get_tree().get_first_node_in_group("player") as Node2D
@@ -683,11 +682,11 @@ func _refresh_location_village() -> void:
 	_loc_village_id = str(v.get("village_id", ""))
 	if v.is_empty() and GameManager.settled and player != null \
 			and player.global_position.distance_to(GameManager.settlement_pos) < float(GameManager.settlement_rules()["house_reach"]):
-		v = {"village_name": "%s (desamu)" % GameManager.settlement_name}
+		v = {"village_name": "%s (your village)" % GameManager.settlement_name}
 	_loc_village.visible = not v.is_empty()
 	_loc_wild.visible = v.is_empty()
 	if not v.is_empty():
-		_loc_village.text = "Desa %s" % v["village_name"]
+		_loc_village.text = "%s Village" % v["village_name"]
 
 
 ## Opens the almanac (VillageAlmanac.gd) of the village the player stands in.
@@ -705,13 +704,13 @@ func _toggle_coord_detail() -> void:
 
 
 # ============================== BUILD MODE ==============================
-## Toggles build mode ([B] / 'Bangun'): shows the build panel and grid, or cancels any drag.
+## Toggles build mode ([B] / 'Build'): shows the build panel and grid, or cancels any drag.
 func _on_toggle_build_mode() -> void:
 	GameManager.is_building_mode = not GameManager.is_building_mode
 	build_panel.visible = GameManager.is_building_mode
 	grid_overlay.visible = GameManager.is_building_mode
 	if build_toggle_btn:
-		build_toggle_btn.text = "Tutup" if GameManager.is_building_mode else "Bangun"
+		build_toggle_btn.text = "Close" if GameManager.is_building_mode else "Build"
 	if GameManager.is_building_mode:
 		_rebuild_building_cards()
 		grid_overlay.queue_redraw()
@@ -722,12 +721,12 @@ func _on_toggle_build_mode() -> void:
 ## Refreshes the HUD when a resource count or the era changed, and keeps the build grid redrawing in build mode.
 func _process(_delta: float) -> void:
 	if not _tech_connected: _connect_tech()
-	var k_now: int = int(GameManager.resources.get("kayu", 0))
-	var m_now: int = int(GameManager.resources.get("makanan", 0))
-	var b_now: int = int(GameManager.resources.get("batu", 0))
+	var k_now: int = int(GameManager.resources.get("wood", 0))
+	var m_now: int = int(GameManager.resources.get("food", 0))
+	var b_now: int = int(GameManager.resources.get("stone", 0))
 	var era_now: int = int(GameManager.current_era)
 
-	if k_now != _cached_kayu or m_now != _cached_makanan or b_now != _cached_batu or era_now != _cached_era or _unique_changed():
+	if k_now != _cached_wood or m_now != _cached_food or b_now != _cached_stone or era_now != _cached_era or _unique_changed():
 		_refresh_ui()
 
 	if GameManager.is_building_mode and grid_overlay.visible:
@@ -825,16 +824,16 @@ func _get_footprint_world_rect(anchor_cell: Vector2i, b_id: String) -> Rect2:
 func _start_building_drag(b_id: String, start_screen_pos: Vector2) -> void:
 	var lock_msg: String = GameManager.get_building_lock_reason(b_id)
 	if lock_msg != "":
-		_show_toast_notification("%s — buka teknologinya dengan [T]" % lock_msg)
+		_show_toast_notification("%s — unlock its technology with [T]" % lock_msg)
 		return
 	if not GameManager.can_afford_building(b_id):
-		_show_toast_notification("Resource belum cukup untuk bangunan ini.")
+		_show_toast_notification("Not enough resources for this building yet.")
 		return
 	dragging_building_id = b_id
 	ghost_sprite.texture = PixelArtFactory.get_sprite(b_id)
 	if ghost_sprite.texture:
 		var th: float = float(ghost_sprite.texture.get_height())
-		var bottom_pad: float = 16.0 if b_id == "tenda_purba" else 8.0
+		var bottom_pad: float = 16.0 if b_id == "ancient_tent" else 8.0
 		ghost_sprite.offset = Vector2(0, -th * 0.5 + bottom_pad * PixelArtFactory.art_scale_of(ghost_sprite.texture))
 	ghost_sprite.visible = true
 	_update_drag_preview(start_screen_pos)
@@ -858,7 +857,7 @@ func _update_drag_preview(screen_pos: Vector2) -> void:
 
 	if over_hud:
 		is_valid_placement = false
-		invalid_reason = "Geser ke area peta (di luar HUD)"
+		invalid_reason = "Drag onto the map (away from the HUD)"
 		# Hide the ghost while the pointer is over a HUD panel so it does not draw over the UI
 		ghost_sprite.visible = false
 	else:
@@ -871,15 +870,15 @@ func _update_drag_preview(screen_pos: Vector2) -> void:
 func _check_grid_valid(cell: Vector2i, _world_pos: Vector2) -> bool:
 	invalid_reason = ""
 	if _is_screen_pos_over_hud(_last_drag_screen_pos):
-		invalid_reason = "Geser ke area peta (di luar HUD)"
+		invalid_reason = "Drag onto the map (away from the HUD)"
 		return false
 
 	var lock_msg: String = GameManager.get_building_lock_reason(dragging_building_id)
 	if lock_msg != "":
-		invalid_reason = "Terkunci: " + lock_msg
+		invalid_reason = "Locked: " + lock_msg
 		return false
 	if not GameManager.can_afford_building(dragging_building_id):
-		invalid_reason = "Resource tidak cukup!"
+		invalid_reason = "Not enough resources!"
 		return false
 
 	var fp_cells: Array[Vector2i] = _get_footprint_cells(cell, dragging_building_id)
@@ -888,7 +887,7 @@ func _check_grid_valid(cell: Vector2i, _world_pos: Vector2) -> bool:
 	# 1. Overlap with other buildings
 	for c in fp_cells:
 		if GameManager.occupied_cells.has(c):
-			invalid_reason = "Area sudah ada bangunan!"
+			invalid_reason = "Something is already built here!"
 			return false
 
 	# 2. Terrain constraints (water, cliffs, waterfalls), asked from the world manager
@@ -903,14 +902,14 @@ func _check_grid_valid(cell: Vector2i, _world_pos: Vector2) -> bool:
 	var player_rect: Rect2 = w_rect.grow(10.0)
 	for player in get_tree().get_nodes_in_group("player"):
 		if player_rect.has_point(player.global_position):
-			invalid_reason = "Terhalang Kepala Desa!"
+			invalid_reason = "The chief is in the way!"
 			return false
 
 	# 4. Overlap with trees, rocks and bushes
 	var res_rect: Rect2 = w_rect.grow(14.0)
 	for res in get_tree().get_nodes_in_group("gatherable"):
 		if res_rect.has_point(res.global_position):
-			invalid_reason = "Terhalang pohon / batu!"
+			invalid_reason = "A tree or rock is in the way!"
 			return false
 
 	return true
@@ -973,7 +972,7 @@ func _debug_spawn_house_npcs(house_pos: Vector2) -> void:
 	var existing_npcs: int = get_tree().get_nodes_in_group("npc").size()
 	var genders_to_spawn: Array[String] = []
 	if existing_npcs == 0:
-		genders_to_spawn = ["perempuan", "laki"]
+		genders_to_spawn = ["female", "male"]
 	else:
 		genders_to_spawn = [""]
 
@@ -987,7 +986,7 @@ func _debug_spawn_house_npcs(house_pos: Vector2) -> void:
 		root_scene.add_child(npc)
 		npc.setup_from_profile(profile, spawn_pos)
 
-	_show_toast_notification("Kandidat warga baru muncul di depan rumah! Tekan [E] untuk interaksi.")
+	_show_toast_notification("New villager candidates appeared at the house! Press [E] to talk.")
 
 
 ## Ends the drag and hides the ghost.
@@ -1079,9 +1078,9 @@ func _unique_changed() -> bool:
 ## Updates every number on the HUD (resources, population, bag, era name) from GameManager, flashes increases, restyles on era change,
 ## refreshes open band / market panels, the upgrade button and the building cards. Signal arguments are ignored.
 func _refresh_ui(_arg1 = null, _arg2 = null) -> void:
-	var k_now: int = int(GameManager.resources.get("kayu", 0))
-	var m_now: int = int(GameManager.resources.get("makanan", 0))
-	var b_now: int = int(GameManager.resources.get("batu", 0))
+	var k_now: int = int(GameManager.resources.get("wood", 0))
+	var m_now: int = int(GameManager.resources.get("food", 0))
+	var b_now: int = int(GameManager.resources.get("stone", 0))
 	var era_now: int = int(GameManager.current_era)
 
 	# Switch the HUD theme automatically when the era changes
@@ -1092,21 +1091,21 @@ func _refresh_ui(_arg1 = null, _arg2 = null) -> void:
 	if era_label:
 		era_label.text = GameManager.era_names[era_now]
 
-	if warga_label:
-		warga_label.text = str(GameManager.get_recruited_villager_count())
+	if citizens_label:
+		citizens_label.text = str(GameManager.get_recruited_villager_count())
 
-	if kayu_label:
-		kayu_label.text = str(k_now)
-		if _cached_kayu >= 0 and k_now > _cached_kayu:
-			_flash_label(kayu_label)
-	if makanan_label:
-		makanan_label.text = str(m_now)
-		if _cached_makanan >= 0 and m_now > _cached_makanan:
-			_flash_label(makanan_label)
-	if batu_label:
-		batu_label.text = str(b_now)
-		if _cached_batu >= 0 and b_now > _cached_batu:
-			_flash_label(batu_label)
+	if wood_label:
+		wood_label.text = str(k_now)
+		if _cached_wood >= 0 and k_now > _cached_wood:
+			_flash_label(wood_label)
+	if food_label:
+		food_label.text = str(m_now)
+		if _cached_food >= 0 and m_now > _cached_food:
+			_flash_label(food_label)
+	if stone_label:
+		stone_label.text = str(b_now)
+		if _cached_stone >= 0 and b_now > _cached_stone:
+			_flash_label(stone_label)
 
 	for uid in unique_labels.keys():
 		var u_lbl: Label = unique_labels[uid]
@@ -1138,9 +1137,9 @@ func _refresh_ui(_arg1 = null, _arg2 = null) -> void:
 	if is_instance_valid(_market_panel):
 		_fill_market_panel()
 
-	_cached_kayu = k_now
-	_cached_makanan = m_now
-	_cached_batu = b_now
+	_cached_wood = k_now
+	_cached_food = m_now
+	_cached_stone = b_now
 	_cached_era = era_now
 
 	if upgrade_btn:
@@ -1226,7 +1225,7 @@ func _build_in_game_save_menu() -> void:
 
 	var top_row := HBoxContainer.new()
 	vbox.add_child(top_row)
-	var title := _make_label("Simpan & Muat — %s" % GameManager.world_name, 15, _th["accent"])
+	var title := _make_label("Save & Load — %s" % GameManager.world_name, 15, _th["accent"])
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
 	top_row.add_child(title)
@@ -1248,7 +1247,7 @@ func _build_in_game_save_menu() -> void:
 	vbox.add_child(bottom_row)
 
 	var to_menu_btn := Button.new()
-	to_menu_btn.text = "Autosave & Menu Utama"
+	to_menu_btn.text = "Autosave & Main Menu"
 	to_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	to_menu_btn.custom_minimum_size = Vector2(0, 34)
 	to_menu_btn.pressed.connect(func() -> void:
@@ -1261,7 +1260,7 @@ func _build_in_game_save_menu() -> void:
 	bottom_row.add_child(to_menu_btn)
 
 	var quit_btn := Button.new()
-	quit_btn.text = "Autosave & Keluar"
+	quit_btn.text = "Autosave & Quit"
 	quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quit_btn.custom_minimum_size = Vector2(0, 34)
 	quit_btn.pressed.connect(func() -> void:
@@ -1276,9 +1275,9 @@ func _refresh_in_game_save_slots() -> void:
 	for c in save_slots_box.get_children():
 		c.queue_free()
 
-	_add_in_game_slot_row("Autosave (tiap 5 menit & saat keluar)", GameManager.autosave_path(), -1)
+	_add_in_game_slot_row("Autosave (every 5 minutes & on quit)", GameManager.autosave_path(), -1)
 	for i in range(1, 4):
-		_add_in_game_slot_row("Slot Manual %d" % i, GameManager.get_manual_slot_path(i), i)
+		_add_in_game_slot_row("Manual Slot %d" % i, GameManager.get_manual_slot_path(i), i)
 
 
 ## One row for the save at [param path]: description, a Save button for manual slots ([param manual_slot_idx] > 0; -1 = autosave) and a Load button when it has data.
@@ -1296,12 +1295,12 @@ func _add_in_game_slot_row(label_txt: String, path: String, manual_slot_idx: int
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	desc.clip_text = true
 	if meta.is_empty():
-		desc.text = "%s\n[Kosong]" % label_txt
+		desc.text = "%s\n[Empty]" % label_txt
 		desc.add_theme_color_override("font_color", DIM_TEXT)
 	else:
 		desc.text = "%s\n%s · Seed %d · %s" % [
 			label_txt,
-			meta.get("world_name", "Dunia"),
+			meta.get("world_name", "World"),
 			int(meta.get("world_seed", 0)),
 			meta.get("timestamp", "-")
 		]
@@ -1309,19 +1308,19 @@ func _add_in_game_slot_row(label_txt: String, path: String, manual_slot_idx: int
 
 	if manual_slot_idx > 0:
 		var save_btn := Button.new()
-		save_btn.text = "Simpan"
+		save_btn.text = "Save"
 		save_btn.add_theme_font_size_override("font_size", 12)
 		save_btn.pressed.connect(func() -> void:
 			if GameManager.save_manual(manual_slot_idx):
 				_refresh_in_game_save_slots()
-				_show_toast_notification("Tersimpan ke Slot Manual %d" % manual_slot_idx)
+				_show_toast_notification("Saved to Manual Slot %d" % manual_slot_idx)
 		)
 		_apply_btn_style(save_btn, true)
 		row.add_child(save_btn)
 
 	if not meta.is_empty():
 		var load_btn := Button.new()
-		load_btn.text = "Muat"
+		load_btn.text = "Load"
 		load_btn.add_theme_font_size_override("font_size", 12)
 		load_btn.pressed.connect(func() -> void:
 			if GameManager.load_from_path(path):
@@ -1360,7 +1359,7 @@ func _refresh_job() -> void:
 	var pay: Array[String] = []
 	for r in j["pay"]:
 		pay.append("%d %s" % [int(j["pay"][r]), r])
-	job_panel.tooltip_text = "Bekerja untuk Desa %s. Setor ke kepala desanya sebelum bulan berganti; upah %s." % [jb.village_name, ", ".join(pay)]
+	job_panel.tooltip_text = "Working for %s Village. Deliver to its chief before the month ends; pay %s." % [jb.village_name, ", ".join(pay)]
 
 
 ## Date (from TimeManager) and the chief's age; kept short so it clears the toast area.
@@ -1370,7 +1369,7 @@ func _refresh_date() -> void:
 	var tm: Node = get_node_or_null("/root/TimeManager")
 	if tm == null:
 		return
-	date_label.text = "%s · usia %d" % [tm.get_date_text(), GameManager.get_chief_age()]
+	date_label.text = "%s · age %d" % [tm.get_date_text(), GameManager.get_chief_age()]
 
 
 ## Builds (once) and shows the death screen: who the heir is and where they continue; the button calls GameManager.continue_as_heir().
@@ -1405,7 +1404,7 @@ func _on_player_died() -> void:
 		vbox.add_child(death_desc_lbl)
 
 		var respawn_btn := Button.new()
-		respawn_btn.text = "Lanjutkan sebagai Pewaris"
+		respawn_btn.text = "Continue as Heir"
 		respawn_btn.custom_minimum_size = Vector2(0, 40)
 		respawn_btn.pressed.connect(func() -> void:
 			death_overlay.visible = false
@@ -1416,33 +1415,33 @@ func _on_player_died() -> void:
 
 	# One screen for both ways a chief dies; the heir carries on with the village as it is
 	var next_chief: Dictionary = GameManager.ensure_heir()
-	var old_age: bool = GameManager.last_death_cause == "usia_tua"
+	var old_age: bool = GameManager.last_death_cause == "old_age"
 	if old_age:
-		death_title_lbl.text = "%s WAFAT KARENA USIA TUA" % GameManager.player_name.to_upper()
+		death_title_lbl.text = "%s DIED OF OLD AGE" % GameManager.player_name.to_upper()
 	else:
-		death_title_lbl.text = "%s TEWAS!" % GameManager.player_name.to_upper()
-	var where: String = "di Tenda Tempat Tinggal yang telah diklaim" if GameManager.has_home_tent else "di Titik Awal desa"
-	var lead_in: String = ("Pada usia %d tahun, garis kepemimpinan berpindah.\n" % GameManager.get_chief_age()) if old_age else ("Garis kepemimpinan berpindah ke pewaris.\n")
-	death_desc_lbl.text = "%s%s (usia %d) melanjutkan sebagai kepala desa %s.\nSumber daya, teknologi, zaman, dan bangunan desa diwarisi." % [
-		lead_in, str(next_chief.get("name", "Pewaris")), int(next_chief.get("age", 20)), where]
+		death_title_lbl.text = "%s WAS KILLED!" % GameManager.player_name.to_upper()
+	var where: String = "at the claimed home tent" if GameManager.has_home_tent else "at the village starting point"
+	var lead_in: String = ("At the age of %d, leadership passes on.\n" % GameManager.get_chief_age()) if old_age else ("Leadership passes to the heir.\n")
+	death_desc_lbl.text = "%s%s (age %d) carries on as village chief %s.\nThe village's resources, technology, era and buildings are inherited." % [
+		lead_in, str(next_chief.get("name", "Heir")), int(next_chief.get("age", 20)), where]
 	death_overlay.visible = true
 
 
 ## Footprint in grid cells (width, height) per building id; unlisted buildings use 2x2.
 const FOOTPRINTS := {
-	"tenda_purba": Vector2i(4, 2),
-	"api_unggun": Vector2i(1, 1),
-	"ladang_berry": Vector2i(2, 1),
-	"rumah_purba": Vector2i(2, 2),
-	"gubuk_kayu": Vector2i(2, 2),
-	"rumah_panggung": Vector2i(2, 2),
-	"rumah_batu": Vector2i(2, 2),
-	"lumbung_desa": Vector2i(2, 2),
-	"bengkel_perunggu": Vector2i(2, 2),
-	"bengkel_batu_hitam": Vector2i(2, 2),
-	"rumah_joglo": Vector2i(3, 2),
-	"rumah_bangsawan": Vector2i(3, 2),
-	"benteng_desa": Vector2i(4, 2)
+	"ancient_tent": Vector2i(4, 2),
+	"campfire": Vector2i(1, 1),
+	"berry_field": Vector2i(2, 1),
+	"ancient_house": Vector2i(2, 2),
+	"wooden_hut": Vector2i(2, 2),
+	"stilt_house": Vector2i(2, 2),
+	"stone_house": Vector2i(2, 2),
+	"village_granary": Vector2i(2, 2),
+	"bronze_workshop": Vector2i(2, 2),
+	"obsidian_workshop": Vector2i(2, 2),
+	"joglo_house": Vector2i(3, 2),
+	"noble_house": Vector2i(3, 2),
+	"village_fort": Vector2i(4, 2)
 }
 
 ## Footprint (cells) of building [param b_id].
@@ -1457,7 +1456,7 @@ func _rebuild_building_cards() -> void:
 	for child in cards_container.get_children():
 		child.queue_free()
 
-	# -> GameManager.buildings: id -> {nama, era, kategori, cost...}
+	# -> GameManager.buildings: id -> {name, era, category, cost...}
 	var catalog: Dictionary = GameManager.buildings
 	var ids: Array = catalog.keys()
 	# Order: era, then houses first, then name
@@ -1468,11 +1467,11 @@ func _rebuild_building_cards() -> void:
 		var eb: int = int(ib.get("era", 0))
 		if ea != eb:
 			return ea < eb
-		var ha: int = 0 if str(ia.get("kategori", "")) == "rumah" else 1
-		var hb: int = 0 if str(ib.get("kategori", "")) == "rumah" else 1
+		var ha: int = 0 if str(ia.get("category", "")) == "house" else 1
+		var hb: int = 0 if str(ib.get("category", "")) == "house" else 1
 		if ha != hb:
 			return ha < hb
-		return str(ia.get("nama", a)) < str(ib.get("nama", b))
+		return str(ia.get("name", a)) < str(ib.get("name", b))
 	)
 
 	for b_id in ids:
@@ -1483,19 +1482,19 @@ func _rebuild_building_cards() -> void:
 		var lock_reason: String = GameManager.get_building_lock_reason(b_id)
 		var locked: bool = lock_reason != ""
 		var affordable: bool = GameManager.can_afford_building(b_id)
-		var is_home: bool = str(info.get("kategori", "")) == "rumah"
+		var is_home: bool = str(info.get("category", "")) == "house"
 
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(158, 58)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		card.mouse_default_cursor_shape = Control.CURSOR_DRAG if affordable else Control.CURSOR_FORBIDDEN
 		if locked:
-			if lock_reason.begins_with("Perlu"):
-				card.tooltip_text = "Terkunci — %s\nBangunan besar butuh banyak tangan (rombonganmu %d orang): ajak lebih banyak pengikut, atau dirikan desa." % [lock_reason, GameManager.band_size()]
+			if _locked_by_hands(info):
+				card.tooltip_text = "Locked — %s\nBig buildings take many hands (your band: %d people): bring more followers, or found a village." % [lock_reason, GameManager.band_size()]
 			else:
-				card.tooltip_text = "Terkunci — %s\nBuka panel Teknologi dengan [T]" % lock_reason
+				card.tooltip_text = "Locked — %s\nOpen the Technology panel with [T]" % lock_reason
 		else:
-			card.tooltip_text = "%s • %s" % [("Rumah" if is_home else "Fasilitas"), str(info.get("nama", ""))]
+			card.tooltip_text = "%s • %s" % [("House" if is_home else "Facility"), str(info.get("name", ""))]
 		card.set_meta("b_id", b_id)
 		card.modulate = Color.WHITE if affordable else Color(0.6, 0.6, 0.6, 0.85)
 		_apply_card_style(card, affordable)
@@ -1526,10 +1525,10 @@ func _rebuild_building_cards() -> void:
 		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(vbox)
 
-		var nama_lbl := _make_label(str(info.get("nama", str(b_id).capitalize())), 12, _th["text"])
-		nama_lbl.clip_text = true
-		nama_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vbox.add_child(nama_lbl)
+		var name_lbl := _make_label(str(info.get("name", str(b_id).capitalize())), 12, _th["text"])
+		name_lbl.clip_text = true
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_child(name_lbl)
 
 		var cost_lbls: Array[Dictionary] = []
 		if locked:
@@ -1560,7 +1559,7 @@ func _rebuild_building_cards() -> void:
 		_update_cost_colors(card)
 
 
-## 'Zaman' button: upgrades the era through SurvivalTechSystem when possible; otherwise toasts why and opens the Technology window.
+## 'Era' button: upgrades the era through SurvivalTechSystem when possible; otherwise toasts why and opens the Technology window.
 func _on_upgrade_pressed() -> void:
 	var sys: Node = get_node_or_null("/root/SurvivalTechSystem")
 	if GameManager.can_upgrade_era():
@@ -1573,11 +1572,11 @@ func _on_upgrade_pressed() -> void:
 	# Requirements not met: explain and open the Technology panel
 	var gate: Dictionary = GameManager.get_era_tech_gate()
 	if not bool(gate.get("ok", true)):
-		_show_toast_notification("Naik zaman terkunci — %s" % str(gate.get("reason", "")))
+		_show_toast_notification("Era advance locked — %s" % str(gate.get("reason", "")))
 	elif sys != null and sys.has_era_alt_path():
-		_show_toast_notification("Resource naik zaman belum cukup. Jalur lokal tersedia di panel Teknologi [T].")
+		_show_toast_notification("Not enough resources to advance the era. A local path is open in the Technology panel [T].")
 	else:
-		_show_toast_notification("Resource untuk naik zaman belum cukup.")
+		_show_toast_notification("Not enough resources to advance the era yet.")
 	var ui: Node = get_tree().get_first_node_in_group("survival_tech_ui")
 	if ui != null and ui.has_method("toggle_tech_mode") and not ui.is_panel_open():
 		ui.toggle_tech_mode()
@@ -1589,7 +1588,7 @@ func _update_upgrade_button(era_now: int) -> void:
 	upgrade_btn.disabled = false   # always clickable: when locked the button explains why
 	if era_now >= GameManager.era_names.size() - 1:
 		upgrade_btn.modulate = Color(1, 1, 1, 0.5)
-		upgrade_btn.tooltip_text = "Sudah di zaman tertinggi"
+		upgrade_btn.tooltip_text = "Already at the highest era"
 		return
 	var can_up: bool = GameManager.can_upgrade_era()
 	upgrade_btn.modulate = Color.WHITE if can_up else Color(1, 1, 1, 0.6)
@@ -1600,9 +1599,9 @@ func _update_upgrade_button(era_now: int) -> void:
 		parts.append("%d %s" % [int(cost[k]), str(k).capitalize()])
 	var cost_txt: String = ", ".join(parts)
 	if not bool(gate.get("ok", true)):
-		upgrade_btn.tooltip_text = "Terkunci — %s\nBiaya: %s\nBuka panel Teknologi dengan [T]" % [str(gate.get("reason", "")), cost_txt]
+		upgrade_btn.tooltip_text = "Locked — %s\nCost: %s\nOpen the Technology panel with [T]" % [str(gate.get("reason", "")), cost_txt]
 	else:
-		upgrade_btn.tooltip_text = "Naik ke %s\nBiaya: %s" % [GameManager.era_names[era_now + 1], cost_txt]
+		upgrade_btn.tooltip_text = "Advance to %s\nCost: %s" % [GameManager.era_names[era_now + 1], cost_txt]
 
 ## Checks the founding rules where the player stands; when they hold, asks for a name.
 func _on_found_pressed() -> void:
@@ -1621,8 +1620,8 @@ func _open_found_dialog(at: Vector2) -> void:
 	if is_instance_valid(_found_dialog):
 		_found_dialog.queue_free()
 	var s: Dictionary = GameManager.settlement_rules()
-	var first: Array = s.get("name_first", ["Tanah"])
-	var second: Array = s.get("name_second", ["Baru"])
+	var first: Array = s.get("name_first", ["New"])
+	var second: Array = s.get("name_second", ["Land"])
 	# A full-screen layer keeps the dialog in the middle at any window size and blocks clicks
 	# on the world behind it while it is open.
 	_found_dialog = CenterContainer.new()
@@ -1635,9 +1634,9 @@ func _open_found_dialog(at: Vector2) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
-	box.add_child(_make_label("Dirikan Desa", 16, Color("#facc15")))
+	box.add_child(_make_label("Found Village", 16, Color("#facc15")))
 	var f: Array[Node2D] = GameManager.followers()
-	box.add_child(_make_label("%d pengikut akan menetap di rumah yang kamu bangun di sini.\nBeri nama desamu:" % f.size(), 12, Color("#e7e5e4")))
+	box.add_child(_make_label("%d followers will settle in the houses you build here.\nName your village:" % f.size(), 12, Color("#e7e5e4")))
 	var name_edit := LineEdit.new()
 	name_edit.text = "%s %s" % [str(first[randi() % first.size()]), str(second[randi() % second.size()])]
 	# A world with generated peoples names the village in the player's own people's words.
@@ -1655,12 +1654,12 @@ func _open_found_dialog(at: Vector2) -> void:
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
 	var cancel := Button.new()
-	cancel.text = "Batal"
+	cancel.text = "Cancel"
 	_reg_btn(cancel)
 	cancel.pressed.connect(func() -> void: _found_dialog.queue_free())
 	row.add_child(cancel)
 	var ok := Button.new()
-	ok.text = "Dirikan"
+	ok.text = "Found"
 	_reg_btn(ok, true)
 	ok.pressed.connect(func() -> void:
 		var r: Dictionary = GameManager.found_village(at, name_edit.text)
@@ -1672,9 +1671,21 @@ func _open_found_dialog(at: Vector2) -> void:
 	name_edit.grab_focus()
 
 
-## True if building [param b_id] is a house (home tent or category 'rumah').
+## True when building [param info] is locked only for want of hands: it needs a village the player has not founded, or
+## more people than the band has, while its technology (if any) is already researched. Checked from the data, not the
+## lock-reason text.
+func _locked_by_hands(info: Dictionary) -> bool:
+	var req_tech: String = str(info.get("req_tech", ""))
+	var sys: Node = get_node_or_null("/root/SurvivalTechSystem")
+	if req_tech != "" and sys != null and not sys.is_tech_unlocked(req_tech):
+		return false
+	return (bool(info.get("needs_village", false)) and not GameManager.settled) \
+		or GameManager.band_size() < int(info.get("min_people", 1))
+
+
+## True if building [param b_id] is a house (home tent or category 'house').
 func _is_house(b_id: String) -> bool:
-	return b_id == "tenda_purba" or str(GameManager.buildings.get(b_id, {}).get("kategori", "")) == "rumah"
+	return b_id == "ancient_tent" or str(GameManager.buildings.get(b_id, {}).get("category", "")) == "house"
 
 ## Connects to SurvivalTechSystem.state_changed once it exists.
 func _connect_tech() -> void:
@@ -1739,28 +1750,28 @@ func _fill_band_panel() -> void:
 	panel.add_child(box)
 	var head := HBoxContainer.new()
 	box.add_child(head)
-	var title := _make_label("%s · Rombongan" % GameManager.player_name, 16, Color("#facc15"))
+	var title := _make_label("%s · Band" % GameManager.player_name, 16, Color("#facc15"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var close := Button.new()
-	close.text = "Tutup [R]"
+	close.text = "Close [R]"
 	_reg_btn(close)
 	close.pressed.connect(func() -> void: _band_panel.queue_free())
 	head.add_child(close)
 
 	# --- Bag ---
-	box.add_child(_make_label("Tasmu  %d/%d" % [GameManager.load_of(GameManager.bag), GameManager.bag_capacity()], 13, Color("#e7e5e4")))
-	box.add_child(_bag_grid(GameManager.bag, "Kosong. Hasil memungut, menebang, dan berburu masuk ke sini."))
-	var hint := _make_label("Isi tas tersimpan sendiri ke stok desa saat kamu berdiri di dekat api unggun, tenda, lumbung, atau desamu. Bahan dibayar dari stok desa dulu, lalu dari tas.", 10, Color("#a8a29e"))
+	box.add_child(_make_label("Your bag  %d/%d" % [GameManager.load_of(GameManager.bag), GameManager.bag_capacity()], 13, Color("#e7e5e4")))
+	box.add_child(_bag_grid(GameManager.bag, "Empty. What you gather, chop and hunt goes in here."))
+	var hint := _make_label("Your bag empties into the village stock on its own when you stand near a campfire, tent, granary or your village. Materials are paid from the village stock first, then from the bag.", 10, Color("#a8a29e"))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(hint)
 	box.add_child(HSeparator.new())
 
 	# --- Followers ---
 	var folk: Array[Node2D] = GameManager.followers()
-	box.add_child(_make_label("Pengikut  %d   ·   rombongan %d orang" % [folk.size(), GameManager.band_size()], 13, Color("#e7e5e4")))
+	box.add_child(_make_label("Followers  %d   ·   band of %d" % [folk.size(), GameManager.band_size()], 13, Color("#e7e5e4")))
 	if folk.is_empty():
-		box.add_child(_make_label("Belum ada. Ajak orang bergabung lewat percakapan [E].", 11, Color("#a8a29e")))
+		box.add_child(_make_label("None yet. Invite people to join through a conversation [E].", 11, Color("#a8a29e")))
 	for n in folk:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -1768,41 +1779,41 @@ func _fill_band_panel() -> void:
 		var nm := _make_label(str(n.get("npc_name")), 12, Color("#fde68a"))
 		nm.custom_minimum_size = Vector2(110, 0)
 		row.add_child(nm)
-		var state: String = "Terluka" if n.get("is_wounded") == true else ("Mengikuti" if n.call("is_following") == true else ("Menunggu" if GameManager.band_order(n) == "wait" else "Di desa"))
+		var state: String = "Wounded" if n.get("is_wounded") == true else ("Following" if n.call("is_following") == true else ("Waiting" if GameManager.band_order(n) == "wait" else "In the village"))
 		var st := _make_label(state, 11, Color("#d6d3d1"))
 		st.custom_minimum_size = Vector2(70, 0)
 		row.add_child(st)
-		var home := _make_label("Punya rumah" if GameManager.house_of(n) != null else "Belum punya rumah", 11, Color("#86efac") if GameManager.house_of(n) != null else Color("#fca5a5"))
+		var home := _make_label("Has a house" if GameManager.house_of(n) != null else "No house yet", 11, Color("#86efac") if GameManager.house_of(n) != null else Color("#fca5a5"))
 		home.custom_minimum_size = Vector2(110, 0)
 		row.add_child(home)
-		row.add_child(_make_label("Bawaan %d/%d" % [GameManager.load_of(GameManager.npc_bag(n)), int(GameManager.inventory_rules()["npc_bag_capacity"])], 11, Color("#d6d3d1")))
+		row.add_child(_make_label("Carrying %d/%d" % [GameManager.load_of(GameManager.npc_bag(n)), int(GameManager.inventory_rules()["npc_bag_capacity"])], 11, Color("#d6d3d1")))
 	box.add_child(HSeparator.new())
 
 	# --- Orders ---
-	box.add_child(_make_label("Perintah", 13, Color("#e7e5e4")))
+	box.add_child(_make_label("Orders", 13, Color("#e7e5e4")))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)
 	var has_folk: bool = not folk.is_empty()
-	_band_button(grid, "Ikuti Aku", has_folk, func() -> void:
+	_band_button(grid, "Follow Me", has_folk, func() -> void:
 		GameManager.order_band("follow" if GameManager.settled else "")
-		_show_toast_notification("Pengikut mengikutimu."))
-	_band_button(grid, "Tunggu di Sini", has_folk, func() -> void:
+		_show_toast_notification("Your followers follow you."))
+	_band_button(grid, "Wait Here", has_folk, func() -> void:
 		GameManager.order_band("wait")
-		_show_toast_notification("Pengikut menunggu di tempat mereka berdiri."))
-	_band_button(grid, "Serang Sasaran…", has_folk, func() -> void:
+		_show_toast_notification("Your followers wait where they stand."))
+	_band_button(grid, "Attack Target…", has_folk, func() -> void:
 		GameManager.band_target_mode = true
 		_band_panel.queue_free()
-		_show_toast_notification("Klik hewan yang harus diserang pengikut. Klik kanan atau Esc untuk batal."))
-	_band_button(grid, "Hentikan Serangan", has_folk, func() -> void:
+		_show_toast_notification("Click the animal your followers should attack. Right-click or Esc to cancel."))
+	_band_button(grid, "Stand Down", has_folk, func() -> void:
 		GameManager.order_stand_down()
-		_show_toast_notification("Pengikut berhenti bertarung."))
-	_band_button(grid, "Friendly Fire: %s" % ("NYALA" if GameManager.friendly_fire else "MATI"), true, func() -> void:
+		_show_toast_notification("Your followers stop fighting."))
+	_band_button(grid, "Friendly Fire: %s" % ("ON" if GameManager.friendly_fire else "OFF"), true, func() -> void:
 		GameManager.friendly_fire = not GameManager.friendly_fire
-		_show_toast_notification("Friendly fire %s: %s" % ["nyala" if GameManager.friendly_fire else "mati",
-			"ayunanmu bisa melukai pengikut dan wargamu." if GameManager.friendly_fire else "ayunanmu tidak mengenai pengikut dan wargamu."])
+		_show_toast_notification("Friendly fire %s: %s" % ["on" if GameManager.friendly_fire else "off",
+			"your swings can hurt your followers and villagers." if GameManager.friendly_fire else "your swings do not hit your followers and villagers."])
 		_fill_band_panel())
 
 
@@ -1827,13 +1838,13 @@ func _bag_grid(items: Dictionary, empty_text: String) -> Control:
 	for rid in GameManager.resource_ids():
 		if int(items.get(rid, 0)) <= 0:
 			continue
-		var lbl: Label = _buat_badge_resource(flow, "icon_" + rid, GameManager.resource_name(rid))
+		var lbl: Label = _make_resource_badge(flow, "icon_" + rid, GameManager.resource_name(rid))
 		lbl.text = "%d %s" % [int(items[rid]), GameManager.resource_name(rid)]
 	return flow
 
 
 # ============================== MARKET ==============================
-## Opens the market panel for [param market] (a "pasar" building, or a merchant villager).
+## Opens the market panel for [param market] (a "market" building, or a merchant villager).
 func open_market(market: Node) -> void:
 	if is_instance_valid(_market_panel):
 		_market_panel.queue_free()
@@ -1859,22 +1870,22 @@ func _fill_market_panel() -> void:
 	var head := HBoxContainer.new()
 	box.add_child(head)
 	var vid: String = GameManager._market_village(_market_node)
-	var where: String = "Pasar Desa %s" % str((VillageDiplomacyManager.villages.get(vid, {}) as Dictionary).get("village_name", "")) if vid != "" else "Pasar"
+	var where: String = "%s Village Market" % str((VillageDiplomacyManager.villages.get(vid, {}) as Dictionary).get("village_name", "")) if vid != "" else "Market"
 	var title := _make_label(where, 16, Color("#facc15"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	var coin_lbl: Label = _buat_badge_resource(head, "icon_koin", "Koinmu")
-	coin_lbl.text = "%d koin" % GameManager.get_resource("koin")
+	var coin_lbl: Label = _make_resource_badge(head, "icon_coin", "Your coins")
+	coin_lbl.text = "%d coins" % GameManager.get_resource("coin")
 	var close := Button.new()
-	close.text = "Tutup [Esc]"
+	close.text = "Close [Esc]"
 	_reg_btn(close)
 	close.pressed.connect(func() -> void: _market_panel.queue_free())
 	head.add_child(close)
 	var lot: int = int(GameManager.market_rules().get("lot", 10))
-	var note: String = "Jual dan beli per %d. Barang diambil dari stok desa, lalu dari tas." % lot
+	var note: String = "Buy and sell in lots of %d. Goods come from the village stock, then from the bag." % lot
 	var mb: float = GameManager.merchant_bonus()
 	if mb > 0.0:
-		note += "  Pedagangmu menawar %d%% lebih baik." % int(round(mb * 100.0))
+		note += "  Your merchant bargains %d%% better." % int(round(mb * 100.0))
 	var hint := _make_label(note, 10, Color("#a8a29e"))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(hint)
@@ -1884,19 +1895,19 @@ func _fill_market_panel() -> void:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 4)
 	box.add_child(grid)
-	for h in ["Barang", "Punya", "", "", ""]:
+	for h in ["Goods", "Owned", "", "", ""]:
 		grid.add_child(_make_label(h, 11, Color("#a8a29e")))
 	var spec: String = str((VillageDiplomacyManager.villages.get(vid, {}) as Dictionary).get("specialty", "")) if vid != "" else ""
 	for rid in GameManager.market_goods():
-		var nm: Label = _buat_badge_resource(grid, "icon_" + rid, GameManager.resource_name(rid))
+		var nm: Label = _make_resource_badge(grid, "icon_" + rid, GameManager.resource_name(rid))
 		nm.text = GameManager.resource_name(rid)
 		nm.custom_minimum_size = Vector2(110, 0)
 		grid.add_child(_make_label(str(GameManager.get_resource(rid)), 12, Color("#e7e5e4")))
 		var sell_p: int = GameManager.market_price(rid, true, _market_node)
 		var buy_p: int = GameManager.market_price(rid, false, _market_node)
-		_market_button(grid, "Jual %d → +%d koin" % [lot, sell_p], GameManager.get_resource(rid) >= lot, rid, true)
-		_market_button(grid, "Beli %d ← %d koin" % [lot, buy_p], GameManager.get_resource("koin") >= buy_p, rid, false)
-		grid.add_child(_make_label("Khas desa ini: lebih murah" if rid == spec else "", 10, Color("#86efac")))
+		_market_button(grid, "Sell %d → +%d coins" % [lot, sell_p], GameManager.get_resource(rid) >= lot, rid, true)
+		_market_button(grid, "Buy %d ← %d coins" % [lot, buy_p], GameManager.get_resource("coin") >= buy_p, rid, false)
+		grid.add_child(_make_label("This village's specialty: cheaper" if rid == spec else "", 10, Color("#86efac")))
 
 
 ## A sell/buy button for good [param rid]; pressing it trades one lot via GameManager.market_trade() and toasts the result.

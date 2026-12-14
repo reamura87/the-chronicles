@@ -1,5 +1,5 @@
 extends CharacterBody2D
-## The player character (the chief): moves with WASD/arrows, swings to fight animals and villagers or gather resources, works the ground (ditch, mound, field, seed),
+## The player character (the chief): moves with WASD/arrows, swings to fight animals and villagers or gather resources, works the ground (ditch, mound, field, sapling),
 ## auto-deposits its bag at storage places, takes damage, and can climb stairs onto the decks of buildings (elevation).
 ##
 ## Runs as: script on the player node (CharacterBody2D "Chief", group "player") in the world scene; it creates missing Sprite2D / collider / Camera2D children itself.
@@ -19,18 +19,18 @@ const WEAPON_DAMAGE_SCALE: float = 2.0
 const GATHER_BASE_POWER: int = 20
 ## Base HP of a harvestable node (when the node has no meta "hp") per gather kind, before the tool's time multiplier; used only by the fallback harvest.
 const BASE_NODE_HP := {
-	"pohon": 3, "pohon_besar": 6, "batu_besar": 3, "batu_keras": 6,
-	"berry": 2, "dahan": 1, "kerikil": 1
+	"tree": 3, "big_tree": 6, "boulder": 3, "hard_rock": 6,
+	"berry": 2, "branch": 1, "pebble": 1
 }
 
 ## Player sprite (found as child "Sprite2D" or created in _ready()); the texture is swapped per direction/step/era.
 var sprite: Sprite2D
-## Facing: "atas" (up), "bawah" (down), "samping" (side), "serong_atas" (diagonal up), "serong_bawah" (diagonal down).
-var arah_hadap: String = "bawah"
+## Facing: "up", "down", "side", "diag_up" (diagonal up), "diag_down" (diagonal down).
+var facing: String = "down"
 ## Walk cycle step 0..4 (0 = standing).
-var fase_langkah: int = 0
+var step_phase: int = 0
 ## True during the short swing animation after an action.
-var sedang_aksi: bool = false
+var is_acting: bool = false
 
 ## Seconds since the last walk-cycle step.
 var _anim_timer: float = 0.0
@@ -46,15 +46,15 @@ var _hurt_flash_timer: float = 0.0
 var _need_popup_cd: float = 0.0
 ## True when the last swing was a gather (show the tool in hand) rather than an attack.
 var _action_used_tool: bool = false
-## Cache whether PixelArtFactory.gambar_pemain accepts a 6th parameter (held item): -1 unknown, 0 no, 1 yes.
+## Cache whether PixelArtFactory.draw_player accepts a 6th parameter (held item): -1 unknown, 0 no, 1 yes.
 var _factory_has_held: int = -1
 ## The ground work the action key does now ("" = the usual swing): TerrainEdits.KINDS,
 ## chosen with G (WORK_ORDER). Shown by a marker on the tile in front.
 var _work_kind: String = ""
 ## Marker sprite on the tile in front while a ground-work mode is active.
 var _work_marker: Sprite2D = null
-## Cycle order of the G key: "" (normal swing), "parit" (ditch), "gundukan" (mound), "ladang" (field), "bibit" (seed).
-const WORK_ORDER: Array[String] = ["", "parit", "gundukan", "ladang", "bibit"]
+## Cycle order of the G key: "" (normal swing), "ditch", "mound", "field", "sapling".
+const WORK_ORDER: Array[String] = ["", "ditch", "mound", "field", "sapling"]
 
 ## Textures built by PixelArtFactory, shared by all instances, keyed by direction/step/action/era/appearance/held item.
 static var _chief_tex_cache: Dictionary = {}
@@ -87,10 +87,10 @@ func _ready() -> void:
 		sprite = Sprite2D.new()
 		sprite.name = "Sprite2D"
 		add_child(sprite)
-	# Drawn at PixelArtFactory.SKALA_DUNIA texels per world pixel: scale down, offset in texels.
+	# Drawn at PixelArtFactory.WORLD_SCALE texels per world pixel: scale down, offset in texels.
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.scale = Vector2.ONE / float(PixelArtFactory.SKALA_DUNIA)
-	sprite.offset = Vector2(0, -27) * float(PixelArtFactory.SKALA_DUNIA)
+	sprite.scale = Vector2.ONE / float(PixelArtFactory.WORLD_SCALE)
+	sprite.offset = Vector2(0, -27) * float(PixelArtFactory.WORLD_SCALE)
 	sprite.flip_h = false
 
 	# Collision circle (px).
@@ -139,13 +139,13 @@ func _try_spawn_starter_forage(attempt: int) -> void:
 		if not tech.unlocked_techs.is_empty():
 			return
 	# -> GameManager.gd: skip if the player already holds enough wood and stone.
-	if GameManager.get_resource("kayu") >= 3 and GameManager.get_resource("batu") >= 2:
+	if GameManager.get_resource("wood") >= 3 and GameManager.get_resource("stone") >= 2:
 		return
 
 	# Count branches and pebbles within 260 px and remember any gatherable node as a script template.
 	var template: Node = null
-	var dahan_near: int = 0
-	var kerikil_near: int = 0
+	var branch_near: int = 0
+	var pebble_near: int = 0
 	for g in get_tree().get_nodes_in_group("gatherable"):
 		if not is_instance_valid(g) or g.is_queued_for_deletion():
 			continue
@@ -155,10 +155,10 @@ func _try_spawn_starter_forage(attempt: int) -> void:
 		if template == null:
 			template = g
 		if g.global_position.distance_to(global_position) <= 260.0:
-			if str(rt) == "dahan":
-				dahan_near += 1
-			elif str(rt) == "kerikil":
-				kerikil_near += 1
+			if str(rt) == "branch":
+				branch_near += 1
+			elif str(rt) == "pebble":
+				pebble_near += 1
 
 	# No gatherable exists yet (chunks still loading): try again in a second.
 	if template == null:
@@ -171,10 +171,10 @@ func _try_spawn_starter_forage(attempt: int) -> void:
 	var parent: Node = get_parent()
 	if scr == null or parent == null:
 		return
-	_spawn_forage_ring(parent, scr, "dahan", maxi(0, 6 - dahan_near))
-	_spawn_forage_ring(parent, scr, "kerikil", maxi(0, 5 - kerikil_near))
+	_spawn_forage_ring(parent, scr, "branch", maxi(0, 6 - branch_near))
+	_spawn_forage_ring(parent, scr, "pebble", maxi(0, 5 - pebble_near))
 
-## Spawns [param count] nodes of type [param kind] ("dahan" or "kerikil") with script [param scr] on a ring 46-120 px around the chief, as children of [param parent].
+## Spawns [param count] nodes of type [param kind] ("branch" or "pebble") with script [param scr] on a ring 46-120 px around the chief, as children of [param parent].
 func _spawn_forage_ring(parent: Node, scr: Script, kind: String, count: int) -> void:
 	for i in range(count):
 		var ang: float = randf() * TAU
@@ -223,7 +223,7 @@ func _auto_deposit(delta: float) -> void:
 	var parts: Array[String] = []
 	for k in moved:
 		parts.append("%d %s" % [int(moved[k]), GameManager.resource_name(str(k))])
-	_spawn_gather_popup("Disimpan: " + ", ".join(parts), global_position + Vector2(0, -46), Color("#86efac"), true)
+	_spawn_gather_popup("Stored: " + ", ".join(parts), global_position + Vector2(0, -46), Color("#86efac"), true)
 
 
 ## True when any follower in the band carries something in its bag.
@@ -239,7 +239,7 @@ func _on_bag_full(_res_type: String, _lost: int) -> void:
 	if _bag_full_cd > 0.0:
 		return
 	_bag_full_cd = 4.0
-	_show_need_popup("Tas penuh! Simpan dulu di api unggun, tenda, atau desamu.")
+	_show_need_popup("Bag full! Store it first at a campfire, a tent or your village.")
 
 
 ## Picks the beast nearest [param at] (within 80 px) for the band to attack.
@@ -256,11 +256,11 @@ func _order_attack_at(at: Vector2) -> void:
 			best_d = d
 			best = f
 	if best == null:
-		_show_need_popup("Tidak ada hewan di situ. Perintah dibatalkan.")
+		_show_need_popup("No animal there. Order cancelled.")
 		GameManager.band_changed.emit()
 		return
 	var n: int = GameManager.order_attack(best)
-	_spawn_gather_popup("%d pengikut menyerang!" % n if n > 0 else "Tak ada pengikut yang bisa menyerang.", best.global_position + Vector2(0, -40), Color("#fca5a5"))
+	_spawn_gather_popup("%d followers attack!" % n if n > 0 else "No follower can attack.", best.global_position + Vector2(0, -40), Color("#fca5a5"))
 	GameManager.band_changed.emit()
 
 
@@ -307,11 +307,11 @@ func _physics_process(delta: float) -> void:
 		_anim_timer += delta
 		if _anim_timer >= 0.16:
 			_anim_timer = 0.0
-			fase_langkah = (fase_langkah % 4) + 1
-			if fase_langkah == 1 or fase_langkah == 3:
+			step_phase = (step_phase % 4) + 1
+			if step_phase == 1 or step_phase == 3:
 				_play_footstep_sfx()
 	else:
-		fase_langkah = 0
+		step_phase = 0
 
 	_update_visual()
 
@@ -339,38 +339,38 @@ func _play_footstep_sfx() -> void:
 ## Chooses the facing name and mirroring from movement vector [param v].
 func _update_direction(v: Vector2) -> void:
 	if absf(v.x) > absf(v.y) * 1.35:
-		arah_hadap = "samping"
+		facing = "side"
 		sprite.flip_h = (v.x < 0.0)
 	elif v.y < 0.0:
 		if absf(v.x) > 12.0:
-			arah_hadap = "serong_atas"
+			facing = "diag_up"
 			sprite.flip_h = (v.x < 0.0)
 		else:
-			arah_hadap = "atas"
+			facing = "up"
 			sprite.flip_h = false
 	else:
 		if absf(v.x) > 12.0:
-			arah_hadap = "serong_bawah"
+			facing = "diag_down"
 			sprite.flip_h = (v.x < 0.0)
 		else:
-			arah_hadap = "bawah"
+			facing = "down"
 			sprite.flip_h = false
 
-## True when PixelArtFactory.gambar_pemain takes a 6th parameter for the held item (checked once, cached).
+## True when PixelArtFactory.draw_player takes a 6th parameter for the held item (checked once, cached).
 func _factory_supports_held() -> bool:
 	if _factory_has_held < 0:
 		_factory_has_held = 0
 		for m in PixelArtFactory.get_method_list():
-			if m["name"] == "gambar_pemain" and m["args"].size() >= 6:
+			if m["name"] == "draw_player" and m["args"].size() >= 6:
 				_factory_has_held = 1
 	return _factory_has_held == 1
 
-## Key of the item to draw in the hand, e.g. "axe:batu" or "spear:kayu" ("" = bare hands). Uses the tool while gathering and the weapon otherwise.
+## Key of the item to draw in the hand, e.g. "axe:stone" or "spear:wood" ("" = bare hands). Uses the tool while gathering and the weapon otherwise.
 func _held_key() -> String:
 	var tech: Node = _tech()
 	if tech == null or not tech.has_method("get_held_visual_key"):
 		return ""
-	if sedang_aksi and _action_used_tool:
+	if is_acting and _action_used_tool:
 		return str(tech.get_held_visual_key(tech.equipped_tool))
 	var w: String = str(tech.get_held_visual_key(tech.equipped_weapon))
 	if w != "":
@@ -382,9 +382,9 @@ func _update_visual() -> void:
 	var held: String = _held_key() if _factory_supports_held() else ""
 	var key: String = "%d_%s_%d_%s_%d_%d_%s" % [
 		Rulesets.stamp,   # a look is drawn in other colours under another ruleset
-		arah_hadap,
-		fase_langkah,
-		str(sedang_aksi),
+		facing,
+		step_phase,
+		str(is_acting),
 		GameManager.current_era,
 		GameManager.player_appearance.hash(),
 		held
@@ -397,10 +397,10 @@ func _update_visual() -> void:
 	if not _chief_tex_cache.has(key):
 		var tex: Texture2D
 		if _factory_supports_held():
-			tex = PixelArtFactory.call("gambar_pemain", arah_hadap, fase_langkah, sedang_aksi,
+			tex = PixelArtFactory.call("draw_player", facing, step_phase, is_acting,
 				GameManager.current_era, GameManager.player_appearance, held)
 		else:
-			tex = PixelArtFactory.gambar_pemain(arah_hadap, fase_langkah, sedang_aksi,
+			tex = PixelArtFactory.draw_player(facing, step_phase, is_acting,
 				GameManager.current_era, GameManager.player_appearance)
 		_chief_tex_cache[key] = tex
 	sprite.texture = _chief_tex_cache[key]
@@ -463,7 +463,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _cycle_work() -> void:
 	_work_kind = WORK_ORDER[(WORK_ORDER.find(_work_kind) + 1) % WORK_ORDER.size()]
 	var own: Variant = Rulesets.rules().get("terrain_edits", {})
-	var msg: String = "Kembali ke aksi biasa." if _work_kind == "" else "Mode garap: %s  [G ganti, Spasi kerjakan]" % str(TerrainEdits.def(_work_kind, own).get("label", _work_kind))
+	var msg: String = "Back to the usual action." if _work_kind == "" else "Work mode: %s  [G switch, Space work]" % str(TerrainEdits.def(_work_kind, own).get("label", _work_kind))
 	GameManager.job_notice.emit(msg)
 	_update_work_marker()
 
@@ -494,7 +494,7 @@ func _update_work_marker() -> void:
 ## or harvest a ripe field.
 func _work_ground_in_front() -> void:
 	_attack_cd = 0.55
-	sedang_aksi = true
+	is_acting = true
 	_action_used_tool = true
 	_update_visual()
 	var world: Node = get_tree().get_first_node_in_group("world_manager")
@@ -503,13 +503,13 @@ func _work_ground_in_front() -> void:
 		# -> world manager (WorldEnvironment.gd work_ground): edits the tile and returns {ok, msg, food}.
 		var r: Dictionary = world.work_ground(target, _work_kind, GameManager.current_era)
 		if int(r.get("food", 0)) > 0:
-			GameManager.pick_up("makanan", int(r["food"]))
+			GameManager.pick_up("food", int(r["food"]))
 		# Digging a ditch turns up clay.
-		if r.get("ok", false) and _work_kind == "parit":
+		if r.get("ok", false) and _work_kind == "ditch":
 			var clay: int = int(GameManager.inventory_rules()["dig_clay"])
 			if clay > 0:
-				GameManager.pick_up("tanah_liat", clay)
-				r["msg"] = str(r.get("msg", "")) + "  +%d Tanah Liat" % clay
+				GameManager.pick_up("clay", clay)
+				r["msg"] = str(r.get("msg", "")) + "  +%d Clay" % clay
 		_spawn_gather_popup(str(r.get("msg", "")), target + Vector2(0, -14), Color("#fef08a") if r.get("ok", false) else Color("#fca5a5"))
 		# Swing sound on success.
 		var am := get_node_or_null("/root/AudioManager")
@@ -517,7 +517,7 @@ func _work_ground_in_front() -> void:
 			am.play_sfx("swing", randf_range(0.8, 0.9), 0.8)
 	# End the swing animation shortly after.
 	get_tree().create_timer(0.25).timeout.connect(func() -> void:
-		sedang_aksi = false
+		is_acting = false
 		_update_visual()
 	)
 
@@ -535,23 +535,23 @@ func _villager_at(p: Vector2) -> Node2D:
 
 ## Unit vector for the current facing, used to place the hit and work targets.
 func _get_facing_vector() -> Vector2:
-	match arah_hadap:
-		"atas":
+	match facing:
+		"up":
 			return Vector2.UP
-		"bawah":
+		"down":
 			return Vector2.DOWN
-		"samping":
+		"side":
 			return Vector2.LEFT if sprite.flip_h else Vector2.RIGHT
-		"serong_atas":
+		"diag_up":
 			return Vector2(-0.7, -0.7) if sprite.flip_h else Vector2(0.7, -0.7)
-		"serong_bawah":
+		"diag_down":
 			return Vector2(-0.7, 0.7) if sprite.flip_h else Vector2(0.7, 0.7)
 	return Vector2.DOWN
 
 ## A swing in front of the chief: hits animals and villagers (weapon damage) and also harvests gatherable nodes in reach (tool), then shows the held item that matches what was hit.
 func _perform_action_in_front() -> void:
 	_attack_cd = 0.38
-	sedang_aksi = true
+	is_acting = true
 	_action_used_tool = false
 	_update_visual()
 
@@ -621,7 +621,7 @@ func _perform_action_in_front() -> void:
 	_update_visual()
 
 	get_tree().create_timer(0.22).timeout.connect(func() -> void:
-		sedang_aksi = false
+		is_acting = false
 		_update_visual()
 	)
 
@@ -650,32 +650,33 @@ func _has_any(t: String, words: Array) -> bool:
 			return true
 	return false
 
-## Best guess of a node's resource type from its properties/meta (resource_type, jenis, type, ...), else its name, lower-cased.
+## Best guess of a node's resource type from its properties/meta (resource_type, kind, type, ...), else its name, lower-cased.
 func _raw_type_of(res: Node) -> String:
-	for prop in ["resource_type", "jenis", "type", "item_type", "drop_type"]:
+	for prop in ["resource_type", "kind", "type", "item_type", "drop_type"]:
 		if res.get(prop) != null and str(res.get(prop)) != "":
 			return str(res.get(prop)).to_lower()
 		if res.has_meta(prop):
 			return str(res.get_meta(prop)).to_lower()
 	return res.name.to_lower()
 
-## Gather kind for a node: berry, dahan, kerikil, pohon, pohon_besar, batu_besar or batu_keras ("" if unknown). A node can force it with property/meta "gather_kind".
+## Gather kind for a node: berry, branch, pebble, tree, big_tree, boulder or hard_rock ("" if unknown). A node can force it with property/meta "gather_kind".
+## The keywords are substrings of the lower-cased type or name, checked in this order (branch and pebble before stone and tree).
 func _classify_gather_kind(res: Node) -> String:
 	if res.get("gather_kind") != null and str(res.get("gather_kind")) != "":
 		return str(res.get("gather_kind"))
 	if res.has_meta("gather_kind"):
 		return str(res.get_meta("gather_kind"))
 	var t: String = _raw_type_of(res)
-	if _has_any(t, ["berry", "semak", "bush", "makanan", "food"]):
+	if _has_any(t, ["berry", "bush", "food"]):
 		return "berry"
-	if _has_any(t, ["dahan", "ranting", "branch", "stick", "twig"]):
-		return "dahan"
-	if _has_any(t, ["kerikil", "pebble", "gravel"]):
-		return "kerikil"
-	if _has_any(t, ["batu", "rock", "stone", "boulder"]):
-		return "batu_keras" if _has_any(t, ["keras", "hard", "ore", "bijih", "granit", "granite"]) else "batu_besar"
-	if _has_any(t, ["pohon", "tree", "kayu", "wood", "log", "trunk", "batang"]):
-		return "pohon_besar" if _has_any(t, ["besar", "large", "big", "giant", "raksasa"]) else "pohon"
+	if _has_any(t, ["branch", "stick", "twig"]):
+		return "branch"
+	if _has_any(t, ["pebble", "gravel"]):
+		return "pebble"
+	if _has_any(t, ["rock", "stone", "boulder"]):
+		return "hard_rock" if _has_any(t, ["hard", "ore", "granite"]) else "boulder"
+	if _has_any(t, ["tree", "wood", "log", "trunk"]):
+		return "big_tree" if _has_any(t, ["large", "big", "giant"]) else "tree"
 	return ""   # unknown kind: old behaviour (no tool restriction)
 
 ## Harvests one node. ResourceNode.gd handles its own tool rules, wear and yield (res.harvest); other nodes go through SurvivalTechSystem rules and [method _trigger_gatherable].
@@ -704,8 +705,7 @@ func _harvest_target(res: Node) -> void:
 func _trigger_gatherable(res: Node, power: int, kind: String, chk: Dictionary) -> void:
 	var candidate_methods: Array[String] = [
 		"gather", "harvest", "collect", "mine", "chop",
-		"hit", "damage", "take_damage", "interact", "use",
-		"panen", "tebang", "tambang", "pukul", "ambil", "serang", "on_hit"
+		"hit", "damage", "take_damage", "interact", "use", "on_hit"
 	]
 
 	var method_arg_counts: Dictionary = {}
@@ -732,23 +732,23 @@ func _trigger_gatherable(res: Node, power: int, kind: String, chk: Dictionary) -
 func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary) -> void:
 	var raw_type: String = _raw_type_of(res)
 
-	var res_key: String = "kayu"
-	var label_nama: String = "Kayu"
+	var res_key: String = "wood"
+	var name_label: String = "Wood"
 	if chk.has("resource") and str(chk["resource"]) != "":
 		res_key = str(chk["resource"])
-		label_nama = res_key.capitalize()
-	elif "batu" in raw_type or "rock" in raw_type or "stone" in raw_type:
-		res_key = "batu"
-		label_nama = "Batu"
-	elif "berry" in raw_type or "semak" in raw_type or "bush" in raw_type or "makanan" in raw_type or "food" in raw_type:
-		res_key = "makanan"
-		label_nama = "Makanan"
+		name_label = res_key.capitalize()
+	elif "rock" in raw_type or "stone" in raw_type:
+		res_key = "stone"
+		name_label = "Stone"
+	elif "berry" in raw_type or "bush" in raw_type or "food" in raw_type:
+		res_key = "food"
+		name_label = "Food"
 
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
-		if res_key == "batu":
+		if res_key == "stone":
 			am.play_sfx("mine_hit", randf_range(0.93, 1.07), 3.0)
-		elif res_key == "makanan":
+		elif res_key == "food":
 			am.play_sfx("forage", randf_range(0.95, 1.10), 2.5)
 		else:
 			am.play_sfx("chop_hit", randf_range(0.92, 1.08), 3.5)
@@ -764,9 +764,9 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 
 	if kind == "" or chk.is_empty():
 		# Old behaviour: small yield on every hit.
-		var gain: int = GameManager.skilled_yield(res_key, maxi(1, int(round(float(power) / 20.0))), "pungut")
+		var gain: int = GameManager.skilled_yield(res_key, maxi(1, int(round(float(power) / 20.0))), "gather")
 		GameManager.pick_up(res_key, gain)
-		_spawn_gather_popup("+%d %s" % [gain, label_nama], pos)
+		_spawn_gather_popup("+%d %s" % [gain, name_label], pos)
 		var old_hp: int = int(res.get_meta("hp", 3)) - 1
 		if old_hp <= 0:
 			res.queue_free()
@@ -780,9 +780,9 @@ func _fallback_harvest_node(res: Node, power: int, kind: String, chk: Dictionary
 		res.set_meta("hp", maxi(1, int(round(float(base_hp) * float(chk["time_mult"])))))
 	var hp: int = int(res.get_meta("hp")) - 1
 	if hp <= 0:
-		var amount: int = GameManager.skilled_yield(res_key, maxi(1, int(chk["amount"])), "pungut")
+		var amount: int = GameManager.skilled_yield(res_key, maxi(1, int(chk["amount"])), "gather")
 		GameManager.pick_up(res_key, amount)
-		_spawn_gather_popup("+%d %s" % [amount, label_nama], pos)
+		_spawn_gather_popup("+%d %s" % [amount, name_label], pos)
 		res.queue_free()
 	else:
 		res.set_meta("hp", hp)

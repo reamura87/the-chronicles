@@ -19,7 +19,7 @@ for worlds and eras, and rules any community can extend. The 2D sprite game in t
 repository is the first client. A 3D client, a VR one, or something no one has built yet
 can come later on the same system.
 
-The first scenario is **Dunia Purba** (`rulesets/dunia_purba/`): the real ancient world, from
+The first scenario is **Ancient World** (`rulesets/ancient_world/`): the real ancient world, from
 the Stone Age to the Middle Ages. Each world seed makes its own peoples, languages and faiths.
 (It replaced the earlier archipelago-only scenario, Nusantara Purba, on 2026-12-13.)
 
@@ -33,8 +33,8 @@ When two of these disagree, the higher one wins. Fix the lower one in the same c
    [Grand Design](design/vision/THE_CHRONICLES_GRAND_DESIGN.md), the
    [NPC system](design/vision/NPC_SYSTEM.md) and the
    [content boundaries](design/vision/CONTENT_BOUNDARIES.md). Only items tagged
-   **[Keputusan]** (decided) bind. **[Usulan]** (proposed) is the intended direction;
-   **[Terbuka]** (open) must be decided before it is built.
+   **[Decided]** bind. **[Proposed]** is the intended direction;
+   **[Open]** must be decided before it is built.
 4. Design documents in [`design/`](design/) and modding docs in [`docs/modding/`](docs/modding/).
 5. The code.
 
@@ -131,7 +131,7 @@ licence and lets any client rebuild them from parameters. *(Target: an optional
 - **No hate against real groups.** The base world's cultures and religions are fictional.
   Players may desecrate a fictional idol or insult a fictional god, with consequences in
   the game.
-- **[Terbuka] Real history.** Scenario packs set in real history (Napoleonic Europe, modern
+- **[Open] Real history.** Scenario packs set in real history (Napoleonic Europe, modern
   Japan) need a rule for real people, peoples and faiths. Until the owner decides it, no
   scenario pack depicts a real religion or ethnic group.
 

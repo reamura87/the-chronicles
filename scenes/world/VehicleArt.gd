@@ -24,7 +24,7 @@ const PAINTS: Array = [
 static var _cache: Dictionary = {}
 
 
-## The texture of vehicle [param kind] ("kereta_kuda", "mobil", "bus") seen as [param view]
+## The texture of vehicle [param kind] ("horse_carriage", "car", "bus") seen as [param view]
 ## ("side" driving east, "back" driving north, "front" driving south) in paint
 ## [param paint]; [param era] picks the car's shape (rounded before the Contemporary age).
 ## Its foot (the road under its middle) is at the bottom centre.
@@ -37,7 +37,7 @@ static func texture(kind: String, view: String, paint: int, era: int) -> ImageTe
 		p.append(c)
 	var img: Image
 	match kind:
-		"kereta_kuda": img = _carriage(view, p)
+		"horse_carriage": img = _carriage(view, p)
 		"bus": img = _bus(view, p)
 		_: img = _car(view, p, era >= 11)
 	# the vehicles are drawn half size and doubled with Scale2x, which keeps the pixels as

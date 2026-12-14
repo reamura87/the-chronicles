@@ -1,9 +1,0 @@
-{
-	"id": "hutan_elf",
-	"name": "Hutan Elf",
-	"version": "0.1.0",
-	"authors": ["reamura87"],
-	"license": "GPL-3.0",
-	"base": "dunia_purba",
-	"description": "Contoh ruleset: dunia purba yang dihuni bangsa elf bertelinga runcing, dengan suku dan kepercayaan yang sudah ditulis (tidak dibuat dari seed). Semua aturan lain diwarisi dari Dunia Purba."
-}

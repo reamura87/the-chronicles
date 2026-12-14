@@ -1,0 +1,15 @@
+{
+	"religions": [
+		{
+			"id": "tree_song",
+			"name": "Song of the First Tree",
+			"desc": "The first tree sang the world into being; every elf is one note of its song.",
+			"type": "folk",
+			"form": "animism",
+			"spirit": "The First Tree",
+			"deities": ["Ilvaneth the Singer"],
+			"tenets": ["peace", "openness"],
+			"expansionism": 0
+		}
+	]
+}

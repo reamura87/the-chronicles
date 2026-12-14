@@ -1,6 +1,6 @@
 class_name UniqueResources
 extends RefCounted
-## Single data table for the unique (non-renewable-tier) resources: tembaga, besi, emas.
+## Single data table for the unique (non-renewable-tier) resources: copper, iron, gold.
 ## Every tunable for ore deposits lives in DATA; logic elsewhere reads from here.
 ## Implements: design/game-brief.md, story-002 (unique resources, thin version).
 ##
@@ -9,7 +9,7 @@ extends RefCounted
 ##   ore          ResourceNode.resource_type of the deposit in the world
 ##   biomes       WorldGen biome ids where deposits may spawn
 ##   chance       spawn chance per 4x4-tile cell inside those biomes
-##   hp           deposit hit points (same scale as ResourceNode.HP_BATU)
+##   hp           deposit hit points (same scale as ResourceNode.HP_STONE)
 ##   yield_per_hit  ResourceNode.yield_per_hit (total yield = hp * yield_per_hit / 2)
 ##   min_power    minimum pickaxe power (SurvivalTechSystem tool power)
 ##   hardness     work-time divisor used by SurvivalTechSystem.check_gather
@@ -22,46 +22,46 @@ extends RefCounted
 ## Add here: a new unique resource (add its id to IDS and an entry to DATA).
 ## Not here: ordinary resources (wood, stone, food) -> GameManager.gd / ResourceNode.gd; tool power rules -> autoload/survival_tech_system.gd.
 
-## Ids of the unique resources; also the stock keys in GameManager (tembaga copper, besi iron, emas gold).
-const IDS: Array[String] = ["tembaga", "besi", "emas"]
+## Ids of the unique resources; also the stock keys in GameManager (copper, iron, gold).
+const IDS: Array[String] = ["copper", "iron", "gold"]
 
 ## The table described above, one entry per id. ["trade"] is the barter a village makes for it: it asks give_amt of give_type for get_amt of this good.
 const DATA: Dictionary = {
-	"tembaga": {
-		"name": "Tembaga",
-		"ore": "bijih_tembaga",
+	"copper": {
+		"name": "Copper",
+		"ore": "copper_ore",
 		"biomes": [WorldGen.BADLANDS, WorldGen.MOUNTAIN],
 		"chance": 0.012,
 		"hp": 24,
 		"yield_per_hit": 1,
 		"min_power": 2,
 		"hardness": 4.0,
-		"need_msg": "Bijih ini butuh beliung yang cukup kuat.",
-		"trade": {"give_type": "batu", "give_amt": 14, "get_amt": 3},
+		"need_msg": "This ore needs a stronger pickaxe.",
+		"trade": {"give_type": "stone", "give_amt": 14, "get_amt": 3},
 	},
-	"besi": {
-		"name": "Besi",
-		"ore": "bijih_besi",
+	"iron": {
+		"name": "Iron",
+		"ore": "iron_ore",
 		"biomes": [WorldGen.MOUNTAIN, WorldGen.TAIGA],
 		"chance": 0.008,
 		"hp": 32,
 		"yield_per_hit": 1,
 		"min_power": 5,
 		"hardness": 8.0,
-		"need_msg": "Bijih besi butuh beliung logam (Perunggu ke atas).",
-		"trade": {"give_type": "kayu", "give_amt": 18, "get_amt": 3},
+		"need_msg": "Iron ore needs a metal pickaxe (Bronze Age or later).",
+		"trade": {"give_type": "wood", "give_amt": 18, "get_amt": 3},
 	},
-	"emas": {
-		"name": "Emas",
-		"ore": "bijih_emas",
+	"gold": {
+		"name": "Gold",
+		"ore": "gold_ore",
 		"biomes": [WorldGen.DESERT, WorldGen.RAINFOREST],
 		"chance": 0.004,
 		"hp": 16,
 		"yield_per_hit": 1,
 		"min_power": 2,
 		"hardness": 6.0,
-		"need_msg": "Bijih ini butuh beliung yang cukup kuat.",
-		"trade": {"give_type": "makanan", "give_amt": 20, "get_amt": 2},
+		"need_msg": "This ore needs a stronger pickaxe.",
+		"trade": {"give_type": "food", "give_amt": 20, "get_amt": 2},
 	},
 }
 
@@ -76,7 +76,7 @@ static func good_of_village(village_id: String) -> String:
 	return IDS[absi(hash(village_id)) % IDS.size()]
 
 
-## True when [param id] is a unique resource id ("tembaga", "besi", "emas").
+## True when [param id] is a unique resource id ("copper", "iron", "gold").
 static func is_unique(id: String) -> bool:
 	return DATA.has(id)
 
