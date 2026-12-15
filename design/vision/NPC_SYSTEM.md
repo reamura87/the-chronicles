@@ -828,7 +828,7 @@ Appraisal already computes most of the ingredients, so salience is almost free:
 
 ```
 salience = clamp(
-    w1 * emotional_intensity          // |valence| * arousal
+	w1 * emotional_intensity          // |valence| * arousal
   + w2 * goal_relevance
   + w3 * surprise                     // novelty / expectation mismatch
   + w4 * social_significance          // involves close people, norm violation, status
@@ -944,11 +944,11 @@ A low `romantic_drive` covers the asexual/aromantic spectrum without a special c
 
 ```
 Δinterest = lr * [ w1*similarity(values, interests) + w2*complementarity(traits)
-                 + w3*proximity_exposure + w4*shared_positive_experience
-                 + w5*arousal_misattribution + w6*status_fit(culture)
-                 + w7*believed_reciprocity + w8*physical_pref_match ]
-            * (1 - 0.5*resentment) * (0.5 + 0.5*trust)
-            * eligibility(NPC, target)
+				 + w3*proximity_exposure + w4*shared_positive_experience
+				 + w5*arousal_misattribution + w6*status_fit(culture)
+				 + w7*believed_reciprocity + w8*physical_pref_match ]
+			* (1 - 0.5*resentment) * (0.5 + 0.5*trust)
+			* eligibility(NPC, target)
 ```
 
 - `arousal_misattribution`: a shared tense experience (danger, a festival) raises momentary attraction.
@@ -987,8 +987,8 @@ This script is what becomes `script_fit` in the evaluation of a confession, and 
 
 ```
 U_accept = a1*interest + a2*script_fit + a3*family_approval + a4*readiness
-         + a5*believed_sincerity - a6*opportunity_cost - a7*social_risk
-         - a8*taboo_offense
+		 + a5*believed_sincerity - a6*opportunity_cost - a7*social_risk
+		 - a8*taboo_offense
 P(accept) = σ((U_accept - θ) / τ)       // remaining mass is split among the other responses
 ```
 
@@ -1009,7 +1009,7 @@ The same words in different packaging produce different odds, so diction becomes
 Union {
   id, parties[], form: Monogamy | Polygyny | Polyandry | Polyamory | Betrothal | ...,
   terms: { residence: Patri|Matri|Neo|Ambi, property_regime, exchange,
-           obligations, inheritance_rights, child_affiliation, dissolution_rules },
+		   obligations, inheritance_rights, child_affiliation, dissolution_rules },
   status, created_at, witnesses, institution_recognition
 }
 ```
@@ -1171,9 +1171,9 @@ Contract per subsystem (needs, goals, relationships, memory, beliefs, affect, fa
 
 ```rust
 trait LodParticipant {
-    fn summarize(live: &LiveState)                      -> FactsDelta;
-    fn expand(facts: &Facts, rng: &mut Rng, t: Time)    -> LiveState;
-    fn advance_coarse(facts: &Facts, dt: Duration, rng) -> Vec<Event>;
+	fn summarize(live: &LiveState)                      -> FactsDelta;
+	fn expand(facts: &Facts, rng: &mut Rng, t: Time)    -> LiveState;
+	fn advance_coarse(facts: &Facts, dt: Duration, rng) -> Vec<Event>;
 }
 ```
 
