@@ -129,6 +129,8 @@ var _last_era: int = -1
 ## Seconds until the next ambient animal cry.
 var _fauna_voice_timer: float = 1.2
 
+
+
 ## Names the node and joins group "audio_manager" before any other script runs.
 func _enter_tree() -> void:
 	name = "AudioManager"
@@ -382,8 +384,15 @@ func _apply_volume_levels() -> void:
 
 ## Crossfades (1.15 s) to the music for [param track_key] ("menu", "era_0".."era_6"); does nothing if it is already playing.
 func play_bgm(track_key: String) -> void:
+	print("[BGM DEBUG] Requested track: ", track_key)
+	print("[BGM DEBUG] Current track: ", _current_bgm_key)
+	print("[BGM DEBUG] Cached: ", _bgm_cache.has(track_key))
+
 	if _current_bgm_key == track_key:
+		print("[BGM DEBUG] Skipped: same track")
 		return
+
+	# Lanjutkan kode aslinya...
 	_current_bgm_key = track_key
 	# the next era's music is built ahead in the background, ready for the era-up
 	if track_key.begins_with("era_"):
@@ -610,6 +619,39 @@ func _synthesize_bgm(track_key: String) -> AudioStreamWAV:
 			stream = _synthesize_era0_stone_age_bgm()
 	return stream
 
+
+func _apply_cave_reverb(
+	buf: PackedFloat32Array,
+	wet: float = 0.38,
+	delay_seconds: float = 0.32,
+	decay: float = 0.68
+) -> void:
+	var delay_samples := int(delay_seconds * float(MIX_RATE))
+	if delay_samples <= 0:
+		return
+
+	var original := buf.duplicate()
+
+	# Multiple reflections create a cave-like echo.
+	var delays := [1.0, 1.9, 2.8, 3.8]
+	var gains := [0.42, 0.25, 0.14, 0.07]
+
+	for i in range(original.size()):
+		for reflection in range(delays.size()):
+			var offset := int(
+				float(delay_samples) * float(delays[reflection])
+			)
+			var target := i + offset
+
+			if target < buf.size():
+				buf[target] += (
+					original[i]
+					* wet
+					* float(gains[reflection])
+					* pow(decay, float(reflection))
+				)
+
+
 ## Packs float [param samples] into a mono 16-bit AudioStreamWAV, lightly low-passed, looping when [param loop]. Used for music and water ambience; effects use [method _pack_sfx].
 func _pack_pcm16_loop(samples: PackedFloat32Array, loop: bool = true) -> AudioStreamWAV:
 	var filtered := PackedFloat32Array()
@@ -669,7 +711,7 @@ func _synthesize_water_ambient_loop() -> AudioStreamWAV:
 		var bubble: float = sin(TAU * b_freq * bubble_phase * 0.15) * exp(-bubble_phase * 14.0) * 0.10
 
 		buf[i] = flow + bubble
-
+	
 	return _pack_pcm16_loop(buf, true)
 
 ## Adds one note into [param buf] from [param start_sec] for [param dur_sec] at [param freq] Hz and amplitude [param amp]. [param inst] picks the instrument: bone_flute, wood_marimba, bronze_saron, royal_gong, zither_pluck, tribal_drum, harp, chant, horn, organ, bell, lute, frame_drum, harpsichord, piano, strings, e_piano, bass, pluck, kick, snare, hihat, clank, or a soft pad by default. A note longer than the loop wraps to its start.
@@ -831,33 +873,69 @@ func _synthesize_menu_bgm() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
-## Stone Age theme: tribal drum pattern, low drone and bone flute.
+
+## Paleolithic theme: ancient hollow flute, long echoing melodies,
+## deep atmospheric drone and distant tribal heartbeat.
+
 func _synthesize_era0_stone_age_bgm() -> AudioStreamWAV:
-	var dur: float = 12.8
+	print("[DEBUG] NEW PALEOLITHIC MUSIC FUNCTION CALLED")
+
+	var dur: float = 24.0
 	var buf := PackedFloat32Array()
 	buf.resize(int(dur * float(MIX_RATE)))
 
-	for beat in range(16):
-		var t0: float = float(beat) * 0.8
-		var m: int = beat % 4
-		if m == 0:
-			_mix_note(buf, t0, 0.45, 62.0, 0.25, "tribal_drum")
-		elif m == 2:
-			_mix_note(buf, t0, 0.35, 78.0, 0.18, "tribal_drum")
-		elif m == 3 and (beat % 8 == 7):
-			_mix_note(buf, t0 + 0.4, 0.25, 86.0, 0.14, "tribal_drum")
-
-	_mix_note(buf, 0.0, 6.4, 73.42, 0.08, "pad")
-	_mix_note(buf, 6.4, 6.4, 65.41, 0.08, "pad")
-
-	var flute_notes: Array[Array] = [
-		[0.4, 1.4, 293.66], [2.4, 1.2, 349.23], [4.0, 1.8, 392.00],
-		[6.4, 1.4, 440.00], [8.4, 1.2, 392.00], [10.0, 2.2, 293.66]
+	# Irregular, soft prehistoric percussion.
+	var drums := [
+		[0.3, 0.42, 48.0, 0.075],
+		[2.7, 0.30, 61.0, 0.045],
+		[5.9, 0.48, 45.0, 0.080],
+		[7.1, 0.25, 72.0, 0.035],
+		[11.8, 0.42, 53.0, 0.065],
+		[16.2, 0.34, 66.0, 0.045],
+		[19.7, 0.50, 43.0, 0.075],
+		[22.8, 0.30, 58.0, 0.035]
 	]
+
+	for d in drums:
+		_mix_note(buf, float(d[0]), float(d[1]),
+			float(d[2]), float(d[3]), "tribal_drum")
+
+	# Evolving low atmospheric tones.
+	_mix_note(buf, 0.0, 7.5, 65.41, 0.045, "pad")
+	_mix_note(buf, 5.0, 8.0, 73.42, 0.035, "pad")
+	_mix_note(buf, 12.0, 6.5, 58.27, 0.040, "pad")
+	_mix_note(buf, 17.0, 7.0, 69.30, 0.035, "pad")
+
+	# Free-flowing bone flute melody.
+	# Uneven note lengths and pauses create a less predictable phrase.
+	var flute_notes: Array[Array] = [
+		[1.1, 2.8, 293.66],
+		[4.6, 1.7, 261.63],
+		[7.0, 3.2, 329.63],
+		[11.1, 1.4, 392.00],
+		[13.2, 3.5, 349.23],
+		[17.5, 2.1, 311.13],
+		[20.4, 2.8, 261.63],
+		[23.0, 0.7, 293.66]
+	]
+
 	for fn in flute_notes:
-		_mix_note(buf, float(fn[0]), float(fn[1]), float(fn[2]), 0.16, "bone_flute")
+		_mix_note(
+			buf,
+			float(fn[0]),
+			float(fn[1]),
+			float(fn[2]),
+			0.115,
+			"bone_flute"
+		)
+
+	# Natural cave ambience.
+	_apply_cave_reverb(buf, 0.46, 0.38, 0.72)
 
 	return _pack_pcm16_loop(buf, true)
+
+
+
 
 ## Neolithic theme: wood-marimba ostinato, soft drum and a bamboo-flute melody.
 func _synthesize_era1_neolithic_bgm() -> AudioStreamWAV:
@@ -1536,13 +1614,34 @@ func _sfx_step(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) ->
 		_add_modes(buf, 0.0, 1500.0, [1.0, 2.4], [90.0, 130.0], [1.0, 0.5], 0.25)
 
 ## Stepping in water: splash plus drips and bubbles.
+
 func _sfx_step_water(buf: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
-	var noise: PackedFloat32Array = _noise_buf(rng, buf.size())
-	_add_env(buf, _filter(noise, "bp", 1500.0, 0.5), 0.0, 0.004, 11.0, 0.9)
-	_add_env(buf, _filter(noise, "hp", 4500.0, 0.7), 0.0, 0.002, 30.0, 0.4)
-	_add_env(buf, _filter(noise, "lp", 400.0, 0.7), 0.0, 0.003, 25.0, 0.5)
-	for k in range(4):
-		_add_bubble(buf, 0.02 + rng.randf_range(0.0, 0.16), rng.randf_range(600.0, 1500.0), rng.randf_range(45.0, 70.0), rng.randf_range(0.25, 0.5))
+	var size := buf.size()
+	var noise: PackedFloat32Array = _noise_buf(rng, size)
+
+	# 1. Soft water impact: gentle, rounded splash
+	var impact := _filter(noise, "bp", 850.0, 0.65)
+	_add_env(buf, impact, 0.0, 0.008, 7.0, 0.65)
+
+	# 2. Water displacement: warm, low-frequency movement
+	var body := _filter(noise, "lp", 550.0, 0.7)
+	_add_env(buf, body, 0.002, 0.025, 18.0, 0.55)
+
+	# 3. Gentle surface splashes
+	var surface := _filter(noise, "bp", 2200.0, 0.45)
+	_add_env(buf, surface, 0.005, 0.003, 16.0, 0.22)
+
+	# 4. Small droplets, scattered naturally
+	var droplet_count := rng.randi_range(3, 6)
+
+	for k in range(droplet_count):
+		var delay := rng.randf_range(0.025, 0.19)
+		var frequency := rng.randf_range(700.0, 1350.0)
+		var decay := rng.randf_range(55.0, 95.0)
+		var volume := rng.randf_range(0.12, 0.28)
+
+		_add_bubble(buf, delay, frequency, decay, volume)
+
 
 ## Button click: wooden tap in eras 0-1, bronze ting in eras 2-3.
 func _sfx_ui_click(buf: PackedFloat32Array, rng: RandomNumberGenerator, era: int) -> void:
