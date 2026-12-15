@@ -10,8 +10,8 @@ extends RefCounted
 ##
 ## Morale (0..100) lives on each villager. A death drops the morale of everyone whose bond to
 ## the dead villager is at least GRIEF_BOND_THRESHOLD, by the bond times MORALE_DROP_PER_BOND.
-## Below GRIEF_MORALE a villager grieves ("Berduka"); below STRIKE_MORALE it stops working
-## ("Mogok") until morale recovers, MORALE_RECOVERY_PER_DAY each game day.
+## Below GRIEF_MORALE a villager grieves ("Grieving"); below STRIKE_MORALE it stops working
+## ("On strike") until morale recovers, MORALE_RECOVERY_PER_DAY each game day.
 ##
 ## Runs as: RefCounted object owned by GameManager (one instance holding the saved bond table).
 ## Uses: reads villager properties by name (npc_id, trait_name, is_recruited, home_anchor_pos).

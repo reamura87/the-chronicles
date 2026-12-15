@@ -10,7 +10,7 @@ welcome: code, rulesets and scenarios, design, tests, bug reports and documentat
 3. Using an AI assistant? Give it [`AGENTS.md`](AGENTS.md) before it writes anything. You
    are responsible for what it produces.
 4. For anything bigger than a fix, open an issue first and say what you want to build. If
-   it needs a decision the vision documents mark **[Terbuka]** (open), the owner decides it
+   it needs a decision the vision documents mark **[Open]**, the owner decides it
    in the issue before code is written.
 
 ## What makes a good contribution

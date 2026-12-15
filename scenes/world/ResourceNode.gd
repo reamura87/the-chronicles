@@ -1,5 +1,5 @@
 extends StaticBody2D
-## A gatherable thing in the world: tree ("kayu"), branch ("dahan"), rock ("batu"), pebble ("kerikil"), berry bush ("makanan") or an ore deposit.
+## A gatherable thing in the world: tree ("wood"), branch ("branch"), rock ("stone"), pebble ("pebble"), berry bush ("food") or an ore deposit.
 ## It has hit points; each hit by the player or a villager removes some HP and pays out a share of a fixed total yield. It shakes, loses leaves/chips on hits,
 ## and when used up falls (trees), shatters (rocks) or pops (bushes) and is removed.
 ##
@@ -11,8 +11,8 @@ extends StaticBody2D
 ## Add here: new gatherable kinds, how a node reacts to hits or falls, yield and HP rules.
 ## Not here: tool power, tool requirements and tech unlocks -> SurvivalTechSystem; ore types and values -> UniqueResources.gd; where nodes spawn -> WorldEnvironment.gd.
 
-## What this node gives: "kayu" (tree, wood), "dahan" (small branch), "batu" (rock), "kerikil" (pebble), "makanan" (berry bush) or an ore id. Set before entering the tree.
-@export_enum("kayu", "dahan", "batu", "kerikil", "makanan") var resource_type: String = "kayu"
+## What this node gives: "wood" (tree), "branch" (small branch), "stone" (rock), "pebble" (pebble), "food" (berry bush) or an ore id. Set before entering the tree.
+@export_enum("wood", "branch", "stone", "pebble", "food") var resource_type: String = "wood"
 ## Maximum hit points; overwritten in _ready() from the constants below by resource_type.
 @export var max_hp: int = 40
 ## Base yield factor: the node's total payout is max_hp * yield_per_hit / 2, paid out in proportion to the damage dealt.
@@ -21,36 +21,36 @@ extends StaticBody2D
 # ---- HP per kind ----
 # Tree variant order: [0 Oak, 1 Pine, 2 Banyan, 3 Birch, 4 Prehistoric fern, 5 Willow]
 ## HP of a tree by its variant index (see the order above).
-const HP_POHON_PER_VARIAN: Array[int] = [48, 44, 56, 36, 32, 42]
+const HP_TREE_PER_VARIANT: Array[int] = [48, 44, 56, 36, 32, 42]
 ## HP of a rock.
-const HP_BATU: int = 45
+const HP_STONE: int = 45
 ## HP of a branch (dies in 2 hits).
-const HP_DAHAN: int = 2
+const HP_BRANCH: int = 2
 ## HP of a pebble.
-const HP_KERIKIL: int = 2
+const HP_PEBBLE: int = 2
 ## HP of a berry bush.
-const HP_SEMAK: int = 8
+const HP_BUSH: int = 8
 
 # ---- Animation tuning ----
 ## Camera shake strength in px when a tree lands.
-const GETAR_KAMERA: float = 1.5
+const CAMERA_SHAKE: float = 1.5
 ## Whether a felled tree leaves a stump sprite behind.
-const TINGGALKAN_TUNGGUL: bool = true
+const LEAVE_STUMP: bool = true
 ## Final rotation in degrees of a fallen tree.
-const SUDUT_REBAH: float = 88.0
+const FALL_ANGLE: float = 88.0
 ## Seconds of the "crack" wobble before a tree starts to fall.
-const WAKTU_RETAK: float = 0.25
+const CRACK_TIME: float = 0.25
 ## Pitch of the fall sound; the fall duration is derived from it so animation and sound end together.
-const PITCH_SUARA_TUMBANG: float = 0.75
+const FALL_SOUND_PITCH: float = 0.75
 ## Seconds the tree takes to fall (0.62 s sound length divided by the pitch, minus the crack time).
-const WAKTU_TUMBANG: float = 0.62 / PITCH_SUARA_TUMBANG - WAKTU_RETAK
+const FALL_TIME: float = 0.62 / FALL_SOUND_PITCH - CRACK_TIME
 ## Seconds the fallen trunk stays visible before it fades.
-const WAKTU_DIAM_DI_TANAH: float = 1.4
+const GROUND_REST_TIME: float = 1.4
 ## Stump scale per tree variant.
-const SKALA_TUNGGUL: Array = [1.0, 0.85, 1.25, 0.55, 0.7, 1.0]
+const STUMP_SCALE: Array = [1.0, 0.85, 1.25, 0.55, 0.7, 1.0]
 
 ## Canvas shader for trees and bushes: wind sway at the top (wind_amp, wind_speed, wind_phase) and a dithered see-through hole around the player (hole_center_px, hole_radius, active) so the player stays visible behind the foliage.
-const SHADER_VEGETASI := """
+const VEGETATION_SHADER := """
 shader_type canvas_item;
 
 uniform vec2 tex_size = vec2(224.0, 280.0);
@@ -96,7 +96,7 @@ var hp_bg: ColorRect
 ## Coloured fill of the HP bar.
 var hp_fill: ColorRect
 
-## Key of the sprite in PixelArtFactory, e.g. "kayu_2".
+## Key of the sprite in PixelArtFactory, e.g. "wood_2".
 var _tex_key: String = ""
 ## Variant index: tree type 0..5 or bush type 0..1 (from meta "preset_variant" or random).
 var _variant: int = 0
@@ -136,19 +136,19 @@ func _ready() -> void:
 	# Per-kind HP, yield and texture key.
 	_tex_key = resource_type
 	match resource_type:
-		"kayu":
+		"wood":
 			_variant = get_meta("preset_variant") if has_meta("preset_variant") else (randi() % 6)
-			_tex_key = "kayu_%d" % _variant
-			max_hp = HP_POHON_PER_VARIAN[clampi(_variant, 0, HP_POHON_PER_VARIAN.size() - 1)]
+			_tex_key = "wood_%d" % _variant
+			max_hp = HP_TREE_PER_VARIANT[clampi(_variant, 0, HP_TREE_PER_VARIANT.size() - 1)]
 			yield_per_hit = 2
-		"dahan":
-			max_hp = HP_DAHAN
+		"branch":
+			max_hp = HP_BRANCH
 			yield_per_hit = 1
-		"batu":
-			max_hp = HP_BATU
+		"stone":
+			max_hp = HP_STONE
 			yield_per_hit = 2
-		"kerikil":
-			max_hp = HP_KERIKIL
+		"pebble":
+			max_hp = HP_PEBBLE
 			yield_per_hit = 1
 		_:
 			if UniqueResources.is_ore(resource_type):
@@ -158,8 +158,8 @@ func _ready() -> void:
 				yield_per_hit = int(ore["yield_per_hit"])
 			else:
 				_variant = get_meta("preset_variant") if has_meta("preset_variant") else (randi() % 2)
-				_tex_key = "makanan_%d" % _variant
-				max_hp = HP_SEMAK
+				_tex_key = "food_%d" % _variant
+				max_hp = HP_BUSH
 				yield_per_hit = 2
 	current_hp = max_hp
 
@@ -175,7 +175,7 @@ func _ready() -> void:
 		var th: float = float(sprite.texture.get_height())
 		# HD textures carry several texels per world pixel: offset in texels, scale down.
 		var art: float = PixelArtFactory.art_scale_of(sprite.texture)
-		var bottom_pad: float = (5.0 if resource_type == "kayu" else 3.0) * art
+		var bottom_pad: float = (5.0 if resource_type == "wood" else 3.0) * art
 		sprite.offset = Vector2(0, -th * 0.5 + bottom_pad)
 
 		# Optional size preset from meta "preset_scale" (set by the world spawner).
@@ -187,7 +187,7 @@ func _ready() -> void:
 			elif ps is float or ps is int:
 				preset = Vector2(float(ps), float(ps))
 
-		if resource_type == "kayu":
+		if resource_type == "wood":
 			sprite.scale = preset * Vector2(randf_range(0.92, 1.12), randf_range(0.88, 1.18)) / art
 		else:
 			var s: float = randf_range(0.92, 1.12)
@@ -208,22 +208,22 @@ func _ready() -> void:
 		collision.name = "CollisionShape2D"
 		add_child(collision)
 	var circle := CircleShape2D.new()
-	if resource_type == "dahan" or resource_type == "kerikil":
+	if resource_type == "branch" or resource_type == "pebble":
 		circle.radius = 5.0
 	else:
-		circle.radius = 7.0 if resource_type == "kayu" else 8.0
+		circle.radius = 7.0 if resource_type == "wood" else 8.0
 	collision.shape = circle
 	collision.position = Vector2(0, -3)
 
 	# Forage (branch/pebble) dies fast and gets no HP bar.
-	if resource_type != "dahan" and resource_type != "kerikil":
+	if resource_type != "branch" and resource_type != "pebble":
 		_setup_hp_bar()
 
 	# Trees and bushes use the wind + see-through shader.
-	if (resource_type == "kayu" or resource_type == "makanan") and sprite.texture:
+	if (resource_type == "wood" or resource_type == "food") and sprite.texture:
 		if _shader_cache == null:
 			_shader_cache = Shader.new()
-			_shader_cache.code = SHADER_VEGETASI
+			_shader_cache.code = VEGETATION_SHADER
 		tree_shader_mat = ShaderMaterial.new()
 		tree_shader_mat.shader = _shader_cache
 		var tex_h: float = float(sprite.texture.get_height())
@@ -241,23 +241,23 @@ func _ready() -> void:
 		call_deferred("_scatter_forage_debris")
 
 	# Only trees need _process (the see-through hole follows the player).
-	if resource_type != "kayu":
+	if resource_type != "wood":
 		set_process(false)
 
 
 ## Returns the sprite for [param key]: branches and pebbles are drawn here (PixelArtFactory returns an empty texture for them), others come from PixelArtFactory.get_sprite().
 func _resolve_texture(key: String) -> Texture2D:
-	if key == "dahan" or key == "kerikil":
+	if key == "branch" or key == "pebble":
 		return _debris_texture(key)
 	var tex: Texture2D = null
 	if PixelArtFactory != null and PixelArtFactory.has_method("get_sprite"):
 		tex = PixelArtFactory.get_sprite(key)
 	return tex
 
-## Texels per world pixel of the dahan / kerikil sprites.
+## Texels per world pixel of the branch / pebble sprites.
 const DEBRIS_ART: int = 2
 
-## Draws (once, then cached) the sprite for "dahan" (branch with leaves) or "kerikil" (pebbles) at [constant DEBRIS_ART] texels per world pixel.
+## Draws (once, then cached) the sprite for "branch" (branch with leaves) or "pebble" (pebbles) at [constant DEBRIS_ART] texels per world pixel.
 func _debris_texture(key: String) -> Texture2D:
 	if _debris_tex_cache.has(key):
 		return _debris_tex_cache[key]
@@ -265,7 +265,7 @@ func _debris_texture(key: String) -> Texture2D:
 	# Drawn at DEBRIS_ART texels per world pixel (coordinates below stay in world pixels)
 	var k: int = DEBRIS_ART
 	var im := Image.create_empty(28 * k, 18 * k, false, Image.FORMAT_RGBA8)
-	if key == "dahan":
+	if key == "branch":
 		var dark := Color("#3b200e")
 		var mid := Color("#6b4423")
 		var hi := Color("#a2693a")
@@ -350,16 +350,16 @@ func _db_outline(im: Image) -> void:
 func _scatter_forage_debris() -> void:
 	if get_parent() == null:
 		return
-	if resource_type == "kayu" and randf() < 0.90:
+	if resource_type == "wood" and randf() < 0.90:
 		var n: int = 1 + (1 if randf() < 0.55 else 0)
 		for i in range(n):
 			var a: float = randf() * TAU
-			_spawn_debris_item("dahan", global_position + Vector2(cos(a), sin(a) * 0.6) * randf_range(18.0, 40.0) + Vector2(0.0, 10.0))
-	elif resource_type == "batu" and randf() < 0.95:
+			_spawn_debris_item("branch", global_position + Vector2(cos(a), sin(a) * 0.6) * randf_range(18.0, 40.0) + Vector2(0.0, 10.0))
+	elif resource_type == "stone" and randf() < 0.95:
 		var m: int = 1 + (randi() % 3)
 		for j in range(m):
 			var b: float = randf() * TAU
-			_spawn_debris_item("kerikil", global_position + Vector2(cos(b), sin(b) * 0.6) * randf_range(18.0, 38.0) + Vector2(0.0, 10.0))
+			_spawn_debris_item("pebble", global_position + Vector2(cos(b), sin(b) * 0.6) * randf_range(18.0, 38.0) + Vector2(0.0, 10.0))
 
 ## Creates a branch/pebble [param debris_type] at global [param pos] as a sibling of this node, using the same script.
 func _spawn_debris_item(debris_type: String, pos: Vector2) -> void:
@@ -373,7 +373,7 @@ func _spawn_debris_item(debris_type: String, pos: Vector2) -> void:
 ## Builds the small HP bar above the node (colour by kind); hidden until the first hit.
 func _setup_hp_bar() -> void:
 	var look: String = _look_kind()
-	var bar_y: float = -44.0 if look == "kayu" else (-40.0 if look == "batu" else -34.0)
+	var bar_y: float = -44.0 if look == "wood" else (-40.0 if look == "stone" else -34.0)
 	hp_bg = ColorRect.new()
 	hp_bg.size = Vector2(34, 5)
 	hp_bg.position = Vector2(-17, bar_y)
@@ -385,7 +385,7 @@ func _setup_hp_bar() -> void:
 	hp_fill = ColorRect.new()
 	hp_fill.size = Vector2(32, 3)
 	hp_fill.position = Vector2(1, 1)
-	hp_fill.color = Color("#4ade80") if look == "kayu" else (Color("#94a3b8") if look == "batu" else Color("#facc15"))
+	hp_fill.color = Color("#4ade80") if look == "wood" else (Color("#94a3b8") if look == "stone" else Color("#facc15"))
 	hp_bg.add_child(hp_fill)
 
 ## Resizes the HP bar fill to current_hp / max_hp, hiding the bar at 0.
@@ -501,9 +501,9 @@ func _fell_and_remove() -> void:
 		_hit_tween.kill()
 
 	match _look_kind():
-		"kayu":
+		"wood":
 			await _fell_tree()
-		"batu":
+		"stone":
 			_break_rock()
 		_:
 			await _pop_bush()
@@ -515,14 +515,14 @@ func _hit_feedback() -> void:
 	var dir: float = _dir_away_from_player()
 
 	match _look_kind():
-		"kayu":
+		"wood":
 			_flash(1.12)
 			_hit_tween = create_tween()
 			for a in [2.4, -1.7, 1.1, -0.6, 0.0]:
 				_hit_tween.tween_property(sprite, "rotation_degrees", float(a) * dir, 0.07).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 			_spawn_chips(3, dir)
 			_shed_leaves(2 + (randi() % 2))
-		"batu", "kerikil":
+		"stone", "pebble":
 			_flash(1.35)
 			_hit_tween = create_tween()
 			for a in [2.0, -1.5, 1.0, 0.0]:
@@ -554,21 +554,21 @@ func _fell_tree() -> void:
 	if tree_shader_mat:
 		var wa: float = float(tree_shader_mat.get_shader_parameter("wind_amp"))
 		var wtw := create_tween()
-		wtw.tween_method(func(v: float) -> void: tree_shader_mat.set_shader_parameter("wind_amp", v), wa, 0.0, WAKTU_RETAK)
+		wtw.tween_method(func(v: float) -> void: tree_shader_mat.set_shader_parameter("wind_amp", v), wa, 0.0, CRACK_TIME)
 
 	var tw := create_tween()
-	tw.tween_property(sprite, "rotation_degrees", lean, WAKTU_RETAK * 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(sprite, "rotation_degrees", lean * 0.35, WAKTU_RETAK * 0.2)
-	tw.tween_property(sprite, "rotation_degrees", lean, WAKTU_RETAK * 0.2)
-	tw.tween_property(sprite, "rotation_degrees", lean * 1.4, WAKTU_RETAK * 0.15)
+	tw.tween_property(sprite, "rotation_degrees", lean, CRACK_TIME * 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sprite, "rotation_degrees", lean * 0.35, CRACK_TIME * 0.2)
+	tw.tween_property(sprite, "rotation_degrees", lean, CRACK_TIME * 0.2)
+	tw.tween_property(sprite, "rotation_degrees", lean * 1.4, CRACK_TIME * 0.15)
 	tw.tween_callback(_on_fall_start)
-	tw.tween_property(sprite, "rotation_degrees", dir * SUDUT_REBAH, WAKTU_TUMBANG).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	tw.tween_property(sprite, "rotation_degrees", dir * FALL_ANGLE, FALL_TIME).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
 	tw.tween_callback(_on_impact.bind(dir))
-	tw.tween_property(sprite, "rotation_degrees", dir * (SUDUT_REBAH - 5.0), 0.08).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(sprite, "rotation_degrees", dir * SUDUT_REBAH, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(sprite, "rotation_degrees", dir * (SUDUT_REBAH - 1.5), 0.05)
-	tw.tween_property(sprite, "rotation_degrees", dir * SUDUT_REBAH, 0.06)
-	tw.tween_interval(WAKTU_DIAM_DI_TANAH)
+	tw.tween_property(sprite, "rotation_degrees", dir * (FALL_ANGLE - 5.0), 0.08).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sprite, "rotation_degrees", dir * FALL_ANGLE, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(sprite, "rotation_degrees", dir * (FALL_ANGLE - 1.5), 0.05)
+	tw.tween_property(sprite, "rotation_degrees", dir * FALL_ANGLE, 0.06)
+	tw.tween_interval(GROUND_REST_TIME)
 	tw.tween_property(sprite, "modulate:a", 0.0, 0.9)
 	await tw.finished
 
@@ -579,38 +579,38 @@ func _fell_tree() -> void:
 
 ## Tween callback when the trunk starts to fall: spawns the stump and a stream of leaves.
 func _on_fall_start() -> void:
-	if TINGGALKAN_TUNGGUL:
+	if LEAVE_STUMP:
 		_spawn_stump()
 	var leaf_tw := create_tween()
 	var n: int = 7
 	for i in range(n):
 		leaf_tw.tween_callback(_shed_leaves.bind(3))
-		leaf_tw.tween_interval(WAKTU_TUMBANG / float(n))
+		leaf_tw.tween_interval(FALL_TIME / float(n))
 
 ## Tween callback when the trunk hits the ground in direction [param dir] (+1 right, -1 left): dust, leaves, chips and camera shake.
 func _on_impact(dir: float) -> void:
-	var ang: float = deg_to_rad(SUDUT_REBAH) * dir
+	var ang: float = deg_to_rad(FALL_ANGLE) * dir
 	var along := Vector2(sin(ang), -cos(ang))
-	var tanah := Color(0.55, 0.47, 0.35)
-	_spawn_dust(global_position + along * _trunk_len, 8, tanah, 16.0, 3.0)
-	_spawn_dust(global_position + along * _trunk_len * 0.55, 4, tanah, 10.0, 3.0)
-	_spawn_dust(global_position + Vector2(0, 4), 4, tanah, 8.0, 2.0)
+	var ground := Color(0.55, 0.47, 0.35)
+	_spawn_dust(global_position + along * _trunk_len, 8, ground, 16.0, 3.0)
+	_spawn_dust(global_position + along * _trunk_len * 0.55, 4, ground, 10.0, 3.0)
+	_spawn_dust(global_position + Vector2(0, 4), 4, ground, 8.0, 2.0)
 	_shed_leaves(18, 1.8, 26.0)
 	_spawn_chips(5, dir)
-	_shake_camera(GETAR_KAMERA)
+	_shake_camera(CAMERA_SHAKE)
 
-## Spawns the stump sprite (PixelArtFactory "tunggul") under the falling trunk.
+## Spawns the stump sprite (PixelArtFactory "stump") under the falling trunk.
 func _spawn_stump() -> void:
-	var t: Texture2D = PixelArtFactory.get_sprite("tunggul")
+	var t: Texture2D = PixelArtFactory.get_sprite("stump")
 	if t == null:
 		return
 	_stump = Sprite2D.new()
 	_stump.texture = t
 	var art: float = PixelArtFactory.art_scale_of(t)
 	_stump.offset = Vector2(0, -float(t.get_height()) * 0.5 + 6.0 * art)
-	var k: float = float(SKALA_TUNGGUL[clampi(_variant, 0, SKALA_TUNGGUL.size() - 1)])
+	var k: float = float(STUMP_SCALE[clampi(_variant, 0, STUMP_SCALE.size() - 1)])
 	_stump.scale = Vector2(k, k) / art
-	if resource_type == "kayu" and _variant == 3:
+	if resource_type == "wood" and _variant == 3:
 		_stump.modulate = Color(1.7, 1.7, 1.65, 1.0)
 	add_child(_stump)
 	move_child(_stump, 0)
@@ -645,7 +645,7 @@ func _break_rock() -> void:
 			_launch(piece, vel, 540.0, global_position.y + randf_range(-1.0, 5.0), randf_range(0.5, 0.9), randf_range(-7.0, 7.0))
 	_spawn_chips(6, 0.0)
 	_spawn_dust(global_position + Vector2(0, -6), 7, Color(0.72, 0.74, 0.76), 14.0, 3.0)
-	_shake_camera(GETAR_KAMERA * 0.4)
+	_shake_camera(CAMERA_SHAKE * 0.4)
 	sprite.visible = false
 	queue_free()
 
@@ -674,7 +674,7 @@ func _make_shard(src: Image, rect: Rect2i) -> ImageTexture:
 
 ## Bush removal: squashes and fades the sprite (with leaves for berry bushes), then frees the node.
 func _pop_bush() -> void:
-	if resource_type == "makanan":
+	if resource_type == "food":
 		_shed_leaves(10, 1.4)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(sprite, "scale", Vector2(_base_scale.x * 1.12, _base_scale.y * 0.45), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
@@ -832,23 +832,28 @@ func _launch(node: Node2D, vel: Vector2, grav: float, ground_y: float, rest_time
 	tw.tween_callback(node.queue_free)
 
 
-## Look/effect kind: ore deposits count as "batu" (HP bar, shatter, sounds, particles); everything else is its own resource_type.
+## Look/effect kind: ore deposits count as "stone" (HP bar, shatter, sounds, particles); everything else is its own resource_type.
 func _look_kind() -> String:
-	return "batu" if UniqueResources.is_ore(resource_type) else resource_type
+	return "stone" if UniqueResources.is_ore(resource_type) else resource_type
 
-## Gather rule key for SurvivalTechSystem.GATHER_RULES and rules.json: ore id, "pohon"/"pohon_besar" (tree / banyan), "batu_besar", "dahan", "kerikil" or "berry".
+## Gather kinds that need an axe (trees).
+const TREE_GATHER_KINDS: Array[String] = ["tree", "big_tree"]
+## Gather kinds that need a pickaxe (rocks; ore is checked separately).
+const ROCK_GATHER_KINDS: Array[String] = ["boulder", "hard_rock"]
+
+## Gather rule key for SurvivalTechSystem.GATHER_RULES and rules.json: ore id, "tree"/"big_tree" (tree / banyan), "boulder", "branch", "pebble" or "berry".
 func _gather_kind() -> String:
 	if UniqueResources.is_ore(resource_type):
 		return resource_type
 	match resource_type:
-		"kayu":
-			return "pohon_besar" if _variant == 2 else "pohon"   # varian 2 = Beringin (HP 56)
-		"batu":
-			return "batu_besar"
-		"dahan":
-			return "dahan"
-		"kerikil":
-			return "kerikil"
+		"wood":
+			return "big_tree" if _variant == 2 else "tree"   # variant 2 = banyan (HP 56)
+		"stone":
+			return "boulder"
+		"branch":
+			return "branch"
+		"pebble":
+			return "pebble"
 	return "berry"
 
 ## True while the player's own swing is being applied: the yield goes to their bag.
@@ -873,28 +878,28 @@ func _harvest_player(damage: int) -> void:
 		# Survival rules: trees need an axe, rocks need a pickaxe, the rest can be gathered by hand.
 		var chk: Dictionary = sys.check_gather(kind)
 		if not chk["ok"]:
-			_reject_hit(str(chk["reason"]), Color("#fbbf24"))   # mis. "Buat Kapak dulu [C]" / "belum cukup kuat"
+			_reject_hit(str(chk["reason"]), Color("#fbbf24"))   # e.g. "Craft an axe first [C]" / "not strong enough yet"
 			return
 
 		# -> SurvivalTechSystem: tool category for this kind, the tool's real power, and one wear per hit.
-		var cat: String = "axe" if kind.begins_with("pohon") else ("pickaxe" if (kind.begins_with("batu") or UniqueResources.is_ore(kind)) else "")
+		var cat: String = "axe" if kind in TREE_GATHER_KINDS else ("pickaxe" if (kind in ROCK_GATHER_KINDS or UniqueResources.is_ore(kind)) else "")
 		if cat != "":
-			actual_damage = maxi(1, sys.get_tool_power(cat))   # kekuatan alat yang BENAR (kapak/beliung)
-			sys.wear_tool_for(kind)                            # aus 1x per pukulan
-			if kind.begins_with("pohon") and actual_damage <= 3 and current_hp > actual_damage and randf() < 0.35:
-				_spawn_floating_text("-%d (Tugaskan Warga!)" % actual_damage, Color("#fde047"))
+			actual_damage = maxi(1, sys.get_tool_power(cat))   # the tool's REAL power (axe/pickaxe)
+			sys.wear_tool_for(kind)                            # one wear per hit
+			if kind in TREE_GATHER_KINDS and actual_damage <= 3 and current_hp > actual_damage and randf() < 0.35:
+				_spawn_floating_text("-%d (Assign villagers!)" % actual_damage, Color("#fde047"))
 
 	# Branches give wood, pebbles give stone, ore gives its own item.
 	var target_res: String = resource_type
-	if resource_type == "dahan":
-		target_res = "kayu"
-	elif resource_type == "kerikil":
-		target_res = "batu"
+	if resource_type == "branch":
+		target_res = "wood"
+	elif resource_type == "pebble":
+		target_res = "stone"
 	elif UniqueResources.is_ore(resource_type):
 		target_res = UniqueResources.id_of_ore(resource_type)
 
 	# The player's job skill raises what they gather (design/social-ladder.md section 2).
-	_apply_harvest(actual_damage, target_res, GameManager.job.yield_mult(target_res, "pungut"))
+	_apply_harvest(actual_damage, target_res, GameManager.job.yield_mult(target_res, "gather"))
 
 ## True once the by-products have been handed out, so they are only given once.
 var _extras_given: bool = false
@@ -930,7 +935,7 @@ var _sink: Callable = Callable()
 func harvest_for(damage: int, sink: Callable) -> void:
 	if is_depleted or UniqueResources.is_ore(resource_type):
 		return
-	var target_res: String = "kayu" if resource_type == "dahan" else ("batu" if resource_type == "kerikil" else resource_type)
+	var target_res: String = "wood" if resource_type == "branch" else ("stone" if resource_type == "pebble" else resource_type)
 	_sink = sink
 	_apply_harvest(damage, target_res)
 	_sink = Callable()
@@ -948,13 +953,13 @@ func harvest_by_villager(damage: int = 3) -> void:
 	var yield_mult: float = 1.0
 
 	if sys != null:
-		# Villagers may chop or mine only after the tech "Pembagian Tugas Warga" (villager task assignment).
-		if (kind.begins_with("pohon") and not sys.villagers_can_chop()) or (kind.begins_with("batu") and not sys.villagers_can_mine()):
+		# Villagers may chop or mine only after the "division of labor" tech (villager task assignment).
+		if (kind in TREE_GATHER_KINDS and not sys.villagers_can_chop()) or (kind in ROCK_GATHER_KINDS and not sys.villagers_can_mine()):
 			return
 		dmg = maxi(1, int(round(float(damage) * sys.get_villager_work_speed(kind))))
 		yield_mult = 1.0 + float(sys.get_villager_yield_bonus()) / float(maxi(1, yield_per_hit))
 
-	var target_res: String = "kayu" if resource_type == "dahan" else ("batu" if resource_type == "kerikil" else resource_type)
+	var target_res: String = "wood" if resource_type == "branch" else ("stone" if resource_type == "pebble" else resource_type)
 	_apply_harvest(dmg, target_res, yield_mult)
 
 ## Shared by every harvest: removes HP, pays the proportional share of the total yield (max_hp * yield_per_hit / 2, times [param yield_mult]) to [param target_res], shows +N text, plays the sound and then reacts or removes the node.
@@ -968,7 +973,7 @@ func _apply_harvest(damage: int, target_res: String, yield_mult: float = 1.0) ->
 	_yield_acc += total_yield * float(dealt) / float(maxi(1, max_hp))
 	var gain: int = int(_yield_acc)
 	if current_hp <= 0:
-		gain = int(ceil(_yield_acc - 0.0001))   # sisa pecahan dibulatkan saat node habis
+		gain = int(ceil(_yield_acc - 0.0001))   # the leftover fraction is rounded up when the node is used up
 	if gain > 0:
 		_yield_acc -= float(gain)
 		_give(target_res, gain)
@@ -981,12 +986,12 @@ func _apply_harvest(damage: int, target_res: String, yield_mult: float = 1.0) ->
 	# Hit sound by kind; the last hit on a tree plays the fall sound.
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
-		if resource_type == "kayu" or resource_type == "dahan":
-			if current_hp <= 0 and resource_type == "kayu":
-				am.play_sfx_at("chop", global_position, PITCH_SUARA_TUMBANG * randf_range(0.97, 1.03), 3.5)
+		if resource_type == "wood" or resource_type == "branch":
+			if current_hp <= 0 and resource_type == "wood":
+				am.play_sfx_at("chop", global_position, FALL_SOUND_PITCH * randf_range(0.97, 1.03), 3.5)
 			else:
 				am.play_sfx_at("chop_hit", global_position, randf_range(0.92, 1.08), 3.5)
-		elif _look_kind() == "batu" or resource_type == "kerikil":
+		elif _look_kind() == "stone" or resource_type == "pebble":
 			var p: float = 0.85 if current_hp <= 0 else randf_range(0.93, 1.07)
 			am.play_sfx_at("mine_hit", global_position, p, 3.0)
 		else:

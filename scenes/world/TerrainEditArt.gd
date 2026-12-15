@@ -54,32 +54,32 @@ static var _noise: FastNoiseLite = null
 
 
 ## The ground mark of [param kind] with neighbour [param mask]; [param wet] fills a ditch with water; [param seed] 0..3 varies it.
-## [param kind] values are data ids: "parit" ditch, "gundukan" mound, "ladang" tilled field, "bibit" planting hole,
-## "jalan" earth road, "jalan_batu" stone road, "pagar" trampled ground under a fence, "jembatan_v" /
-## "jembatan_h" a plank bridge carrying a north-south / east-west road over water. Returns a cached 32x32 texture.
+## [param kind] values are data ids: "ditch" ditch, "mound" mound, "field" tilled field, "sapling" planting hole,
+## "road" earth road, "stone_road" stone road, "fence" trampled ground under a fence, "bridge_v" /
+## "bridge_h" a plank bridge carrying a north-south / east-west road over water. Returns a cached 32x32 texture.
 static func ground(kind: String, mask: int, wet: bool, seed: int) -> ImageTexture:
 	var key: String = "g%d|%s|%d|%s|%d" % [VERSION, kind, mask, wet, seed]
 	if not _cache.has(key):
 		var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
 		# one painter per kind; each draws into the empty image
 		match kind:
-			"parit":
+			"ditch":
 				_paint_ditch(img, mask, wet, seed)
-			"gundukan":
+			"mound":
 				_paint_mound(img, mask, seed)
-			"ladang":
+			"field":
 				_paint_field(img, mask, seed)
-			"bibit":
+			"sapling":
 				_paint_planting_hole(img, seed)
-			"jalan":
+			"road":
 				_paint_road(img, mask, seed)
-			"jalan_batu":
+			"stone_road":
 				_paint_stone_road(img, mask, seed)
-			"pagar":
+			"fence":
 				_paint_trampled(img, seed)
-			"jembatan_v":
+			"bridge_v":
 				_paint_bridge(img, mask, true, seed)
-			"jembatan_h":
+			"bridge_h":
 				_paint_bridge(img, mask, false, seed)
 		# keep the finished texture (tagged with its art scale)
 		_cache[key] = _tex(img)
@@ -87,15 +87,15 @@ static func ground(kind: String, mask: int, wet: bool, seed: int) -> ImageTextur
 
 
 ## What stands on the tile: a field's crop at [param stage] (0 sown .. 3 ripe), a sapling,
-## or a fence piece (for "pagar", [param stage] is the neighbour mask).
+## or a fence piece (for "fence", [param stage] is the neighbour mask).
 static func plant(kind: String, stage: int, seed: int) -> ImageTexture:
 	var key: String = "p%d|%s|%d|%d" % [VERSION, kind, stage, seed]
 	if not _cache.has(key):
 		# plants are 44 texels tall so a ripe crop can stand above its tile
 		var img := Image.create(S, 44, false, Image.FORMAT_RGBA8)
-		if kind == "bibit":
+		if kind == "sapling":
 			_paint_sapling(img, seed)
-		elif kind == "pagar":
+		elif kind == "fence":
 			_paint_fence(img, stage, seed)
 		else:
 			_paint_crop(img, stage, seed)
@@ -751,21 +751,21 @@ const STEEL: Array[Color] = [Color("#1e1c24"), Color("#3a3740"), Color("#5f5b62"
 const BALLAST: Array[Color] = [Color("#2c2830"), Color("#463f45"), Color("#625a5c"), Color("#827a76"), Color("#a29891")]
 
 
-## The texture of a city ground piece: "aspal" an asphalt lane ([param ax] its road: 1
+## The texture of a city ground piece: "asphalt" an asphalt lane ([param ax] its road: 1
 ## north-south, 2 east-west, 3 a crossroads; [param ln] its lane across the road; [param
-## zebra] a crossing), "trotoar" a sidewalk ([param mask] the sides where the road is, a
-## kerb there), "rel" a railway track ([param mask] its joins, [param ln] 1 laid in a road).
+## zebra] a crossing), "sidewalk" a sidewalk ([param mask] the sides where the road is, a
+## kerb there), "rail" a railway track ([param mask] its joins, [param ln] 1 laid in a road).
 ## Cached 32x32.
 static func street(kind: String, mask: int, ax: int, ln: int, zebra: bool, seed: int) -> ImageTexture:
 	var key: String = "s%d|%s|%d|%d|%d|%s|%d" % [VERSION, kind, mask, ax, ln, zebra, seed]
 	if not _cache.has(key):
 		var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
 		match kind:
-			"aspal":
+			"asphalt":
 				_paint_asphalt(img, ax, ln, zebra, seed)
-			"trotoar":
+			"sidewalk":
 				_paint_sidewalk(img, mask, seed)
-			"rel":
+			"rail":
 				_paint_rail(img, mask, ln == 1, seed)
 		_cache[key] = _tex(img)
 	return _cache[key]

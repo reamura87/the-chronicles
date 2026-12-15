@@ -34,8 +34,8 @@ Last verified: 2026-10-17 (4.7 changes); 2026-02-12 (rest) | Engine: Godot 4.7
 @onready var anim_player: AnimationPlayer = %AnimationPlayer
 
 func play_attack() -> void:
-    anim_player.play(&"attack")
-    await anim_player.animation_finished
+	anim_player.play(&"attack")
+	await anim_player.animation_finished
 ```
 
 ### IK Setup (4.6 — NEW)

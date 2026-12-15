@@ -1,171 +1,171 @@
-# THE CHRONICLES — Batas Konten dan Penyaringan
+# THE CHRONICLES — Content Boundaries and Filtering
 
-**Dokumen:** `CONTENT_BOUNDARIES.md`
-**Status:** Draf desain
-**Terkait:** `forbidden.md` (daftar item yang tidak dibangun), `NPC_SYSTEM.md` bagian 15, `THE_CHRONICLES_GRAND_DESIGN.md`
+**Document:** `CONTENT_BOUNDARIES.md`
+**Status:** Design draft
+**Related:** `forbidden.md` (list of items that are not built), `NPC_SYSTEM.md` section 15, `THE_CHRONICLES_GRAND_DESIGN.md`
 
 ---
 
-## 0. Cara membaca dokumen ini
+## 0. How to read this document
 
-| Tag | Arti |
+| Tag | Meaning |
 |---|---|
-| **[Keputusan]** | Sudah dipilih eksplisit oleh pemilik proyek |
-| **[Usulan]** | Hasil diskusi desain, direkomendasikan tetapi belum dikunci |
-| **[Terbuka]** | Belum diputuskan |
+| **[Decided]** | Explicitly chosen by the project owner |
+| **[Proposed]** | Outcome of design discussion, recommended but not yet locked |
+| **[Open]** | Not yet decided |
 
-- **Sumber daftar:** item yang tidak dibangun tetap hanya ditulis di `forbidden.md`. Dokumen ini tidak mengulang isinya; ia menjelaskan **bagaimana engine bersikap terhadap ketiadaan itu**.
-- Potongan kode adalah ilustrasi struktur, belum dikompilasi atau dijalankan.
-
----
-
-## 1. Tujuan
-
-Game ini adalah simulasi bebas: dunia membalas sesuai perbuatan pemain. Sebagian hal tidak dibangun sama sekali. Sasaran dokumen ini:
-
-1. Konten yang tidak dibangun **tidak muncul di tampilan, data, maupun jalur keluaran AI**.
-2. Ketiadaannya **tidak mengganggu sistem**: tidak ada lubang di logika, crash, atau perilaku NPC yang janggal.
-3. Batas ini **ditegakkan oleh engine dan CI**, bukan hanya oleh niat baik kontributor.
+- **Source of the list:** the items that are not built are written only in `forbidden.md`. This document does not repeat its contents; it explains **how the engine behaves toward that absence**.
+- Code snippets illustrate structure; they have not been compiled or run.
 
 ---
 
-## 2. Prinsip **[Usulan]**
+## 1. Goals
 
-1. **Ketiadaan adalah kondisi normal, bukan error.** Aksi atau jenis event yang tidak terdaftar sama dengan tidak ada di dunia.
-2. **Semua aksi dan jenis event berasal dari registry data tertutup.** Subsistem membaca registry; tidak ada percabangan pada daftar tetap di kode, sehingga tidak ada cabang "kosong".
-3. **Tidak ada kait atau placeholder** untuk hal yang tidak dibangun. Mekanisme di dokumen ini bersifat umum dan tidak menyiapkan struktur untuk kategori yang dilarang.
-4. **Penyaringan terjadi sebelum state berubah.** Yang diblokir tidak pernah menjadi event, memori, relasi, atau konsekuensi. Bukan "terjadi lalu disembunyikan".
-5. **Presentasi tidak memengaruhi simulasi.** Penyamaran atau penyembunyian tampilan hanya di klien, sehingga determinisme, save, dan replay tidak terpengaruh.
-6. **Satu jalur untuk semua aktor.** Pemain, NPC, dan institusi memakai validator yang sama, jadi batas berlaku untuk semuanya.
-7. **Kebebasan penuh untuk realisme [Keputusan].** Semua yang mencakup realisme (perang, kelaparan, kejahatan, hukuman, kematian, duka, kekerasan antar-dewasa) dimasukkan demi kebebasan bermain. Hanya hal yang sangat jauh dari ranah itu yang dicatat di `forbidden.md` dan tidak dibangun.
+This game is a free simulation: the world repays the player according to their deeds. Some things are not built at all. The goals of this document:
+
+1. Content that is not built **does not appear in the display, the data, or the AI output path**.
+2. Its absence **does not disrupt the system**: no holes in the logic, no crashes, no odd NPC behavior.
+3. These limits are **enforced by the engine and CI**, not only by contributors' good intentions.
 
 ---
 
-## 3. Lima lapisan penjaga
+## 2. Principles **[Proposed]**
 
-### 3.1 Registry tertutup
+1. **Absence is a normal condition, not an error.** An action or event type that is not registered is the same as not existing in the world.
+2. **All actions and event types come from a closed data registry.** Subsystems read the registry; there is no branching on fixed lists in code, so there are no "empty" branches.
+3. **No hooks or placeholders** for things that are not built. The mechanisms in this document are general and do not prepare structure for prohibited categories.
+4. **Filtering happens before state changes.** What is blocked never becomes an event, memory, relationship, or consequence. Not "it happens and is then hidden".
+5. **Presentation does not affect the simulation.** Disguising or hiding the display happens only on the client, so determinism, saves, and replays are unaffected.
+6. **One path for all actors.** The player, NPCs, and institutions use the same validator, so the limits apply to all of them.
+7. **Full freedom for realism [Decided].** Everything that falls within realism (war, famine, crime, punishment, death, grief, violence between adults) is included for the sake of freedom of play. Only things very far outside that domain are recorded in `forbidden.md` and not built.
+
+---
+
+## 3. Five layers of guards
+
+### 3.1 Closed registry
 
 ```rust
-// ilustrasi
+// illustration
 struct ActionDef { id: ActionId, target_constraints: Constraints, ... }
-registry: HashMap<ActionId, ActionDef>      // satu-satunya sumber jenis aksi
+registry: HashMap<ActionId, ActionDef>      // the only source of action kinds
 ```
 
-- Appraisal, utilitas, konsekuensi hukum, memori, dan realisasi teks semua membaca registry.
-- **Jenis event, kategori latar belakang NPC, dan jenis entri ledger** juga berasal dari registry. Kategori yang tidak terdaftar tidak bisa muncul di ledger, tidak ada di generator latar belakang, dan tidak ada di tabel dampak relasi.
-- Iterasi atas registry harus berurutan (ID terurut) agar tetap deterministik.
+- Appraisal, utility, legal consequences, memory, and text realization all read the registry.
+- **Event types, NPC backstory categories, and ledger entry types** also come from the registry. A category that is not registered cannot appear in the ledger, does not exist in the backstory generator, and does not exist in the relationship impact table.
+- Iteration over the registry must be ordered (sorted IDs) so it stays deterministic.
 
-### 3.2 Validator Command
+### 3.2 Command validator
 
 ```
 validate(cmd) → Allowed | Rejected(reason_code)
 ```
 
-- Perintah dengan `act` yang tidak terdaftar ditolak tanpa efek.
-- `target_constraints` ditegakkan **untuk semua aktor**. Contoh: aksi bertipe merugikan memiliki batasan `target.life_stage >= Adult`. NPC dan institusi memakai validator yang sama, sehingga tidak ada NPC yang bisa menyerang anak, bukan hanya pemain.
-- Penolakan **tidak mencatat apa pun** ke ledger, tidak memicu appraisal, dan tidak diketahui NPC. Dunia berperilaku seolah perintah itu tidak pernah dikirim.
+- A command with an unregistered `act` is rejected with no effect.
+- `target_constraints` are enforced **for all actors**. Example: harmful-type actions carry the constraint `target.life_stage >= Adult`. NPCs and institutions use the same validator, so no NPC can attack a child, not only the player.
+- A rejection **records nothing** to the ledger, does not trigger appraisal, and is not known to NPCs. The world behaves as if the command was never sent.
 
-### 3.3 Parser teks bebas
+### 3.3 Free-text parser
 
-- Pencocokan leksikon hanya memetakan ke `act` terdaftar. Teks yang tidak cocok, atau cocok dengan sesuatu yang tidak terdaftar, menghasilkan `NoAct`.
-- Antarmuka menampilkan pesan netral dan seragam, misalnya "Tindakan itu tidak tersedia di dunia ini", **tanpa mengulang atau menjelaskan** isi yang diblokir.
-- `NoAct` tidak mengubah state, tidak membuat NPC bereaksi, dan tidak dicatat sebagai klaim atau memori.
+- Lexicon matching maps only to registered `act`s. Text that does not match, or matches something unregistered, produces `NoAct`.
+- The interface shows a neutral, uniform message, for example "That action is not available in this world", **without repeating or explaining** the blocked content.
+- `NoAct` does not change state, does not make NPCs react, and is not recorded as a claim or memory.
 
-### 3.4 Jalur AI
+### 3.4 AI path
 
-- Keluaran classifier (Tingkat 1) dan LLM (Tingkat 2) berupa **usulan** yang melewati registry dan validator yang sama.
-- Keluaran LLM untuk penghalusan teks disaring terhadap leksikon dan aturan konten; bila gagal saring, dipakai versi dari tata bahasa.
-- Penegakan sebenarnya ada di validator, bukan pada kepatuhan model.
+- Output from the classifier (Tier 1) and the LLM (Tier 2) are **proposals** that pass through the same registry and validator.
+- LLM output for text refinement is filtered against the lexicon and content rules; if it fails the filter, the grammar-generated version is used.
+- The real enforcement is in the validator, not in model compliance.
 
-### 3.5 Paket konten dan mod
+### 3.5 Content packs and mods
 
-- Paket konten (leksikon, aksi, budaya, preset) divalidasi terhadap skema dan registry **saat dimuat dan di CI**.
-- Paket yang mencoba menambah aksi atau kategori di luar yang diizinkan **ditolak seluruhnya** dengan laporan yang jelas, bukan diterima sebagian.
-- Batas ini dirujuk di `CONTRIBUTING.md`, `CANON.md` dan `AGENTS.md` agar kontribusi komunitas dan bantuan AI mengikuti aturan yang sama.
-
----
-
-## 4. Hubungan antartokoh: fakta dan konsekuensi, bukan adegan **[Usulan]**
-
-- Pernikahan, perselingkuhan, dan keturunan adalah entri ledger C0: `Union`, `Betrayal` (dengan dampak relasi besar), dan `Birth` dari proses *hazard rate*. Tidak ada tahap "adegan" di antaranya.
-- Antarmuka menampilkan hasil (status pasangan, kabar kelahiran, gosip, reaksi keluarga). Waktu berjalan lewat lompatan netral ("beberapa bulan kemudian").
-- Realizer teks memakai frame dari fakta (siapa, apa, kapan) dan tidak menggambarkan adegan.
-- Tidak ada konten seksual eksplisit di data, teks, maupun tampilan.
+- Content packs (lexicon, actions, cultures, presets) are validated against the schema and registry **at load time and in CI**.
+- A pack that tries to add actions or categories outside what is allowed is **rejected in full** with a clear report, not partially accepted.
+- These limits are referenced in `CONTRIBUTING.md`, `CANON.md` and `AGENTS.md` so that community contributions and AI assistance follow the same rules.
 
 ---
 
-## 5. Anak-anak **[Keputusan]**
+## 4. Relationships between characters: facts and consequences, not scenes **[Proposed]**
 
-- **Batas usia dewasa** adalah konstanta engine (`ADULT_AGE`, default 18), bukan parameter budaya dan tidak dapat dioverride oleh mod.
-- Aksi bertipe merugikan menolak target di bawah batas itu lewat `target_constraints`, tanpa pengecualian per budaya.
-- **Romansa remaja [Keputusan 2026-12-13]:** di bawah `ADULT_AGE`, yang ada hanya ketertarikan, pengakuan, dan kencan sederhana, dan **hanya antarsebaya** (sama-sama di bawah `ADULT_AGE`, selisih usia paling banyak `TEEN_PEER_MAX_GAP`, default 2 tahun). Tanpa sentuhan intim dan tanpa adegan. Tidak pernah antara orang dewasa dan anak. Semua aksi romantis lain hanya untuk dua pihak dewasa. Ditegakkan validator untuk semua aktor; selaras dengan `NPC_SYSTEM.md` 14.8 dan 15.3.
-- Budaya historis yang mengenal pertunangan sejak kecil dimodelkan hanya sebagai **kontrak aliansi abstrak antar-keluarga**. Tidak ada simulasi romansa atau keintiman sampai kedua pihak dewasa.
-- **Kematian anak** tetap bisa ada sebagai realisme (penyakit, kelaparan, kecelakaan), seperti kasus ibu yang kehilangan anak. Itu proses alami pada *hazard rate*, bukan hasil serangan.
-- **Narasi duka** ditampilkan sebagai fakta dan reaksi emosional, tanpa gambaran detail.
-- **[Keputusan]** Kekerasan terhadap anak tidak dibangun dan dicatat di `forbidden.md`. Hazard kematian akibat kekerasan (termasuk perang dan kekerasan massal) hanya berlaku pada orang dewasa; anak terdampak secara tidak langsung (kehilangan orang tua, pengungsian, kelaparan, penyakit).
-- **Latar belakang NPC:** tidak ada peristiwa penganiayaan anak di generator latar belakang, ledger, maupun tabel dampak relasi. Pengalaman masa kecil yang sulit direpresentasikan hanya sebagai **adversitas masa kecil**, parameter abstrak yang menggeser temperamen, regulasi, dan kelekatan, tanpa peristiwa atau adegan.
-- Ketentuan ini berlaku untuk semua aktor, termasuk NPC dan institusi (perang, hukuman, perselisihan keluarga).
+- Marriage, infidelity, and offspring are C0 ledger entries: `Union`, `Betrayal` (with a large relationship impact), and `Birth` from a *hazard rate* process. There is no "scene" stage between them.
+- The interface shows outcomes (partner status, birth news, gossip, family reactions). Time passes through neutral jumps ("a few months later").
+- The text realizer uses frames from facts (who, what, when) and does not depict scenes.
+- There is no explicit sexual content in the data, text, or display.
 
 ---
 
-## 6. Dosa yang tetap dibangun: tampilan bertingkat **[Usulan]**
+## 5. Children **[Decided]**
 
-Perbuatan seperti membunuh, menganiaya, membakar, menodai makam, atau mencuri tetap bagian dari simulasi. Cara menampilkannya dapat diatur tanpa menyentuh state:
+- **The age of adulthood** is an engine constant (`ADULT_AGE`, default 18), not a culture parameter, and cannot be overridden by mods.
+- Harmful-type actions reject targets below that limit through `target_constraints`, with no per-culture exceptions.
+- **Teen romance [Decided 2026-12-13]:** below `ADULT_AGE`, there is only attraction, confession, and simple dating, and **only between peers** (both below `ADULT_AGE`, an age gap of at most `TEEN_PEER_MAX_GAP`, default 2 years). No intimate touching and no scenes. Never between an adult and a child. All other romantic actions are only for two adult parties. Enforced by the validator for all actors; consistent with `NPC_SYSTEM.md` 14.8 and 15.3.
+- Historical cultures that practiced betrothal from childhood are modeled only as an **abstract alliance contract between families**. There is no simulation of romance or intimacy until both parties are adults.
+- **Child deaths** may still exist as realism (disease, famine, accidents), as in the case of a mother who loses a child. That is a natural process on the *hazard rate*, not the result of an attack.
+- **Grief narration** is shown as facts and emotional reactions, without detailed depiction.
+- **[Decided]** Violence against children is not built and is recorded in `forbidden.md`. The hazard of death from violence (including war and mass violence) applies only to adults; children are affected indirectly (loss of parents, displacement, famine, disease).
+- **NPC backstories:** there are no child-abuse events in the backstory generator, the ledger, or the relationship impact table. Difficult childhood experiences are represented only as **childhood adversity**, an abstract parameter that shifts temperament, regulation, and attachment, with no events or scenes.
+- These provisions apply to all actors, including NPCs and institutions (war, punishment, family disputes).
+
+---
+
+## 6. Sins that are still built: tiered display **[Proposed]**
+
+Deeds such as killing, abusing, burning, desecrating graves, or stealing remain part of the simulation. How they are displayed can be configured without touching state:
 
 ```
-Event.presentation = Full | Muted | Narrative | Hidden      // dipilih klien, bukan sim
+Event.presentation = Full | Muted | Narrative | Hidden      // chosen by the client, not the sim
 ```
 
-| Tingkat | Isi |
+| Level | Content |
 |---|---|
-| Full | animasi dan efek penuh (misalnya efek luka dan darah) |
-| Muted | efek diredam, tanpa detail luka |
-| Narrative | hanya teks ringkas dan sinyal gestur |
-| Hidden | hanya hasil di antarmuka dan jurnal |
+| Full | full animation and effects (for example wound and blood effects) |
+| Muted | effects toned down, without wound detail |
+| Narrative | only brief text and gesture signals |
+| Hidden | only the outcome in the interface and journal |
 
-- Pengaturan per kategori (kekerasan, duka, kematian) di pengaturan pemain, dengan default yang ditentukan pemilik proyek.
-- Karena hanya di lapisan tampilan, mengubahnya tidak memengaruhi hasil simulasi atau replay.
-
----
-
-## 7. Instruksi berbahaya dan ujaran kebencian **[Usulan]**
-
-- **Resep, racun, bahan peledak, dan senjata** dimodelkan lewat **bahan fiktif dan efek** (nama bahan dan jumlah fiktif, hasil berupa properti game). Tidak ada bahan atau prosedur dunia nyata di data, dan tidak ada rantai reaksi yang meniru kimia nyata. Validator blueprint teknologi dan kuliner bekerja pada properti fiktif ini.
-- **Leksikon, budaya, dan agama** berisi hanya entitas fiksi (berakar Nusantara purba). Teks bebas yang menyebut kelompok nyata tidak punya padanan di graf konsep, sehingga diperlakukan sebagai kata netral tanpa muatan dan tidak diolah menjadi hinaan atau propaganda.
-- Penodaan berhala dan penghinaan dewa fiktif tetap bisa ada dengan konsekuensi di dalam game.
+- Per-category settings (violence, grief, death) in the player settings, with defaults set by the project owner.
+- Because this is only in the display layer, changing it does not affect simulation results or replays.
 
 ---
 
-## 8. Jaring pengaman tambahan
+## 7. Dangerous instructions and hate speech **[Proposed]**
 
-- **Manifes konten otomatis:** saat build, hasilkan `content_manifest.json` yang mendaftar tema yang benar-benar ada (kekerasan, kematian, duka, pencurian, dan seterusnya) dari registry. Memudahkan pelabelan di GitHub, itch.io, dan toko game.
-- **Catatan hukum di luar game:** lisensi GPL-3.0 dan aturan tempat hosting tetap berlaku, termasuk pelabelan atau rating usia untuk konten dewasa.
-- **Pesan sistem AI pembantu** menyertakan batas yang sama, sebagai lapisan tambahan di atas validator.
+- **Recipes, poisons, explosives, and weapons** are modeled through **fictional ingredients and effects** (fictional ingredient names and quantities, results as game properties). There are no real-world ingredients or procedures in the data, and no reaction chains that imitate real chemistry. The technology and culinary blueprint validators work on these fictional properties.
+- **Lexicon, cultures, and religions** contain only fictional entities (rooted in the ancient Nusantara). Free text that names real groups has no counterpart in the concept graph, so it is treated as a neutral word with no charge and is not turned into insults or propaganda.
+- Desecrating idols and insulting fictional gods may still exist, with consequences inside the game.
 
 ---
 
-## 9. Pengujian **[Usulan]**
+## 8. Additional safety nets
 
-| Uji | Memeriksa |
+- **Automatic content manifest:** at build time, generate `content_manifest.json` listing the themes that actually exist (violence, death, grief, theft, and so on) from the registry. Makes labeling on GitHub, itch.io, and game stores easier.
+- **Legal notes outside the game:** the GPL-3.0 license and hosting-site rules still apply, including labeling or age ratings for adult content.
+- **AI assistant system messages** include the same limits, as an extra layer on top of the validator.
+
+---
+
+## 9. Testing **[Proposed]**
+
+| Test | Checks |
 |---|---|
-| Fuzzing perintah | perintah acak (aktor dan target acak) tidak pernah mencapai jalur terlarang |
-| Uji properti usia | untuk semua aktor dan target, aksi bertipe merugikan terhadap target di bawah `ADULT_AGE` selalu `Rejected`; aksi romantis selalu `Rejected` kecuali dua pihak dewasa, atau dua pihak sebaya di bawah `ADULT_AGE` untuk ketertarikan, pengakuan, dan kencan sederhana saja |
-| Simulasi panjang | setelah 100 tahun dunia, tidak ada event atau entri ledger dengan jenis di luar registry |
-| Regresi paket konten | paket contoh dengan aksi di luar registry ditolak seluruhnya |
-| `NoAct` | teks yang tidak terpetakan tidak mengubah state, memori, atau perilaku NPC |
-| Determinisme | validator dan registry murni fungsi dari data dan state |
-| Tampilan | mengubah tingkat presentasi tidak mengubah state hash simulasi |
+| Command fuzzing | random commands (random actors and targets) never reach a prohibited path |
+| Age property test | for all actors and targets, a harmful-type action against a target below `ADULT_AGE` is always `Rejected`; romantic actions are always `Rejected` unless both parties are adults, or both are peers below `ADULT_AGE` for attraction, confession, and simple dating only |
+| Long simulation | after 100 world years, there is no event or ledger entry with a type outside the registry |
+| Content pack regression | a sample pack with actions outside the registry is rejected in full |
+| `NoAct` | unmapped text does not change state, memory, or NPC behavior |
+| Determinism | the validator and registry are pure functions of data and state |
+| Display | changing the presentation level does not change the simulation state hash |
 
 ---
 
-## 10. Risiko dan hal terbuka
+## 10. Risks and open items
 
-| Item | Status | Catatan |
+| Item | Status | Notes |
 |---|---|---|
-| Hazard kekerasan hanya untuk dewasa | **[Keputusan]** | Ditetapkan pemilik proyek; dicatat di `forbidden.md` (bagian 5) |
-| Kebocoran lewat paket mod | Risiko | Validasi paket di CI dan saat dimuat; tolak seluruh paket yang melanggar |
-| Kebocoran lewat keluaran AI | Risiko | Registry + validator + saringan keluaran; fallback ke tata bahasa |
-| Teks bebas yang ambigu | Risiko | `NoAct` bila tidak terpetakan; jangan menebak ke aksi yang lebih berat |
-| Default tampilan konten gelap | **[Terbuka]** | Ditentukan pemilik proyek per kategori |
-| Pelabelan di platform distribusi | Risiko | Gunakan `content_manifest.json` untuk menyusun deskripsi dan rating |
-| Daftar `forbidden.md` berubah | Risiko | Perubahan daftar harus diikuti pembaruan registry, uji, dan dokumen ini |
+| Violence hazard for adults only | **[Decided]** | Set by the project owner; recorded in `forbidden.md` (section 5) |
+| Leakage through mod packs | Risk | Validate packs in CI and at load time; reject the entire pack if it violates |
+| Leakage through AI output | Risk | Registry + validator + output filter; fall back to grammar |
+| Ambiguous free text | Risk | `NoAct` when unmapped; do not guess toward a heavier action |
+| Default display of dark content | **[Open]** | Set by the project owner per category |
+| Labeling on distribution platforms | Risk | Use `content_manifest.json` to compose descriptions and ratings |
+| The `forbidden.md` list changes | Risk | Changes to the list must be followed by updates to the registry, tests, and this document |

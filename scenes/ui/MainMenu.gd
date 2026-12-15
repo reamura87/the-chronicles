@@ -15,29 +15,29 @@ extends Control
 const WORLD_SCENE_PATH: String = "res://scenes/ui/LoadingScreen.tscn"
 
 ## Appearance options (skin, hair, styles, faces, outfits) come from the races of the
-## active ruleset (races.json). "gaya" and "wajah" in an appearance are recipe ids; the menu
+## active ruleset (races.json). "hair_style" and "face_shape" in an appearance are recipe ids; the menu
 ## walks the race's list of them, so _pick holds the position in that list.
-const OPTION_LISTS: Dictionary = {"kulit": "skin", "rambut": "hair", "gaya": "hair_styles", "wajah": "faces", "baju": "outfits"}
+const OPTION_LISTS: Dictionary = {"skin_index": "skin", "hair_index": "hair", "hair_style": "hair_styles", "face_shape": "faces", "outfit_index": "outfits"}
 ## Appearance keys whose stored value is a recipe id (not a list index) -> the field of the list entry that holds it.
-const RECIPE_KEYS: Dictionary = {"gaya": "style", "wajah": "face"}
+const RECIPE_KEYS: Dictionary = {"hair_style": "style", "face_shape": "face"}
 
 ## Facing directions the character preview cycles through (PixelArtFactory direction names).
-const PREVIEW_DIRS: Array[String] = ["bawah", "serong_bawah", "samping", "serong_atas", "atas"]
+const PREVIEW_DIRS: Array[String] = ["down", "diag_down", "side", "diag_up", "up"]
 ## Player-facing names for PREVIEW_DIRS, same order.
-const DIR_LABELS: Array[String] = ["Depan", "Serong Depan", "Samping", "Serong Belakang", "Belakang"]
+const DIR_LABELS: Array[String] = ["Front", "Front Diagonal", "Side", "Back Diagonal", "Back"]
 
-## The appearance being built: kulit (skin), rambut (hair colour), gaya (hair style recipe id), wajah (face recipe id), baju (outfit); passed to GameManager.start_new_world().
+## The appearance being built: skin_index (skin colour), hair_index (hair colour), hair_style (hair style recipe id), face_shape (face recipe id), outfit_index (outfit); passed to GameManager.start_new_world().
 var selected_appearance: Dictionary = {
-	"kulit": 1,
-	"rambut": 0,
-	"gaya": 2,
-	"wajah": 0,
-	"baju": 0
+	"skin_index": 1,
+	"hair_index": 0,
+	"hair_style": 2,
+	"face_shape": 0,
+	"outfit_index": 0
 }
 ## Index of the picked race in Rulesets.races().
 var race_idx: int = 0
-## For gaya and wajah: position in the race's option list of the chosen recipe (selected_appearance holds the recipe id).
-var _pick: Dictionary = {"gaya": 2, "wajah": 0}
+## For hair_style and face_shape: position in the race's option list of the chosen recipe (selected_appearance holds the recipe id).
+var _pick: Dictionary = {"hair_style": 2, "face_shape": 0}
 ## Shows the picked race name (only built when the ruleset has several races).
 var race_value_lbl: Label
 ## Row holding the skin colour swatches.
@@ -96,7 +96,7 @@ var scenario_header_lbl: Label
 ## Ruleset ids the picker cycles through; the worldwide one first.
 var _scenario_ids: Array[String] = []
 ## The scenario a new world starts in when the player does not pick another.
-const DEFAULT_SCENARIO: String = "dunia_purba"
+const DEFAULT_SCENARIO: String = "ancient_world"
 
 ## The title screen layer (backdrop, menu, credit).
 var front: Control
@@ -279,18 +279,18 @@ func _refresh_front() -> void:
 	title_scene.show_scene(TitleScene.describe(meta))
 	for c in menu_box.get_children():
 		c.queue_free()
-	var cont := _menu_button("Lanjutkan", _on_continue_pressed, not meta.is_empty())
+	var cont := _menu_button("Continue", _on_continue_pressed, not meta.is_empty())
 	menu_box.add_child(cont)
 	if not meta.is_empty():
 		var era_idx: int = clampi(int(meta.get("current_era", 0)), 0, GameManager.era_names.size() - 1)
-		var note := UIStyle.make_label("%s · %s" % [str(meta.get("world_name", "Dunia")), GameManager.era_names[era_idx]], 12, Color(1, 1, 1, 0.7))
+		var note := UIStyle.make_label("%s · %s" % [str(meta.get("world_name", "World")), GameManager.era_names[era_idx]], 12, Color(1, 1, 1, 0.7))
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		menu_box.add_child(note)
-	var new_btn := _menu_button("Permainan Baru", _show_creation.bind(0))
+	var new_btn := _menu_button("New Game", _show_creation.bind(0))
 	menu_box.add_child(new_btn)
-	menu_box.add_child(_menu_button("Muat Permainan", _show_creation.bind(1)))
-	menu_box.add_child(_menu_button("Pengaturan", _toggle_settings))
-	menu_box.add_child(_menu_button("Keluar", func() -> void: get_tree().quit()))
+	menu_box.add_child(_menu_button("Load Game", _show_creation.bind(1)))
+	menu_box.add_child(_menu_button("Settings", _toggle_settings))
+	menu_box.add_child(_menu_button("Quit", func() -> void: get_tree().quit()))
 	(new_btn if cont.disabled else cont).call_deferred("grab_focus")
 
 
@@ -363,11 +363,11 @@ func _build_settings() -> PanelContainer:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
-	var head := UIStyle.make_label("PENGATURAN", 22, Color.WHITE)
+	var head := UIStyle.make_label("SETTINGS", 22, Color.WHITE)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(head)
 	var cur: Dictionary = GameSettings.read()
-	for row in [["Musik", "music"], ["Efek suara", "sfx"]]:
+	for row in [["Music", "music"], ["Sound effects", "sfx"]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var l := UIStyle.make_label(row[0], 15, UIStyle.CREAM)
@@ -384,7 +384,7 @@ func _build_settings() -> PanelContainer:
 		sl.value_changed.connect(func(v: float) -> void: _set_setting(key, v))
 		h.add_child(sl)
 		box.add_child(h)
-	for row in [["Bisukan suara", "muted"], ["Layar penuh", "fullscreen"]]:
+	for row in [["Mute sound", "muted"], ["Full screen", "fullscreen"]]:
 		var cb := CheckBox.new()
 		cb.text = row[0]
 		cb.button_pressed = bool(cur[row[1]])
@@ -392,7 +392,7 @@ func _build_settings() -> PanelContainer:
 		var key: String = row[1]
 		cb.toggled.connect(func(on: bool) -> void: _set_setting(key, on))
 		box.add_child(cb)
-	var back := _menu_button("Kembali", _toggle_settings)
+	var back := _menu_button("Back", _toggle_settings)
 	back.add_theme_font_size_override("font_size", 18)
 	box.add_child(back)
 	return panel
@@ -441,7 +441,7 @@ func _build_ui() -> void:
 	tab_load_game = _build_load_tab()
 	root_vbox.add_child(tab_load_game)
 
-	var footer := UIStyle.make_label("Seed yang sama selalu menghasilkan dunia yang sama.", 10, UIStyle.DIM)
+	var footer := UIStyle.make_label("The same seed always makes the same world.", 10, UIStyle.DIM)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.clip_text = true
 	root_vbox.add_child(footer)
@@ -453,13 +453,13 @@ func _build_header() -> Control:
 	header.add_theme_constant_override("separation", 10)
 
 	var btn_back := Button.new()
-	btn_back.text = "Kembali"
+	btn_back.text = "Back"
 	btn_back.custom_minimum_size = Vector2(96, 38)
 	UIStyle.style_button(btn_back, "secondary", 13, true)
 	btn_back.pressed.connect(_show_front)
 	header.add_child(btn_back)
 
-	var scenario := UIStyle.make_label("Skenario: %s" % Rulesets.info.get("name", "Dunia Purba"), 12, UIStyle.MUTED)
+	var scenario := UIStyle.make_label("Scenario: %s" % Rulesets.info.get("name", "Ancient World"), 12, UIStyle.MUTED)
 	scenario_header_lbl = scenario
 	scenario.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scenario.clip_text = true
@@ -474,13 +474,13 @@ func _build_header() -> Control:
 	tabs_panel.add_child(tabs)
 
 	tab_btn_new = Button.new()
-	tab_btn_new.text = "Dunia Baru"
+	tab_btn_new.text = "New World"
 	tab_btn_new.custom_minimum_size = Vector2(124, 32)
 	tab_btn_new.pressed.connect(_switch_tab.bind(0))
 	tabs.add_child(tab_btn_new)
 
 	tab_btn_load = Button.new()
-	tab_btn_load.text = "Muat Game"
+	tab_btn_load.text = "Load Game"
 	tab_btn_load.custom_minimum_size = Vector2(124, 32)
 	tab_btn_load.pressed.connect(_on_tab_load_pressed)
 	tabs.add_child(tab_btn_load)
@@ -506,7 +506,7 @@ func _build_new_world_tab() -> Control:
 	var char_root := VBoxContainer.new()
 	char_root.add_theme_constant_override("separation", 8)
 	char_panel.add_child(char_root)
-	char_root.add_child(UIStyle.section_header("① Kustomisasi Kepala Desa", "Tentukan rupa sang pemimpin suku"))
+	char_root.add_child(UIStyle.section_header("① Customise the Chief", "Choose how the tribe's leader looks"))
 
 	var cols := HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -525,7 +525,7 @@ func _build_new_world_tab() -> Control:
 	preview_stage.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	left.add_child(preview_stage)
 
-	name_tag = UIStyle.make_label("Kepala Desa", 14, UIStyle.CREAM)
+	name_tag = UIStyle.make_label("Chief", 14, UIStyle.CREAM)
 	name_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_tag.clip_text = true
 	left.add_child(name_tag)
@@ -567,29 +567,29 @@ func _build_new_world_tab() -> Control:
 	form.add_theme_constant_override("separation", 8)
 	scroll.add_child(form)
 
-	var name_row := _form_row(form, "Nama Tokoh")
+	var name_row := _form_row(form, "Name")
 	player_name_edit = LineEdit.new()
-	player_name_edit.text = "Kepala Desa"
+	player_name_edit.text = "Chief"
 	player_name_edit.max_length = 24
 	player_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyle.style_line_edit(player_name_edit, 13)
 	player_name_edit.text_changed.connect(func(t: String) -> void:
-		name_tag.text = t if t.strip_edges() != "" else "Kepala Desa"
+		name_tag.text = t if t.strip_edges() != "" else "Chief"
 	)
 	name_row.add_child(player_name_edit)
 
 	if Rulesets.races().size() > 1:
-		race_value_lbl = _add_cycle_selector(form, "Ras", "ras")
-	skin_row = _form_row(form, "Warna Kulit")
-	hair_row = _form_row(form, "Warna Rambut")
+		race_value_lbl = _add_cycle_selector(form, "Race", "race")
+	skin_row = _form_row(form, "Skin Colour")
+	hair_row = _form_row(form, "Hair Colour")
 	_apply_race()
 
-	style_value_lbl = _add_cycle_selector(form, "Gaya Rambut", "gaya")
-	face_value_lbl = _add_cycle_selector(form, "Tipe Wajah", "wajah")
-	outfit_value_lbl = _add_cycle_selector(form, "Pakaian", "baju")
+	style_value_lbl = _add_cycle_selector(form, "Hair Style", "hair_style")
+	face_value_lbl = _add_cycle_selector(form, "Face", "face_shape")
+	outfit_value_lbl = _add_cycle_selector(form, "Outfit", "outfit_index")
 
 	var btn_rand := Button.new()
-	btn_rand.text = "Acak Penampilan"
+	btn_rand.text = "Random Look"
 	btn_rand.custom_minimum_size = Vector2(0, 32)
 	UIStyle.style_button(btn_rand, "secondary", 13, true)
 	btn_rand.pressed.connect(_randomize_appearance)
@@ -605,17 +605,17 @@ func _build_new_world_tab() -> Control:
 	var world_vbox := VBoxContainer.new()
 	world_vbox.add_theme_constant_override("separation", 8)
 	world_panel.add_child(world_vbox)
-	world_vbox.add_child(UIStyle.section_header("② Pembuatan Dunia", "Setiap seed melahirkan benua berbeda"))
+	world_vbox.add_child(UIStyle.section_header("② World Creation", "Every seed gives birth to a different continent"))
 
-	scenario_value_lbl = _add_cycle_selector(world_vbox, "Skenario", "skenario")
+	scenario_value_lbl = _add_cycle_selector(world_vbox, "Scenario", "scenario")
 	scenario_desc_lbl = UIStyle.make_label("", 10, UIStyle.MUTED)
 	scenario_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	scenario_desc_lbl.custom_minimum_size = Vector2(0, 28)
 	world_vbox.add_child(scenario_desc_lbl)
 
-	var wname_row := _form_row(world_vbox, "Nama Dunia")
+	var wname_row := _form_row(world_vbox, "World Name")
 	world_name_edit = LineEdit.new()
-	world_name_edit.text = str(Rulesets.info.get("name", "Dunia Purba"))
+	world_name_edit.text = str(Rulesets.info.get("name", "Ancient World"))
 	world_name_edit.max_length = 32
 	world_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyle.style_line_edit(world_name_edit, 13)
@@ -624,15 +624,15 @@ func _build_new_world_tab() -> Control:
 	var seed_row := _form_row(world_vbox, "World Seed")
 	seed_edit = LineEdit.new()
 	seed_edit.text = str(randi_range(100000, 99999999))
-	seed_edit.placeholder_text = "Angka / kata..."
+	seed_edit.placeholder_text = "Number / word..."
 	seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyle.style_line_edit(seed_edit, 13)
 	seed_edit.text_changed.connect(func(_t: String) -> void: _update_seed_map_preview())
 	seed_row.add_child(seed_edit)
 
 	var btn_rand_seed := Button.new()
-	btn_rand_seed.text = "Acak"
-	btn_rand_seed.tooltip_text = "Seed acak"
+	btn_rand_seed.text = "Random"
+	btn_rand_seed.tooltip_text = "Random seed"
 	btn_rand_seed.custom_minimum_size = Vector2(36, 32)
 	UIStyle.style_button(btn_rand_seed, "secondary", 13, true)
 	btn_rand_seed.pressed.connect(func() -> void:
@@ -650,7 +650,7 @@ func _build_new_world_tab() -> Control:
 	map_vbox.add_theme_constant_override("separation", 4)
 	map_frame.add_child(map_vbox)
 
-	var cap := UIStyle.make_label("Peta Dunia 32.000×32.000 · menyambung di tepi · titik awal acak", 10, UIStyle.MUTED)
+	var cap := UIStyle.make_label("World Map 32,000×32,000 · wraps at the edges · random starting point", 10, UIStyle.MUTED)
 	cap.clip_text = true
 	map_vbox.add_child(cap)
 
@@ -685,7 +685,7 @@ func _build_new_world_tab() -> Control:
 	_apply_scenario(_scenario_ids[0] if not _scenario_ids.is_empty() else str(Rulesets.info.get("id", "")))
 
 	start_btn = Button.new()
-	start_btn.text = "▶  MULAI PETUALANGAN"
+	start_btn.text = "▶  START THE ADVENTURE"
 	start_btn.custom_minimum_size = Vector2(0, 46)
 	UIStyle.style_button(start_btn, "primary", 16)
 	start_btn.pressed.connect(_on_start_new_world_pressed)
@@ -704,7 +704,7 @@ func _build_load_tab() -> Control:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
 	panel.add_child(outer)
-	outer.add_child(UIStyle.section_header("Pilih Data Tersimpan", "Autosave terpisah dari save manual"))
+	outer.add_child(UIStyle.section_header("Choose a Save", "The autosave is kept apart from manual saves"))
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -744,7 +744,7 @@ func _apply_scenario(id: String) -> void:
 	if scenario_desc_lbl != null:
 		scenario_desc_lbl.text = str(Rulesets.info.get("description", ""))
 	if scenario_header_lbl != null:
-		scenario_header_lbl.text = "Skenario: %s" % nm
+		scenario_header_lbl.text = "Scenario: %s" % nm
 	if world_name_edit != null and (world_name_edit.text == old_name or world_name_edit.text.strip_edges() == ""):
 		world_name_edit.text = nm
 	if not Rulesets.races().is_empty():
@@ -759,7 +759,7 @@ func _race() -> Dictionary:
 	return Rulesets.races()[race_idx]
 
 
-## The race's option list behind appearance key [param key] ("kulit", "gaya", ...).
+## The race's option list behind appearance key [param key] ("skin_index", "hair_style", ...).
 func _options(key: String) -> Array:
 	return _race()[OPTION_LISTS[key]]
 
@@ -796,7 +796,7 @@ func _apply_race() -> void:
 			_set_option(key, found)
 		else:
 			_set_option(key, mini(int(selected_appearance[key]), _options(key).size() - 1))
-	selected_appearance.erase("ras")
+	selected_appearance.erase("race_id")
 	Rulesets.tag_race(selected_appearance, r)
 	if race_value_lbl:
 		race_value_lbl.text = str(r["name"])
@@ -809,8 +809,8 @@ func _apply_race() -> void:
 	skin_buttons.clear()
 	hair_buttons.clear()
 	if skin_row:
-		_build_swatches(skin_row, _options("kulit"), "kulit", skin_buttons)
-		_build_swatches(hair_row, _options("rambut"), "rambut", hair_buttons)
+		_build_swatches(skin_row, _options("skin_index"), "skin_index", skin_buttons)
+		_build_swatches(hair_row, _options("hair_index"), "hair_index", hair_buttons)
 		_refresh_swatch_borders()
 
 
@@ -831,7 +831,7 @@ func _build_swatches(row: HBoxContainer, options: Array, key: String, store: Arr
 		store.append(sw)
 
 
-## Adds a 'previous / value / next' row for option [param key] ("ras", "skenario", "gaya", "wajah", "baju"); returns the value label the caller updates.
+## Adds a 'previous / value / next' row for option [param key] ("race", "scenario", "hair_style", "face_shape", "outfit_index"); returns the value label the caller updates.
 func _add_cycle_selector(parent: Control, label_txt: String, key: String) -> Label:
 	var row := _form_row(parent, label_txt)
 
@@ -866,12 +866,12 @@ func _add_cycle_selector(parent: Control, label_txt: String, key: String) -> Lab
 
 ## Steps option [param key] by [param step] (+1 / -1): the scenario, the race, or an appearance option, then refreshes the preview.
 func _cycle_option(key: String, step: int) -> void:
-	if key == "skenario":
+	if key == "scenario":
 		if _scenario_ids.size() > 1:
 			var at: int = maxi(0, _scenario_ids.find(str(Rulesets.info.get("id", ""))))
 			_apply_scenario(_scenario_ids[posmod(at + step, _scenario_ids.size())])
 		return
-	if key == "ras":
+	if key == "race":
 		race_idx = posmod(race_idx + step, Rulesets.races().size())
 		_apply_race()
 	else:
@@ -887,7 +887,7 @@ func _rotate_preview(step: int) -> void:
 
 ## Picks a random option for every appearance key.
 func _randomize_appearance() -> void:
-	for key in ["kulit", "rambut", "gaya", "wajah", "baju"]:
+	for key in ["skin_index", "hair_index", "hair_style", "face_shape", "outfit_index"]:
 		_set_option(key, randi() % _options(key).size())
 	_refresh_swatch_borders()
 	_update_character_preview()
@@ -895,8 +895,8 @@ func _randomize_appearance() -> void:
 
 ## Highlights the selected skin and hair colour swatches.
 func _refresh_swatch_borders() -> void:
-	_style_swatch_set(skin_buttons, _options("kulit"), int(selected_appearance["kulit"]))
-	_style_swatch_set(hair_buttons, _options("rambut"), int(selected_appearance["rambut"]))
+	_style_swatch_set(skin_buttons, _options("skin_index"), int(selected_appearance["skin_index"]))
+	_style_swatch_set(hair_buttons, _options("hair_index"), int(selected_appearance["hair_index"]))
 
 
 ## Paints each button in [param btns] with its colour from [param options]; the one at [param active_idx] gets a gold border and glow.
@@ -932,11 +932,11 @@ func _switch_tab(idx: int, animate: bool = true) -> void:
 
 
 # ============================== PREVIEWS ==============================
-## Redraws the character preview (PixelArtFactory.gambar_pemain) from selected_appearance and updates the value labels.
+## Redraws the character preview (PixelArtFactory.draw_player) from selected_appearance and updates the value labels.
 func _update_character_preview() -> void:
 	var dir_str: String = PREVIEW_DIRS[preview_dir_idx]
 	if preview_stage:
-		preview_stage.set_character(PixelArtFactory.gambar_pemain(
+		preview_stage.set_character(PixelArtFactory.draw_player(
 			dir_str,
 			preview_step,
 			false,
@@ -946,11 +946,11 @@ func _update_character_preview() -> void:
 	if dir_lbl:
 		dir_lbl.text = DIR_LABELS[preview_dir_idx]
 	if style_value_lbl:
-		style_value_lbl.text = str(_options("gaya")[_option_idx("gaya")]["name"])
+		style_value_lbl.text = str(_options("hair_style")[_option_idx("hair_style")]["name"])
 	if face_value_lbl:
-		face_value_lbl.text = str(_options("wajah")[_option_idx("wajah")]["name"])
+		face_value_lbl.text = str(_options("face_shape")[_option_idx("face_shape")]["name"])
 	if outfit_value_lbl:
-		outfit_value_lbl.text = str(_options("baju")[_option_idx("baju")]["name"])
+		outfit_value_lbl.text = str(_options("outfit_index")[_option_idx("outfit_index")]["name"])
 
 
 ## The world seed from the seed box: a number as is, other text hashed, empty = random.
@@ -1010,10 +1010,10 @@ func _exit_tree() -> void:
 func _on_start_new_world_pressed() -> void:
 	var p_name: String = player_name_edit.text.strip_edges()
 	if p_name == "":
-		p_name = "Kepala Desa"
+		p_name = "Chief"
 	var w_name: String = world_name_edit.text.strip_edges()
 	if w_name == "":
-		w_name = "Dunia Baru"
+		w_name = "New World"
 	var w_seed: int = _parse_seed_input()
 	GameManager.start_new_world(
 		p_name,
@@ -1033,21 +1033,21 @@ func _refresh_load_slots() -> void:
 		child.queue_free()
 
 	_add_save_slot_card(
-		"AUTOSAVE OTOMATIS  ·  tiap 5 menit & saat keluar",
+		"AUTOSAVE  ·  every 5 minutes & on quit",
 		GameManager.autosave_path(),
 		Color("#facc15")
 	)
 
 	for i in range(1, 4):
 		_add_save_slot_card(
-			"SAVE MANUAL — SLOT %d" % i,
+			"MANUAL SAVE — SLOT %d" % i,
 			GameManager.get_manual_slot_path(i),
 			Color("#4ade80")
 		)
 
 	for extra_path in GameManager.get_extra_save_files():
 		_add_save_slot_card(
-			"SAVE TERSIMPAN (%s)" % extra_path.get_file(),
+			"SAVED GAME (%s)" % extra_path.get_file(),
 			extra_path,
 			Color("#38bdf8")
 		)
@@ -1084,7 +1084,7 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 	info_vbox.add_child(head)
 
 	if meta.is_empty():
-		info_vbox.add_child(UIStyle.make_label("— Kosong (belum ada data tersimpan) —", 12, UIStyle.DIM))
+		info_vbox.add_child(UIStyle.make_label("— Empty (nothing saved yet) —", 12, UIStyle.DIM))
 		return
 
 	var mins: int = int(float(meta.get("playtime", 0.0)) / 60.0)
@@ -1094,10 +1094,10 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 8)
 	info_vbox.add_child(name_row)
-	var wn := UIStyle.make_label(str(meta.get("world_name", "Dunia")), 16, UIStyle.CREAM)
+	var wn := UIStyle.make_label(str(meta.get("world_name", "World")), 16, UIStyle.CREAM)
 	wn.clip_text = true
 	name_row.add_child(wn)
-	var by := UIStyle.make_label("oleh %s" % str(meta.get("player_name", "Chief")), 11, UIStyle.MUTED)
+	var by := UIStyle.make_label("by %s" % str(meta.get("player_name", "Chief")), 11, UIStyle.MUTED)
 	by.clip_text = true
 	name_row.add_child(by)
 
@@ -1106,15 +1106,15 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 	chips.add_theme_constant_override("v_separation", 3)
 	info_vbox.add_child(chips)
 	chips.add_child(UIStyle.pill(GameManager.era_names[era_idx], UIStyle.GOLD, 11))
-	chips.add_child(UIStyle.pill("%d mnt" % mins, UIStyle.SKY, 11))
+	chips.add_child(UIStyle.pill("%d min" % mins, UIStyle.SKY, 11))
 	chips.add_child(UIStyle.pill("%s" % str(meta.get("timestamp", "-")), UIStyle.MUTED, 11))
 	chips.add_child(UIStyle.pill("%d" % int(meta.get("world_seed", 0)), UIStyle.MOSS, 11))
-	chips.add_child(UIStyle.pill("%d" % int(res.get("kayu", 0)), UIStyle.AMBER, 11))
-	chips.add_child(UIStyle.pill("%d" % int(res.get("makanan", 0)), UIStyle.EMBER, 11))
-	chips.add_child(UIStyle.pill("%d" % int(res.get("batu", 0)), Color("#9ca3af"), 11))
+	chips.add_child(UIStyle.pill("%d" % int(res.get("wood", 0)), UIStyle.AMBER, 11))
+	chips.add_child(UIStyle.pill("%d" % int(res.get("food", 0)), UIStyle.EMBER, 11))
+	chips.add_child(UIStyle.pill("%d" % int(res.get("stone", 0)), Color("#9ca3af"), 11))
 
 	var btn_load := Button.new()
-	btn_load.text = "▶ Muat"
+	btn_load.text = "▶ Load"
 	btn_load.custom_minimum_size = Vector2(80, 36)
 	btn_load.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UIStyle.style_button(btn_load, "primary", 13, true)
@@ -1125,22 +1125,22 @@ func _add_save_slot_card(title_text: String, file_path: String, badge_color: Col
 	hbox.add_child(btn_load)
 
 	var btn_del := Button.new()
-	btn_del.text = "Hapus"
+	btn_del.text = "Delete"
 	btn_del.custom_minimum_size = Vector2(52, 36)
 	btn_del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UIStyle.style_button(btn_del, "danger", 13, true)
 	btn_del.pressed.connect(func() -> void:
-		# First click asks for confirmation ('Yakin?'); a second click within 2 s deletes the file (GameManager.delete_save_file).
+		# First click asks for confirmation ('Sure?'); a second click within 2 s deletes the file (GameManager.delete_save_file).
 		if btn_del.get_meta("armed", false):
 			GameManager.delete_save_file(file_path)
 			_refresh_load_slots()
 		else:
 			btn_del.set_meta("armed", true)
-			btn_del.text = "Yakin?"
+			btn_del.text = "Sure?"
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				if is_instance_valid(btn_del):
 					btn_del.set_meta("armed", false)
-					btn_del.text = "Hapus"
+					btn_del.text = "Delete"
 			)
 	)
 	hbox.add_child(btn_del)

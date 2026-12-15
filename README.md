@@ -15,9 +15,9 @@ And not only lives, but work. Be an architect, a governor, a president, a fashio
 designer, a programmer, a strategist or a scientist. Whatever you can imagine making, the
 aim is that you can simulate it here.
 
-> **Status: early development.** Today you can play *Dunia Purba*, a 2D top-down world
+> **Status: early development.** Today you can play *Ancient World*, a 2D top-down world
 > from the Stone Age through twelve eras to the present day, with villages that grow into
-> towns and modern cities, and *Pelajar di Kota Modern*, where you start as a 16-year-old
+> towns and modern cities, and *Student in the Modern City*, where you start as a 16-year-old
 > high-school student in a contemporary city. Most of the design in
 > [`design/vision/`](design/vision/) is not built yet.
 
@@ -54,7 +54,7 @@ new clients on it: 3D, VR, or something no one has built yet.
 
 1. Install [Godot 4.5.1](https://godotengine.org/download/archive/4.5.1-stable/).
 2. Clone this repository and open `project.godot` in Godot.
-3. Press **F5**, then pick a world (*Dunia Purba* or *Pelajar di Kota Modern*) in the menu.
+3. Press **F5**, then pick a world (*Ancient World* or *Student in the Modern City*) in the menu.
 
 Controls: WASD move · Space/F/click act · E talk · C crafting · T technology · B build ·
 H eat · F3 coordinates · Esc menu.

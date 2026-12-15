@@ -33,22 +33,22 @@ enum LoadStage {
 
 ## Player-facing tips shown one at a time under the progress bar.
 const SURVIVAL_TIPS: Array[String] = [
-	"Tips: Dekati Tenda Purba dan tekan [E] untuk mengklaimnya sebagai titik respawn.",
-	"Tips: Tekan [H] atau tombol Makan di sub-header untuk memakan daging dan memulihkan darah.",
-	"Tips: Tekan [Spasi], [F], atau Klik Kiri untuk berburu fauna dan melawan predator.",
-	"Tips: Waspadai Babi Hutan, Serigala Purba, dan Harimau Gigi Pedang di hutan & dataran tinggi!",
-	"Tips: Tekan [B] untuk membuka Build Mode. Bangunan hanya bisa diletakkan di tanah datar yang aman.",
-	"Tips: Permainan otomatis tersimpan ke file Autosave setiap 5 menit bermain dan saat keluar game."
+	"Tip: Walk up to an Ancient Tent and press [E] to claim it as your respawn point.",
+	"Tip: Press [H] or the Eat button under the top bar to eat and restore health.",
+	"Tip: Press [Space], [F] or Left Click to hunt animals and fight predators.",
+	"Tip: Beware of Wild Boars, Dire Wolves and Sabre-toothed Tigers in the forests & highlands!",
+	"Tip: Press [B] to open Build Mode. Buildings can only be placed on safe, level ground.",
+	"Tip: The game saves itself to the Autosave file every 5 minutes of play and when you quit."
 ]
 
 ## Labels of the five step dots (see [method _current_step]).
-const STEP_NAMES: Array[String] = ["Tekstur", "Peta", "Ekosistem", "Wilayah", "Siap"]
+const STEP_NAMES: Array[String] = ["Textures", "Map", "Ecosystem", "Regions", "Ready"]
 
 ## Current loading step.
 var _stage: LoadStage = LoadStage.INIT_FRAME
 ## HD buildings every starting village shows (built during loading, not on first sight).
 const PREWARM_BUILDINGS: Array[String] = [
-	"tenda_purba", "api_unggun_0", "api_unggun_1", "api_unggun_2", "api_unggun_3", "api_unggun_4", "api_unggun_5"
+	"ancient_tent", "campfire_0", "campfire_1", "campfire_2", "campfire_3", "campfire_4", "campfire_5"
 ]
 ## Next HD nature sprite to build while the world scene loads (one per frame, so no long freeze).
 var _prewarm_i: int = 0
@@ -176,7 +176,7 @@ func _build_loading_ui() -> void:
 	title_lbl.add_theme_constant_override("outline_size", 6)
 	vbox.add_child(title_lbl)
 
-	var sub_lbl := UIStyle.make_label("Memasuki dunia %s..." % Rulesets.info.get("name", "Dunia Purba"), 13, UIStyle.MUTED)
+	var sub_lbl := UIStyle.make_label("Entering the world of %s..." % Rulesets.info.get("name", "Ancient World"), 13, UIStyle.MUTED)
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(sub_lbl)
 
@@ -203,8 +203,8 @@ func _build_loading_ui() -> void:
 	char_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	char_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	char_preview.flip_h = FLIP_CHAR
-	char_preview.texture = PixelArtFactory.gambar_pemain(
-		"samping", 1, false, GameManager.current_era, GameManager.player_appearance
+	char_preview.texture = PixelArtFactory.draw_player(
+		"side", 1, false, GameManager.current_era, GameManager.player_appearance
 	)
 	char_track.add_child(char_preview)
 
@@ -217,7 +217,7 @@ func _build_loading_ui() -> void:
 	var stat_row := HBoxContainer.new()
 	vbox.add_child(stat_row)
 
-	status_lbl = UIStyle.make_label("Menyiapkan layar pemuatan...", 13, UIStyle.CREAM)
+	status_lbl = UIStyle.make_label("Preparing the loading screen...", 13, UIStyle.CREAM)
 	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stat_row.add_child(status_lbl)
 
@@ -318,8 +318,8 @@ func _process(delta: float) -> void:
 		_anim_timer = 0.0
 		_anim_step = (_anim_step % 4) + 1
 		if char_preview:
-			char_preview.texture = PixelArtFactory.gambar_pemain(
-				"samping", _anim_step, false, GameManager.current_era, GameManager.player_appearance
+			char_preview.texture = PixelArtFactory.draw_player(
+				"side", _anim_step, false, GameManager.current_era, GameManager.player_appearance
 			)
 
 	# 2. Change tip every 3.5 seconds with a fade.
@@ -351,7 +351,7 @@ func _process(delta: float) -> void:
 	match _stage:
 		LoadStage.INIT_FRAME:
 			# Let one frame render fully before building the texture atlas.
-			status_lbl.text = "Melukis tekstur bioma & alam purba..."
+			status_lbl.text = "Painting biome & ancient nature textures..."
 			_progress_value = 10.0
 			_stage = LoadStage.PREWARM_ATLAS
 
@@ -359,7 +359,7 @@ func _process(delta: float) -> void:
 			# -> BiomeArt: builds the terrain texture atlas.
 			BiomeArt.create_atlas()
 			_progress_value = 25.0
-			status_lbl.text = "Memuat struktur peta dunia & benua..."
+			status_lbl.text = "Loading the world & continent map..."
 			ResourceLoader.load_threaded_request(WORLD_SCENE_PATH)
 			_stage = LoadStage.LOAD_WORLD_SCENE
 
@@ -378,7 +378,7 @@ func _process(delta: float) -> void:
 				_progress_value = 25.0 + p * 25.0
 			elif st == ResourceLoader.THREAD_LOAD_LOADED:
 				_progress_value = 52.0
-				status_lbl.text = "Membangun ekosistem & medan awal..."
+				status_lbl.text = "Building the ecosystem & starting terrain..."
 				_stage = LoadStage.INSTANTIATE_WORLD
 			else:
 				# Threaded load failed: carry on, INSTANTIATE_WORLD will load it synchronously.
@@ -408,7 +408,7 @@ func _process(delta: float) -> void:
 				var chunk_ratio: float = wm.step_initial_chunk_generation(2)
 				_progress_value = 58.0 + chunk_ratio * 37.0
 				var info: Vector2i = wm.get_initial_chunk_counts()
-				status_lbl.text = "Membentuk wilayah, hutan & fauna (%d / %d chunk)..." % [info.x, info.y]
+				status_lbl.text = "Shaping regions, forests & fauna (%d / %d chunks)..." % [info.x, info.y]
 				if chunk_ratio >= 1.0:
 					_stage = LoadStage.FINALIZE
 			else:
@@ -444,7 +444,7 @@ func _process(delta: float) -> void:
 				progress_bar.value = 100.0
 			if percent_lbl:
 				percent_lbl.text = "100%"
-			status_lbl.text = "Dunia siap dijelajahi!"
+			status_lbl.text = "The world is ready to explore!"
 			_stage = LoadStage.DONE
 
 			var tw := create_tween()

@@ -1,0 +1,837 @@
+{
+ "settings": {
+  "temperature": 0.25,
+  "face_cost": 12,
+  "gain_every_days": 30,
+  "wronged_days": 60,
+  "band_warm": 0.5,
+  "band_cold": 0.25,
+  "warm_base": 0.3,
+  "cold_base": 0.45,
+  "face_tolerance": 0.15
+ },
+ "labels": {
+  "greet": "Greet",
+  "small_talk": "Small Talk",
+  "compliment": "Compliment",
+  "ask": "Ask",
+  "offer": "Give a Gift",
+  "request": "Invite to the Village",
+  "apologize": "Apologize",
+  "insult": "Insult",
+  "farewell": "Say Goodbye",
+  "seek_blessing": "Ask for a Blessing",
+  "embrace": "Hug",
+  "greet@parent": "Kiss Their Hand",
+  "small_talk@kin": "Share News",
+  "farewell@kin": "Take Your Leave"
+ },
+ "acts": [
+  {
+   "id": "greet",
+   "group": "rapport",
+   "player": true,
+   "when": "first_turn",
+   "face_threat": 0,
+   "intimacy": 0.1,
+   "power": 0,
+   "affection": 1,
+   "responses": [
+	"greet",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 1.0,
+	"cold": 0.3
+   },
+   "uptake": 1,
+   "face": {
+	"warm": "happy",
+	"neutral": "neutral",
+	"cold": "suspicious"
+   }
+  },
+  {
+   "id": "small_talk",
+   "group": "rapport",
+   "player": true,
+   "face_threat": 0,
+   "intimacy": 0.2,
+   "power": 0,
+   "affection": 2,
+   "responses": [
+	"small_talk",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 1.0,
+	"cold": 0.1
+   },
+   "uptake": 1,
+   "face": {
+	"warm": "happy",
+	"neutral": "neutral",
+	"cold": "neutral"
+   },
+   "when": "always"
+  },
+  {
+   "id": "compliment",
+   "group": "rapport",
+   "player": true,
+   "face_threat": 0,
+   "intimacy": 0.3,
+   "power": 0,
+   "affection": 3,
+   "responses": [
+	"thank",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 0.6,
+	"cold": 0.2
+   },
+   "uptake": 1,
+   "face": "happy",
+   "when": "always"
+  },
+  {
+   "id": "ask",
+   "group": "information",
+   "player": true,
+   "opens": "topics",
+   "face_threat": 0.1,
+   "intimacy": 0.2,
+   "power": 0.1,
+   "affection": 0,
+   "responses": [
+	"tell",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 0.4,
+	"cold": 0.3
+   },
+   "uptake": 1,
+   "face": "neutral",
+   "when": "always"
+  },
+  {
+   "id": "offer",
+   "group": "directive",
+   "player": true,
+   "opens": "gift",
+   "face_threat": 0,
+   "intimacy": 0.3,
+   "power": 0.1,
+   "affection": 0,
+   "responses": [
+	"thank",
+	"accept",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 0.6
+   },
+   "uptake": 1,
+   "face": "happy",
+   "when": "always"
+  },
+  {
+   "id": "request",
+   "group": "directive",
+   "player": true,
+   "when": "not_recruited",
+   "opens": "recruit",
+   "face_threat": 0.3,
+   "intimacy": 0.2,
+   "power": 0.2,
+   "affection": 0,
+   "responses": [
+	"accept",
+	"refuse",
+    "deflect"
+   ],
+   "stance": {
+	"warm": 0.3,
+	"cold": 0.3
+   },
+   "uptake": 1,
+   "face": "doubtful"
+  },
+  {
+   "id": "apologize",
+   "group": "repair",
+   "player": true,
+   "when": "wronged",
+   "face_threat": 0,
+   "intimacy": 0.3,
+   "power": 0,
+   "affection": 4,
+   "responses": [
+	"forgive",
+	"refuse",
+    "deflect"
+   ],
+   "stance": {
+	"warm": 0.5
+   },
+   "uptake": 1,
+   "face": "doubtful"
+  },
+  {
+   "id": "insult",
+   "group": "conflict",
+   "player": true,
+   "face_threat": 0.9,
+   "intimacy": 0,
+   "power": 0.4,
+   "affection": 0,
+   "responses": [
+	"insult",
+	"challenge",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"hostile": 1.0
+   },
+   "uptake": 0,
+   "face": "angry",
+   "when": "always"
+  },
+  {
+   "id": "seek_blessing",
+   "group": "family",
+   "player": true,
+   "kin": [
+	"parent",
+    "elder_sibling"
+   ],
+   "face_threat": 0,
+   "intimacy": 0.5,
+   "power": -0.2,
+   "affection": 2,
+   "responses": [
+	"bless",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 0.5
+   },
+   "uptake": 1,
+   "face": "neutral",
+   "when": "always"
+  },
+  {
+   "id": "embrace",
+   "group": "family",
+   "player": true,
+   "kin": [
+	"parent",
+	"elder_sibling",
+	"younger_sibling",
+	"spouse",
+    "child"
+   ],
+   "face_threat": 0.05,
+   "intimacy": 0.8,
+   "power": 0,
+   "affection": 2,
+   "responses": [
+	"accept",
+	"deflect",
+    "refuse"
+   ],
+   "stance": {
+	"warm": 0.6
+   },
+   "uptake": 1,
+   "face": "happy",
+   "when": "always"
+  },
+  {
+   "id": "farewell",
+   "group": "rapport",
+   "player": true,
+   "ends": true,
+   "face_threat": 0,
+   "intimacy": 0.1,
+   "power": 0,
+   "affection": 0,
+   "responses": [
+    "farewell"
+   ],
+   "stance": {
+	"warm": 0.5,
+	"cold": 0.5
+   },
+   "uptake": 1,
+   "face": {
+	"warm": "happy",
+	"neutral": "neutral",
+	"cold": "sneering"
+   },
+   "when": "always"
+  },
+  {
+   "id": "tell",
+   "group": "information",
+   "player": false,
+   "face_threat": 0,
+   "intimacy": 0.2,
+   "power": 0.1,
+   "stance": {
+	"warm": 0.7,
+	"cold": 0.3
+   },
+   "uptake": 1,
+   "face": "neutral"
+  },
+  {
+   "id": "thank",
+   "group": "rapport",
+   "player": false,
+   "face_threat": 0,
+   "intimacy": 0.2,
+   "power": 0,
+   "stance": {
+	"warm": 1.0
+   },
+   "uptake": 1.2,
+   "face": {
+	"warm": "shy",
+	"neutral": "happy",
+	"cold": "happy"
+   }
+  },
+  {
+   "id": "accept",
+   "group": "response",
+   "player": false,
+   "face_threat": 0,
+   "intimacy": 0.3,
+   "power": 0,
+   "stance": {
+	"warm": 0.8,
+	"cold": 0.3
+   },
+   "uptake": 1,
+   "face": "happy"
+  },
+  {
+   "id": "refuse",
+   "group": "response",
+   "player": false,
+   "face_threat": 0.3,
+   "intimacy": 0,
+   "power": 0.2,
+   "stance": {
+	"cold": 1.0,
+	"hostile": 0.3
+   },
+   "uptake": 0,
+   "face": {
+	"warm": "doubtful",
+	"neutral": "suspicious",
+	"cold": "sneering"
+   }
+  },
+  {
+   "id": "deflect",
+   "group": "response",
+   "player": false,
+   "face_threat": 0.1,
+   "intimacy": 0,
+   "power": 0,
+   "stance": {
+	"avoid": 1.0,
+	"cold": 0.4
+   },
+   "uptake": 0.3,
+   "face": {
+	"warm": "shy",
+	"neutral": "doubtful",
+	"cold": "suspicious"
+   }
+  },
+  {
+   "id": "forgive",
+   "group": "repair",
+   "player": false,
+   "face_threat": 0,
+   "intimacy": 0.4,
+   "power": 0.2,
+   "stance": {
+	"warm": 1.0
+   },
+   "uptake": 1.5,
+   "face": "happy"
+  },
+  {
+   "id": "challenge",
+   "group": "conflict",
+   "player": false,
+   "face_threat": 0.7,
+   "intimacy": 0,
+   "power": 0.8,
+   "stance": {
+	"hostile": 0.5,
+	"dominance": 1.0
+   },
+   "uptake": 0,
+   "face": "furious"
+  },
+  {
+   "id": "bless",
+   "group": "response",
+   "player": false,
+   "face_threat": 0,
+   "intimacy": 0.4,
+   "power": 0.1,
+   "stance": {
+	"warm": 1.2
+   },
+   "uptake": 1,
+   "face": {
+	"warm": "proud",
+	"neutral": "happy",
+	"cold": "doubtful"
+   }
+  }
+ ],
+ "lines": {
+  "greet>greet:warm": [
+   [
+	"[i]{name} grins and raises a hand.[/i]",
+    "“Hey! Good to see you again.”"
+   ],
+   [
+	"[i]{name} pats your shoulder.[/i]",
+    "“So you came. Sit down.”"
+   ]
+  ],
+  "greet>greet": [
+   [
+	"[i]{name} nods.[/i]",
+    "“Greetings.”"
+   ],
+   [
+	"[i]{name} returns your greeting briefly.[/i]",
+    "“Yes, greetings to you too.”"
+   ]
+  ],
+  "greet>greet:cold": [
+   [
+	"[i]{name} gives a stiff nod without a smile.[/i]",
+    "“...Greetings.”"
+   ]
+  ],
+  "greet>deflect": [
+   [
+    "[i]{name} pretends to be busy with their work.[/i]"
+   ],
+   [
+    "[i]{name} glances at you, then looks away.[/i]"
+   ]
+  ],
+  "greet>refuse": [
+   [
+    "[i]{name} doesn't answer, only gives you a cold stare.[/i]"
+   ],
+   [
+	"[i]{name} turns their back on you.[/i]",
+    "“I've no business with you.”"
+   ]
+  ],
+  "small_talk>small_talk:warm": [
+   [
+	"[i]{name} chuckles.[/i]",
+    "“Ha! Yesterday I nearly slipped on the riverbank. Lucky nobody saw... except you, now.”"
+   ],
+   [
+	"[i]{name} leans back, relaxed.[/i]",
+    "“Fine weather. The fruit in the forest is starting to ripen.”"
+   ]
+  ],
+  "small_talk>small_talk": [
+   [
+	"[i]{name} nods along.[/i]",
+    "“Yes, yes. Same as always today. Work, eat, sleep.”"
+   ],
+   [
+	"[i]{name} looks up at the sky.[/i]",
+    "“Wind's from the north. Might rain later.”"
+   ]
+  ],
+  "small_talk>small_talk:cold": [
+   [
+	"[i]{name} answers no more than needed.[/i]",
+    "“Hm. It is what it is.”"
+   ]
+  ],
+  "small_talk>deflect": [
+   [
+	"[i]{name} gives a thin smile, eyes elsewhere.[/i]",
+    "“Later, all right? I've got a lot on my mind.”"
+   ],
+   [
+    "[i]{name} just mumbles something unclear.[/i]"
+   ]
+  ],
+  "small_talk>refuse": [
+   [
+	"[i]{name} cuts you off.[/i]",
+    "“I've no time for idle talk.”"
+   ]
+  ],
+  "compliment>thank:warm": [
+   [
+	"[i]{name}'s cheeks turn red.[/i]",
+    "“Ah... you. Thank you.”"
+   ],
+   [
+	"[i]{name} looks down shyly, but smiles wide.[/i]",
+    "“People rarely say that to me.”"
+   ]
+  ],
+  "compliment>thank": [
+   [
+	"[i]{name} smiles.[/i]",
+    "“Thank you. Those are kind words.”"
+   ]
+  ],
+  "compliment>deflect": [
+   [
+	"[i]{name} waves it away.[/i]",
+    "“Ah, it's nothing. Others are better.”"
+   ],
+   [
+    "[i]{name} laughs awkwardly and changes the subject.[/i]"
+   ]
+  ],
+  "compliment>refuse": [
+   [
+	"[i]{name} narrows their eyes.[/i]",
+    "“Praise, from you? What do you really want?”"
+   ]
+  ],
+  "ask>tell": [
+   [
+	"[i]{name} nods, signalling you to ask.[/i]",
+    "“Go ahead. What do you want to know?”"
+   ],
+   [
+	"[i]{name} sits down near you.[/i]",
+    "“Ask. If I know, I'll answer.”"
+   ]
+  ],
+  "ask>tell:cold": [
+   [
+	"[i]{name} sighs.[/i]",
+    "“Make it quick. What do you want to know?”"
+   ]
+  ],
+  "ask>deflect": [
+   [
+	"[i]{name} shrugs.[/i]",
+    "“Who knows. Ask someone else.”"
+   ]
+  ],
+  "ask>refuse": [
+   [
+	"[i]{name} shakes their head firmly.[/i]",
+    "“None of your business.”"
+   ]
+  ],
+  "offer>thank": [
+   [
+	"[i]{name} eyes your gift, eyes shining.[/i]",
+    "“For me? What are you giving me?”"
+   ]
+  ],
+  "offer>accept": [
+   [
+	"[i]{name} holds out a hand.[/i]",
+    "“All right. What did you bring?”"
+   ]
+  ],
+  "offer>refuse": [
+   [
+	"[i]{name} brushes your hand aside.[/i]",
+    "“Keep it. I won't be in your debt.”"
+   ],
+   [
+	"[i]{name} doesn't even look at what you brought.[/i]",
+    "“No.”"
+   ]
+  ],
+  "request>accept": [
+   [
+    "[i]{name} thinks for a moment, then nods.[/i]"
+   ]
+  ],
+  "request>refuse": [
+   [
+	"[i]{name} shakes their head.[/i]",
+    "“My place is here. I won't come.”"
+   ],
+   [
+	"[i]{name} gives a short laugh.[/i]",
+    "“Come with you? Not yet.”"
+   ]
+  ],
+  "request>deflect": [
+   [
+	"[i]{name} scratches their head, unsure.[/i]",
+    "“I... need to think about it first.”"
+   ]
+  ],
+  "apologize>forgive": [
+   [
+	"[i]{name} looks at you for a long while, then their shoulders ease.[/i]",
+    "“All right. I accept your apology. Don't do it again.”"
+   ]
+  ],
+  "apologize>refuse": [
+   [
+	"[i]{name} looks away.[/i]",
+    "“Sorry doesn't change anything.”"
+   ],
+   [
+	"[i]{name} snorts.[/i]",
+    "“Sorry? You think it's that easy?”"
+   ]
+  ],
+  "apologize>deflect": [
+   [
+    "[i]{name} stays silent and doesn't answer.[/i]"
+   ]
+  ],
+  "insult>insult": [
+   [
+	"[i]{name} spits on the ground.[/i]",
+    "“Look at yourself first, coward!”"
+   ],
+   [
+	"[i]{name} laughs mockingly.[/i]",
+    "“Your mouth is fouler than rotten meat.”"
+   ]
+  ],
+  "insult>challenge": [
+   [
+	"[i]{name} steps forward, chest puffed out.[/i]",
+    "“Say that again if you dare!”"
+   ],
+   [
+	"[i]{name} clenches a fist.[/i]",
+    "“Watch your tongue. I won't stay quiet a second time.”"
+   ]
+  ],
+  "insult>deflect": [
+   [
+    "[i]{name} pretends not to hear.[/i]"
+   ],
+   [
+    "[i]{name} slowly shakes their head and turns away.[/i]"
+   ]
+  ],
+  "insult>refuse": [
+   [
+	"[i]{name} looks at you with disgust.[/i]",
+    "“Get out of my sight.”"
+   ]
+  ],
+  "farewell>farewell:warm": [
+   [
+	"[i]{name} waves.[/i]",
+    "“Safe travels. Come again, won't you?”"
+   ]
+  ],
+  "farewell>farewell": [
+   [
+	"[i]{name} nods.[/i]",
+    "“Yes. See you.”"
+   ]
+  ],
+  "farewell>farewell:cold": [
+   [
+    "[i]{name} doesn't even turn around.[/i]"
+   ]
+  ],
+  "open>parent": [
+   [
+	"[i]{name} turns, and their face softens on seeing you.[/i]",
+    "“You're home, child. Have you eaten?”"
+   ],
+   [
+	"[i]{name} puts down their work and comes over.[/i]",
+    "“My child. It's been a long time since I saw you sit at home.”"
+   ]
+  ],
+  "open>elder_sibling": [
+   [
+	"[i]{name} nudges you with an elbow and chuckles.[/i]",
+    "“Hey, kiddo. Where have you been all day?”"
+   ],
+   [
+	"[i]{name} ruffles your hair like they used to.[/i]",
+    "“Look how my little one has grown. What's up?”"
+   ]
+  ],
+  "open>younger_sibling": [
+   [
+	"[i]{name} trots over to you.[/i]",
+    "“There you are! You finally came.”"
+   ],
+   [
+	"[i]{name} tugs at your arm.[/i]",
+    "“Hey, there's something I want to tell you.”"
+   ]
+  ],
+  "open>spouse": [
+   [
+	"[i]{name} smiles and straightens your clothes.[/i]",
+    "“You're back. I was waiting for you.”"
+   ],
+   [
+	"[i]{name} touches your hand for a moment.[/i]",
+    "“Hard day? Sit by me.”"
+   ]
+  ],
+  "open>child": [
+   [
+	"[i]{name} hugs your legs.[/i]",
+    "“Look, I can help in the fields now!”"
+   ],
+   [
+	"[i]{name} runs to you, eyes shining.[/i]",
+    "“You're home!”"
+   ]
+  ],
+  "seek_blessing>bless": [
+   [
+	"[i]{name} rests a hand on your head for a long moment, then nods.[/i]",
+    "“Go. My blessing goes with you.”"
+   ]
+  ],
+  "seek_blessing>bless:parent": [
+   [
+	"[i]{name} strokes your head and looks deep into your eyes.[/i]",
+    "“Your mother's and father's prayers go wherever you go, child.”"
+   ]
+  ],
+  "seek_blessing>deflect": [
+   [
+	"[i]{name} sighs and looks away.[/i]",
+    "“A blessing isn't something you ask for in passing. Think it over carefully first.”"
+   ]
+  ],
+  "seek_blessing>refuse": [
+   [
+	"[i]{name} pulls back their hand and shakes their head.[/i]",
+    "“No. Not for the path you have chosen now.”"
+   ]
+  ],
+  "embrace>accept": [
+   [
+	"[i]{name} hugs you back tightly.[/i]",
+    "“There, there. I'm here.”"
+   ]
+  ],
+  "embrace>accept:parent": [
+   [
+	"[i]{name} hugs you and gently pats your back.[/i]",
+    "“You're still my little one, however big you are now.”"
+   ]
+  ],
+  "embrace>accept:child": [
+   [
+	"[i]{name} hugs you tight and laughs.[/i]",
+    "“Again! Hug me again!”"
+   ]
+  ],
+  "embrace>deflect": [
+   [
+	"[i]{name} laughs awkwardly and just pats your shoulder.[/i]",
+    "“Later, too many people are watching.”"
+   ]
+  ],
+  "embrace>refuse": [
+   [
+	"[i]{name} steps back, face stiff.[/i]",
+    "“Not now. I can't yet.”"
+   ]
+  ]
+ },
+ "tones": [
+  {
+   "id": "plain",
+   "label": "Plain",
+   "register": 0.4,
+   "warmth": 0,
+   "dominance": 0,
+   "humor": 0,
+   "intensity": 0
+  },
+  {
+   "id": "gentle",
+   "label": "Gentle",
+   "register": 0.45,
+   "warmth": 0.6,
+   "dominance": -0.2,
+   "humor": 0,
+   "intensity": -0.3
+  },
+  {
+   "id": "respectful",
+   "label": "Respectful",
+   "register": 0.85,
+   "warmth": 0.2,
+   "dominance": -0.5,
+   "humor": 0,
+   "intensity": 0
+  },
+  {
+   "id": "familiar",
+   "label": "Familiar",
+   "register": 0.15,
+   "warmth": 0.5,
+   "dominance": 0.1,
+   "humor": 0.2,
+   "intensity": 0
+  },
+  {
+   "id": "joking",
+   "label": "Joking",
+   "register": 0.2,
+   "warmth": 0.3,
+   "dominance": 0.2,
+   "humor": 0.8,
+   "intensity": 0
+  },
+  {
+   "id": "firm",
+   "label": "Stern",
+   "register": 0.4,
+   "warmth": -0.1,
+   "dominance": 0.6,
+   "humor": 0,
+   "intensity": 0.3
+  },
+  {
+   "id": "cutting",
+   "label": "Cutting",
+   "register": 0.15,
+   "warmth": -0.7,
+   "dominance": 0.5,
+   "humor": 0,
+   "intensity": 0.6
+  }
+ ]
+}

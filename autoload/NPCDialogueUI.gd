@@ -28,9 +28,9 @@ extends CanvasLayer
 ## Whether the typewriter plays its procedural talking blip.
 const ENABLE_BLIP := true
 ## Theme key of the paleolithic look (cave, fire, ochre).
-const ERA_PALEO := "paleolitikum"
+const ERA_PALEO := "paleolithic"
 ## Theme key of the neolithic look (field, wheat, pottery, sunlight).
-const ERA_NEO := "neolitikum"
+const ERA_NEO := "neolithic"
 
 ## Left edge (px) of the portrait frame.
 const PORTRAIT_L := 20.0
@@ -51,108 +51,108 @@ const NAV_FAMILIES := [["news_food", "news_safe", "news_season"], ["fv_history",
 
 ## Legacy job menu data: era -> job kind (food, wood, stone, guard, craft) -> {name, icon, desc} shown to the player.
 const JOBS := {
-	"paleolitikum": {
-		"food": {"name": "Pemburu", "icon": "", "desc": "berburu dan mengumpulkan makanan"},
-		"wood": {"name": "Pengumpul Kayu", "icon": "", "desc": "mencari kayu bakar dan bahan bangunan"},
-		"stone": {"name": "Pemecah Batu", "icon": "", "desc": "memecah batu api dan membuat perkakas"},
-		"guard": {"name": "Penjaga Api", "icon": "", "desc": "berjaga di api dan mulut gua"},
-		"craft": {"name": "Penyamak Kulit", "icon": "", "desc": "menyamak kulit dan membuat pakaian"}
+	"paleolithic": {
+		"food": {"name": "Hunter", "icon": "", "desc": "hunting and gathering food"},
+		"wood": {"name": "Wood Gatherer", "icon": "", "desc": "finding firewood and building material"},
+		"stone": {"name": "Stone Breaker", "icon": "", "desc": "splitting flint and making tools"},
+		"guard": {"name": "Fire Keeper", "icon": "", "desc": "keeping watch by the fire and the cave mouth"},
+		"craft": {"name": "Hide Tanner", "icon": "", "desc": "tanning hides and making clothes"}
 	},
-	"neolitikum": {
-		"food": {"name": "Petani", "icon": "", "desc": "menggarap ladang dan memanen hasilnya"},
-		"wood": {"name": "Penebang", "icon": "", "desc": "menebang kayu untuk gubuk dan pagar"},
-		"stone": {"name": "Penambang Batu", "icon": "", "desc": "menggali dan memahat batu"},
-		"guard": {"name": "Penjaga Gerbang", "icon": "", "desc": "menjaga gerbang, pagar, dan lumbung"},
-		"craft": {"name": "Pembuat Tembikar", "icon": "", "desc": "membentuk tembikar dan menenun serat"}
+	"neolithic": {
+		"food": {"name": "Farmer", "icon": "", "desc": "working the fields and bringing in the harvest"},
+		"wood": {"name": "Woodcutter", "icon": "", "desc": "felling timber for huts and fences"},
+		"stone": {"name": "Quarryman", "icon": "", "desc": "digging and carving stone"},
+		"guard": {"name": "Gate Keeper", "icon": "", "desc": "guarding the gate, the fence and the granary"},
+		"craft": {"name": "Potter", "icon": "", "desc": "shaping pots and weaving fibre"}
 	}
 }
 
 ## Duties the player can ask of a villager: id -> {min_rel (relationship needed), <era>: {name, desc}}.
 const DUTIES := {
 	"watch": {"min_rel": 15,
-		"paleolitikum": {"name": "Giliran Jaga Malam", "desc": "berjaga di api dan mulut gua setiap malam"},
-		"neolitikum": {"name": "Giliran Jaga Lumbung", "desc": "berjaga di lumbung dan pagar setiap malam"}},
+		"paleolithic": {"name": "Night Watch", "desc": "keeping watch by the fire and the cave mouth every night"},
+		"neolithic": {"name": "Granary Watch", "desc": "keeping watch over the granary and the fence every night"}},
 	"commune": {"min_rel": 10,
-		"paleolitikum": {"name": "Gotong Royong", "desc": "ikut bergotong royong memperbaiki tempat tinggal dan perkakas"},
-		"neolitikum": {"name": "Gotong Royong", "desc": "ikut bergotong royong membangun gubuk, pagar, dan saluran air"}},
+		"paleolithic": {"name": "Shared Labour", "desc": "pitching in to mend the shelters and the tools"},
+		"neolithic": {"name": "Shared Labour", "desc": "pitching in to build huts, fences and water channels"}},
 	"tithe": {"min_rel": 35,
-		"paleolitikum": {"name": "Setor Hasil Buruan", "desc": "menyerahkan sebagian hasil buruan ke simpanan bersama"},
-		"neolitikum": {"name": "Setor Hasil Panen", "desc": "menyerahkan sebagian hasil panen ke lumbung desa"}},
+		"paleolithic": {"name": "Share of the Hunt", "desc": "handing part of the kill over to the common store"},
+		"neolithic": {"name": "Share of the Harvest", "desc": "handing part of the harvest over to the village granary"}},
 	"teach": {"min_rel": 45,
-		"paleolitikum": {"name": "Ajari Anak-anak", "desc": "mengajari anak-anak menyalakan api dan membaca jejak"},
-		"neolitikum": {"name": "Ajari Anak-anak", "desc": "mengajari anak-anak menanam, menenun, dan membuat tembikar"}}
+		"paleolithic": {"name": "Teach the Children", "desc": "teaching the children to light fires and read tracks"},
+		"neolithic": {"name": "Teach the Children", "desc": "teaching the children to plant, weave and make pottery"}}
 }
 
 ## How a villager answers a hostile social act (scold, punish, insult, threat, hostile, apology),
 ## by temperament (fierce, meek, calm). Text uses {name}; [i]..[/i] is narration.
 const REACT := {
 	"scold": {
-		"fierce": "“Kau menegurku? Baik, kudengar. Tapi jangan kira aku akan diam kalau terus begini.”",
-		"meek": "[i]{name} menunduk dalam-dalam.[/i] “M-maaf... aku akan lebih berhati-hati.”",
-		"calm": "[i]{name} menarik napas dan mengangguk.[/i] “Aku mengerti. Akan kuperbaiki.”"
+		"fierce": "“You scold me? Fine, I heard you. But don't think I'll stay quiet if this goes on.”",
+		"meek": "[i]{name} bows their head low.[/i] “S-sorry... I'll be more careful.”",
+		"calm": "[i]{name} takes a breath and nods.[/i] “I understand. I'll put it right.”"
 	},
 	"punish": {
-		"fierce": "[i]Rahang {name} mengeras.[/i] “Ini tidak adil! Orang yang diperlakukan begini akan mengingatnya.”",
-		"meek": "[i]Mata {name} berkaca-kaca.[/i] “Aku hanya ingin bertahan hidup. Maafkan aku...”",
-		"calm": "[i]{name} terdiam lama.[/i] “Kalau itu keputusanmu, aku terima. Tapi hatiku mencatatnya.”"
+		"fierce": "[i]{name}'s jaw tightens.[/i] “This isn't fair! Anyone treated like this remembers it.”",
+		"meek": "[i]{name}'s eyes fill with tears.[/i] “I only wanted to survive. Forgive me...”",
+		"calm": "[i]{name} is silent for a long while.[/i] “If that's your decision, I accept it. But my heart won't forget.”"
 	},
 	"insult": {
-		"fierce": "[i]Mata {name} menyala.[/i] “Ucapkan sekali lagi, dan kau akan menyesal!”",
-		"meek": "[i]{name} mundur selangkah, bahunya bergetar.[/i] “Kenapa kau berkata begitu padaku...?”",
-		"calm": "[i]{name} menatapmu datar.[/i] “Kata-katamu bicara lebih banyak tentang dirimu daripada tentangku.”"
+		"fierce": "[i]{name}'s eyes flash.[/i] “Say that once more, and you'll be sorry!”",
+		"meek": "[i]{name} steps back, shoulders trembling.[/i] “Why would you say that to me...?”",
+		"calm": "[i]{name} looks at you flatly.[/i] “Your words say more about you than about me.”"
 	},
 	"threat": {
-		"fierce": "“Mengancamku? Kau pikir aku akan lari? Coba saja.”",
-		"meek": "[i]{name} gemetar dan mundur menjauh.[/i] “J-jangan... aku tak mau ada masalah...”",
-		"calm": "[i]{name} tidak bergerak sedikit pun.[/i] “Ancaman jarang menyelesaikan apa pun. Pikirkan baik-baik.”"
+		"fierce": "“Threatening me? You think I'll run? Go on, try it.”",
+		"meek": "[i]{name} trembles and backs away.[/i] “D-don't... I don't want any trouble...”",
+		"calm": "[i]{name} does not move an inch.[/i] “Threats rarely settle anything. Think it over.”"
 	},
 	"hostile": {
-		"fierce": "“Maka jadilah musuh! Mulai hari ini, jangan harap aku menolongmu.”",
-		"meek": "[i]Air mata menggenang di mata {name}.[/i] “Aku tak mengira akan sampai begini. Tolong jangan sakiti aku.”",
-		"calm": "[i]{name} menutup mata sejenak.[/i] “Baik. Kita bukan lagi teman. Semoga kau tak menyesalinya.”"
+		"fierce": "“Then we're enemies! From this day on, don't expect any help from me.”",
+		"meek": "[i]Tears well up in {name}'s eyes.[/i] “I never thought it would come to this. Please don't hurt me.”",
+		"calm": "[i]{name} closes their eyes for a moment.[/i] “Very well. We are no longer friends. I hope you don't regret it.”"
 	},
 	"apology": {
-		"fierce": "“Hmph. Baiklah, kuterima. Tapi jangan diulangi.”",
-		"meek": "[i]{name} menyeka mata dan tersenyum kecil.[/i] “T-terima kasih sudah mau meminta maaf.”",
-		"calm": "“Permintaan maafmu kuterima. Mari kita lanjutkan.”"
+		"fierce": "“Hmph. All right, I accept. But don't do it again.”",
+		"meek": "[i]{name} wipes their eyes and gives a small smile.[/i] “Th-thank you for saying sorry.”",
+		"calm": "“I accept your apology. Let's move on.”"
 	}
 }
 
 ## How a village answers the player's demands and insults: era -> reaction kind -> list of lines
 ## (uses {name} and {village}).
 const VREACT := {
-	"paleolitikum": {
-		"demand_ok": ["[i]{name} memberi isyarat; para pemburu menyeret beberapa bungkus daging kering ke hadapanmu.[/i]", "“Ambillah. Tapi daging ini kami berikan karena takut, bukan karena hormat. Ingat itu.”"],
-		"demand_no": ["[i]Para pemburu Desa {village} serentak mengangkat tombak.[/i]", "“Berani sekali meminta upeti dari kami?! Pergi sebelum kami lupa aturan tamu!”"],
-		"insult": ["[i]Gumaman marah menjalar di antara warga Desa {village}.[/i]", "“Kata-katamu akan kami ceritakan di setiap api unggun—sebagai contoh orang tak tahu adat.”"],
-		"hostile": ["[i]{name} mematahkan sebatang ranting di depan kakimu.[/i]", "“Maka jadilah. Mulai hari ini, Desa {village} bukan sahabatmu. Jaga punggungmu di hutan.”"]
+	"paleolithic": {
+		"demand_ok": ["[i]{name} gives a sign; the hunters drag a few bundles of dried meat before you.[/i]", "“Take it. But we give this meat out of fear, not respect. Remember that.”"],
+		"demand_no": ["[i]The hunters of {village} raise their spears as one.[/i]", "“You dare ask us for tribute?! Leave before we forget the custom of guests!”"],
+		"insult": ["[i]An angry murmur spreads among the people of {village}.[/i]", "“We will tell of your words at every campfire—as the tale of someone with no manners.”"],
+		"hostile": ["[i]{name} snaps a twig in front of your feet.[/i]", "“So be it. From today, {village} is no friend of yours. Watch your back in the forest.”"]
 	},
-	"neolitikum": {
-		"demand_ok": ["[i]{name} mengangguk muram; beberapa keranjang gandum dibawa keluar dari lumbung.[/i]", "“Ambil. Tapi ingat, upeti yang dipaksa tak akan menumbuhkan persahabatan.”"],
-		"demand_no": ["[i]Para petani Desa {village} berdiri di depan gerbang dengan cangkul terhunus.[/i]", "“Upeti? Kau pikir lumbung kami milikmu? Enyah dari tanah kami!”"],
-		"insult": ["[i]Para penenun dan petani saling berbisik dengan wajah masam.[/i]", "“Hinaanmu akan kami kenang tiap musim tanam. Jangan harap disambut ramah lagi.”"],
-		"hostile": ["[i]{name} menutup gerbang pagar dengan keras.[/i]", "“Baik. Mulai hari ini Desa {village} dan desamu berseteru. Jaga ladangmu baik-baik.”"]
+	"neolithic": {
+		"demand_ok": ["[i]{name} nods grimly; a few baskets of grain are carried out of the granary.[/i]", "“Take it. But remember, forced tribute never grew a friendship.”"],
+		"demand_no": ["[i]The farmers of {village} stand before the gate with their hoes raised.[/i]", "“Tribute? You think our granary is yours? Get off our land!”"],
+		"insult": ["[i]The weavers and farmers whisper to each other with sour faces.[/i]", "“We will remember your insult every sowing season. Don't expect a warm welcome again.”"],
+		"hostile": ["[i]{name} slams the fence gate shut.[/i]", "“Very well. From today, {village} and your village are at odds. Watch your fields closely.”"]
 	}
 }
 
 ## What a villager says about their dream and their fear, per era: list of [dream line, fear line].
 const DREAMS := {
-	"paleolitikum": [
-		["“Impianku? Menjatuhkan seekor mamut sendirian—dan membuat semua orang bernyanyi di sekeliling api.”", "“Yang kutakutkan hanya satu: suatu malam api padam dan tak ada yang terbangun menyalakannya.”"],
-		["“Aku ingin melukis di dinding gua, supaya anak-anak kelak tahu wajahku.”", "“Aku khawatir musim dingin datang lebih cepat dari persiapan kita.”"],
-		["“Aku ingin melihat gunung di balik hutan. Kata orang, di sana ada batu hitam yang tajam sekali.”", "“Aku takut wilayah baru berarti taring baru. Tapi rasa ingin tahuku lebih besar.”"]
+	"paleolithic": [
+		["“My dream? To bring down a mammoth alone—and have everyone singing around the fire.”", "“I fear only one thing: that one night the fire goes out and nobody wakes to light it again.”"],
+		["“I want to paint on the cave wall, so the children will know my face one day.”", "“I worry winter will come before we are ready.”"],
+		["“I want to see the mountain beyond the forest. They say there is black stone there, very sharp.”", "“I fear new land means new fangs. But I want to know more than I fear.”"]
 	],
-	"neolitikum": [
-		["“Aku ingin menanam sepetak ladang yang hasilnya cukup untuk seluruh desa, sampai tak ada lagi yang kelaparan.”", "“Yang kutakutkan gagal panen. Satu musim buruk bisa menghapus kerja setahun.”"],
-		["“Aku ingin membuat kendi sebesar manusia, supaya bisa menyimpan benih sampai dua musim.”", "“Aku khawatir banjir. Sungai itu baik, tapi kadang lupa batasnya.”"],
-		["“Aku ingin anak-anak desa bisa menenun dan menanam tanpa perlu takut pada serigala atau perampok.”", "“Aku takut desa kita membesar terlalu cepat dan kita lupa saling mengenal.”"]
+	"neolithic": [
+		["“I want to plant a field that feeds the whole village, until nobody goes hungry ever again.”", "“What I fear is a failed harvest. One bad season can wipe out a year of work.”"],
+		["“I want to make a jar as big as a man, so we can keep seed for two whole seasons.”", "“I worry about floods. The river is kind, but sometimes it forgets its banks.”"],
+		["“I want the village children to weave and plant without fearing wolves or raiders.”", "“I'm afraid our village will grow too fast and we'll forget how to know one another.”"]
 	]
 }
 
 ## Farewell lines when the player expels a follower, per era.
 const EXPEL := {
-	"paleolitikum": ["[i]{name} memandangmu lama, lalu memungut kapak batu dan sehelai kulit.[/i]", "“Jadi begini akhirnya. Api yang kita nyalakan bersama kini kau pisahkan. Aku akan pergi... tapi bumi ini luas.”"],
-	"neolitikum": ["[i]{name} meletakkan kunci lumbung dan menutup pintu gubuknya perlahan.[/i]", "“Ladang yang kutanam akan kutinggalkan. Semoga kau tak menyesali hari ini.”"]
+	"paleolithic": ["[i]{name} looks at you for a long time, then picks up a stone axe and a single hide.[/i]", "“So this is how it ends. The fire we lit together, you now split apart. I will go... but the earth is wide.”"],
+	"neolithic": ["[i]{name} sets down the granary key and slowly closes the door of their hut.[/i]", "“I leave behind the field I planted. I hope you don't come to regret this day.”"]
 }
 
 
@@ -164,218 +164,218 @@ const EXPEL := {
 ## relationship does (VillagerNPC.mood_expression). "%s" is the one they grieve or hold a
 ## grudge over. Two choices per mood; one is picked at random.
 const MOOD_GREETINGS := {
-	"kesakitan": [
-		["[i]{name} meringis sambil memegangi lukanya.[/i]", "“Jangan lama-lama... badanku masih sakit.”"],
-		["[i]{name} menarik napas pendek-pendek, menahan nyeri.[/i]", "“Ada apa? Bicara saja, aku tak bisa banyak bergerak.”"],
+	"in_pain": [
+		["[i]{name} winces, holding the wound.[/i]", "“Make it quick... I still hurt.”"],
+		["[i]{name} takes short breaths, holding back the pain.[/i]", "“What is it? Just talk, I can't move much.”"],
 	],
-	"berduka": [
-		["[i]{name} menatap tanah. Matanya sembab.[/i]", "“Maaf... pikiranku masih pada %s.”"],
-		["[i]{name} lama tak menjawab, lalu menoleh pelan.[/i]", "“Sejak %s pergi, semuanya terasa sunyi.”"],
+	"grieving": [
+		["[i]{name} stares at the ground. Their eyes are swollen.[/i]", "“Sorry... my mind is still on %s.”"],
+		["[i]{name} does not answer for a long time, then slowly turns.[/i]", "“Since %s left us, everything feels so quiet.”"],
 	],
-	"sinis": [
-		["[i]{name} mendengus dan menatapmu dari ujung kepala sampai kaki.[/i]", "“Kau masih berani muncul di depanku, setelah %s?”"],
-		["[i]{name} tersenyum miring, tanpa sedikit pun kehangatan.[/i]", "“Aku belum lupa soal %s. Tidak akan pernah.”"],
+	"sneering": [
+		["[i]{name} snorts and looks you up and down.[/i]", "“You still dare show your face to me, after %s?”"],
+		["[i]{name} gives a crooked smile without a trace of warmth.[/i]", "“I haven't forgotten about %s. I never will.”"],
 	],
-	"curiga": [
-		["[i]{name} melirikmu dari sudut mata. Tangannya tak jauh dari senjata.[/i]", "“Ada perlu apa?”"],
-		["[i]{name} mundur setengah langkah, menjaga jarak.[/i]", "“Katakan maumu. Cepat.”"],
+	"suspicious": [
+		["[i]{name} eyes you sideways. Their hand stays close to a weapon.[/i]", "“What do you want?”"],
+		["[i]{name} steps half a pace back, keeping their distance.[/i]", "“Say what you want. Quickly.”"],
 	],
-	"lelah": [
-		["[i]{name} menghela napas panjang.[/i]", "“Aku tak punya tenaga lagi untuk kerja desa. Kalau cuma mau bicara, bicaralah.”"],
-		["[i]{name} duduk di tanah tanpa semangat.[/i]", "“Kerja terus, tapi untuk apa? Ya sudah, ada apa?”"],
+	"tired": [
+		["[i]{name} lets out a long sigh.[/i]", "“I've no strength left for village work. If you just want to talk, talk.”"],
+		["[i]{name} sits on the ground, listless.[/i]", "“Work, work, and for what? Fine, what is it?”"],
 	],
 }
 
 ## Opening lines per era and standing ("stranger" for non-followers, "friend" for recruited villagers): lists of [narration, speech] pairs.
 const GREETINGS := {
-	"paleolitikum": {
+	"paleolithic": {
 		"stranger": [
-			["[i]{name} menatapmu waspada, kapak batu tergenggam erat di balik jubah bulu.[/i]", "“Bau asapmu asing... Aku {name}. Orang bilang aku [b]{trait}[/b]. Bicaralah pelan—jangan sampai hewan buas menoleh kemari.”"],
-			["[i]{name} menggeser duduknya mendekati api, memberi ruang untukmu.[/i]", "“Kau lagi. Api ini cukup untuk dua orang, jadi duduklah. Ada kabar dari belantara?”"],
-			["[i]Wajah {name} cerah begitu melihatmu.[/i]", "“Sahabat! Tiap kali kau lewat, malam terasa sedikit lebih aman. Apa yang bisa kubantu?”"],
-			["[i]{name} menepuk dada dua kali—salam kehormatan antar pemburu.[/i]", "“Darahku dan darahmu seperti satu api. Katakan saja, aku siap berdiri di sisimu.”"]
+			["[i]{name} watches you warily, a stone axe gripped tight under a fur cloak.[/i]", "“Your smoke smells strange... I am {name}. They say I am [b]{trait}[/b]. Speak low—don't make the beasts look this way.”"],
+			["[i]{name} shifts closer to the fire, making room for you.[/i]", "“You again. This fire is big enough for two, so sit. Any news from the wilds?”"],
+			["[i]{name}'s face lights up at the sight of you.[/i]", "“Friend! Every time you pass, the night feels a little safer. What can I do for you?”"],
+			["[i]{name} strikes their chest twice—the hunters' salute of honour.[/i]", "“My blood and yours are like one fire. Just say it, I stand at your side.”"]
 		],
 		"friend": [
-			["[i]{name} bangkit dari sisi api, ragu apakah harus menunduk.[/i]", "“Kepala Desa... aku mengikutimu karena api dan makanan. Semoga itu cukup untuk saling percaya.”"],
-			["[i]{name} sedang mengasah mata tombak dari batu api.[/i]", "“Kepala Desa. Malam ini giliranku berjaga. Gua cukup hangat—tapi suara di luar membuatku gelisah.”"],
-			["[i]{name} tersenyum, noda arang masih menempel di pipinya.[/i]", "“Kepala Desa! Anak-anak meniru caramu memegang tombak. Tempat ini mulai terasa seperti rumah.”"],
-			["[i]{name} menempelkan telapak tangan berlumur oker ke dinding gua, lalu menoleh padamu.[/i]", "“Tanganmu dan tanganku akan ada di dinding ini selamanya. Apa pun yang kau minta, aku ada.”"]
+			["[i]{name} rises from the fireside, unsure whether to bow.[/i]", "“Chief... I follow you for fire and food. I hope that is enough for us to trust each other.”"],
+			["[i]{name} is sharpening a flint spearhead.[/i]", "“Chief. Tonight is my watch. The cave is warm enough—but the sounds outside make me uneasy.”"],
+			["[i]{name} smiles, a smudge of charcoal still on their cheek.[/i]", "“Chief! The children copy the way you hold a spear. This place is starting to feel like home.”"],
+			["[i]{name} presses an ochre-smeared palm to the cave wall, then turns to you.[/i]", "“Your hand and mine will stay on this wall forever. Whatever you ask, I am here.”"]
 		],
 		"foreign_citizen": [
-			["[i]Seorang warga Desa {village} menghalangi jalanmu dengan tombak melintang.[/i]", "“Berhenti, orang asing. Aku {name}, [b]{trait}[/b]. Kami belum tahu apakah asapmu membawa damai atau perang.”"],
-			["[i]{name} menurunkan tombaknya sedikit.[/i]", "“Kau pernah berbagi api dengan Desa {village}, jadi kau tak sepenuhnya asing. Untuk urusan besar, temui Kepala kami.”"],
-			["[i]{name} melambai dan memanggil anak-anak untuk melihatmu.[/i]", "“Sahabat Desa {village} telah tiba! Duduklah, makanlah. Kepala kami pasti senang melihatmu.”"]
+			["[i]Someone from {village} blocks your way, spear held across.[/i]", "“Stop, stranger. I am {name}, [b]{trait}[/b]. We don't know yet if your smoke brings peace or war.”"],
+			["[i]{name} lowers the spear a little.[/i]", "“You have shared a fire with {village}, so you are not quite a stranger. For big matters, see our Chief.”"],
+			["[i]{name} waves and calls the children over to see you.[/i]", "“A friend of {village} is here! Sit, eat. Our Chief will be glad to see you.”"]
 		],
 		"foreign_chief": [
-			["[i]Kepala Desa {village} duduk tegak di atas tumpukan kulit beruang, mata menyipit menilaimu.[/i]", "“Pemimpin dari seberang hutan... Aku {name}. Katakan maksudmu, dan jangan buang napas dengan kebohongan.”"],
-			["[i]{name} mengangguk, bahunya sedikit mengendur.[/i]", "“Kau cukup jujur untuk orang asing. Desa {village} bersedia mendengar tawaranmu—dagang atau kata-kata.”"],
-			["[i]{name} berdiri dan merentangkan tangan lebar-lebar.[/i]", "“Sahabat Desa {village}! Api kami adalah apimu. Duduk, dan mari bicara seperti dua suku yang satu darah.”"]
+			["[i]The Chief of {village} sits tall on a pile of bear hides, eyes narrowed, weighing you up.[/i]", "“A leader from beyond the forest... I am {name}. Say what you came for, and don't waste breath on lies.”"],
+			["[i]{name} nods, shoulders easing a little.[/i]", "“You are honest enough for a stranger. {village} will hear your offer—trade or words.”"],
+			["[i]{name} stands and opens their arms wide.[/i]", "“Friend of {village}! Our fire is your fire. Sit, and let us talk like two tribes of one blood.”"]
 		]
 	},
-	"neolitikum": {
+	"neolithic": {
 		"stranger": [
-			["[i]{name} berhenti mencabut rumput liar dan memandangmu dari balik topi anyaman.[/i]", "“Oh, orang baru? Aku {name}. Orang bilang aku [b]{trait}[/b]. Jangan injak bedeng, ya—benihnya baru kutanam.”"],
-			["[i]{name} menyeka tangan di kain tenun dan tersenyum tipis.[/i]", "“Kau lagi! Sini, duduk dekat tungku. Buburnya hampir matang, kau boleh mencicipi.”"],
-			["[i]{name} melambai riang dari tengah ladang.[/i]", "“Sahabat! Panen tahun ini terasa lebih manis sejak kau sering mampir. Ada yang bisa kubantu?”"],
-			["[i]{name} menaruh keranjang dan menggenggam kedua tanganmu.[/i]", "“Rumahku adalah rumahmu. Lumbungku, lumbungmu. Katakan saja apa yang kau perlukan.”"]
+			["[i]{name} stops pulling weeds and looks at you from under a woven hat.[/i]", "“Oh, someone new? I'm {name}. People say I'm [b]{trait}[/b]. Mind the beds, will you—I've only just sown them.”"],
+			["[i]{name} wipes their hands on a woven cloth and smiles faintly.[/i]", "“You again! Come, sit by the hearth. The porridge is nearly done, you can have a taste.”"],
+			["[i]{name} waves cheerfully from the middle of the field.[/i]", "“Friend! This year's harvest feels sweeter since you started dropping by. Anything I can help with?”"],
+			["[i]{name} sets down a basket and takes both your hands.[/i]", "“My home is your home. My granary, your granary. Just tell me what you need.”"]
 		],
 		"friend": [
-			["[i]{name} merapikan jerami di atap gubuknya sambil sesekali melirikmu.[/i]", "“Kepala Desa... aku masih belajar bagaimana hidup menetap. Tapi atap ini cukup kokoh—terima kasih.”"],
-			["[i]{name} sedang memintal serat di depan rumah.[/i]", "“Kepala Desa. Ladang bagianku sudah kusiangi. Kalau ada tugas lain, bilang saja.”"],
-			["[i]{name} menyodorkan segenggam biji gandum yang mengilap.[/i]", "“Lihat, Kepala Desa! Bijinya bernas. Desa kita akan makmur kalau terus begini.”"],
-			["[i]{name} meletakkan kendi buatan sendiri di kakimu sebagai hadiah.[/i]", "“Kendi pertama yang tidak bocor—untukmu. Apa pun yang kau rencanakan untuk desa ini, aku ikut.”"]
+			["[i]{name} straightens the thatch on their hut, glancing at you now and then.[/i]", "“Chief... I'm still learning how to live in one place. But this roof is sturdy enough—thank you.”"],
+			["[i]{name} is spinning fibre in front of the house.[/i]", "“Chief. My share of the field is weeded. If there's another task, just say.”"],
+			["[i]{name} holds out a handful of glossy grain.[/i]", "“Look, Chief! The grain is plump. Our village will prosper if this keeps up.”"],
+			["[i]{name} sets a home-made jar at your feet as a gift.[/i]", "“The first jar that doesn't leak—for you. Whatever you plan for this village, I'm with you.”"]
 		],
 		"foreign_citizen": [
-			["[i]Seorang warga Desa {village} menutup gerbang pagar kayu dengan hati-hati.[/i]", "“Ada perlu apa, pengembara? Aku {name}, [b]{trait}[/b]. Lumbung kami dijaga ketat—maaf kalau terdengar kasar.”"],
-			["[i]{name} membuka gerbang setengah.[/i]", "“Kau yang pernah membawa kabar baik untuk Desa {village}, bukan? Masuklah. Urusan dagang ada pada Kepala kami.”"],
-			["[i]{name} berlari kecil menyambutmu dengan kendi air.[/i]", "“Selamat datang kembali, sahabat Desa {village}! Minumlah dulu. Kepala kami pasti ingin menemuimu.”"]
+			["[i]Someone from {village} carefully shuts the wooden fence gate.[/i]", "“What brings you here, traveller? I'm {name}, [b]{trait}[/b]. Our granary is well guarded—forgive me if that sounds rude.”"],
+			["[i]{name} opens the gate halfway.[/i]", "“You're the one who once brought good news to {village}, aren't you? Come in. Trade is a matter for our Chief.”"],
+			["[i]{name} trots over to greet you with a jar of water.[/i]", "“Welcome back, friend of {village}! Have a drink first. Our Chief will surely want to see you.”"]
 		],
 		"foreign_chief": [
-			["[i]Kepala Desa {village} menatapmu dari balik pagar gerbang, tongkat panen di tangan.[/i]", "“Pemimpin dari negeri seberang... Aku {name}. Berdagang boleh, tetapi jangan harap kami membuka lumbung begitu saja.”"],
-			["[i]{name} mempersilakanmu duduk di bangku kayu.[/i]", "“Desa {village} mulai mempercayaimu. Ada yang ingin kau tukar, atau kau ingin bicara tentang masa depan kedua desa?”"],
-			["[i]{name} menyambutmu dengan sebuah karangan gandum.[/i]", "“Sahabat Desa {village}! Dua desa yang rukun adalah lumbung yang tak pernah kosong. Silakan, apa yang bisa kita bicarakan?”"]
+			["[i]The Chief of {village} watches you from behind the gate fence, harvest staff in hand.[/i]", "“A leader from a far land... I am {name}. Trade if you like, but don't expect us to open our granary just like that.”"],
+			["[i]{name} invites you to sit on a wooden bench.[/i]", "“{village} is beginning to trust you. Is there something you'd trade, or would you talk about the future of our two villages?”"],
+			["[i]{name} greets you with a garland of wheat.[/i]", "“Friend of {village}! Two villages at peace are a granary that is never empty. Please, what shall we talk about?”"]
 		]
 	}
 }
 
 ## Lines shown when the player returns to the main topic menu, per era.
 const HUB_PROMPTS := {
-	"paleolitikum": [
-		"“Hm. Ada lagi yang ingin kau bicarakan? Api masih cukup besar.”",
-		"[i]{name} melempar sepotong kayu ke api.[/i] “Teruskan, aku mendengarkan.”",
-		"“Kalau masih mau bicara, bicaralah. Malam panjang.”"
+	"paleolithic": [
+		"“Hm. Anything else to talk about? The fire is still big.”",
+		"[i]{name} throws a piece of wood on the fire.[/i] “Go on, I'm listening.”",
+		"“If you still want to talk, talk. The night is long.”"
 	],
-	"neolitikum": [
-		"“Ada lagi? Tak ada yang terburu-buru—panen masih lama.”",
-		"[i]{name} mengaduk bubur di tungku.[/i] “Mau bicara apa lagi?”",
-		"“Silakan, silakan. Aku bisa bekerja sambil mengobrol.”"
+	"neolithic": [
+		"“Anything else? No one's in a hurry—the harvest is a long way off.”",
+		"[i]{name} stirs the porridge on the hearth.[/i] “What else shall we talk about?”",
+		"“Go ahead, go ahead. I can work and chat at the same time.”"
 	]
 }
 
 ## Villager talk about the weather and season, per era: list of [narration, speech] pairs.
 const SEASON_LINES := {
-	"paleolitikum": [
-		["[i]{name} menengadah, membaui angin.[/i]", "“Angin berbau salju. Para tetua bilang musim dingin akan datang lebih awal. Kita harus menimbun kulit dan daging.”"],
-		["[i]{name} menunjuk jejak kawanan rusa di tanah lembap.[/i]", "“Kawanan sedang bergerak ke lembah. Kalau kita beruntung, perburuan besar bisa dilakukan sebelum bulan purnama.”"],
-		["[i]{name} memandang langit jingga di ufuk barat.[/i]", "“Langit merah malam ini. Pertanda baik untuk berburu, atau pertanda murka roh. Aku belum yakin yang mana.”"]
+	"paleolithic": [
+		["[i]{name} looks up, sniffing the wind.[/i]", "“The wind smells of snow. The elders say winter will come early. We must store up hides and meat.”"],
+		["[i]{name} points to deer tracks in the damp earth.[/i]", "“The herd is moving to the valley. If we're lucky, we can make a big hunt before the full moon.”"],
+		["[i]{name} gazes at the orange sky in the west.[/i]", "“Red sky tonight. A good sign for the hunt, or a sign of the spirits' anger. I'm not sure which yet.”"]
 	],
-	"neolitikum": [
-		["[i]{name} menyentuh tanah di ladang dan meremasnya.[/i]", "“Tanahnya mulai lembap. Hujan akan segera turun—waktu terbaik untuk menanam benih jelai.”"],
-		["[i]{name} mengusap keringat sambil menatap bulir yang menguning.[/i]", "“Sebentar lagi panen. Kalau cuaca bersahabat, lumbung kita bisa penuh sampai musim dingin habis.”"],
-		["[i]{name} menunjuk awan kelabu di atas bukit.[/i]", "“Awan itu terlalu gelap. Sebaiknya jemuran serat dan tembikar yang belum dibakar dipindahkan ke bawah atap.”"]
+	"neolithic": [
+		["[i]{name} touches the soil of the field and squeezes it.[/i]", "“The soil is getting damp. The rains will come soon—the best time to sow the barley.”"],
+		["[i]{name} wipes away sweat, looking at the yellowing ears.[/i]", "“Harvest is close. If the weather is kind, our granary could stay full until winter is over.”"],
+		["[i]{name} points at grey clouds over the hill.[/i]", "“Those clouds are too dark. Better move the drying fibre and the unfired pots under a roof.”"]
 	]
 }
 
 ## Ancestor stories per era: list of {title, pages, moral}, told in the lore menu.
 const LORE := {
-	"paleolitikum": [
+	"paleolithic": [
 		{
-			"title": "Asal Mula Api",
+			"title": "How Fire Came",
 			"pages": [
-				"[i]{name} meraih sepotong arang dan memutar-mutarnya di jari.[/i]",
-				"“Dulu, kata para tetua, langit murka dan melempar taring cahaya ke pohon tua. Hutan terbakar semalaman. Yang berani mendekat pulang membawa dahan menyala—sejak itu kita tak lagi mati kedinginan.”",
-				"“Karena itu, api bukan milik siapa pun. Ia pinjaman dari langit. Jaga, atau ia akan pergi.”"
+				"[i]{name} picks up a piece of charcoal and turns it between their fingers.[/i]",
+				"“Long ago, the elders say, the sky grew angry and threw a fang of light at an old tree. The forest burned all night. The brave ones who went near came back with burning branches—and since then we no longer freeze to death.”",
+				"“That's why fire belongs to no one. It is a loan from the sky. Guard it, or it will leave.”"
 			],
-			"moral": "“Maknanya? Yang paling berharga bukan yang paling kuat atau cepat, melainkan yang paling tekun menjaga. Penjaga api rela tak tidur demi seluruh suku.”"
+			"moral": "“What it means? The most precious one is not the strongest or the fastest, but the one who keeps watch most faithfully. A fire keeper will go without sleep for the whole tribe.”"
 		},
 		{
-			"title": "Perburuan Mamut",
+			"title": "The Mammoth Hunt",
 			"pages": [
-				"[i]{name} merentangkan kedua lengannya selebar mungkin.[/i]",
-				"“Mamut itu setinggi tiga orang berdiri. Satu tombak tak akan menembus kulitnya. Tetapi para leluhur menggiringnya ke tebing—belasan orang, berteriak serempak, dengan obor di tangan.”",
-				"“Sebagian pulang. Sebagian tidak. Tapi suku itu makan sampai musim dingin berikutnya.”"
+				"[i]{name} spreads both arms as wide as they can.[/i]",
+				"“The mammoth stood as tall as three men. One spear could not pierce its hide. But the ancestors drove it to the cliff—a dozen people, shouting as one, torches in hand.”",
+				"“Some came home. Some did not. But the tribe ate until the next winter.”"
 			],
-			"moral": "“Dari sana kita belajar: sendirian kita mangsa, bersama-sama kita pemburu.”"
+			"moral": "“From that we learned: alone we are prey, together we are hunters.”"
 		},
 		{
-			"title": "Tangan di Dinding Gua",
+			"title": "Hands on the Cave Wall",
 			"pages": [
-				"[i]{name} menyentuh dinding gua dengan jemari yang gemetar pelan.[/i]",
-				"“Lihat bekas tangan di sana? Itu para leluhur. Mereka menyemburkan oker dari mulut, menutupi tangan, lalu menarik tangan pergi. Yang tersisa hanya bayangan.”",
-				"“Kata tetua, selama bayangan itu ada, roh mereka ikut menjaga kita dalam gelap.”"
+				"[i]{name} touches the cave wall with softly trembling fingers.[/i]",
+				"“See the hand marks there? Those are the ancestors. They blew ochre from their mouths over their hands, then took their hands away. Only the shadow is left.”",
+				"“The elders say that as long as those shadows remain, their spirits watch over us in the dark.”"
 			],
-			"moral": "“Artinya, kita ingin dikenang. Bukan karena sombong—tetapi karena kita ingin yang datang kemudian tahu: kita pernah ada, dan kita bertahan.”"
+			"moral": "“It means we want to be remembered. Not out of pride—but because we want those who come after to know: we were here, and we endured.”"
 		},
 		{
-			"title": "Musim Es Panjang",
+			"title": "The Long Ice",
 			"pages": [
-				"[i]{name} merapatkan jubah bulunya, seolah dinginnya masih terasa.[/i]",
-				"“Ada satu musim dingin ketika salju tak mencair berbulan-bulan. Kawanan rusa menghilang. Orang mulai makan kulit yang direbus.”",
-				"“Tapi seorang tetua membagi persediaan terakhir sama rata, termasuk untuk orang asing yang tersesat. Mereka semua selamat sampai salju pertama menipis.”"
+				"[i]{name} pulls their fur cloak tighter, as if the cold were still there.[/i]",
+				"“There was one winter when the snow did not melt for months. The deer herds vanished. People began to eat boiled hides.”",
+				"“But one elder shared the last stores equally, even with a lost stranger. They all lived until the snow began to thin.”"
 			],
-			"moral": "“Moral kisahnya sederhana: yang berbagi saat susah akan dikenang saat senang.”"
+			"moral": "“The lesson is simple: those who share in hard times are remembered in good times.”"
 		}
 	],
-	"neolitikum": [
+	"neolithic": [
 		{
-			"title": "Biji Pertama",
+			"title": "The First Seed",
 			"pages": [
-				"[i]{name} membuka telapak tangan, memperlihatkan sebutir biji kecil.[/i]",
-				"“Konon, seorang perempuan pengumpul menjatuhkan segenggam biji di dekat tempat tinggalnya. Musim berikutnya, tempat itu hijau penuh bulir. Ia mengira roh tanah sedang berbaik hati.”",
-				"“Sejak itu ia menanam dengan sengaja. Dari kebiasaan itulah desa-desa pertama lahir.”"
+				"[i]{name} opens their palm to show a single small seed.[/i]",
+				"“They say a gathering woman dropped a handful of seeds near her dwelling. The next season, that spot was green and full of grain. She thought the spirit of the earth was being kind.”",
+				"“From then on she planted on purpose. From that habit the first villages were born.”"
 			],
-			"moral": "“Maknanya? Kesabaran. Menanam hari ini, makan nanti. Itulah beda orang yang mengejar dan orang yang menumbuhkan.”"
+			"moral": "“What it means? Patience. Plant today, eat later. That is the difference between those who chase and those who grow.”"
 		},
 		{
-			"title": "Kendi dari Lumpur Sungai",
+			"title": "The Jar from River Mud",
 			"pages": [
-				"[i]{name} mengetuk kendi tanah liat dengan buku jari; terdengar bunyi dung yang dalam.[/i]",
-				"“Tembikar pertama tak sengaja ditemukan. Seorang anak membentuk lumpur sungai menjadi mangkuk kecil, lalu menaruhnya dekat api. Esoknya mangkuk itu keras seperti batu.”",
-				"“Sejak itu biji tak lagi dimakan tikus, dan air bisa dibawa jauh. Rasanya seperti mendapat dua tangan tambahan.”"
+				"[i]{name} raps a clay jar with a knuckle; it gives a deep hollow sound.[/i]",
+				"“The first pottery was found by accident. A child shaped river mud into a little bowl and set it near the fire. The next day the bowl was hard as stone.”",
+				"“After that the mice no longer ate the grain, and water could be carried far. It was like having two extra hands.”"
 			],
-			"moral": "“Dari kendi kita belajar menyimpan. Orang yang pandai menyimpan tak takut pada musim paceklik.”"
+			"moral": "“From the jar we learned to store. Whoever knows how to store has no fear of the lean season.”"
 		},
 		{
-			"title": "Domba yang Mau Ikut",
+			"title": "The Sheep That Wanted to Follow",
 			"pages": [
-				"[i]{name} tertawa kecil sambil memandang kandang di ujung desa.[/i]",
-				"“Dahulu kala, seorang pemburu menemukan anak domba sendirian dan membawanya pulang karena kasihan. Anak domba itu tumbuh, beranak, dan tak mau pergi ke mana pun tanpa dia.”",
-				"“Orang-orang mulai meniru. Dan kita tak lagi harus mengejar buruan—buruan yang ikut pulang bersama kita.”"
+				"[i]{name} chuckles, looking at the pen at the edge of the village.[/i]",
+				"“Long ago, a hunter found a lamb all alone and took it home out of pity. The lamb grew up, had lambs of its own, and would not go anywhere without him.”",
+				"“People began to do the same. And we no longer had to chase our prey—the prey came home with us.”"
 			],
-			"moral": "“Kita menjaga mereka, mereka menjaga kita lewat susu dan wol. Saling menjaga—itu inti kehidupan menetap.”"
+			"moral": "“We look after them, they look after us with milk and wool. Looking after each other—that's the heart of settled life.”"
 		},
 		{
-			"title": "Batu Besar Para Leluhur",
+			"title": "The Great Stone of the Ancestors",
 			"pages": [
-				"[i]{name} menunjuk siluet batu tegak di bukit jauh.[/i]",
-				"“Ratusan orang menarik batu itu dengan tali serat dan gelondongan kayu, bertahun-tahun. Tak ada yang tahu persis mengapa. Ada yang bilang untuk memanggil hujan, ada yang bilang untuk mengenang yang mati.”",
-				"“Yang pasti, tak ada satu orang pun yang bisa melakukannya sendirian.”"
+				"[i]{name} points at the outline of a standing stone on a far hill.[/i]",
+				"“Hundreds of people hauled that stone with fibre ropes and wooden rollers, for years. Nobody knows exactly why. Some say to call the rain, some say to remember the dead.”",
+				"“What's certain is that no one could have done it alone.”"
 			],
-			"moral": "“Gotong royong, Kepala Desa. Hal-hal yang tampak mustahil menjadi mungkin bila semua menarik tali di arah yang sama.”"
+			"moral": "“Working together, Chief. Things that look impossible become possible when everyone pulls the rope the same way.”"
 		}
 	]
 }
 
 ## Personality lines: entries {keys: [trait words], <era>: line}; the first entry whose keys match the
-## villager's trait is used by _trait_line().
+## villager's trait (lower-cased display text) is used by _trait_line().
 const TRAIT_FLAVOR := [
-	{"keys": ["ramah", "ceria", "periang"],
-		"paleolitikum": "“Aku suka berbagi daging di sekitar api. Wajah-wajah yang tertawa membuat malam terasa lebih pendek.”",
-		"neolitikum": "“Aku suka mengundang tetangga ke tungku saat bubur matang. Rumah yang ramai terasa seperti rumah sungguhan.”"},
-	{"keys": ["malu", "pendiam", "tertutup"],
-		"paleolitikum": "“Aku lebih suka mendengar suara angin daripada suaraku sendiri. Tapi bukan berarti aku tak peduli.”",
-		"neolitikum": "“Aku lebih tenang bekerja di ladang sendirian. Tanaman tak menuntutku banyak bicara.”"},
-	{"keys": ["berani", "gagah", "tangguh"],
-		"paleolitikum": "“Akulah yang biasa maju paling depan kalau bekas cakar ditemukan di dekat tempat tidur.”",
-		"neolitikum": "“Akulah yang biasa memeriksa pagar saat ternak gelisah di tengah malam.”"},
-	{"keys": ["rajin", "pekerja", "tekun", "ulet"],
-		"paleolitikum": "“Tanganku tak betah menganggur. Selalu ada kulit yang harus disamak, atau mata tombak yang harus diasah.”",
-		"neolitikum": "“Matahari belum terbit pun aku sudah di ladang. Tanah yang dirawat tak pernah mengecewakan.”"},
-	{"keys": ["malas", "santai"],
-		"paleolitikum": "“Kenapa harus terburu-buru? Buruan datang sendiri kalau kita cukup sabar duduk di dekat api.”",
-		"neolitikum": "“Tanaman tumbuh juga kalau kita tidur siang sebentar, bukan?”"},
-	{"keys": ["bijak", "cerdas", "pintar", "kritis"],
-		"paleolitikum": "“Aku memperhatikan bagaimana asap naik, bagaimana hewan bergerak. Kalau mau selamat, belajarlah membaca tanda.”",
-		"neolitikum": "“Aku mencatat dalam ingatan kapan hujan turun dan kapan bulir matang. Pola itu lebih berharga dari emas.”"},
-	{"keys": ["serakah", "pelit", "tamak"],
-		"paleolitikum": "“Daging yang kusimpan adalah jaminan anak-anakku. Jangan salahkan aku kalau berhitung.”",
-		"neolitikum": "“Lumbung yang penuh tak pernah terlalu penuh. Aku selalu menghitung ulang, siapa tahu ada yang tercecer.”"},
-	{"keys": ["takut", "penakut", "waspada", "cemas"],
-		"paleolitikum": "“Aku selalu mendengar sesuatu bergerak di semak. Mungkin hanya angin—tapi aku lebih suka berhati-hati.”",
-		"neolitikum": "“Aku suka mengecek pintu tiga kali sebelum tidur. Banjir, serigala, atau perampok... siapa tahu?”"},
-	{"keys": ["marah", "pemarah", "keras", "galak"],
-		"paleolitikum": "“Jangan salah paham, aku keras karena aku peduli. Kelalaian kecil bisa membuat orang mati.”",
-		"neolitikum": "“Kalau suaraku meninggi, itu karena aku tak suka melihat hasil kerja keras dibuang percuma.”"}
+	{"keys": ["friendly", "cheerful", "jolly"],
+		"paleolithic": "“I like sharing meat around the fire. Laughing faces make the night feel shorter.”",
+		"neolithic": "“I like inviting the neighbours to the hearth when the porridge is ready. A busy house feels like a real home.”"},
+	{"keys": ["shy", "quiet", "reserved"],
+		"paleolithic": "“I'd rather listen to the wind than to my own voice. That doesn't mean I don't care.”",
+		"neolithic": "“I'm calmer working the field alone. Plants don't ask me to talk much.”"},
+	{"keys": ["brave", "bold", "tough"],
+		"paleolithic": "“I'm the one who usually goes first when claw marks turn up near where we sleep.”",
+		"neolithic": "“I'm the one who usually checks the fence when the animals get restless at night.”"},
+	{"keys": ["diligent", "worker", "persistent", "tenacious", "hardworking"],
+		"paleolithic": "“My hands can't sit idle. There's always a hide to tan or a spearhead to sharpen.”",
+		"neolithic": "“I'm in the field before the sun is up. Land that is looked after never lets you down.”"},
+	{"keys": ["lazy", "relaxed"],
+		"paleolithic": "“Why hurry? Prey comes on its own if we sit patiently by the fire.”",
+		"neolithic": "“Plants still grow if we take a little nap, don't they?”"},
+	{"keys": ["wise", "clever", "smart", "critical"],
+		"paleolithic": "“I watch how smoke rises, how animals move. If you want to live, learn to read the signs.”",
+		"neolithic": "“I keep in my head when the rain falls and when the grain ripens. That pattern is worth more than gold.”"},
+	{"keys": ["greedy", "stingy", "avaricious"],
+		"paleolithic": "“The meat I store keeps my children safe. Don't blame me for counting.”",
+		"neolithic": "“A full granary is never too full. I always count again, in case something got lost.”"},
+	{"keys": ["fear", "fearful", "wary", "anxious", "timid"],
+		"paleolithic": "“I always hear something moving in the bushes. Maybe only the wind—but I'd rather be careful.”",
+		"neolithic": "“I like checking the door three times before sleep. Floods, wolves, raiders... who knows?”"},
+	{"keys": ["angry", "hot_tempered", "hot-tempered", "harsh", "fierce", "stern"],
+		"paleolithic": "“Don't get me wrong, I'm hard because I care. A small mistake can get someone killed.”",
+		"neolithic": "“If my voice gets loud, it's because I hate seeing hard work thrown away.”"}
 ]
 
 # ------------------------------------------------------------------------------
@@ -419,7 +419,7 @@ var _era_icon_lbl: Label
 var _name_lbl: Label
 ## Speaker's trait line.
 var _trait_lbl: Label
-## Text of the relationship line ("Relasi <value> · <status>").
+## Text of the relationship line ("Relation <value> · <status>").
 var _rel_lbl: Label
 ## Relationship bar (0..100).
 var _rel_bar: ProgressBar
@@ -450,8 +450,8 @@ var _blip_streams: Dictionary = {}
 # ------------------------------------------------------------------------------
 ## The villager being talked to (null when closed).
 var _current_npc: Node2D = null
-## Name of the expression shown on the portrait ("netral" = neutral).
-var _current_expression: String = "netral"
+## Name of the expression shown on the portrait ("neutral" by default).
+var _current_expression: String = "neutral"
 ## Cached NPCPortraitGenerator autoload (see _get_portrait_gen).
 var _portrait_gen_cache: Node = null
 
@@ -558,7 +558,7 @@ func _ready() -> void:
 		GameManager.npc_interaction_requested.connect(_open_dialogue_for_npc)
 	if GameManager.has_signal("conversation_interrupted"):
 		GameManager.conversation_interrupted.connect(_on_conversation_interrupted)
-	for sig in ["era_changed", "age_changed", "zaman_changed"]:
+	for sig in ["era_changed", "age_changed"]:
 		if GameManager.has_signal(sig):
 			GameManager.connect(sig, Callable(self, "_on_era_signal"))
 	get_viewport().size_changed.connect(_layout_scene)
@@ -573,13 +573,13 @@ func _on_era_signal(_a = null, _b = null) -> void:
 # ==============================================================================
 ## The era key for the theme: reads the first era-like property GameManager has (current_era, era, ...).
 func _detect_era() -> String:
-	for prop in ["current_era", "era", "current_age", "zaman", "current_zaman", "era_name", "current_epoch"]:
+	for prop in ["current_era", "era", "current_age", "era_name", "current_epoch"]:
 		var v: Variant = GameManager.get(prop)
 		if v != null:
 			return _normalize_era(v)
 	return ERA_PALEO
 
-## Maps an era given as number or text ("neo", "perunggu"...) to ERA_PALEO or ERA_NEO.
+## Maps an era given as number or text ("neo", "bronze_age"...) to ERA_PALEO or ERA_NEO.
 func _normalize_era(v: Variant) -> String:
 	if v is int or v is float:
 		return ERA_PALEO if int(v) <= 0 else ERA_NEO
@@ -588,7 +588,7 @@ func _normalize_era(v: Variant) -> String:
 		return ERA_NEO
 	if "paleo" in s or "palaeo" in s or "meso" in s:
 		return ERA_PALEO
-	for k in ["mega", "perunggu", "besi", "logam", "bronze", "iron"]:
+	for k in ["mega", "bronze", "iron", "metal"]:
 		if k in s:
 			return ERA_NEO
 	return ERA_PALEO
@@ -597,7 +597,7 @@ func _normalize_era(v: Variant) -> String:
 func _build_themes() -> Dictionary:
 	return {
 		ERA_PALEO: {
-			"label": "ZAMAN BATU TUA  ·  Paleolitikum",
+			"label": "OLD STONE AGE  ·  Paleolithic",
 			"icon": "",
 			"dim": Color(0.035, 0.02, 0.015, 0.58),
 			"glow": Color(1.0, 0.42, 0.10, 0.30),
@@ -619,7 +619,7 @@ func _build_themes() -> Dictionary:
 			"border_w": 5
 		},
 		ERA_NEO: {
-			"label": "ZAMAN BATU BARU  ·  Neolitikum",
+			"label": "NEW STONE AGE  ·  Neolithic",
 			"icon": "",
 			"dim": Color(0.04, 0.07, 0.03, 0.40),
 			"glow": Color(1.0, 0.88, 0.45, 0.22),
@@ -845,7 +845,7 @@ func _build_dialogue_ui() -> void:
 	_particles.color_ramp = ramp
 	_root.add_child(_particles)
 
-	# ---- Potret NPC (kiri) ----
+	# ---- NPC portrait (left) ----
 	_portrait_holder = Control.new()
 	_portrait_holder.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_portrait_holder.offset_left = PORTRAIT_L
@@ -1293,17 +1293,17 @@ func _draw_box_front() -> void:
 # ==============================================================================
 # NPC CONTEXT (read from the villager being talked to)
 # ==============================================================================
-## Name of the current villager ("Warga" when none).
+## Name of the current villager ("Villager" when none).
 func _npc_name() -> String:
-	if not is_instance_valid(_current_npc): return "Warga"
+	if not is_instance_valid(_current_npc): return "Villager"
 	var v: Variant = _current_npc.get("npc_name")
-	return str(v) if v != null else "Warga"
+	return str(v) if v != null else "Villager"
 
-## Trait text of the current villager ("Ramah" when none).
+## Trait text of the current villager ("Friendly" when none).
 func _npc_trait() -> String:
-	if not is_instance_valid(_current_npc): return "Ramah"
+	if not is_instance_valid(_current_npc): return "Friendly"
 	var v: Variant = _current_npc.get("trait_name")
-	return str(v) if v != null else "Ramah"
+	return str(v) if v != null else "Friendly"
 
 ## A villager who belongs to a village of the world rather than to the player. The
 ## player's own family is never foreign, though they live in a village (social-ladder.md 1).
@@ -1317,9 +1317,9 @@ func _kin_role() -> String:
 		return ""
 	return GameManager.population.kin_role(PlayerAffection.key_of(_current_npc))
 
-## The player's gender ("laki" / "perempuan"), for words said to them.
+## The player's gender ("male" / "female"), for words said to them.
 func _player_gender() -> String:
-	return str(GameManager.player_appearance.get("gender", "laki"))
+	return str(GameManager.player_appearance.get("gender", "male"))
 
 ## True when the villager has joined the player's band or village.
 func _is_recruited() -> bool:
@@ -1334,9 +1334,9 @@ func _is_chief() -> bool:
 func _village_id() -> String:
 	return str(_current_npc.get_meta("village_id", "")) if is_instance_valid(_current_npc) else ""
 
-## Name of the villager's village ("Tetangga" when unknown).
+## Name of the villager's village ("Neighbours" when unknown).
 func _village_name() -> String:
-	return str(_current_npc.get_meta("village_name", "Tetangga")) if is_instance_valid(_current_npc) else "Tetangga"
+	return str(_current_npc.get_meta("village_name", "Neighbours")) if is_instance_valid(_current_npc) else "Neighbours"
 
 ## The VillageDiplomacyManager autoload, or null.
 func _vmgr() -> Node:
@@ -1372,8 +1372,8 @@ func _ctx() -> Dictionary:
 		"name": _npc_name(),
 		"trait": _npc_trait(),
 		"village": _village_name(),
-		"food": _res("makanan"),
-		"wood": _res("kayu")
+		"food": _res("food"),
+		"wood": _res("wood")
 	}
 
 ## Fills the {placeholders} of every page text in [param pages] and returns the new array.
@@ -1391,7 +1391,7 @@ func _trait_line() -> String:
 		for k in entry["keys"]:
 			if str(k) in tl:
 				return str(entry[_era]).format(_ctx())
-	return str(_pick("“Aku hanyalah salah satu dari sekian yang berusaha bertahan hari ini.”", "“Aku hanyalah satu dari sekian yang berusaha menumbuhkan hidup di tanah ini.”"))
+	return str(_pick("“I'm just one of many trying to get through today.”", "“I'm just one of many trying to make a life grow on this land.”"))
 
 # ==============================================================================
 # OPEN / CLOSE
@@ -1404,7 +1404,7 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 		return
 	# Someone who has come to hate the player turns away (PlayerAffection, refuse_below).
 	if npc.has_method("refuses_player") and npc.call("refuses_player"):
-		npc.call("_spawn_floating_text", "%s tidak mau bicara denganmu" % str(npc.get("npc_name")), Color("#f87171"))
+		npc.call("_spawn_floating_text", "%s won't talk to you" % str(npc.get("npc_name")), Color("#f87171"))
 		return
 	if _close_tween and _close_tween.is_valid():
 		_close_tween.kill()
@@ -1420,13 +1420,13 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 	_nav_stack.clear()
 	_social_turn = 0
 	_current_node_id = "hub"
-	_current_expression = _shown_face("netral")
+	_current_expression = _shown_face("neutral")
 	_root.visible = true
 
 	_apply_era_theme(_detect_era())
 
-	var gender: String = str(npc.get("gender") if npc.get("gender") != null else "perempuan")
-	_voice_pitch = 1.25 if gender == "perempuan" else 0.9
+	var gender: String = str(npc.get("gender") if npc.get("gender") != null else "female")
+	_voice_pitch = 1.25 if gender == "female" else 0.9
 
 	_refresh_npc_header_and_portrait()
 	# Story 012: build the other expressions in the background (one per frame).
@@ -1437,7 +1437,7 @@ func _open_dialogue_for_npc(npc: Node2D) -> void:
 
 	var rel: int = _rel_value()
 	var expr: String = _greeting_expression(rel)
-	_show_node({"pages": _get_greeting_pages(), "expr": expr, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
+	_show_node({"pages": _get_greeting_pages(), "expr": expr, "choices": _hub_choices(), "menu": "Choose a Topic"})
 
 ## Greeting face: the villager's own affect shown through their culture
 ## (VillagerNPC.face_expression: pain, grief, suspicion, a grudge...); other NPCs smile
@@ -1447,8 +1447,8 @@ func _greeting_expression(rel: int) -> String:
 	if is_instance_valid(npc) and npc.has_method("face_expression"):
 		return str(npc.call("face_expression"))
 	if is_instance_valid(npc) and (npc.get("is_wounded") == true or int(npc.get("hp")) < int(npc.get("MAX_HP"))):
-		return "kesakitan"
-	return "senang" if rel >= 50 else "netral"
+		return "in_pain"
+	return "happy" if rel >= 50 else "neutral"
 
 ## Tweens the dim layer, portrait, card, name tab and era banner into place.
 func _play_open_animation() -> void:
@@ -1546,7 +1546,7 @@ func _shown_face(expr: String) -> String:
 	return str(_current_npc.call("face_expression", expr))
 
 # ==============================================================================
-# HEADER & POTRET
+# HEADER & PORTRAIT
 # ==============================================================================
 ## Fills the name tab, trait, relationship line and bar, and the portrait texture for the current expression;
 ## also asks the portrait generator to prebuild variants.
@@ -1561,9 +1561,9 @@ func _refresh_npc_header_and_portrait() -> void:
 		gen.call("request_variant_prebuilds", _current_npc, _current_expression)
 		_frame_key = ""
 		_update_portrait_frame(0.0)
-		_recipe_lbl.text = "Potret Komposit: " + str(gen.call("format_recipe_badge", recipe))
+		_recipe_lbl.text = "Composite Portrait: " + str(gen.call("format_recipe_badge", recipe))
 
-	var gender: String = str(_current_npc.get("gender") if _current_npc.get("gender") != null else "perempuan")
+	var gender: String = str(_current_npc.get("gender") if _current_npc.get("gender") != null else "female")
 	var nm: String = _npc_name()
 	_trait_lbl.text = "• " + _npc_trait()
 
@@ -1571,14 +1571,14 @@ func _refresh_npc_header_and_portrait() -> void:
 	if _is_foreign():
 		var vm: Node = _vmgr()
 		rel_shown = _village_relation()
-		var status_v: String = str(vm.call("get_relation_status_label", rel_shown)) if (vm and vm.has_method("get_relation_status_label")) else "Netral"
-		_name_lbl.text = "%s%s" % [nm, " ★ Kepala" if _is_chief() else ""]
-		_rel_lbl.text = "Relasi %d · %s" % [rel_shown, status_v]
+		var status_v: String = str(vm.call("get_relation_status_label", rel_shown)) if (vm and vm.has_method("get_relation_status_label")) else "Neutral"
+		_name_lbl.text = "%s%s" % [nm, " ★ Chief" if _is_chief() else ""]
+		_rel_lbl.text = "Relation %d · %s" % [rel_shown, status_v]
 	else:
 		rel_shown = _relationship()
-		var rel_title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Kenalan"
-		_name_lbl.text = "%s%s" % [nm, (" • Warga Desa" if GameManager.settled else " • Pengikut") if _is_recruited() else ""]
-		_rel_lbl.text = "Relasi %d · %s" % [rel_shown, rel_title]
+		var rel_title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Acquaintance"
+		_name_lbl.text = "%s%s" % [nm, (" • Villager" if GameManager.settled else " • Follower") if _is_recruited() else ""]
+		_rel_lbl.text = "Relation %d · %s" % [rel_shown, rel_title]
 
 	var tw := create_tween()
 	tw.tween_property(_rel_bar, "value", float(rel_shown), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1651,22 +1651,22 @@ func _mood_greeting() -> Array:
 	if not is_instance_valid(npc) or not npc.has_method("mood_expression"):
 		return []
 	var mood: String = str(npc.call("mood_expression"))
-	if not MOOD_GREETINGS.has(mood) or (mood == "curiga" and _is_foreign()):
+	if not MOOD_GREETINGS.has(mood) or (mood == "suspicious" and _is_foreign()):
 		return []
 	var options: Array = MOOD_GREETINGS[mood]
 	var pages: Array = (options[randi() % options.size()] as Array).duplicate()
 	var about: String = ""
-	if mood == "berduka":
+	if mood == "grieving":
 		about = str(npc.get("grieving_for"))
-	elif mood == "sinis":
+	elif mood == "sneering":
 		about = GameManager.affection.grudge_for(npc)
 	for i in pages.size():
 		if "%s" in str(pages[i]):
-			pages[i] = str(pages[i]) % (about if about != "" else "itu")
+			pages[i] = str(pages[i]) % (about if about != "" else "that")
 	return pages
 
 ## The hub: the social acts the player can make now (social.json, DIALOGUE_SYSTEM.md 4),
-## then "Urusan Lain" for the village services (jobs, diplomacy, conflict; 13.2), then the
+## then "Other Matters" for the village services (jobs, diplomacy, conflict; 13.2), then the
 ## farewell. A ruleset without social acts keeps the old hub.
 func _hub_choices() -> Array:
 	var reg: ActRegistry = Rulesets.social()
@@ -1685,10 +1685,10 @@ func _hub_choices() -> Array:
 		else:
 			c.append(ch)
 	if not reg.tones.is_empty():
-		c.append(_act("Nada: %s  ▸" % str(_tone_def().get("label", "")), "tone"))
+		c.append(_act("Tone: %s  ▸" % str(_tone_def().get("label", "")), "tone"))
 	if _rom_offered():
-		c.append(_go("Romansa ♥", "romansa"))
-	c.append(_go("Perintah & Urusan" if _is_recruited() else "Urusan Lain", "services"))
+		c.append(_go("Romance ♥", "romance"))
+	c.append(_go("Orders & Matters" if _is_recruited() else "Other Matters", "services"))
 	c.append_array(last)
 	return c
 
@@ -1758,26 +1758,26 @@ func _act_offered(d: Dictionary) -> bool:
 func _node_services() -> Dictionary:
 	var c: Array = []
 	if _is_foreign():
-		c.append(_go("Tentang Desa & Diplomasi", "fv_village"))
+		c.append(_go("The Village & Diplomacy", "fv_village"))
 		if _is_chief():
-			c.append(_go("Pekerjaan", "pjob"))
+			c.append(_go("Work", "pjob"))
 		# a town's merchant trades with anyone at peace with the village
-		if GameManager.job_of(_current_npc) == "pedagang" or GameManager.market_near((_current_npc as Node2D).global_position) != null:
-			c.append(_act("Berdagang", "band|trade"))
+		if GameManager.job_of(_current_npc) == "merchant" or GameManager.market_near((_current_npc as Node2D).global_position) != null:
+			c.append(_act("Trade", "band|trade"))
 	elif _is_recruited():
 		c.append_array(_band_choices())
-		c.append(_go("Tentang Desa", "village"))
-	c.append(_go("Konflik", "conflict"))
+		c.append(_go("About the Village", "village"))
+	c.append(_go("Conflict", "conflict"))
 	c.append(_back_choice())
-	return {"pages": _fmt_pages(["[i]Urusan apa yang ingin kau bicarakan?[/i]"]), "expr": _current_expression, "choices": c, "menu": "Perintah & Urusan" if _is_recruited() else "Urusan Lain", "menu_only": true}
+	return {"pages": _fmt_pages(["[i]What matter do you want to discuss?[/i]"]), "expr": _current_expression, "choices": c, "menu": "Orders & Matters" if _is_recruited() else "Other Matters", "menu_only": true}
 
 ## The villager's state as the response chooser reads it (ResponseChooser.drives).
 func _social_state(npc: Node) -> Dictionary:
-	var mood: String = str(npc.call("mood_expression")) if npc.has_method("mood_expression") else "netral"
+	var mood: String = str(npc.call("mood_expression")) if npc.has_method("mood_expression") else "neutral"
 	return {
 		"liking": clampf(float(npc.get("relationship")) / 100.0, 0.0, 1.0),
 		"grudge": 1.0 if GameManager.affection.has_grudge(npc) else 0.0,
-		"hurt": 1.0 if mood in ["kesakitan", "berduka", "takut"] else 0.0,
+		"hurt": 1.0 if mood in ["in_pain", "grieving", "afraid"] else 0.0,
 		"bold": {"fierce": 1.0, "calm": 0.5, "meek": 0.0}[_trait_kind()],
 		"kin": 1.0 if _kin_role() != "" else 0.0,
 	}
@@ -1835,15 +1835,15 @@ func _do_social(id: String) -> void:
 	var pages: Array = _fmt_pages(chosen)
 	var face: String = reg.face_for(resp, band)
 	if str(judged.get("taboo_note", "")) != "":
-		pages.insert(0, "[i]Wajah %s menegang: %s.[/i]" % [str(npc.get("npc_name")), str(judged["taboo_note"])])
+		pages.insert(0, "[i]%s's face tightens: %s.[/i]" % [str(npc.get("npc_name")), str(judged["taboo_note"])])
 	elif float(judged.get("ft_words", 0.0)) + float(judged.get("ft_manner", 0.0)) >= float(js["affront_from"]) * 0.5:
-		pages.insert(0, "[i]%s mengernyit mendengar caramu bicara.[/i]" % str(npc.get("npc_name")))
+		pages.insert(0, "[i]%s frowns at the way you speak.[/i]" % str(npc.get("npc_name")))
 	elif float(judged.get("flattery", 0.0)) >= 0.4:
-		pages.insert(0, "[i]%s menatapmu ragu, seolah menimbang ketulusanmu.[/i]" % str(npc.get("npc_name")))
+		pages.insert(0, "[i]%s eyes you doubtfully, as if weighing how sincere you are.[/i]" % str(npc.get("npc_name")))
 	last_social_trace = {"act": id, "response": resp, "p": pick["p"], "drives": pick["drives"], "affection": delta, "band": band, "turn": act.turn, "judged": judged}
 
 	if bool(d.get("ends", false)):
-		_show_node({"pages": pages, "expr": face, "choices": [_act("Tinggalkan Percakapan", "close")], "menu": ""})
+		_show_node({"pages": pages, "expr": face, "choices": [_act("Leave the Conversation", "close")], "menu": ""})
 		return
 	if opens == "topics" and resp == "tell":
 		_open_with(("fv_casual" if _is_foreign() else "casual"), pages, face)
@@ -1853,10 +1853,10 @@ func _do_social(id: String) -> void:
 		return
 	if opens == "recruit" and recruit.get("success", false) == true:
 		pages.append(str(recruit.get("msg", "")))
-		face = "bahagia"
+		face = "joyful"
 	_current_node_id = "hub"
 	_nav_stack.clear()
-	_show_node({"pages": pages, "expr": face, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
+	_show_node({"pages": pages, "expr": face, "choices": _hub_choices(), "menu": "Choose a Topic"})
 
 ## Put the villager's own words in place of the spoken part of the authored reply
 ## [param pages] (in place): the gesture narration stays, a silent reply stays silent, and
@@ -1891,7 +1891,7 @@ func _idiolect_of(npc: Node, key: String) -> Idiolect:
 		"chief": _is_chief(),
 		"bold": {"fierce": 1.0, "calm": 0.5, "meek": 0.0}[_trait_kind()],
 	}
-	return Idiolect.generate(GameManager.world_seed, key, facts, rz.ids_of("pengisi"), rz.ids_of("ungkapan"))
+	return Idiolect.generate(GameManager.world_seed, key, facts, rz.ids_of("filler"), rz.ids_of("interjection"))
 
 ## Go to node [param node_id] from the hub, with the reply [param pages] said first.
 func _open_with(node_id: String, pages: Array, face: String) -> void:
@@ -1910,17 +1910,17 @@ func _band_choices() -> Array:
 	if not _is_recruited() or not is_instance_valid(_current_npc):
 		return c
 	if GameManager.house_of(_current_npc) == null:
-		c.append(_act("Beri Rumah", "band|house"))
+		c.append(_act("Give a House", "band|house"))
 	else:
-		c.append(_act("Pindahkan ke Rumah Lain", "band|rehouse"))
+		c.append(_act("Move to Another House", "band|rehouse"))
 	if _current_npc.call("is_following") == true:
-		c.append(_act("Tunggu di Sini", "band|wait"))
+		c.append(_act("Wait Here", "band|wait"))
 	else:
-		c.append(_act("Ikuti Aku", "band|follow"))
+		c.append(_act("Follow Me", "band|follow"))
 	if GameManager.current_era >= int(Rulesets.rules().get("jobs_era", 99)):
-		c.append(_go("Beri Pekerjaan", "jobs"))
-		if GameManager.job_of(_current_npc) == "pemahat":
-			c.append(_go("Pahat Patung", "statue"))
+		c.append(_go("Give a Job", "jobs"))
+		if GameManager.job_of(_current_npc) == "sculptor":
+			c.append(_go("Carve a Statue", "statue"))
 	return c
 
 ## Jobs the player can give a follower: each says what it needs when it cannot be given yet.
@@ -1932,15 +1932,15 @@ func _node_jobs() -> Dictionary:
 		var chk: Dictionary = GameManager.job_check(str(id))
 		var label: String = str(jd.get("name", id))
 		if str(id) == now:
-			label += " (sekarang)"
+			label += " (current)"
 		c.append(_act(label, "band|job:%s" % id, bool(chk["ok"]) and str(id) != now, str(chk["msg"])))
 	if now != "":
-		c.append(_act("Lepas Pekerjaan", "band|job:"))
+		c.append(_act("Release from Job", "band|job:"))
 	c.append(_back_choice())
 	var lines: Array[String] = []
 	for id in GameManager.jobs():
 		lines.append("[b]%s[/b]: %s" % [str(GameManager.jobs()[id].get("name", id)), str(GameManager.jobs()[id].get("desc", ""))])
-	return {"pages": _fmt_pages(["\n".join(lines)]), "expr": _current_expression, "choices": c, "menu": "Beri Pekerjaan", "menu_only": true}
+	return {"pages": _fmt_pages(["\n".join(lines)]), "expr": _current_expression, "choices": c, "menu": "Give a Job", "menu_only": true}
 
 ## What a sculptor can carve.
 func _node_statue() -> Dictionary:
@@ -1948,8 +1948,8 @@ func _node_statue() -> Dictionary:
 	for sid in GameManager.STATUE_SUBJECTS:
 		c.append(_act(str(GameManager.STATUE_SUBJECTS[sid][0]), "band|statue:%s" % sid))
 	c.append(_back_choice())
-	var cost: Dictionary = (GameManager.jobs().get("pemahat", {}) as Dictionary).get("statue_cost", {})
-	return {"pages": _fmt_pages(["“Batu yang bagus bisa kujadikan rupa apa saja. Aku butuh %d batu.”" % int(cost.get("batu", 0))]), "expr": "senang", "choices": c, "menu": "Pahat Patung", "menu_only": true}
+	var cost: Dictionary = (GameManager.jobs().get("sculptor", {}) as Dictionary).get("statue_cost", {})
+	return {"pages": _fmt_pages(["“Good stone I can turn into any likeness you want. I need %d stone.”" % int(cost.get("stone", 0))]), "expr": "happy", "choices": c, "menu": "Carve a Statue", "menu_only": true}
 
 ## Runs a band order [param what] on the current follower (house, rehouse, wait, follow, trade, job:<id>,
 ## statue:<id>), then re-shows the services menu with the result message. Rules live in GameManager.gd.
@@ -1957,24 +1957,24 @@ func _do_band(what: String) -> void:
 	var nm: String = _npc_name()
 	var info: Dictionary = _current_npc.get("info")
 	var msg: String = ""
-	var expr: String = "netral"
+	var expr: String = "neutral"
 	match what:
 		"house", "rehouse":
 			if what == "rehouse":
 				GameManager.release_house(_current_npc)
 			var r: Dictionary = GameManager.assign_house(_current_npc)
 			msg = str(r["msg"])
-			expr = "senang" if bool(r["ok"]) else "ragu"
+			expr = "happy" if bool(r["ok"]) else "doubtful"
 		"wait":
 			info["band_order"] = "wait"
 			info["wait_pos"] = (_current_npc as Node2D).global_position
 			_current_npc.call("apply_band_order")
-			msg = "%s: “Baik, aku tunggu di sini.”" % nm
+			msg = "%s: “All right, I'll wait here.”" % nm
 		"follow":
 			info["band_order"] = "follow" if GameManager.settled else ""
 			_current_npc.call("apply_band_order")
-			msg = "%s: “Aku ikut denganmu.”" % nm
-			expr = "senang"
+			msg = "%s: “I'll come with you.”" % nm
+			expr = "happy"
 		"trade":
 			var hud: Node = get_tree().get_first_node_in_group("hud")
 			var market: Node = GameManager.market_near((_current_npc as Node2D).global_position)
@@ -1986,11 +1986,11 @@ func _do_band(what: String) -> void:
 			if what.begins_with("job:"):
 				var r2: Dictionary = GameManager.assign_job(_current_npc, what.substr(4))
 				msg = str(r2["msg"])
-				expr = "senang" if bool(r2["ok"]) else "ragu"
+				expr = "happy" if bool(r2["ok"]) else "doubtful"
 			elif what.begins_with("statue:"):
 				var r3: Dictionary = GameManager.carve_statue(_current_npc as Node2D, what.substr(7))
 				msg = str(r3["msg"])
-				expr = "bangga" if bool(r3["ok"]) else "ragu"
+				expr = "proud" if bool(r3["ok"]) else "doubtful"
 	GameManager.band_changed.emit()
 	var nd: Dictionary = _node_services()
 	_show_node({"pages": _fmt_pages([msg]), "expr": expr, "choices": nd["choices"], "menu": nd["menu"]})
@@ -1999,43 +1999,44 @@ func _do_band(what: String) -> void:
 func _legacy_hub_choices() -> Array:
 	var c: Array = []
 	if _is_foreign():
-		c.append(_go("Berbicara Santai", "fv_casual"))
-		c.append(_go("Memberi Hadiah (Upeti)", "gift"))
-		c.append(_go("Tentang Desa & Diplomasi", "fv_village"))
+		c.append(_go("Casual Talk", "fv_casual"))
+		c.append(_go("Give a Gift (Tribute)", "gift"))
+		c.append(_go("The Village & Diplomacy", "fv_village"))
 		if _is_chief():
-			c.append(_go("Pekerjaan", "pjob"))
-		c.append(_go("Konflik", "conflict"))
+			c.append(_go("Work", "pjob"))
+		c.append(_go("Conflict", "conflict"))
 	elif _is_recruited():
-		c.append(_go("Berbicara Santai", "casual"))
+		c.append(_go("Casual Talk", "casual"))
 		c.append_array(_band_choices())
-		c.append(_go("Memberi Hadiah", "gift"))
-		c.append(_go("Tentang Desa", "village"))
-		c.append(_go("Konflik", "conflict"))
+		c.append(_go("Give a Gift", "gift"))
+		c.append(_go("About the Village", "village"))
+		c.append(_go("Conflict", "conflict"))
 	else:
 		var chance: int = int(_current_npc.call("get_recruit_chance_percent")) if _current_npc.has_method("get_recruit_chance_percent") else 25
-		c.append(_go("Berbicara Santai", "casual"))
-		c.append(_go("Memberi Hadiah", "gift"))
-		c.append(_act(("Ajak Pindah ke Desaku (%d%%)" if GameManager.settled else "Ajak Ikut Rombonganku (%d%%)") % chance, "recruit"))
-		c.append(_go("Konflik", "conflict"))
-	c.append(_act("Keluar", "close"))
+		c.append(_go("Casual Talk", "casual"))
+		c.append(_go("Give a Gift", "gift"))
+		c.append(_act(("Invite to Move to My Village (%d%%)" if GameManager.settled else "Invite to Join My Band (%d%%)") % chance, "recruit"))
+		c.append(_go("Conflict", "conflict"))
+	c.append(_act("Leave", "close"))
 	return c
 
-## The "Kembali" (back) choice, which pops the menu stack.
+## The "Back" choice, which pops the menu stack.
 func _back_choice() -> Dictionary:
-	return _go("Kembali", "__back")
+	return _go("Back", "__back")
 
 ## A menu node with an era-dependent prompt ([param p_paleo] / [param p_neo]), [param choices] and title [param menu].
 func _menu_node(p_paleo: String, p_neo: String, choices: Array, menu: String) -> Dictionary:
-	return {"pages": _fmt_pages([str(_pick(p_paleo, p_neo))]), "expr": "netral", "choices": choices, "menu": menu, "menu_only": true}
+	return {"pages": _fmt_pages([str(_pick(p_paleo, p_neo))]), "expr": "neutral", "choices": choices, "menu": menu, "menu_only": true}
 
 # ---- Helper data ----
 ## The villager's temperament from their trait words: "fierce", "meek" or "calm" (keys of REACT).
+## Matches substrings of the lower-cased trait display text.
 func _trait_kind() -> String:
 	var tl: String = _npc_trait().to_lower()
-	for k in ["marah", "keras", "galak", "berani", "gagah", "tangguh"]:
+	for k in ["angry", "hot-tempered", "hot_tempered", "harsh", "fierce", "stern", "brave", "bold", "tough"]:
 		if k in tl:
 			return "fierce"
-	for k in ["takut", "penakut", "malu", "pendiam", "waspada", "cemas"]:
+	for k in ["fear", "timid", "shy", "quiet", "wary", "anxious"]:
 		if k in tl:
 			return "meek"
 	return "calm"
@@ -2050,18 +2051,19 @@ func _prop(names: Array) -> Variant:
 			return v
 	return null
 
-## Maps free job text (Indonesian/English words like "buru", "kayu") to a legacy job kind: food, wood, stone, guard, craft or "".
+## Maps free job text (job titles or ids like "hunter", "woodcutter") to a legacy job kind: food, wood, stone, guard, craft or "".
+## Checked in this order, so "Wood Gatherer" is wood and "Fire Keeper" is guard.
 func _job_from_text(txt: String) -> String:
 	var t: String = txt.to_lower()
-	if "buru" in t or "tani" in t or "makan" in t or "food" in t or "gembala" in t:
+	if "hunt" in t or "farm" in t or "food" in t or "herd" in t or "forag" in t or "shepherd" in t:
 		return "food"
-	if "kayu" in t or "tebang" in t or "wood" in t:
+	if "wood" in t or "chop" in t or "lumber" in t or "fell" in t:
 		return "wood"
-	if "batu" in t or "tambang" in t or "stone" in t or "miner" in t:
+	if "stone" in t or "mine" in t or "miner" in t or "quarr" in t:
 		return "stone"
-	if "jaga" in t or "guard" in t or "prajurit" in t:
+	if "guard" in t or "soldier" in t or "keeper" in t or "watch" in t:
 		return "guard"
-	if "kulit" in t or "tembikar" in t or "kriya" in t or "craft" in t or "kerajinan" in t:
+	if "leather" in t or "tann" in t or "potter" in t or "craft" in t or "weav" in t:
 		return "craft"
 	return ""
 
@@ -2072,7 +2074,7 @@ func _get_job_id() -> String:
 	var m: String = str(_current_npc.get_meta("job_id", ""))
 	if m != "":
 		return m
-	var v: Variant = _prop(["job", "profession", "pekerjaan", "role", "current_job", "occupation"])
+	var v: Variant = _prop(["job", "profession", "role", "current_job", "occupation"])
 	return _job_from_text(str(v)) if v != null else ""
 
 ## Display name of legacy job kind [param jid] in the current era, or [param fallback].
@@ -2092,7 +2094,7 @@ func _assign_job(job_id: String, permanent: bool) -> void:
 			called = true
 			break
 	if not called:
-		var props: Array = ["job", "profession", "pekerjaan"] if permanent else ["current_task", "task"]
+		var props: Array = ["job", "profession"] if permanent else ["current_task", "task"]
 		for pn in props:
 			if npc.get(pn) is String:
 				npc.set(pn, _job_name(job_id, job_id) if permanent else job_id)
@@ -2121,55 +2123,55 @@ func _expel_npc() -> void:
 ## Casual-talk menu: background, status, dreams, news, ancestor stories.
 func _node_casual() -> Dictionary:
 	var c: Array = [
-		_go("Latar Belakang", "about"),
-		_go("Status & Kondisi", "status"),
-		_go("Impian & Kekhawatiran", "dream"),
-		_go("Tanya Kabar", "news"),
-		_go("Kisah Leluhur", "lore"),
+		_go("Background", "about"),
+		_go("Status & Condition", "status"),
+		_go("Dreams & Worries", "dream"),
+		_go("Ask for News", "news"),
+		_go("Ancestor Tales", "lore"),
 		_back_choice()
 	]
-	return _menu_node("“Mau mengobrol? Duduklah dekat api, kita bicara santai.”", "“Santai saja. Mau bicara soal apa?”", c, "Berbicara Santai")
+	return _menu_node("“Want to talk? Sit by the fire, we'll talk easy.”", "“Take it easy. What do you want to talk about?”", c, "Casual Talk")
 
 ## Casual-talk menu with someone from a foreign village: village chat, history, customs, threats, a story.
 func _node_fv_casual() -> Dictionary:
 	var c: Array = [
-		_act("Berbincang Keadaan Desa (+4)", "village_chat"),
-		_go("Sejarah Desa", "fv_history"),
-		_go("Adat & Kebiasaan", "fv_customs"),
-		_go("Ancaman di Sekitar", "fv_threat"),
-		_go("Dengar Sebuah Kisah", "lore"),
-		_go("Tentang Lawan Bicara", "about"),
+		_act("Chat About the Village (+4)", "village_chat"),
+		_go("Village History", "fv_history"),
+		_go("Customs & Ways", "fv_customs"),
+		_go("Dangers Nearby", "fv_threat"),
+		_go("Hear a Story", "lore"),
+		_go("About Them", "about"),
 		_back_choice()
 	]
-	return _menu_node("“Kau ingin bertukar kabar? Silakan, tamu.”", "“Mari bercakap-cakap. Apa yang ingin kau tahu?”", c, "Berbicara Santai")
+	return _menu_node("“You want to trade news? Go ahead, guest.”", "“Let's talk. What would you like to know?”", c, "Casual Talk")
 
 ## Village matters menu for a follower: tasks, job changes, duties, reports, advice, praise. Mentions a recent death first.
 func _node_village() -> Dictionary:
 	var c: Array = [
-		_go("Beri Tugas Hari Ini", "task"),
-		_go("Mutasi Pekerjaan", "transfer"),
-		_go("Kewajiban Desa", "duty"),
-		_go("Laporan Kinerja & Desa", "report"),
-		_go("Minta Nasihat / Usul", "advice"),
-		_act("Beri Penghargaan (+5 relasi)", "praise", not _flags.get("praise", false), "Hanya sekali per percakapan"),
+		_go("Give Today's Task", "task"),
+		_go("Change Job", "transfer"),
+		_go("Village Duties", "duty"),
+		_go("Work & Village Report", "report"),
+		_go("Ask for Advice", "advice"),
+		_act("Give Praise (+5 relation)", "praise", not _flags.get("praise", false), "Only once per conversation"),
 		_back_choice()
 	]
 	# Story 011: a recent death in the village is the first thing they bring up
 	var death_line: String = GameManager.death_talk_line()
 	if death_line != "":
-		return _menu_node("“%s”" % death_line, "“%s”" % death_line, c, "Tentang Desa")
-	return _menu_node("“Urusan suku, ya? Katakan, Kepala Desa.”", "“Soal desa? Aku siap menerima perintahmu.”", c, "Tentang Desa")
+		return _menu_node("“%s”" % death_line, "“%s”" % death_line, c, "About the Village")
+	return _menu_node("“Tribe business, is it? Speak, Chief.”", "“Village matters? I'm ready for your orders.”", c, "About the Village")
 
 ## Foreign village menu: barter, alliance talk, knowledge exchange.
 func _node_fv_village() -> Dictionary:
-	var kn: String = str(_pick("Bertukar Pengetahuan: Api & Buru (+6)", "Bertukar Pengetahuan: Benih (+6)"))
+	var kn: String = str(_pick("Share Knowledge: Fire & Hunting (+6)", "Share Knowledge: Seeds (+6)"))
 	var c: Array = [
-		_act("Berdagang Barter", "village_trade"),
-		_go("Bicarakan Persekutuan", "fv_alliance"),
-		_act(kn, "village_knowledge", not _flags.get("knowledge", false), "Hanya sekali per percakapan"),
+		_act("Barter", "village_trade"),
+		_go("Talk About an Alliance", "fv_alliance"),
+		_act(kn, "village_knowledge", not _flags.get("knowledge", false), "Only once per conversation"),
 		_back_choice()
 	]
-	return _menu_node("“Urusan antar desa? Baik, mari bicara.”", "“Urusan antar desa? Silakan duduk.”", c, "Desa & Diplomasi")
+	return _menu_node("“Business between villages? All right, let's talk.”", "“Business between villages? Please, sit down.”", c, "Village & Diplomacy")
 
 ## The player's job with this chief's village (design/social-ladder.md §2): offers when the
 ## player has none, the month's quota and quitting when they work here.
@@ -2180,32 +2182,59 @@ func _node_player_job() -> Dictionary:
 	var page: String = ""
 	if jb.job_id == "":
 		if _village_relation() < int(Rulesets.job_settings().get("min_relation", 0)):
-			page = "“Pekerjaan? Untuk orang yang belum kami percaya? Tidak.”"
+			page = "“Work? For someone we don't trust yet? No.”"
 		else:
-			page = "“Desa kami selalu butuh tangan. Setor tiap bulan, dan upahmu kubayar di akhir bulan.”"
+			page = "“Our village always needs hands. Meet the target each month, and I'll pay your wage at the end of it.”"
 			var era: int = int(_vmgr().villages.get(vid, {}).get("era", 0)) if _vmgr() != null else 0
 			for j in JobBoard.offers(era):
-				c.append(_act("%s: setor %s, upah %s" % [jb.title(str(j["id"])), _res_icons(j["quota"]), _res_icons(j["pay"])], "pjob_take|%s" % j["id"]))
+				var requirements: Array[String] = []
+				var resource_quota: Dictionary = j.get("quota", {})
+				var craft_quota: Dictionary = j.get("craft_quota", {})
+				if not resource_quota.is_empty():
+					requirements.append("deliver " + _res_icons(resource_quota))
+				if not craft_quota.is_empty():
+					requirements.append("make " + _craft_icons(craft_quota))
+				c.append(_act("%s: %s, wage %s" % [jb.title(str(j["id"])), "; ".join(requirements), _res_icons(j["pay"])], "pjob_take|%s" % j["id"]))
 	elif jb.village_id == vid:
 		var j: Dictionary = jb.current()
-		var quota: Dictionary = j["quota"]
+		var quota: Dictionary = j.get("quota", {})
+		var craft_quota: Dictionary = j.get("craft_quota", {})
 		var prog: Array[String] = []
-		var can: bool = false
+		var can_deliver: bool = false
 		for r in quota:
 			prog.append("%d/%d %s" % [int(jb.delivered.get(r, 0)), int(quota[r]), r])
 			if jb.remaining().has(r) and GameManager.get_resource(r) > 0:
-				can = true
-		page = "“Kau %s kami. Setoran bulan ini: %s. Upahmu: %s.”" % [jb.title(jb.job_id), ", ".join(prog), _res_list(j["pay"])]
-		c.append(_act("Serahkan Setoran", "pjob_deliver", can, "Sudah lunas" if jb.remaining().is_empty() else "Tidak membawa barang setoran"))
-		c.append(_act("Berhenti Bekerja", "pjob_quit"))
+				can_deliver = true
+		for recipe_id in craft_quota:
+			prog.append("%d/%d %s made" % [int(jb.crafted.get(recipe_id, 0)), int(craft_quota[recipe_id]), _recipe_name(str(recipe_id))])
+		page = "“You're our %s. This month's target: %s. Your wage: %s.”" % [jb.title(jb.job_id), ", ".join(prog), _res_list(j["pay"])]
+		if not quota.is_empty():
+			c.append(_act("Hand Over Materials", "pjob_deliver", can_deliver, "Materials already delivered in full" if jb.remaining().is_empty() else "You aren't carrying the materials"))
+		c.append(_act("Quit the Job", "pjob_quit"))
 	else:
-		page = "“Bukankah kau sudah bekerja untuk Desa %s? Selesaikan urusanmu di sana dulu.”" % jb.village_name
+		page = "“Aren't you already working for %s? Finish your business there first.”" % jb.village_name
 	c.append(_back_choice())
-	return {"pages": _fmt_pages([page]), "expr": "netral", "choices": c, "menu": "Pekerjaan"}
+	return {"pages": _fmt_pages([page]), "expr": "neutral", "choices": c, "menu": "Work"}
+
+
+## Display name of recipe [param recipe_id], using the active crafting ruleset when available.
+func _recipe_name(recipe_id: String) -> String:
+	var tech: Node = get_node_or_null("/root/SurvivalTechSystem")
+	if tech != null and tech.has_method("get_item_name"):
+		return str(tech.call("get_item_name", recipe_id))
+	return recipe_id
+
+
+## Compact display of craft requirements, e.g. "1x Stone Axe, 1x Stone Pickaxe".
+func _craft_icons(d: Dictionary) -> String:
+	var parts: Array[String] = []
+	for recipe_id in d:
+		parts.append("%dx %s" % [int(d[recipe_id]), _recipe_name(str(recipe_id))])
+	return ", ".join(parts)
 
 
 ## Short resource suffixes used in compact button text (_res_icons).
-const RES_ICONS: Dictionary = {"kayu": " kayu", "makanan": " makanan", "batu": " batu"}
+const RES_ICONS: Dictionary = {"wood": " wood", "food": " food", "stone": " stone"}
 
 
 ## "20🪵 8🍖" for resource amounts [param d]: short enough for a choice button.
@@ -2216,7 +2245,7 @@ static func _res_icons(d: Dictionary) -> String:
 	return " ".join(parts)
 
 
-## "20 kayu, 8 makanan" for resource amounts [param d].
+## "20 wood, 8 food" for resource amounts [param d].
 static func _res_list(d: Dictionary) -> String:
 	var parts: Array[String] = []
 	for r in d:
@@ -2226,40 +2255,40 @@ static func _res_list(d: Dictionary) -> String:
 
 ## Gift menu: gifts for a villager, or tribute for a foreign village; options are disabled when the stock is short.
 func _node_gift() -> Dictionary:
-	var f: int = _res("makanan")
-	var w: int = _res("kayu")
-	var s: int = _res("batu")
-	var nope: String = "Stok tidak cukup"
+	var f: int = _res("food")
+	var w: int = _res("wood")
+	var s: int = _res("stone")
+	var nope: String = "Not enough in stock"
 	var c: Array = []
 	if _is_foreign():
 		c = [
-			_act("Upeti Makanan ×5 (+12 Relasi) • %d" % f, "tribute|makanan|5|12", f >= 5, nope),
-			_act("Upeti Besar ×15 (+30 Relasi) • %d" % f, "tribute|makanan|15|30", f >= 15, nope),
-			_act("Upeti Kayu ×5 (+9 Relasi) • %d" % w, "tribute|kayu|5|9", w >= 5, nope),
-			_act("Upeti Batu ×5 (+9 Relasi) • %d" % s, "tribute|batu|5|9", s >= 5, nope),
+			_act("Food Tribute ×5 (+12 Relation) • %d" % f, "tribute|food|5|12", f >= 5, nope),
+			_act("Great Tribute ×15 (+30 Relation) • %d" % f, "tribute|food|15|30", f >= 15, nope),
+			_act("Wood Tribute ×5 (+9 Relation) • %d" % w, "tribute|wood|5|9", w >= 5, nope),
+			_act("Stone Tribute ×5 (+9 Relation) • %d" % s, "tribute|stone|5|9", s >= 5, nope),
 			_back_choice()
 		]
-		return _menu_node("“Kau membawa upeti? Letakkan di sini.”", "“Upeti? Kami menerima hadiah yang tulus.”", c, "Upeti Persahabatan")
+		return _menu_node("“You've brought tribute? Set it down here.”", "“Tribute? We welcome a sincere gift.”", c, "Tribute of Friendship")
 	c = [
-		_act("Makanan ×3 • stok %d" % f, "gift|makanan|3", f >= 3, nope),
-		_act("Bekal Besar ×10 • stok %d" % f, "gift|makanan|10", f >= 10, nope),
-		_act("Kayu ×3 • stok %d" % w, "gift|kayu|3", w >= 3, nope),
-		_act("Kayu ×10 • stok %d" % w, "gift|kayu|10", w >= 10, nope),
-		_act("Batu ×3 • stok %d" % s, "gift|batu|3", s >= 3, nope),
-		_act("Batu ×10 • stok %d" % s, "gift|batu|10", s >= 10, nope),
+		_act("Food ×3 • stock %d" % f, "gift|food|3", f >= 3, nope),
+		_act("Big Provisions ×10 • stock %d" % f, "gift|food|10", f >= 10, nope),
+		_act("Wood ×3 • stock %d" % w, "gift|wood|3", w >= 3, nope),
+		_act("Wood ×10 • stock %d" % w, "gift|wood|10", w >= 10, nope),
+		_act("Stone ×3 • stock %d" % s, "gift|stone|3", s >= 3, nope),
+		_act("Stone ×10 • stock %d" % s, "gift|stone|10", s >= 10, nope),
 		_back_choice()
 	]
-	return _menu_node("[i]{name} melirik tanganmu, penasaran.[/i] “Kau membawa sesuatu?”", "[i]{name} mengangkat alis, tersenyum.[/i] “Apa itu untukku?”", c, "Memberi Hadiah")
+	return _menu_node("[i]{name} glances at your hands, curious.[/i] “Brought something?”", "[i]{name} raises an eyebrow, smiling.[/i] “Is that for me?”", c, "Give a Gift")
 
 ## Menu to give a follower today's task (legacy job kinds) or let them rest.
 func _node_task() -> Dictionary:
 	var c: Array = []
 	for jid in ["food", "wood", "stone", "guard", "craft"]:
 		var j: Dictionary = (JOBS[_era] as Dictionary)[jid]
-		c.append(_act(str(j["name"]), "task|" + jid, true, "Tugas: " + str(j["desc"])))
-	c.append(_act("Istirahatkan Hari Ini (+1 relasi)", "task|rest", not _flags.get("rest", false), "Hanya sekali per percakapan"))
+		c.append(_act(str(j["name"]), "task|" + jid, true, "Task: " + str(j["desc"])))
+	c.append(_act("Day Off Today (+1 relation)", "task|rest", not _flags.get("rest", false), "Only once per conversation"))
 	c.append(_back_choice())
-	return _menu_node("“Tugas apa yang kau berikan untukku hari ini?”", "“Apa yang harus kukerjakan hari ini?”", c, "Beri Tugas Hari Ini")
+	return _menu_node("“What task do you give me today?”", "“What should I work on today?”", c, "Give Today's Task")
 
 ## Menu to change a follower's permanent legacy job.
 func _node_transfer() -> Dictionary:
@@ -2267,10 +2296,10 @@ func _node_transfer() -> Dictionary:
 	var c: Array = []
 	for jid in ["food", "wood", "stone", "guard", "craft"]:
 		var j: Dictionary = (JOBS[_era] as Dictionary)[jid]
-		c.append(_act("Jadikan %s" % j["name"], "job|" + jid, cur != jid, "Sudah menjabat" if cur == jid else "Bidang: " + str(j["desc"])))
+		c.append(_act("Make %s" % j["name"], "job|" + jid, cur != jid, "Already in this role" if cur == jid else "Field: " + str(j["desc"])))
 	c.append(_back_choice())
-	var title: String = "Mutasi • Kini: " + _job_name(cur, "belum ada")
-	return _menu_node("“Mau memindahkan tugas tetapku?”", "“Kau ingin aku berganti pekerjaan?”", c, title)
+	var title: String = "Change Job • Now: " + _job_name(cur, "none yet")
+	return _menu_node("“You want to move me to another standing task?”", "“You want me to change jobs?”", c, title)
 
 ## Menu of village duties a follower can be asked to take on (needs enough relationship).
 func _node_duty() -> Dictionary:
@@ -2281,57 +2310,57 @@ func _node_duty() -> Dictionary:
 		var active: bool = _current_npc.get_meta("duty_" + str(did), false) == true
 		var asked: bool = _flags.get("duty_asked_" + str(did), false) == true
 		var lbl: String = "%s %s" % ["●" if active else "○", info["name"]]
-		c.append(_act(lbl, "duty|" + str(did), (not active) and (not asked), "Butuh relasi ≥ %d • %s" % [int(d["min_rel"]), info["desc"]]))
+		c.append(_act(lbl, "duty|" + str(did), (not active) and (not asked), "Needs relation ≥ %d • %s" % [int(d["min_rel"]), info["desc"]]))
 	c.append(_back_choice())
-	return _menu_node("“Kewajiban apa yang kau tetapkan untukku?”", "“Kewajiban desa apa yang harus kupikul?”", c, "Kewajiban Desa")
+	return _menu_node("“What duty do you set for me?”", "“Which village duty should I carry?”", c, "Village Duties")
 
 ## The follower's report: their job, duties, the village stores and what is most needed.
 func _node_report() -> Dictionary:
 	var jid: String = _get_job_id()
-	var jname: String = _job_name(jid, "belum ditetapkan")
+	var jname: String = _job_name(jid, "not set")
 	var dnames: Array = []
 	for did in DUTIES.keys():
 		if _current_npc.get_meta("duty_" + str(did), false) == true:
 			dnames.append(str(((DUTIES[did] as Dictionary)[_era] as Dictionary)["name"]))
-	var duty_txt: String = ", ".join(dnames) if dnames.size() > 0 else "belum ada kewajiban khusus"
-	var f: int = _res("makanan")
-	var w: int = _res("kayu")
-	var s: int = _res("batu")
-	var need: String = "makanan" if (f <= w and f <= s) else ("kayu" if w <= s else "batu")
+	var duty_txt: String = ", ".join(dnames) if dnames.size() > 0 else "no special duties yet"
+	var f: int = _res("food")
+	var w: int = _res("wood")
+	var s: int = _res("stone")
+	var need: String = "food" if (f <= w and f <= s) else ("wood" if w <= s else "stone")
 	var pages: Array = [
-		"[i]{name} merapikan pikirannya sebelum melapor.[/i]",
-		"“Jabatanku: [b]%s[/b]. Kewajiban: %s.”" % [jname, duty_txt],
-		"“Simpanan desa: makanan {food}, kayu {wood}, batu %d. Yang paling perlu ditambah: [b]%s[/b].”" % [s, need]
+		"[i]{name} gathers their thoughts before reporting.[/i]",
+		"“My post: [b]%s[/b]. Duties: %s.”" % [jname, duty_txt],
+		"“Village stores: food {food}, wood {wood}, stone %d. What we need most: [b]%s[/b].”" % [s, need]
 	]
-	return {"pages": _fmt_pages(pages), "expr": "netral", "choices": [_go("Minta Nasihat / Usul", "advice"), _back_choice()], "menu": "Laporan Kinerja"}
+	return {"pages": _fmt_pages(pages), "expr": "neutral", "choices": [_go("Ask for Advice", "advice"), _back_choice()], "menu": "Work Report"}
 
 ## The villager's status page: name, trait, job, relationship and any health/energy/hunger/mood values they expose.
 func _node_status() -> Dictionary:
 	var jid: String = _get_job_id()
 	var rel: int = _relationship()
-	var title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Kenalan"
-	var job_txt: String = _job_name(jid, "belum ditetapkan") if _is_recruited() else "— (belum bergabung)"
-	var p1: String = "[b]%s[/b]  •  Sifat: %s\nPekerjaan: %s\nHubungan: %d/100 (%s)" % [_npc_name(), _npc_trait(), job_txt, rel, title]
+	var title: String = str(_current_npc.call("get_relationship_title")) if _current_npc.has_method("get_relationship_title") else "Acquaintance"
+	var job_txt: String = _job_name(jid, "not set") if _is_recruited() else "— (not joined)"
+	var p1: String = "[b]%s[/b]  •  Trait: %s\nJob: %s\nRelationship: %d/100 (%s)" % [_npc_name(), _npc_trait(), job_txt, rel, title]
 	var pairs: Array = [
-		["Kesehatan", ["health", "hp", "kesehatan"]],
-		["Energi", ["energy", "stamina", "energi"]],
-		["Rasa Lapar", ["hunger", "lapar"]],
-		["Suasana Hati", ["mood", "happiness", "kebahagiaan", "morale"]]
+		["Health", ["health", "hp"]],
+		["Energy", ["energy", "stamina"]],
+		["Hunger", ["hunger"]],
+		["Mood", ["mood", "happiness", "morale"]]
 	]
 	var lines: Array = []
 	for pr in pairs:
 		var v: Variant = _prop(pr[1])
 		if v != null and (v is int or v is float or v is String):
 			lines.append("%s %s" % [pr[0], String.num(float(v), 1) if v is float else str(v)])
-	var p2: String = ("Kondisi: " + ", ".join(lines) + ".") if lines.size() > 0 else _npc_name() + " tampak sehat dan cukup bertenaga hari ini."
-	return {"pages": [p1, p2, _trait_line()], "expr": "netral", "choices": [_go("Latar Belakang", "about"), _back_choice()], "menu": "Status & Kondisi"}
+	var p2: String = ("Condition: " + ", ".join(lines) + ".") if lines.size() > 0 else _npc_name() + " looks healthy and fairly lively today."
+	return {"pages": [p1, p2, _trait_line()], "expr": "neutral", "choices": [_go("Background", "about"), _back_choice()], "menu": "Status & Condition"}
 
 ## A random dream and fear of the villager (DREAMS).
 func _node_dream() -> Dictionary:
 	var db: Array = DREAMS[_era]
 	var pair: Array = db[randi() % db.size()]
-	var pages: Array = [str(_pick("[i]{name} menatap api cukup lama sebelum menjawab.[/i]", "[i]{name} menatap cakrawala cukup lama sebelum menjawab.[/i]")), pair[0], pair[1]]
-	return {"pages": _fmt_pages(pages), "expr": "termenung", "choices": [_go("Dengar Yang Lain", "dream"), _back_choice()], "menu": "Impian & Kekhawatiran"}
+	var pages: Array = [str(_pick("[i]{name} stares into the fire for a long while before answering.[/i]", "[i]{name} gazes at the horizon for a long while before answering.[/i]")), pair[0], pair[1]]
+	return {"pages": _fmt_pages(pages), "expr": "pensive", "choices": [_go("Hear Another", "dream"), _back_choice()], "menu": "Dreams & Worries"}
 
 ## Conflict menu: scold, punish, insult, threaten, declare hostility, apologise, expel (different for foreign villages).
 func _node_conflict() -> Dictionary:
@@ -2339,46 +2368,46 @@ func _node_conflict() -> Dictionary:
 	var c: Array = []
 	if _is_foreign():
 		c = [
-			_act("Tuntut Upeti dari Desa Ini", "conflict|demand"),
-			_act("Hina Warga & Adat Desa (-12)", "conflict|insult"),
-			_go("Nyatakan Permusuhan Antar Desa", "confirm_hostile"),
-			_act("Minta Damai (+5 Relasi)", "conflict|apology", apology_ok, "Hanya setelah terjadi konflik"),
+			_act("Demand Tribute from This Village", "conflict|demand"),
+			_act("Insult Its People & Customs (-12)", "conflict|insult"),
+			_go("Declare Hostility Between Villages", "confirm_hostile"),
+			_act("Ask for Peace (+5 Relation)", "conflict|apology", apology_ok, "Only after a conflict"),
 			_back_choice()
 		]
 	else:
 		var own: bool = _is_recruited()
-		c.append(_act("Tegur Keras (-3)" if own else "Hina (-4)", "conflict|scold" if own else "conflict|insult"))
+		c.append(_act("Scold Harshly (-3)" if own else "Insult (-4)", "conflict|scold" if own else "conflict|insult"))
 		if own:
-			c.append(_act("Hukum & Potong Jatah (-6)", "conflict|punish"))
+			c.append(_act("Punish & Cut Rations (-6)", "conflict|punish"))
 		else:
-			c.append(_act("Ancam (-8)", "conflict|threat"))
-		c.append(_go("Nyatakan Permusuhan (-25)", "confirm_hostile"))
-		c.append(_act("Minta Maaf / Berdamai (+4)", "conflict|apology", apology_ok, "Hanya setelah terjadi konflik"))
+			c.append(_act("Threaten (-8)", "conflict|threat"))
+		c.append(_go("Declare Hostility (-25)", "confirm_hostile"))
+		c.append(_act("Apologise / Make Peace (+4)", "conflict|apology", apology_ok, "Only after a conflict"))
 		if own:
-			c.append(_go("Keluarkan dari Desa", "confirm_expel"))
+			c.append(_go("Expel from the Village", "confirm_expel"))
 		c.append(_back_choice())
-	return _menu_node("[i]Suasana mendadak menegang.[/i]", "[i]Udara terasa lebih berat.[/i]", c, "Konflik")
+	return _menu_node("[i]The mood suddenly turns tense.[/i]", "[i]The air feels heavier.[/i]", c, "Conflict")
 
 ## Confirmation page before declaring hostility.
 func _node_confirm_hostile() -> Dictionary:
 	var pages: Array
 	if _is_foreign():
-		pages = ["[i]Semua mata tertuju padamu.[/i]", "Menyatakan permusuhan pada Desa {village} akan merusak relasi dan menutup jalur dagang serta diplomasi. Lanjutkan?"]
+		pages = ["[i]All eyes are on you.[/i]", "Declaring hostility on {village} will damage relations and close off trade and diplomacy. Continue?"]
 	else:
-		pages = ["[i]Kata-kata ini tak mudah ditarik kembali.[/i]", "Menyatakan permusuhan pada {name} akan menghancurkan hubungan kalian. Lanjutkan?"]
-	return {"pages": _fmt_pages(pages), "expr": "cemas", "choices": [_act("Ya, Nyatakan Permusuhan", "conflict|hostile"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
+		pages = ["[i]Words like these are not easily taken back.[/i]", "Declaring hostility on {name} will wreck your relationship. Continue?"]
+	return {"pages": _fmt_pages(pages), "expr": "anxious", "choices": [_act("Yes, Declare Hostility", "conflict|hostile"), _go("Cancel", "__back")], "menu": "Confirm", "menu_only": true}
 
 ## Confirmation page before expelling a follower.
 func _node_confirm_expel() -> Dictionary:
-	var pages: Array = ["[i]Keputusan ini akan mengubah hidup {name}.[/i]", "{name} akan diusir dari desa dan hubungan akan rusak parah. Yakin?"]
-	return {"pages": _fmt_pages(pages), "expr": "cemas", "choices": [_act("Ya, Usir dari Desa", "expel"), _go("Batal", "__back")], "menu": "Konfirmasi", "menu_only": true}
+	var pages: Array = ["[i]This decision will change {name}'s life.[/i]", "{name} will be driven out of the village and your relationship badly damaged. Are you sure?"]
+	return {"pages": _fmt_pages(pages), "expr": "anxious", "choices": [_act("Yes, Drive Them Out", "expel"), _go("Cancel", "__back")], "menu": "Confirm", "menu_only": true}
 
 # ---- Parameterised actions: each returns {msg, expr} for the result page ----
 ## Gives [param amt] of [param res_key] to the villager (through their interact_gift if present, else a plain
 ## transfer from the player's stock and a small relationship gain). Returns {msg, expr}.
 func _do_gift(res_key: String, amt: int) -> Dictionary:
 	if _res(res_key) < amt:
-		return {"msg": ["Stok %s tidak cukup untuk hadiah ini." % res_key], "expr": "ragu"}
+		return {"msg": ["Not enough %s in stock for this gift." % res_key], "expr": "doubtful"}
 	var rel_before: int = _relationship()
 	var r: Dictionary = {}
 	if _current_npc.has_method("interact_gift"):
@@ -2389,10 +2418,10 @@ func _do_gift(res_key: String, amt: int) -> Dictionary:
 		GameManager.spend_resource(res_key, amt)
 		GameManager.resources_changed.emit()
 		_change_rel(maxi(1, int(ceil(float(amt) / 3.0))), false)
-		r = {"ok": true, "msg": "{name} menerima %d %s dengan senang hati." % [amt, res_key]}
+		r = {"ok": true, "msg": "{name} gladly accepts %d %s." % [amt, res_key]}
 	var txt: String = str(r.get("msg", ""))
 	if txt == "":
-		txt = "{name} menerima pemberianmu."
+		txt = "{name} accepts your gift."
 	return {"msg": _fmt_pages([txt]), "expr": _gift_face(r.get("ok", false) == true, amt, rel_before)}
 
 ## Gift size from which the receiver is surprised.
@@ -2403,12 +2432,12 @@ const GIFT_SHY_FROM: int = 70
 ## gift, shyness from a close friend, doubt when the gift failed, else a smile.
 func _gift_face(ok: bool, amt: int, rel_before: int) -> String:
 	if not ok:
-		return "ragu"
+		return "doubtful"
 	if rel_before < 20 or amt >= GIFT_LARGE:
-		return "terkejut"
+		return "surprised"
 	if rel_before >= GIFT_SHY_FROM:
-		return "malu"
-	return "senang"
+		return "shy"
+	return "happy"
 
 ## Pays tribute of [param amt] [param res_key] to the foreign village and raises its relation by [param gain].
 func _do_tribute(res_key: String, amt: int, gain: int) -> Dictionary:
@@ -2417,24 +2446,24 @@ func _do_tribute(res_key: String, amt: int, gain: int) -> Dictionary:
 	var vm: Node = _vmgr()
 	var vid: String = _village_id()
 	var new_rel: int = int(vm.call("modify_village_relation", vid, gain)) if (vm and vid != "") else gain
-	var st: String = str(vm.call("get_relation_status_label", new_rel)) if (vm and vm.has_method("get_relation_status_label")) else "Netral"
-	return {"msg": ["[i]Upeti diletakkan di hadapan utusan desa.[/i]",
-		"Desa %s menyambut baik upetimu! Hubungan antar desa kini %d/100 (%s)." % [_village_name(), new_rel, st]], "expr": "senang"}
+	var st: String = str(vm.call("get_relation_status_label", new_rel)) if (vm and vm.has_method("get_relation_status_label")) else "Neutral"
+	return {"msg": ["[i]The tribute is set before the village envoy.[/i]",
+		"%s welcomes your tribute! Relations between the villages are now %d/100 (%s)." % [_village_name(), new_rel, st]], "expr": "happy"}
 
 ## Gives the villager task [param tid] ("rest" gives a day off, +1 relationship). Reply depends on temperament.
 func _do_task(tid: String) -> Dictionary:
 	if tid == "rest":
 		_flags["rest"] = true
 		_change_rel(1, false)
-		return {"msg": _fmt_pages([str(_pick("[i]{name} merebahkan diri dekat api dan menutup mata.[/i]", "[i]{name} duduk di bawah atap rumbia dan menyeruput air.[/i]")), "“Sudah lama tak ada yang menyuruhku istirahat. Terima kasih.”"]), "expr": "malu"}
+		return {"msg": _fmt_pages([str(_pick("[i]{name} lies down by the fire and closes their eyes.[/i]", "[i]{name} sits under the thatched roof and sips some water.[/i]")), "“It's been a long time since anyone told me to rest. Thank you.”"]), "expr": "shy"}
 	var j: Dictionary = (JOBS[_era] as Dictionary)[tid]
 	_assign_job(tid, false)
 	var tones: Dictionary = {
-		"fierce": "“Beri aku tugas seberat apa pun—akan kuselesaikan lebih cepat dari siapa pun.”",
-		"meek": "“B-baik. Aku akan berusaha sebaik mungkin, jangan kecewa ya.”",
-		"calm": "“Siap. Akan kukerjakan sebaik-baiknya.”"
+		"fierce": "“Give me any task, however heavy—I'll finish it faster than anyone.”",
+		"meek": "“O-okay. I'll do my very best, please don't be disappointed.”",
+		"calm": "“Ready. I'll do it as well as I can.”"
 	}
-	return {"msg": _fmt_pages(["[i]{name} mengangguk mantap.[/i]", "“Hari ini aku bertugas sebagai [b]%s[/b]: %s.”" % [j["name"], j["desc"]], str(tones[_trait_kind()])]), "expr": "senang"}
+	return {"msg": _fmt_pages(["[i]{name} nods firmly.[/i]", "“Today I'm on duty as [b]%s[/b]: %s.”" % [j["name"], j["desc"]], str(tones[_trait_kind()])]), "expr": "happy"}
 
 ## Gives the villager the permanent legacy job [param jid]; they like it less when the relationship is below 30.
 func _do_job(jid: String) -> Dictionary:
@@ -2443,9 +2472,9 @@ func _do_job(jid: String) -> Dictionary:
 	_assign_job(jid, true)
 	if rel >= 30:
 		_change_rel(1, false)
-		return {"msg": _fmt_pages(["[i]{name} menerima penugasan baru dengan antusias.[/i]", "“Mulai sekarang aku [b]%s[/b]. Aku akan belajar dengan cepat!”" % j["name"]]), "expr": "senang"}
+		return {"msg": _fmt_pages(["[i]{name} takes the new post eagerly.[/i]", "“From now on I'm [b]%s[/b]. I'll learn fast!”" % j["name"]]), "expr": "happy"}
 	_change_rel(-2, false)
-	return {"msg": _fmt_pages(["[i]{name} mengerutkan dahi.[/i]", "“Pindah lagi...? Baiklah, aku jadi [b]%s[/b]. Tapi lain kali tanyakan pendapatku dulu.”" % j["name"]]), "expr": "ragu"}
+	return {"msg": _fmt_pages(["[i]{name} frowns.[/i]", "“Moved again...? Fine, I'll be [b]%s[/b]. But ask me first next time.”" % j["name"]]), "expr": "doubtful"}
 
 ## Asks the villager to take duty [param did]; accepted when the relationship reaches the duty's min_rel.
 func _do_duty(did: String) -> Dictionary:
@@ -2455,8 +2484,8 @@ func _do_duty(did: String) -> Dictionary:
 	if _relationship() >= int(d["min_rel"]):
 		_current_npc.set_meta("duty_" + did, true)
 		_change_rel(1, false)
-		return {"msg": _fmt_pages(["[i]{name} mengangguk tanpa membantah.[/i]", "“Baik, Kepala Desa. Mulai sekarang aku akan %s.”" % info["desc"]]), "expr": "senang"}
-	return {"msg": _fmt_pages(["[i]{name} bergeming.[/i]", "“Untuk %s... aku belum cukup percaya. Beri aku waktu, dan tunjukkan dulu kepedulianmu.”" % info["desc"]]), "expr": "ragu"}
+		return {"msg": _fmt_pages(["[i]{name} nods without argument.[/i]", "“Very well, Chief. From now on I'll be %s.”" % info["desc"]]), "expr": "happy"}
+	return {"msg": _fmt_pages(["[i]{name} doesn't move.[/i]", "“For %s... I don't trust you enough yet. Give me time, and show me you care first.”" % info["desc"]]), "expr": "doubtful"}
 
 ## Carries out conflict action [param kind] (demand, insult, hostile, apology, scold, punish, threat): changes
 ## relations (village or personal) and returns the reaction {msg, expr}.
@@ -2464,7 +2493,7 @@ func _do_conflict(kind: String) -> Dictionary:
 	var vm: Node = _vmgr()
 	var vid: String = _village_id()
 	var msg: Array = []
-	var expr: String = "ragu"
+	var expr: String = "doubtful"
 	if kind != "apology":
 		_flags["conflict"] = true
 	if _is_foreign():
@@ -2472,7 +2501,7 @@ func _do_conflict(kind: String) -> Dictionary:
 		match kind:
 			"demand":
 				if _village_relation() >= 50:
-					GameManager.add_resource("makanan", 5)
+					GameManager.add_resource("food", 5)
 					GameManager.resources_changed.emit()
 					_change_rel(-8, false)
 					msg = vr["demand_ok"]
@@ -2490,29 +2519,29 @@ func _do_conflict(kind: String) -> Dictionary:
 			"apology":
 				_flags["conflict"] = false
 				_change_rel(5, false)
-				msg = ["[i]{name} menimbang permintaan maafmu dengan wajah datar.[/i]", "“Maaf diterima... perlahan. Kepercayaan tak kembali dalam semalam.”"]
-				expr = "netral"
+				msg = ["[i]{name} weighs your apology with a flat face.[/i]", "“Apology accepted... slowly. Trust doesn't come back overnight.”"]
+				expr = "neutral"
 	else:
 		var amounts: Dictionary = {"scold": -3, "punish": -6, "insult": -4, "threat": -8, "hostile": -25, "apology": 4}
 		_change_rel(int(amounts.get(kind, -2)), false)
 		msg = [str((REACT[kind] as Dictionary)[_trait_kind()])]
 		if kind == "apology":
 			_flags["conflict"] = false
-			expr = "netral"
+			expr = "neutral"
 	return {"msg": _fmt_pages(msg), "expr": expr}
 
 ## Expels the villager and shows the farewell lines.
 func _expel_flow() -> void:
 	_expel_npc()
-	var pages: Array = _pick(EXPEL["paleolitikum"], EXPEL["neolitikum"])
-	_show_node({"pages": _fmt_pages(pages), "expr": "berduka", "choices": [_act("Tinggalkan Percakapan", "close")], "menu": ""})
+	var pages: Array = _pick(EXPEL["paleolithic"], EXPEL["neolithic"])
+	_show_node({"pages": _fmt_pages(pages), "expr": "grieving", "choices": [_act("Leave the Conversation", "close")], "menu": ""})
 
 ## The menu node for [param id]: a Dictionary {pages, expr, choices, menu, menu_only?, rel_delta?, once?}.
 ## Most ids call a _node_* function; the others (hub, news*, work, lore*, advice, about, fv_*) are built inline below.
 ## To add a new topic: add a case here and a _go(label, id) choice in one of the menus.
 func _get_node(id: String) -> Dictionary:
-	var f: int = _res("makanan")
-	var w: int = _res("kayu")
+	var f: int = _res("food")
+	var w: int = _res("wood")
 	var rel: int = _relationship()
 	match id:
 		"casual": return _node_casual()
@@ -2530,76 +2559,76 @@ func _get_node(id: String) -> Dictionary:
 		"report": return _node_report()
 		"status": return _node_status()
 		"dream": return _node_dream()
-		"romansa": return _node_romansa()
-		"tempat": return _node_tempat()
+		"romance": return _node_romance()
+		"place": return _node_place()
 		"conflict": return _node_conflict()
 		"confirm_hostile": return _node_confirm_hostile()
 		"confirm_expel": return _node_confirm_expel()
 		"hub":
 			var lines: Array = HUB_PROMPTS[_era]
-			return {"pages": _fmt_pages([lines[randi() % lines.size()]]), "expr": "netral", "choices": _hub_choices(), "menu": "Pilih Percakapan", "menu_only": true}
+			return {"pages": _fmt_pages([lines[randi() % lines.size()]]), "expr": "neutral", "choices": _hub_choices(), "menu": "Choose a Topic", "menu_only": true}
 
 		# ---- News ----
 		"news":
-			var q: String = str(_pick("[i]{name} mengangguk, memberi isyarat agar kau bertanya.[/i]", "[i]{name} menepuk debu dari tangan dan menoleh padamu.[/i]"))
-			return {"pages": _fmt_pages([q, str(_pick("“Kabar tentang apa yang ingin kau dengar?”", "“Kabar apa yang kau cari?”"))]), "expr": "netral",
-				"choices": [_go("Soal Persediaan Makanan", "news_food"), _go("Soal Keamanan & Kayu", "news_safe"), _go("Soal Cuaca & Musim", "news_season"), _back_choice()]}
+			var q: String = str(_pick("[i]{name} nods, signalling you to ask.[/i]", "[i]{name} brushes the dust off their hands and turns to you.[/i]"))
+			return {"pages": _fmt_pages([q, str(_pick("“What news do you want to hear?”", "“What news are you after?”"))]), "expr": "neutral",
+				"choices": [_go("About Food Stores", "news_food"), _go("About Safety & Wood", "news_safe"), _go("About Weather & Seasons", "news_season"), _back_choice()]}
 		"news_food":
 			var mood: int = 0 if f < 8 else (1 if f < 30 else 2)
 			var paleo_txt: Array = [
-				["[i]{name} meraba perutnya dan menggeleng pelan.[/i]", "“Simpanan daging kering nyaris habis—tinggal {food} bagian. Para pemburu pulang dengan tangan kosong. Kalau buruan tak datang, kita mengunyah umbi pahit.”"],
-				["“Cukup untuk beberapa malam ({food} bagian). Tapi jangan lengah; kawanan rusa bisa pindah kapan saja.”"],
-				["[i]{name} tertawa sambil menunjuk tumpukan daging asap.[/i]", "“Simpanan penuh—{food} bagian! Tak ada anak yang menangis lapar malam ini. Semoga roh buruan masih ramah pada kita.”"]
+				["[i]{name} rubs their belly and slowly shakes their head.[/i]", "“The dried meat is nearly gone—only {food} portions left. The hunters come back empty-handed. If the game doesn't come, we'll be chewing bitter roots.”"],
+				["“Enough for a few nights ({food} portions). But don't get careless; the deer herd can move any time.”"],
+				["[i]{name} laughs and points at the pile of smoked meat.[/i]", "“The stores are full—{food} portions! No child cries from hunger tonight. May the spirits of the hunt stay kind to us.”"]
 			]
 			var neo_txt: Array = [
-				["[i]{name} membuka lumbung dan memperlihatkan dasar keranjang yang nyaris kosong.[/i]", "“Lumbung tinggal {food} bagian. Panen belum tiba, sementara mulut yang harus diberi makan terus bertambah.”"],
-				["“Persediaan cukup ({food} bagian), asal tak ada gagal panen. Tapi aku lebih tenang kalau lumbung lebih penuh.”"],
-				["[i]{name} menepuk guci-guci penyimpanan yang berjejer rapi.[/i]", "“Lumbung melimpah—{food} bagian! Kita bisa berbagi, bahkan menukar kelebihannya dengan desa lain.”"]
+				["[i]{name} opens the granary and shows the nearly empty bottom of the basket.[/i]", "“The granary has only {food} portions left. The harvest isn't here yet, and the mouths to feed keep growing.”"],
+				["“Supplies are enough ({food} portions), as long as the harvest doesn't fail. But I'd rest easier with a fuller granary.”"],
+				["[i]{name} pats the neat rows of storage jars.[/i]", "“The granary is overflowing—{food} portions! We can share, even trade the surplus with other villages.”"]
 			]
 			var all: Array = _pick(paleo_txt, neo_txt)
-			return {"pages": _fmt_pages(all[mood]), "expr": ["ragu", "netral", "senang"][mood],
-				"choices": [_go("Soal Keamanan & Kayu", "news_safe"), _go("Soal Cuaca & Musim", "news_season"), _back_choice()]}
+			return {"pages": _fmt_pages(all[mood]), "expr": ["doubtful", "neutral", "happy"][mood],
+				"choices": [_go("About Safety & Wood", "news_safe"), _go("About Weather & Seasons", "news_season"), _back_choice()]}
 		"news_safe":
 			var low_wood: bool = w < 10
 			var p_txt: Array = [
-				["[i]{name} melempar ranting terakhir ke api dan memandang gelap di luar gua.[/i]", "“Kayu bakar menipis—{wood} potong. Api yang kecil mengundang mata-mata di kegelapan. Macan tutul mencium kelemahan.”"],
-				["“Api menyala besar ({wood} kayu di simpanan). Macan tutul hanya berani mengintai dari jauh. Tidur nyenyaklah malam ini.”"]
+				["[i]{name} throws the last twig on the fire and looks at the dark outside the cave.[/i]", "“Firewood is running low—{wood} pieces. A small fire invites eyes in the dark. The leopard smells weakness.”"],
+				["“The fire burns big ({wood} wood in store). The leopard only dares to watch from far off. Sleep well tonight.”"]
 			]
 			var n_txt: Array = [
-				["[i]{name} memeriksa pagar yang miring di beberapa sisi.[/i]", "“Kayu cuma {wood} potong, pagar belum lengkap. Serigala sudah beberapa kali mengitari kandang ternak.”"],
-				["“Pagar kokoh dan kayu cukup ({wood}). Ternak aman, begitu pula anak-anak yang bermain di tepi ladang.”"]
+				["[i]{name} checks the fence, leaning on a few sides.[/i]", "“Only {wood} pieces of wood, and the fence isn't finished. Wolves have circled the animal pen a few times already.”"],
+				["“The fence is sturdy and there's enough wood ({wood}). The animals are safe, and so are the children playing at the edge of the field.”"]
 			]
 			var set_txt: Array = _pick(p_txt, n_txt)
 			var idx: int = 0 if low_wood else 1
-			return {"pages": _fmt_pages(set_txt[idx]), "expr": "cemas" if low_wood else "bangga",
-				"choices": [_go("Soal Persediaan Makanan", "news_food"), _go("Soal Cuaca & Musim", "news_season"), _back_choice()]}
+			return {"pages": _fmt_pages(set_txt[idx]), "expr": "anxious" if low_wood else "proud",
+				"choices": [_go("About Food Stores", "news_food"), _go("About Weather & Seasons", "news_season"), _back_choice()]}
 		"news_season":
 			var sl: Array = SEASON_LINES[_era]
 			var pages: Array = (sl[randi() % sl.size()] as Array).duplicate()
 			pages.append(_trait_line())
-			return {"pages": _fmt_pages(pages), "expr": "netral",
-				"choices": [_go("Soal Persediaan Makanan", "news_food"), _go("Soal Keamanan & Kayu", "news_safe"), _back_choice()]}
+			return {"pages": _fmt_pages(pages), "expr": "neutral",
+				"choices": [_go("About Food Stores", "news_food"), _go("About Safety & Wood", "news_safe"), _back_choice()]}
 
 		# ---- Work ----
 		"work":
 			var need: String = "food" if f < 15 else ("wood" if w < 15 else "none")
 			var txt: Dictionary = {
 				ERA_PALEO: {
-					"food": ["[i]{name} mengusap mata tombak sambil menghela napas.[/i]", "“Pekerjaanku mengikuti jejak, mengasah batu, dan menunggu. Tapi mulut kita lebih banyak dari daging. Kalau bisa, kirim lebih banyak orang berburu.”"],
-					"wood": ["[i]{name} menunjuk tumpukan ranting yang menyusut.[/i]", "“Aku mencari kayu kering setiap hari, tapi api lahap sekali. Tolong, tambah tenaga untuk mengumpulkan kayu.”"],
-					"none": ["[i]{name} memperlihatkan serpihan batu api yang baru dipecah.[/i]", "“Hari ini tenang. Aku menyiapkan kulit, tulang, dan batu untuk perkakas baru. Kalau ada ide alat yang kau perlukan, katakan.”"]
+					"food": ["[i]{name} rubs a spearhead and sighs.[/i]", "“My work is following tracks, sharpening stone, and waiting. But we have more mouths than meat. If you can, send more people to hunt.”"],
+					"wood": ["[i]{name} points at the shrinking pile of sticks.[/i]", "“I look for dry wood every day, but the fire is hungry. Please, put more hands on gathering wood.”"],
+					"none": ["[i]{name} shows off flakes of freshly split flint.[/i]", "“Today is quiet. I'm getting hide, bone and stone ready for new tools. If there's a tool you need, tell me.”"]
 				},
 				ERA_NEO: {
-					"food": ["[i]{name} menyeka keringat sambil memandang bedeng yang masih hijau muda.[/i]", "“Aku menyiangi dan mengairi dari pagi. Tapi ladang butuh waktu, sementara lumbung menipis. Tambahkan petani dan jangan telat musim tanam.”"],
-					"wood": ["[i]{name} menunjuk tiang rumah yang belum selesai.[/i]", "“Gubuk tambahan sudah dirancang, tapi kayunya kurang. Tolong, kirim orang menebang di hutan.”"],
-					"none": ["[i]{name} memutar roda tembikar sederhana sambil tersenyum.[/i]", "“Pekerjaan lancar. Aku sedang mencoba corak baru untuk kendi—mungkin bisa ditukar dengan desa tetangga.”"]
+					"food": ["[i]{name} wipes away sweat, looking at beds still young and green.[/i]", "“I've weeded and watered since morning. But fields take time, and the granary is running low. Add more farmers and don't miss the sowing season.”"],
+					"wood": ["[i]{name} points at an unfinished house post.[/i]", "“Another hut is planned, but there isn't enough wood. Please, send people to fell trees in the forest.”"],
+					"none": ["[i]{name} turns a simple potter's wheel, smiling.[/i]", "“Work is going well. I'm trying a new pattern for the jars—maybe we can trade them with the neighbouring village.”"]
 				}
 			}
 			var mood2: int = {"food": 0, "wood": 0, "none": 2}[need]
-			return {"pages": _fmt_pages(txt[_era][need]), "expr": "cemas" if need != "none" else "senang",
+			return {"pages": _fmt_pages(txt[_era][need]), "expr": "anxious" if need != "none" else "happy",
 				"choices": [
-					_act("Janji Mengatur Pasokan (+2 relasi)", "work_promise", not _flags.get("promise", false), "Hanya sekali per percakapan"),
-					_act("Suruh Beristirahat Sejenak (+1 relasi)", "work_rest", not _flags.get("rest", false), "Hanya sekali per percakapan"),
+					_act("Promise to Sort Out Supplies (+2 relation)", "work_promise", not _flags.get("promise", false), "Only once per conversation"),
+					_act("Tell Them to Rest a While (+1 relation)", "work_rest", not _flags.get("rest", false), "Only once per conversation"),
 					_back_choice()]}
 
 		# ---- Ancestor stories ----
@@ -2611,89 +2640,89 @@ func _get_node(id: String) -> Dictionary:
 					pick = randi() % db.size()
 			_lore_idx = pick
 			var entry: Dictionary = db[pick]
-			return {"pages": _fmt_pages(entry["pages"]), "expr": "netral",
-				"choices": [_go("Apa Makna Kisah Itu?", "lore_moral"), _go("Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
+			return {"pages": _fmt_pages(entry["pages"]), "expr": "neutral",
+				"choices": [_go("What Does the Story Mean?", "lore_moral"), _go("Tell Another Story", "lore_next"), _back_choice()]}
 		"lore_moral":
 			var entry2: Dictionary = (LORE[_era] as Array)[maxi(_lore_idx, 0)]
-			return {"pages": _fmt_pages([entry2["moral"]]), "expr": "bangga",
+			return {"pages": _fmt_pages([entry2["moral"]]), "expr": "proud",
 				"rel_delta": 2, "once": "lore_bonus",
-				"choices": [_go("Ceritakan Kisah Lain", "lore_next"), _back_choice()]}
+				"choices": [_go("Tell Another Story", "lore_next"), _back_choice()]}
 
 		# ---- Advice ----
 		"advice":
 			var pages2: Array
 			if w < 10:
 				pages2 = _pick(
-					["[i]{name} menatap api yang lemah.[/i]", "“Nasihatku sederhana: jangan biarkan api padam. Simpan kayu lebih dari sepuluh potong. Tanpa api, tak ada yang aman—baik dari dingin maupun dari taring.”"],
-					["[i]{name} menyentuh tiang pagar yang rapuh.[/i]", "“Jangan menunda: kayu itu pondasi segalanya, dari rumah, pagar, hingga tungku. Simpan lebih dari sepuluh potong sebelum membangun yang lain.”"])
+					["[i]{name} looks at the weak fire.[/i]", "“My advice is simple: never let the fire die. Keep more than ten pieces of wood. Without fire, nothing is safe—not from the cold, not from fangs.”"],
+					["[i]{name} touches a rotting fence post.[/i]", "“Don't put it off: wood is the base of everything—houses, fences, the hearth. Keep more than ten pieces before you build anything else.”"])
 			elif f < 10:
 				pages2 = _pick(
-					["[i]{name} berpikir sambil menggaruk kepala.[/i]", "“Lapar membuat orang gegabah dan lemah. Utamakan makanan sebelum memikirkan hal lain. Perut kenyang, suku tenang.”"],
-					["[i]{name} berlutut dan mengambil segenggam tanah.[/i]", "“Prioritaskan ladang dan lumbung. Dengan pangan yang aman, desa bisa memikirkan perkakas, kendi, dan dagang.”"])
+					["[i]{name} thinks, scratching their head.[/i]", "“Hunger makes people reckless and weak. Put food before anything else. Full bellies, calm tribe.”"],
+					["[i]{name} kneels and picks up a handful of soil.[/i]", "“Put the fields and the granary first. With food secure, the village can think about tools, jars and trade.”"])
 			else:
 				pages2 = _pick(
-					["[i]{name} menatap langit penuh bintang, lama.[/i]", "“Kita masih hidup dari apa yang alam beri hari ini. Kalau suatu saat kita belajar menanam dan menjinakkan hewan, kita tak lagi harus mengikuti jejak buruan.”", "“Itu perubahan besar. Tapi mungkin kau yang akan memimpinnya.”"],
-					["[i]{name} menatap jauh ke arah bukit.[/i]", "“Desa kita sudah stabil. Tapi desa tetangga juga tumbuh—dan lumbung yang penuh mengundang iri. Pikirkan dagang dan pagar, bukan hanya panen.”"])
-			return {"pages": _fmt_pages(pages2), "expr": "bangga",
-				"choices": [_go("Dengar Kisah Leluhur", "lore"), _back_choice()]}
+					["[i]{name} gazes at the starry sky for a long time.[/i]", "“We still live off what nature gives us today. If one day we learn to plant and to tame animals, we won't have to follow the tracks of our prey anymore.”", "“That would be a big change. But maybe you'll be the one to lead it.”"],
+					["[i]{name} looks far off toward the hills.[/i]", "“Our village is steady now. But the neighbouring village is growing too—and a full granary invites envy. Think about trade and fences, not just the harvest.”"])
+			return {"pages": _fmt_pages(pages2), "expr": "proud",
+				"choices": [_go("Hear an Ancestor Tale", "lore"), _back_choice()]}
 
 		# ---- Getting to know someone ----
 		"about":
 			var back_story: String = str(_pick(
-				"“Aku lahir saat salju terakhir mencair. Sukuku terpecah oleh kawanan serigala. Sejak itu aku berkelana, mencari api yang tak akan padam.”",
-				"“Dulu kami panen bersama di lembah sungai. Banjir menghanyutkan lumbung kami. Sejak itu aku mencari tanah subur yang tak gampang berubah.”"))
-			var ch: Array = [_go("Dengar Sebuah Kisah", "lore")]
+				"“I was born when the last snow melted. My tribe was broken up by a wolf pack. Since then I've wandered, looking for a fire that won't go out.”",
+				"“We used to harvest together in the river valley. A flood swept our granary away. Since then I've looked for fertile land that doesn't change so easily.”"))
+			var ch: Array = [_go("Hear a Story", "lore")]
 			if not _is_recruited():
-				ch.append(_act("Ajak Bergabung ke Desa", "recruit"))
+				ch.append(_act("Invite to Join the Village", "recruit"))
 			ch.append(_back_choice())
-			return {"pages": _fmt_pages(["[i]{name} berpikir sejenak, memilih kata-kata.[/i]", _trait_line(), back_story]), "expr": "termenung", "choices": ch}
+			return {"pages": _fmt_pages(["[i]{name} thinks for a moment, choosing their words.[/i]", _trait_line(), back_story]), "expr": "pensive", "choices": ch}
 
 		# ---- Foreign village talk ----
 		"fv_about":
-			return {"pages": _fmt_pages([str(_pick("“Apa yang ingin kau ketahui tentang Desa {village}? Tanyakan, tapi hati-hati dengan kata-katamu.”", "“Silakan tanya soal Desa {village}. Kami tak punya banyak rahasia—kecuali jumlah isi lumbung.”"))]), "expr": "netral",
-				"choices": [_go("Sejarah Desa", "fv_history"), _go("Adat & Kebiasaan", "fv_customs"), _go("Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+			return {"pages": _fmt_pages([str(_pick("“What do you want to know about {village}? Ask, but mind your words.”", "“Ask about {village} if you like. We don't have many secrets—except how full the granary is.”"))]), "expr": "neutral",
+				"choices": [_go("Village History", "fv_history"), _go("Customs & Ways", "fv_customs"), _go("Dangers Nearby", "fv_threat"), _back_choice()]}
 		"fv_history":
 			var h_p: Array = [
-				["[i]{name} menatap api seolah melihat masa lalu.[/i]", "“Desa {village} dimulai dari tiga keluarga yang selamat dari musim dingin panjang. Kami bertahan karena tak meninggalkan yang lemah.”"],
-				["“Para tetua kami pernah bentrok dengan suku di seberang sungai. Perdamaian dicapai setelah dua pemimpin berbagi daging di tengah lembah.”"]
+				["[i]{name} stares into the fire as if seeing the past.[/i]", "“{village} began with three families who lived through a long winter. We survived because we didn't leave the weak behind.”"],
+				["“Our elders once clashed with the tribe across the river. Peace came after the two leaders shared meat in the middle of the valley.”"]
 			]
 			var h_n: Array = [
-				["[i]{name} mengusap pagar kayu yang menua.[/i]", "“Desa {village} dibangun setelah banjir memaksa kami meninggalkan lembah. Kami memilih tanah tinggi, dan sejak itu belum pernah kehilangan benih.”"],
-				["“Kepala desa pertama kami adalah perempuan penenun. Ia menukar kain dan kendi dengan benih dari desa-desa jauh.”"]
+				["[i]{name} runs a hand along the ageing wooden fence.[/i]", "“{village} was built after a flood forced us out of the valley. We chose high ground, and we haven't lost our seed since.”"],
+				["“Our first chief was a woman weaver. She traded cloth and jars for seed from far-off villages.”"]
 			]
 			var hh: Array = _pick(h_p, h_n)
-			return {"pages": _fmt_pages(hh[randi() % hh.size()]), "expr": "bangga", "choices": [_go("Adat & Kebiasaan", "fv_customs"), _go("Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+			return {"pages": _fmt_pages(hh[randi() % hh.size()]), "expr": "proud", "choices": [_go("Customs & Ways", "fv_customs"), _go("Dangers Nearby", "fv_threat"), _back_choice()]}
 		"fv_customs":
-			var cu_p: Array = ["[i]{name} menunjukkan kalung taring di lehernya.[/i]", "“Setiap pemburu yang berhasil menjatuhkan mangsa besar menerima satu taring. Kalung ini adalah kisah hidupku. Orang asing yang membawa daging sebagai hadiah selalu disambut.”"]
-			var cu_n: Array = ["[i]{name} menunjuk pola anyaman di dinding gubuk.[/i]", "“Setiap keluarga punya corak sendiri di tembikar dan tenun. Menukar kendi dengan corak keluarga lain adalah tanda persahabatan tertinggi di desa kami.”"]
-			return {"pages": _fmt_pages(_pick(cu_p, cu_n)), "expr": "senang", "choices": [_go("Sejarah Desa", "fv_history"), _go("Ancaman di Sekitar", "fv_threat"), _back_choice()]}
+			var cu_p: Array = ["[i]{name} shows the necklace of fangs around their neck.[/i]", "“Every hunter who brings down big prey gets one fang. This necklace is the story of my life. A stranger who brings meat as a gift is always welcome.”"]
+			var cu_n: Array = ["[i]{name} points at the woven pattern on the hut wall.[/i]", "“Every family has its own pattern on its pots and cloth. Trading a jar with another family's pattern is the highest sign of friendship in our village.”"]
+			return {"pages": _fmt_pages(_pick(cu_p, cu_n)), "expr": "happy", "choices": [_go("Village History", "fv_history"), _go("Dangers Nearby", "fv_threat"), _back_choice()]}
 		"fv_threat":
 			var vr: int = _village_relation()
 			var open_up: bool = vr >= 40
 			var th_p: Array = [
-				["[i]{name} melirik kiri-kanan sebelum menjawab.[/i]", "“Hal itu bukan untuk telinga orang asing. Datanglah kembali kalau api kita sudah saling kenal.”"],
-				["[i]{name} merendahkan suara.[/i]", "“Kawanan serigala besar mengitari lembah barat. Jangan lewat sana saat senja. Kami kehilangan dua pemburu di sana.”"]
+				["[i]{name} glances left and right before answering.[/i]", "“That's not for a stranger's ears. Come back when our fires know each other.”"],
+				["[i]{name} lowers their voice.[/i]", "“A big wolf pack circles the western valley. Don't go that way at dusk. We lost two hunters there.”"]
 			]
 			var th_n: Array = [
-				["[i]{name} melirik kiri-kanan sebelum menjawab.[/i]", "“Aku tak bisa membuka keadaan pertahanan desa pada orang yang belum kami kenal.”"],
-				["[i]{name} merendahkan suara.[/i]", "“Ada kelompok pengembara lapar di hutan utara. Mereka sudah dua kali mencoba mencuri benih dari lumbung kami. Waspadalah.”"]
+				["[i]{name} glances left and right before answering.[/i]", "“I can't reveal how the village is defended to someone we don't know.”"],
+				["[i]{name} lowers their voice.[/i]", "“There's a band of hungry wanderers in the northern forest. Twice they've tried to steal seed from our granary. Be careful.”"]
 			]
 			var tt: Array = _pick(th_p, th_n)
-			return {"pages": _fmt_pages(tt[1 if open_up else 0]), "expr": "cemas" if open_up else "ragu",
-				"choices": [_go("Sejarah Desa", "fv_history"), _go("Adat & Kebiasaan", "fv_customs"), _back_choice()]}
+			return {"pages": _fmt_pages(tt[1 if open_up else 0]), "expr": "anxious" if open_up else "doubtful",
+				"choices": [_go("Village History", "fv_history"), _go("Customs & Ways", "fv_customs"), _back_choice()]}
 		"fv_alliance":
 			var vr2: int = _village_relation()
 			if not _is_chief():
-				return {"pages": _fmt_pages([str(_pick("“Aku hanya pemburu biasa. Soal ikatan antar suku... bicaralah pada Kepala kami.”", "“Soal pakta antar desa, itu bukan wewenangku. Bicaralah pada Kepala Desa kami.”"))]), "expr": "ragu", "choices": [_back_choice()]}
+				return {"pages": _fmt_pages([str(_pick("“I'm only a hunter. Bonds between tribes... talk to our Chief.”", "“Pacts between villages aren't my place. Talk to our Chief.”"))]), "expr": "doubtful", "choices": [_back_choice()]}
 			if vr2 < 30:
-				return {"pages": _fmt_pages(["[i]{name} menggeleng tegas.[/i]", str(_pick("“Persekutuan? Kau bahkan belum pernah berbagi daging dengan kami. Buktikan dulu niat baikmu.”", "“Persekutuan? Kami bahkan belum saling bertukar benih. Pertemanan itu ditanam, bukan diminta.”"))]), "expr": "ragu", "choices": [_back_choice()]}
+				return {"pages": _fmt_pages(["[i]{name} shakes their head firmly.[/i]", str(_pick("“An alliance? You've never even shared meat with us. Prove your good intent first.”", "“An alliance? We haven't even traded seed yet. Friendship is planted, not asked for.”"))]), "expr": "doubtful", "choices": [_back_choice()]}
 			if vr2 < 60:
-				return {"pages": _fmt_pages(["[i]{name} berpikir lama sambil memainkan jarinya.[/i]", str(_pick("“Kami mulai percaya padamu, tetapi belum cukup. Tambah satu-dua upeti, dan mungkin dewan kami setuju.”", "“Kami menimbang-nimbang. Tambah beberapa kali dagang yang adil, dan aku akan bujuk para tetua untuk menyetujui.”"))]), "expr": "netral", "choices": [_go("Bagaimana Cara Meningkatkan Kepercayaan?", "fv_trust_hint"), _back_choice()]}
-			return {"pages": _fmt_pages(["[i]{name} berdiri, menatapmu lama, lalu mengangguk.[/i]", str(_pick("“Darah kami dan darahmu sudah berbagi api. Kalau kau mengusulkan pakta, aku akan membawanya ke dewan dengan bangga.”", "“Desa kami dan desamu telah berbagi banyak. Aku siap membawa usulan pakta persahabatan ini ke para tetua.”"))]), "expr": "senang",
-				"choices": [_act("Ajukan Pakta Persahabatan", "village_alliance", not _flags.get("alliance", false)), _back_choice()]}
+				return {"pages": _fmt_pages(["[i]{name} thinks for a long time, fidgeting with their fingers.[/i]", str(_pick("“We're starting to trust you, but not enough. A tribute or two more, and maybe our council will agree.”", "“We're weighing it up. A few more fair trades, and I'll talk the elders into agreeing.”"))]), "expr": "neutral", "choices": [_go("How Can I Earn Your Trust?", "fv_trust_hint"), _back_choice()]}
+			return {"pages": _fmt_pages(["[i]{name} stands, looks at you for a long time, then nods.[/i]", str(_pick("“Our blood and yours have shared a fire. If you propose a pact, I'll take it to the council with pride.”", "“Our village and yours have shared a lot. I'm ready to take this pact of friendship to the elders.”"))]), "expr": "happy",
+				"choices": [_act("Propose a Pact of Friendship", "village_alliance", not _flags.get("alliance", false)), _back_choice()]}
 		"fv_trust_hint":
-			return {"pages": _fmt_pages([str(_pick("“Bawa daging sebagai hadiah, dengarkan cerita kami, dan bagikan pengetahuanmu tentang api dan perburuan. Orang mudah percaya pada yang murah hati.”", "“Berdaganglah dengan adil, kirim upeti hasil panen, dan bertukar pengetahuan benih. Kepercayaan itu seperti tanaman—butuh air tiap hari.”"))]), "expr": "bangga", "choices": [_back_choice()]}
-	return {"pages": ["..."], "expr": "netral", "choices": [_back_choice()]}
+			return {"pages": _fmt_pages([str(_pick("“Bring meat as a gift, listen to our stories, and share what you know about fire and hunting. People trust the generous.”", "“Trade fairly, send tribute from your harvest, and swap knowledge of seeds. Trust is like a plant—it needs water every day.”"))]), "expr": "proud", "choices": [_back_choice()]}
+	return {"pages": ["..."], "expr": "neutral", "choices": [_back_choice()]}
 
 # ------------------------------------------------------------------------------
 ## Shows menu node [param node]: sets pages, choices, menu title and expression, refreshes the header, plays the
@@ -2752,7 +2781,7 @@ func _show_rel_delta(delta: int) -> void:
 func _show_page(i: int) -> void:
 	_page_idx = i
 	var is_last: bool = (i >= _pages.size() - 1)
-	_hint_lbl.text = ("[Klik / Spasi] Lanjut" if not is_last else "[↑↓] Pilih  •  [Enter] Konfirmasi  •  [1-9] Pintasan  •  [Esc] Tutup")
+	_hint_lbl.text = ("[Click / Space] Continue" if not is_last else "[↑↓] Choose  •  [Enter] Confirm  •  [1-9] Shortcut  •  [Esc] Close")
 	_start_typewriter(str(_pages[i]))
 
 ## Starts revealing [param text_str] letter by letter.
@@ -2802,7 +2831,7 @@ func _present_choices() -> void:
 	_clear_choices()
 	var list: Array = _pending_choices.duplicate()
 	if list.is_empty():
-		list.append(_act("Tutup Percakapan", "close"))
+		list.append(_act("End the Conversation", "close"))
 	if _menu_text != "":
 		_menu_title.text = _menu_text
 		_menu_title.visible = true
@@ -2892,9 +2921,9 @@ func _refresh_choice_highlights() -> void:
 		var btn: Button = _choice_buttons[i]
 		if not is_instance_valid(btn) or btn.disabled:
 			continue
-		var sel: bool = (i == _selected_choice_idx)
-		btn.add_theme_stylebox_override("normal", btn.get_meta("st_hover") if sel else btn.get_meta("st_normal"))
-		btn.text = "%s%d  %s" % ["▶ " if sel else "   ", i + 1, str(btn.get_meta("label"))]
+		var is_selected: bool = (i == _selected_choice_idx)
+		btn.add_theme_stylebox_override("normal", btn.get_meta("st_hover") if is_selected else btn.get_meta("st_normal"))
+		btn.text = "%s%d  %s" % ["▶ " if is_selected else "   ", i + 1, str(btn.get_meta("label"))]
 
 # ------------------------------------------------------------------------------
 # ACTIONS
@@ -2953,7 +2982,7 @@ func _run_action(action: String) -> void:
 	var vname: String = _village_name()
 	var before: int = _rel_value()
 	var msg: Array = []
-	var expr: String = "netral"
+	var expr: String = "neutral"
 
 	match p[0]:
 		"close":
@@ -2971,7 +3000,7 @@ func _run_action(action: String) -> void:
 		"tone":
 			var n: int = maxi(Rulesets.social().tones.size(), 1)
 			_tone = (_tone + 1) % n
-			_show_node({"pages": _fmt_pages(["[i]Kau akan bicara dengan nada %s.[/i]" % _tone_def().get("label", "biasa").to_lower()]), "expr": _current_expression, "choices": _hub_choices(), "menu": "Pilih Percakapan"})
+			_show_node({"pages": _fmt_pages(["[i]You will speak in a %s tone.[/i]" % _tone_def().get("label", "plain").to_lower()]), "expr": _current_expression, "choices": _hub_choices(), "menu": "Choose a Topic"})
 			return
 		"expel":
 			_expel_flow()
@@ -2983,37 +3012,47 @@ func _run_action(action: String) -> void:
 			return
 		"pjob_take":
 			if GameManager.take_job(str(p[1]), vid):
-				msg = ["“Baik. Mulai hari ini kau %s untuk Desa %s. Setor tiap bulan, upahmu kubayar di akhir bulan.”" % [str(Rulesets.job(str(p[1]))["name"]), vname]]
-				expr = "senang"
+				msg = ["“Good. From today you're %s for %s. Meet the work target every month; I'll pay your wage at the end of it.”" % [str(Rulesets.job(str(p[1]))["name"]), vname]]
+				expr = "happy"
 			else:
-				msg = ["“Tidak sekarang. Kami belum cukup mengenalmu.”"]
-				expr = "ragu"
+				msg = ["“Not now. We don't know you well enough yet.”"]
+				expr = "doubtful"
 		"pjob_deliver":
 			var taken: Dictionary = GameManager.deliver_job_quota()
 			if taken.is_empty():
-				msg = ["[i]Kamu belum membawa apa-apa untuk disetor.[/i]"]
-				expr = "ragu"
+				msg = ["[i]You haven't brought anything to hand over yet.[/i]"]
+				expr = "doubtful"
 			else:
-				msg = ["[i]Kamu menyerahkan %s.[/i]" % _res_list(taken),
-					"“Bagus.%s”" % (" Setoran bulan ini sudah lunas." if GameManager.job.remaining().is_empty() else " Masih kurang %s." % _res_list(GameManager.job.remaining()))]
-				expr = "senang"
+				var resource_remaining: Dictionary = GameManager.job.remaining()
+				var craft_remaining: Dictionary = GameManager.job.remaining_crafts()
+				var progress_message: String = ""
+				if resource_remaining.is_empty() and craft_remaining.is_empty():
+					progress_message = "This month's whole target is met."
+				elif not resource_remaining.is_empty() and not craft_remaining.is_empty():
+					progress_message = "Still short %s, and you still need to make %s." % [_res_list(resource_remaining), _craft_icons(craft_remaining)]
+				elif not resource_remaining.is_empty():
+					progress_message = "Still short %s." % _res_list(resource_remaining)
+				else:
+					progress_message = "The materials are all in. You still need to make %s." % _craft_icons(craft_remaining)
+				msg = ["[i]You hand over %s.[/i]" % _res_list(taken), "“Good. %s”" % progress_message]
+				expr = "happy"
 		"pjob_quit":
 			var old: String = GameManager.job.title(GameManager.job.job_id)
 			GameManager.quit_job()
-			msg = ["“Jadi kau berhenti sebagai %s? Sayang sekali.”" % old]
-			expr = "ragu"
+			msg = ["“So you're quitting as %s? What a shame.”" % old]
+			expr = "doubtful"
 		"village_chat":
 			var nr: int = int(vm.call("modify_village_relation", vid, 4)) if (vm and vid != "") else 4
-			msg = ["Warga Desa %s senang bertukar kabar denganmu! Hubungan desa sekarang %d/100." % [vname, nr]]
-			expr = "bangga"
+			msg = ["The people of %s enjoy trading news with you! Village relations are now %d/100." % [vname, nr]]
+			expr = "proud"
 		"village_knowledge":
 			_flags["knowledge"] = true
 			if vm and vid != "":
 				vm.call("modify_village_relation", vid, 6)
 			msg = _fmt_pages([
-				str(_pick("[i]Kalian berjongkok di sekitar api, saling memperagakan cara membuat percikan dan menggiring buruan.[/i]", "[i]Kalian membandingkan biji dan corak tembikar, saling menukar rahasia kecil.[/i]")),
-				str(_pick("“Teknikmu cerdik! Suku kami akan membicarakan ini berhari-hari.”", "“Cara menyimpan benihmu bagus sekali. Para penanam kami pasti senang.”"))])
-			expr = "senang"
+				str(_pick("[i]You crouch around the fire together, showing each other how to strike sparks and drive game.[/i]", "[i]You compare seeds and pottery patterns, trading little secrets.[/i]")),
+				str(_pick("“Clever trick! Our tribe will talk about this for days.”", "“Your way of keeping seed is excellent. Our planters will be delighted.”"))])
+			expr = "happy"
 		"village_alliance":
 			_flags["alliance"] = true
 			var res_a: Variant = null
@@ -3024,24 +3063,24 @@ func _run_action(action: String) -> void:
 			else:
 				if vm and vid != "":
 					vm.call("modify_village_relation", vid, 5)
-				msg = ["[i]Dewan Desa %s berembuk, lalu satu per satu mengangguk setuju.[/i]" % vname, "Pakta persahabatan disepakati! Hubungan kedua desa menjadi semakin erat."]
-			expr = "senang"
+				msg = ["[i]The council of %s confers, then one by one they nod in agreement.[/i]" % vname, "A pact of friendship is agreed! The bond between the two villages grows stronger."]
+			expr = "happy"
 		"chat":
-			var reply: String = str(_current_npc.call("interact_chat")) if _current_npc.has_method("interact_chat") else "Senang mengobrol denganmu!"
+			var reply: String = str(_current_npc.call("interact_chat")) if _current_npc.has_method("interact_chat") else "Nice talking with you!"
 			msg = [reply]
-			expr = "bangga"
+			expr = "proud"
 		"recruit":
 			var res3: Dictionary = _current_npc.call("attempt_recruit") if _current_npc.has_method("attempt_recruit") else {}
 			var ok: bool = (res3.get("success", false) == true)
 			msg = [str(res3.get("msg", ""))]
 			if not ok:
-				msg.append(str(_pick("[i]{name} menggeleng pelan. Mungkin dengan lebih banyak kepercayaan—makanan, kayu, atau obrolan—ia akan berubah pikiran.[/i]", "[i]{name} menggeleng pelan. Mungkin dengan lebih banyak kepercayaan—hadiah atau obrolan—ia akan berubah pikiran.[/i]")).format(_ctx()))
-			expr = "senang" if ok else "ragu"
+				msg.append(str(_pick("[i]{name} slowly shakes their head. Maybe with more trust—food, wood, or a good talk—they'll change their mind.[/i]", "[i]{name} slowly shakes their head. Maybe with more trust—gifts or a good talk—they'll change their mind.[/i]")).format(_ctx()))
+			expr = "happy" if ok else "doubtful"
 		"praise":
 			_flags["praise"] = true
 			_change_rel(5, false)
-			msg = ["%s: “Terima kasih atas apresiasimu, Kepala Desa! Aku makin bersemangat bekerja!”" % _npc_name()]
-			expr = "senang"
+			msg = ["%s: “Thank you for the kind words, Chief! It makes me want to work even harder!”" % _npc_name()]
+			expr = "happy"
 		"gift", "tribute", "task", "job", "duty", "conflict":
 			var r: Dictionary = {}
 			match p[0]:
@@ -3052,7 +3091,7 @@ func _run_action(action: String) -> void:
 				"duty": r = _do_duty(str(p[1]))
 				"conflict": r = _do_conflict(str(p[1]))
 			msg = r.get("msg", [])
-			expr = str(r.get("expr", "netral"))
+			expr = str(r.get("expr", "neutral"))
 		_:
 			return
 
@@ -3232,7 +3271,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 # ==============================================================================
-# Romance (the "Pelajar di Kota Modern" scenario; rules in sim/social/romance.gd)
+# Romance (the "Student in the Modern City" scenario; rules in sim/social/romance.gd)
 # ==============================================================================
 ## The romance settings of the ruleset (rules.json "romcom" over Romance.DEFAULTS).
 func _rom_settings() -> Dictionary:
@@ -3249,7 +3288,7 @@ func _rom_offered() -> bool:
 func _rom() -> Dictionary:
 	var key: String = PlayerAffection.key_of(_current_npc)
 	if not GameManager.romance.has(key):
-		GameManager.romance[key] = {"rasa": 0, "pacar": false, "last": {}, "dates": 0, "nama": _npc_name()}
+		GameManager.romance[key] = {"feeling": 0, "partner": false, "last": {}, "dates": 0, "name": _npc_name()}
 	return GameManager.romance[key]
 
 ## Hours since the world began: the day count and the hour of the day.
@@ -3268,38 +3307,38 @@ func _rom_lines(key: String) -> Array:
 		return ["..."]
 	var out: Array = []
 	for line in opts[randi() % opts.size()]:
-		out.append(str(line).replace("{nama}", _npc_name()))
+		out.append(str(line).replace("{name}", _npc_name()))
 	return out
 
 ## The romance menu: chat, compliment, ask out, confess or, for a sweetheart, part as friends.
-func _node_romansa() -> Dictionary:
+func _node_romance() -> Dictionary:
 	var r: Dictionary = _rom()
 	var s: Dictionary = _rom_settings()
-	var rasa: int = int(r["rasa"])
+	var feeling: int = int(r["feeling"])
 	var c: Array = []
-	c.append(_act("Ngobrol santai", "rom|ngobrol", not _rom_resting("ngobrol"), "Baru saja ngobrol; nanti lagi."))
-	if not bool(r["pacar"]):
-		c.append(_act("Puji dia", "rom|puji", not _rom_resting("puji"), "Jangan terlalu sering, nanti aneh."))
-	c.append(_act("Ajak jalan berdua", "rom|kencan", not _rom_resting("kencan"), "Sudah jalan bareng hari ini."))
-	if not bool(r["pacar"]):
-		c.append(_act("Nyatakan perasaan", "rom|nyatakan", rasa >= int(s["confess_from"]), "Belum cukup dekat (perlu ♥ %d)." % int(s["confess_from"])))
+	c.append(_act("Just hang out and chat", "rom|chat", not _rom_resting("chat"), "You just chatted; maybe later."))
+	if not bool(r["partner"]):
+		c.append(_act("Pay them a compliment", "rom|praise", not _rom_resting("praise"), "Not too often, or it gets weird."))
+	c.append(_act("Ask them out", "rom|date", not _rom_resting("date"), "You already went out together today."))
+	if not bool(r["partner"]):
+		c.append(_act("Confess your feelings", "rom|confess", feeling >= int(s["confess_from"]), "Not close enough yet (need ♥ %d)." % int(s["confess_from"])))
 	else:
-		c.append(_act("Putus baik-baik", "rom|putus"))
+		c.append(_act("Break up on good terms", "rom|break_up"))
 	c.append(_back_choice())
-	var status: String = "Pacarmu ♥" if bool(r["pacar"]) else "%s · ♥ %d" % [Romance.band(rasa, s), rasa]
-	return {"pages": [ "[i]%s — %s[/i]" % [_npc_name(), status]], "expr": "netral", "choices": c, "menu": "Romansa", "menu_only": true}
+	var status: String = "Your sweetheart ♥" if bool(r["partner"]) else "%s · ♥ %d" % [Romance.band(feeling, s), feeling]
+	return {"pages": [ "[i]%s — %s[/i]" % [_npc_name(), status]], "expr": "neutral", "choices": c, "menu": "Romance", "menu_only": true}
 
 ## The date places: each a choice; the price, if any, from rules.json "romcom" "costs".
-func _node_tempat() -> Dictionary:
+func _node_place() -> Dictionary:
 	var s: Dictionary = _rom_settings()
 	var costs: Dictionary = s.get("costs", {})
 	var c: Array = []
 	for id in (s["places"] as Dictionary):
 		var cost: int = int(costs.get(id, 0))
-		var label: String = str(s["places"][id]) + ("  (%d koin)" % cost if cost > 0 else "")
-		c.append(_act(label, "rom|tempat|" + str(id), GameManager.get_resource("koin") >= cost, "Uang sakumu kurang."))
+		var label: String = str(s["places"][id]) + ("  (%d coins)" % cost if cost > 0 else "")
+		c.append(_act(label, "rom|place|" + str(id), GameManager.get_resource("coin") >= cost, "Not enough pocket money."))
 	c.append(_back_choice())
-	return {"pages": ["“Mau ke mana?”"], "expr": "senang", "choices": c, "menu": "Pilih Tempat", "menu_only": true}
+	return {"pages": ["“Where do you want to go?”"], "expr": "happy", "choices": c, "menu": "Choose a Place", "menu_only": true}
 
 ## Runs romance act [param kind] ([param arg]: the date place) and shows how it went.
 func _do_romance(kind: String, arg: String) -> void:
@@ -3307,72 +3346,72 @@ func _do_romance(kind: String, arg: String) -> void:
 		return
 	var r: Dictionary = _rom()
 	var s: Dictionary = _rom_settings()
-	var rasa: int = int(r["rasa"])
+	var feeling: int = int(r["feeling"])
 	var pages: Array = []
-	var face: String = "netral"
+	var face: String = "neutral"
 	var roll: float = randf()
 	match kind:
-		"ngobrol":
-			var ok: bool = Romance.lands(rasa, roll)
-			if bool(r["pacar"]):
-				pages = _rom_lines("pacar>ngobrol")
-				face = "bahagia"
+		"chat":
+			var ok: bool = Romance.lands(feeling, roll)
+			if bool(r["partner"]):
+				pages = _rom_lines("partner>chat")
+				face = "joyful"
 			else:
-				pages = _rom_lines("ngobrol>hangat" if ok else ("ngobrol>biasa" if roll < 0.9 else "ngobrol>canggung"))
-				face = "senang" if ok else "netral"
-			r["rasa"] = Romance.after(rasa, "ngobrol", true, s) if ok or bool(r["pacar"]) else rasa
-			(r["last"] as Dictionary)["ngobrol"] = _rom_now()
-		"puji":
-			var ok2: bool = Romance.lands(rasa, roll)
-			pages = _rom_lines("puji>tersipu" if ok2 else ("puji>biasa" if rasa >= 20 else "puji>risih"))
-			face = "malu" if ok2 else ("senang" if rasa >= 20 else "ragu")
-			r["rasa"] = Romance.after(rasa, "puji", ok2 or rasa >= 20, s)
-			(r["last"] as Dictionary)["puji"] = _rom_now()
-		"kencan":
+				pages = _rom_lines("chat>warm" if ok else ("chat>plain" if roll < 0.9 else "chat>awkward"))
+				face = "happy" if ok else "neutral"
+			r["feeling"] = Romance.after(feeling, "chat", true, s) if ok or bool(r["partner"]) else feeling
+			(r["last"] as Dictionary)["chat"] = _rom_now()
+		"praise":
+			var ok2: bool = Romance.lands(feeling, roll)
+			pages = _rom_lines("praise>flustered" if ok2 else ("praise>plain" if feeling >= 20 else "praise>uneasy"))
+			face = "shy" if ok2 else ("happy" if feeling >= 20 else "doubtful")
+			r["feeling"] = Romance.after(feeling, "praise", ok2 or feeling >= 20, s)
+			(r["last"] as Dictionary)["praise"] = _rom_now()
+		"date":
 			if not Romance.date_time(TimeManager.hour, s):
-				_rom_show(_rom_lines("kencan>jam"), "ragu")
+				_rom_show(_rom_lines("date>bad_time"), "doubtful")
 				return
-			if not bool(r["pacar"]) and (rasa < 20 or not Romance.lands(rasa, roll)):
-				(r["last"] as Dictionary)["kencan"] = _rom_now()
-				_rom_show(_rom_lines("kencan>tidak"), "ragu")
+			if not bool(r["partner"]) and (feeling < 20 or not Romance.lands(feeling, roll)):
+				(r["last"] as Dictionary)["date"] = _rom_now()
+				_rom_show(_rom_lines("date>no"), "doubtful")
 				return
-			_nav_stack.append("romansa")
-			_current_node_id = "tempat"
-			var n: Dictionary = _node_tempat()
-			n["pages"] = _rom_lines("kencan>mau")
+			_nav_stack.append("romance")
+			_current_node_id = "place"
+			var n: Dictionary = _node_place()
+			n["pages"] = _rom_lines("date>yes")
 			n["menu_only"] = false
-			n["expr"] = "malu"
+			n["expr"] = "shy"
 			_show_node(n)
 			return
-		"tempat":
+		"place":
 			var cost: int = int((s.get("costs", {}) as Dictionary).get(arg, 0))
-			if cost > 0 and not GameManager.pay({"koin": cost}):
+			if cost > 0 and not GameManager.pay({"coin": cost}):
 				return
-			pages = _rom_lines("tempat>" + arg)
-			face = "bahagia"
-			r["rasa"] = Romance.after(rasa, "kencan", true, s)
+			pages = _rom_lines("place>" + arg)
+			face = "joyful"
+			r["feeling"] = Romance.after(feeling, "date", true, s)
 			r["dates"] = int(r.get("dates", 0)) + 1
-			(r["last"] as Dictionary)["kencan"] = _rom_now()
+			(r["last"] as Dictionary)["date"] = _rom_now()
 			TimeManager.hour = fposmod(TimeManager.hour + float(s["date_hours"]), 24.0)
 			GameManager.resources_changed.emit()
-		"nyatakan":
+		"confess":
 			# a letter they left already says yes
-			var yes: bool = bool(r.get("letter", false)) or roll < Romance.confess_chance(rasa, s)
+			var yes: bool = bool(r.get("letter", false)) or roll < Romance.confess_chance(feeling, s)
 			if yes:
-				r["pacar"] = true
-				pages = _rom_lines("nyatakan>diterima")
-				face = "malu"
+				r["partner"] = true
+				pages = _rom_lines("confess>accepted")
+				face = "shy"
 			else:
-				r["rasa"] = maxi(rasa - int(s["refuse_loss"]), 0)
-				pages = _rom_lines("nyatakan>ditolak")
-				face = "ragu"
-		"putus":
-			r["pacar"] = false
-			r["rasa"] = mini(rasa, 40)
+				r["feeling"] = maxi(feeling - int(s["refuse_loss"]), 0)
+				pages = _rom_lines("confess>rejected")
+				face = "doubtful"
+		"break_up":
+			r["partner"] = false
+			r["feeling"] = mini(feeling, 40)
 			r.erase("letter")
-			pages = _rom_lines("putus")
-			face = "berduka"
-	var gained: int = int(r["rasa"]) - rasa
+			pages = _rom_lines("break_up")
+			face = "grieving"
+	var gained: int = int(r["feeling"]) - feeling
 	if gained > 0:
 		_spawn_float("♥ +%d" % gained, Color("#fda4af"))
 	_rom_show(pages, face)
@@ -3381,8 +3420,8 @@ func _do_romance(kind: String, arg: String) -> void:
 func _rom_show(pages: Array, face: String) -> void:
 	_nav_stack.clear()
 	_nav_stack.append("hub")
-	_current_node_id = "romansa"
-	var n: Dictionary = _node_romansa()
+	_current_node_id = "romance"
+	var n: Dictionary = _node_romance()
 	n["pages"] = pages
 	n["expr"] = face
 	n["menu_only"] = false

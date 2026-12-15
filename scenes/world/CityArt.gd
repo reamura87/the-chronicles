@@ -12,7 +12,7 @@ extends RefCounted
 ## Uses: Image / ImageTexture / FastNoiseLite only (no game scripts).
 ## Used by: Building.gd (building and statue textures, ground line via GROUND_PAD and CityArt
 ##          sizes via FOOT / SHAPE), VillageDiplomacyManager.gd (plaza texture, FOOT),
-##          GameManager.gd (FOOT["patung"]), PixelArtFactory.gd (coin icon, building ids).
+##          GameManager.gd (FOOT["statue"]), PixelArtFactory.gd (coin icon, building ids).
 ## Add here: a new town building or prop (add its id to IDS, FOOT and SHAPE, a recipe function
 ##           and a match arm in [method building]), new material ramps, new drawing helpers.
 ## Not here: the buildings of the early eras and village houses -> PixelArtFactory.gd;
@@ -72,64 +72,64 @@ const INK := Color("#1a1024")
 
 ## World-pixel footprint of each building around its anchor (front middle, on the ground).
 const FOOT: Dictionary = {
-	"pasar": Rect2(-104, -46, 208, 50),
-	"patung": Rect2(-26, -22, 52, 26),
-	"akademi": Rect2(-116, -74, 232, 78),
-	"rumah_kota": Rect2(-82, -72, 164, 76),
-	"barak": Rect2(-108, -62, 216, 66),
-	"universitas": Rect2(-140, -96, 280, 100),
-	"rumah_tingkat": Rect2(-112, -150, 224, 154),
-	"rumah_renaisans": Rect2(-112, -150, 224, 154),
-	"rumah_industri": Rect2(-112, -150, 224, 154),
-	"rumah_imperial": Rect2(-112, -150, 224, 154),
-	"rumah_modern": Rect2(-112, -150, 224, 154),
-	"rumah_kontemporer": Rect2(-112, -150, 224, 154),
-	"toko": Rect2(-112, -150, 224, 154),
-	"kafe": Rect2(-112, -150, 224, 154),
-	"kantor": Rect2(-112, -150, 224, 154),
-	"apartemen": Rect2(-112, -150, 224, 154),
-	"pabrik": Rect2(-112, -150, 224, 154),
-	"gudang": Rect2(-112, -150, 224, 154),
-	"sekolah": Rect2(-112, -150, 224, 154),
-	"taman": Rect2(-112, -150, 224, 154),
-	"stasiun": Rect2(-112, -150, 224, 154),
+	"market": Rect2(-104, -46, 208, 50),
+	"statue": Rect2(-26, -22, 52, 26),
+	"academy": Rect2(-116, -74, 232, 78),
+	"town_house": Rect2(-82, -72, 164, 76),
+	"barracks": Rect2(-108, -62, 216, 66),
+	"university": Rect2(-140, -96, 280, 100),
+	"multistory_house": Rect2(-112, -150, 224, 154),
+	"renaissance_house": Rect2(-112, -150, 224, 154),
+	"industrial_house": Rect2(-112, -150, 224, 154),
+	"imperial_house": Rect2(-112, -150, 224, 154),
+	"modern_house": Rect2(-112, -150, 224, 154),
+	"contemporary_house": Rect2(-112, -150, 224, 154),
+	"shop": Rect2(-112, -150, 224, 154),
+	"cafe": Rect2(-112, -150, 224, 154),
+	"office": Rect2(-112, -150, 224, 154),
+	"apartment": Rect2(-112, -150, 224, 154),
+	"factory": Rect2(-112, -150, 224, 154),
+	"warehouse": Rect2(-112, -150, 224, 154),
+	"school": Rect2(-112, -150, 224, 154),
+	"park": Rect2(-112, -150, 224, 154),
+	"station": Rect2(-112, -150, 224, 154),
 }
 ## Collision box (world px) of each building, centred a little above the anchor.
 const SHAPE: Dictionary = {
-	"pasar": Vector2(196, 30),
-	"patung": Vector2(40, 18),
-	"akademi": Vector2(222, 46),
-	"rumah_kota": Vector2(154, 44),
-	"barak": Vector2(204, 40),
-	"universitas": Vector2(264, 58),
-	"rumah_tingkat": Vector2(196, 110),
-	"rumah_renaisans": Vector2(196, 110),
-	"rumah_industri": Vector2(196, 110),
-	"rumah_imperial": Vector2(196, 110),
-	"rumah_modern": Vector2(196, 110),
-	"rumah_kontemporer": Vector2(196, 110),
-	"toko": Vector2(196, 110),
-	"kafe": Vector2(196, 110),
-	"kantor": Vector2(196, 110),
-	"apartemen": Vector2(196, 110),
-	"pabrik": Vector2(200, 110),
-	"gudang": Vector2(196, 110),
-	"sekolah": Vector2(200, 110),
-	"taman": Vector2(8, 8),
-	"stasiun": Vector2(200, 110),
+	"market": Vector2(196, 30),
+	"statue": Vector2(40, 18),
+	"academy": Vector2(222, 46),
+	"town_house": Vector2(154, 44),
+	"barracks": Vector2(204, 40),
+	"university": Vector2(264, 58),
+	"multistory_house": Vector2(196, 110),
+	"renaissance_house": Vector2(196, 110),
+	"industrial_house": Vector2(196, 110),
+	"imperial_house": Vector2(196, 110),
+	"modern_house": Vector2(196, 110),
+	"contemporary_house": Vector2(196, 110),
+	"shop": Vector2(196, 110),
+	"cafe": Vector2(196, 110),
+	"office": Vector2(196, 110),
+	"apartment": Vector2(196, 110),
+	"factory": Vector2(200, 110),
+	"warehouse": Vector2(196, 110),
+	"school": Vector2(200, 110),
+	"park": Vector2(8, 8),
+	"station": Vector2(200, 110),
 }
 ## Ids painted here.
-const IDS: Array[String] = ["pasar", "patung", "akademi", "rumah_kota", "barak", "universitas", "rumah_tingkat",
-	"rumah_renaisans", "rumah_industri", "rumah_imperial", "rumah_modern", "rumah_kontemporer",
-	"toko", "kafe", "kantor", "apartemen", "pabrik", "gudang", "sekolah", "taman", "stasiun"]
+const IDS: Array[String] = ["market", "statue", "academy", "town_house", "barracks", "university", "multistory_house",
+	"renaissance_house", "industrial_house", "imperial_house", "modern_house", "contemporary_house",
+	"shop", "cafe", "office", "apartment", "factory", "warehouse", "school", "park", "station"]
 ## Statue variants: pose (0 orator, 1 warrior, 2 bearer) x material (marble, bronze).
 const STATUE_VARIANTS: int = 6
 ## Town houses whose look is assembled per lot from [method house_params].
-const HOUSE_IDS: Array[String] = ["rumah_kota", "rumah_tingkat", "rumah_renaisans", "rumah_industri", "rumah_imperial",
-	"rumah_modern", "rumah_kontemporer", "toko", "kafe", "kantor", "apartemen", "pabrik", "gudang", "sekolah", "taman", "stasiun"]
-## The deep town houses of the later eras and the era each belongs to (drawn by [method _rumah_zaman]).
+const HOUSE_IDS: Array[String] = ["town_house", "multistory_house", "renaissance_house", "industrial_house", "imperial_house",
+	"modern_house", "contemporary_house", "shop", "cafe", "office", "apartment", "factory", "warehouse", "school", "park", "station"]
+## The deep town houses of the later eras and the era each belongs to (drawn by [method _era_house]).
 const ERA_HOUSES: Dictionary = {
-	"rumah_renaisans": 7, "rumah_industri": 8, "rumah_imperial": 9, "rumah_modern": 10, "rumah_kontemporer": 11,
+	"renaissance_house": 7, "industrial_house": 8, "imperial_house": 9, "modern_house": 10, "contemporary_house": 11,
 }
 ## Distinct looks per town house id; a lot's variant wraps round this many.
 const HOUSE_VARIANTS: int = 12
@@ -166,7 +166,7 @@ static var _noise: FastNoiseLite = null
 ## subject or a town house's look (HOUSE_IDS), and is ignored by the other buildings.
 static func building(id: String, variant: int = 0) -> ImageTexture:
 	# cached by version, id and variant (wrapped, so a lot number maps onto a few textures)
-	if id == "patung":
+	if id == "statue":
 		variant = posmod(variant, STATUE_VARIANTS)
 	elif id in HOUSE_IDS:
 		variant = posmod(variant, HOUSE_VARIANTS)
@@ -184,15 +184,15 @@ static func building(id: String, variant: int = 0) -> ImageTexture:
 static func build_image(id: String, variant: int) -> Image:
 	# -> one recipe function per building id (below); unknown ids give a tiny blank canvas
 	match id:
-		"pasar": return _pasar()
-		"patung": return _patung(posmod(variant, STATUE_VARIANTS))
-		"akademi": return _akademi()
-		"rumah_kota": return _rumah_kota(posmod(variant, HOUSE_VARIANTS))
-		"barak": return _barak()
-		"universitas": return _universitas()
-		"rumah_tingkat": return _rumah_tingkat(posmod(variant, HOUSE_VARIANTS))
+		"market": return _market()
+		"statue": return _statue(posmod(variant, STATUE_VARIANTS))
+		"academy": return _academy()
+		"town_house": return _town_house(posmod(variant, HOUSE_VARIANTS))
+		"barracks": return _barracks()
+		"university": return _university()
+		"multistory_house": return _multistory_house(posmod(variant, HOUSE_VARIANTS))
 	if ERA_HOUSES.has(id):
-		return _rumah_zaman(id, posmod(variant, HOUSE_VARIANTS))
+		return _era_house(id, posmod(variant, HOUSE_VARIANTS))
 	if id in CityPlan.DISTRICT_IDS:
 		return CityDistrictArt.build(id, posmod(variant, HOUSE_VARIANTS))
 	return _canvas(8, 8)
@@ -273,7 +273,7 @@ static func plaza(variant: int) -> ImageTexture:
 ## A coin stack icon (16x16 world px) for the HUD.
 static func coin_icon() -> ImageTexture:
 	# cached by version
-	var key: String = "koin%d" % VERSION
+	var key: String = "coin%d" % VERSION
 	if not _cache.has(key):
 		var img := _canvas(16, 16)
 		# three stacked gold coins, then the front coin face and an outline
@@ -305,7 +305,7 @@ static func house_params(id: String, variant: int) -> Dictionary:
 	p["props"] = r.randi() & 0xffff
 	p["boxes"] = r.randf() < 0.6
 	p["cloth"] = r.randi() % 3     # red, blue, green
-	if id == "rumah_kota":
+	if id == "town_house":
 		p["inset"] = [0, 14, 28][r.randi() % 3]
 		p["floors"] = 1 if r.randf() < 0.3 else 2
 		p["door"] = r.randi() % 3      # middle, left, right
@@ -336,9 +336,9 @@ static func house_params(id: String, variant: int) -> Dictionary:
 ## town house to its own wall width.
 static func shape_of(id: String, variant: int) -> Vector2:
 	var sz: Vector2 = SHAPE.get(id, Vector2(40, 22))
-	if id == "rumah_kota":
+	if id == "town_house":
 		sz.x -= float(int(house_params(id, variant)["inset"]) * 2 / ART)
-	elif id == "rumah_tingkat":
+	elif id == "multistory_house":
 		sz.x = float(int(house_params(id, variant)["width"]) / ART - 6)
 	elif ERA_HOUSES.has(id):
 		var rng := RandomNumberGenerator.new()
@@ -469,7 +469,7 @@ static func _sign_emblem(img: Image, goods: int, cx: int, cy: int, cloth: Array[
 
 ## A market: three stalls under striped awnings (produce, pottery, cloth), with crates,
 ## sacks and barrels round them.
-static func _pasar() -> Image:
+static func _market() -> Image:
 	# canvas size in world px (times ART texels); g is the ground line
 	var img := _canvas(216, 140)
 	var w: int = img.get_width()
@@ -534,7 +534,7 @@ static func _stall(img: Image, x0: int, g: int, cloth: Array[Color], goods: int)
 
 ## A statue on a stepped plinth. Pose: 0 an orator with raised hand, 1 a warrior with spear
 ## and shield, 2 a robed bearer holding a bowl; variants 3..5 are the same cast in bronze.
-static func _patung(variant: int) -> Image:
+static func _statue(variant: int) -> Image:
 	var img := _canvas(64, 116)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
@@ -561,7 +561,7 @@ static func _patung(variant: int) -> Image:
 
 ## A school of philosophers: a colonnade on three steps under a pediment with a carved
 ## frieze, terracotta roof behind, a dark hall with scrolls beyond the columns.
-static func _akademi() -> Image:
+static func _academy() -> Image:
 	var img := _canvas(240, 182)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
@@ -640,8 +640,8 @@ static func _akademi() -> Image:
 ## stone, granite or plastered ground floor, plaster in one of four colours, shutters,
 ## an arched door in the middle or to one side, a hipped roof of tile or slate, and its
 ## own chimney, balcony, flower boxes and things by the door.
-static func _rumah_kota(variant: int) -> Image:
-	var p: Dictionary = house_params("rumah_kota", variant)
+static func _town_house(variant: int) -> Image:
+	var p: Dictionary = house_params("town_house", variant)
 	var img := _canvas(176, 182)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
@@ -739,7 +739,7 @@ static func _rumah_kota(variant: int) -> Image:
 
 ## Barracks: a long stone hall under a terracotta roof, a banded gate between banners,
 ## shields along the wall, a spear rack and a straw training dummy.
-static func _barak() -> Image:
+static func _barracks() -> Image:
 	var img := _canvas(224, 158)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
@@ -792,7 +792,7 @@ static func _barak() -> Image:
 
 ## A university: a pale stone hall with a tall pointed window over its portal, a clock tower
 ## under a teal spire, two wings with arched windows and teal roofs, corner turrets.
-static func _universitas() -> Image:
+static func _university() -> Image:
 	var img := _canvas(288, 264)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
@@ -871,8 +871,8 @@ static func _universitas() -> Image:
 ## or a side gable whose front slope climbs back to a ridge, with dormers. Some have a
 ## lean-to on one side. Lit from the upper left: eaves and jetties throw shadows on the
 ## walls, windows sit in deep reveals, and the house casts its shadow east on the ground.
-static func _rumah_tingkat(variant: int) -> Image:
-	var p: Dictionary = house_params("rumah_tingkat", variant)
+static func _multistory_house(variant: int) -> Image:
+	var p: Dictionary = house_params("multistory_house", variant)
 	var img := _canvas(232, 340)
 	var w: int = img.get_width()
 	var g: int = img.get_height() - GROUND_PAD * ART
@@ -975,7 +975,7 @@ static func _rumah_tingkat(variant: int) -> Image:
 ## with dormers. Modern: rendered concrete, ribbon windows, a flat roof with a water tank.
 ## Contemporary: white render and cedar cladding, floor-to-ceiling glass, a flat roof with
 ## solar panels and air-conditioning units.
-static func _rumah_zaman(id: String, variant: int) -> Image:
+static func _era_house(id: String, variant: int) -> Image:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s#%d" % [id, variant])
 	var img := _canvas(232, 340)

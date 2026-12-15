@@ -77,11 +77,12 @@ const POLAR: int = 12
 ## Number of biome ids; ids are 0 .. BIOME_COUNT-1.
 const BIOME_COUNT: int = 13
 
-## Player-facing biome names, indexed by biome id.
+## Player-facing biome names, indexed by biome id. They double as ids: cultures.json
+## "biomes", rules.json agriculture and saved villages use these exact strings.
 const BIOME_NAMES: Array[String] = [
-	"Samudera", "Laut", "Kepulauan", "Tundra", "Taiga", "Hutan Beriklim Sedang",
-	"Padang Rumput", "Gurun", "Badlands", "Hutan Tropis", "Hutan Hujan Tropis",
-	"Pegunungan", "Kutub Es"
+	"Ocean", "Sea", "Archipelago", "Tundra", "Taiga", "Temperate Forest",
+	"Grassland", "Desert", "Badlands", "Tropical Forest", "Tropical Rainforest",
+	"Mountains", "Polar Ice"
 ]
 
 ## Generators already built, keyed by seed. Only the latest is kept (it clears on a new seed).

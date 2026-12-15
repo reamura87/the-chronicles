@@ -95,13 +95,24 @@ static func is_world_file(d: Variant) -> bool:
 
 ## Writes [param doc] to [param path] as JSON: one compact line, or indented with tabs when
 ## [param pretty] (the debug copy, for reading in an editor). False when it cannot be written.
+## The text goes to a temporary file beside [param path] first and replaces it only once it is
+## fully written, so a crash, a full disk or a failed write leaves the previous save untouched
+## (opening a file for writing empties it at once).
 static func write(path: String, doc: Dictionary, pretty: bool = false) -> bool:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	var f := FileAccess.open(path, FileAccess.WRITE)
+	var tmp: String = path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(doc, "\t" if pretty else "", false, true))
+	var stored: bool = f.store_string(JSON.stringify(doc, "\t" if pretty else "", false, true))
+	var err: int = f.get_error()
 	f.close()
+	if not stored or err != OK:
+		DirAccess.remove_absolute(tmp)
+		return false
+	if DirAccess.rename_absolute(tmp, path) != OK:
+		DirAccess.remove_absolute(tmp)
+		return false
 	return true
 
 
@@ -120,7 +131,8 @@ static func encode(v: Variant) -> Variant:
 			return v
 		TYPE_FLOAT:
 			var x: float = v
-			return "@" + var_to_str(x) if x == floorf(x) and is_finite(x) else x
+			# JSON has no nan/inf: written bare they make the whole file unreadable, so they are text too.
+			return "@" + var_to_str(x) if not is_finite(x) or x == floorf(x) else x
 		TYPE_STRING, TYPE_STRING_NAME:
 			var s: String = str(v)
 			return "@" + s if s.begins_with("@") else s
@@ -171,6 +183,10 @@ const ALLOWED_TYPES: Array[String] = ["Vector2", "Vector2i", "Vector3", "Vector3
 	"PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array", "PackedVector2Array"]
 
 
+## How var_to_str writes a float that is not a number or not finite (see encode).
+const NON_FINITE: Array[String] = ["nan", "inf", "inf_neg"]
+
+
 ## One text value: plain text stays, "@@x" becomes "@x", "@Type(...)" is parsed back to the Godot value (allowed types only).
 static func _decode_text(s: String) -> Variant:
 	if not s.begins_with("@"):
@@ -183,6 +199,8 @@ static func _decode_text(s: String) -> Variant:
 	if head != "" and not head in ALLOWED_TYPES:
 		push_warning("[WorldFile] refused value %s" % s.left(60))
 		return null
+	if head == "" and body in NON_FINITE:
+		return str_to_var(body)
 	if head == "" and not body.is_valid_float():
 		return s
 	return str_to_var(body)

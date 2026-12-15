@@ -1,169 +1,169 @@
-# THE CHRONICLES — Sistem NPC
+# THE CHRONICLES — NPC System
 
-**Dokumen:** `NPC_SYSTEM.md`
-**Status:** Draf desain, versi 2 (menambah kebutuhan, tujuan, relasi, ledger, romansa dan keluarga, batas konten)
-**Bagian dari:** `THE_CHRONICLES_GRAND_DESIGN.md` (rujukan: Bagian 5 LOD, 7 NPC, 8 Hubungan, 9 Interaksi, 10 Pengetahuan)
+**Document:** `NPC_SYSTEM.md`
+**Status:** Design draft, version 2 (adds needs, goals, relationships, ledger, romance and family, content limits)
+**Part of:** `THE_CHRONICLES_GRAND_DESIGN.md` (references: Part 5 LOD, 7 NPC, 8 Relationships, 9 Interaction, 10 Knowledge)
 
 ---
 
-## 0. Cara membaca dokumen ini
+## 0. How to read this document
 
-| Tag | Arti |
+| Tag | Meaning |
 |---|---|
-| **[Keputusan]** | Sudah dipilih eksplisit oleh pemilik proyek |
-| **[Usulan]** | Hasil diskusi desain, direkomendasikan tetapi belum dikunci |
-| **[Terbuka]** | Belum diputuskan |
+| **[Decided]** | Explicitly chosen by the project owner |
+| **[Proposed]** | Outcome of design discussion, recommended but not yet locked |
+| **[Open]** | Not yet decided |
 
-Catatan:
+Notes:
 
-- Semua angka, koefisien, dan contoh perhitungan adalah **ilustrasi hitungan manual**. Belum dikalibrasi dan belum dijalankan sebagai kode.
-- Potongan kode (pseudo-Rust/RON) hanya notasi untuk struktur, bukan implementasi teruji.
-- Bahasa implementasi core belum diputuskan.
+- All numbers, coefficients, and worked calculations are **hand-calculated illustrations**. They are not calibrated and have not been run as code.
+- Code snippets (pseudo-Rust/RON) are only notation for structure, not tested implementation.
+- The core implementation language has not been decided.
 
-### Peta dokumen
+### Document map
 
-| Bagian | Isi |
+| Part | Contents |
 |---|---|
-| 1–6 | sasaran, pipeline, data NPC, persepsi dan memori, appraisal dan afek, keputusan |
-| 7–8 | kebutuhan, nilai, tujuan, arbitrasi, perencanaan |
-| 9 | relasi, dendam, ikatan traumatis, jaringan sosial |
-| 10–12 | budaya, interaksi dan percakapan, pembelajaran |
-| 13 | ledger, salience, konsolidasi memori |
-| 14 | romansa, keluarga, pewarisan |
-| 15 | batas konten dan penyaringan |
-| 16–19 | LOD, contoh menyeluruh, pengujian, risiko |
+| 1–6 | goals, pipeline, NPC data, perception and memory, appraisal and affect, decisions |
+| 7–8 | needs, values, goals, arbitration, planning |
+| 9 | relationships, grudges, traumatic bonding, social networks |
+| 10–12 | culture, interaction and conversation, learning |
+| 13 | ledger, salience, memory consolidation |
+| 14 | romance, family, inheritance |
+| 15 | content limits and filtering |
+| 16–19 | LOD, end-to-end example, testing, risks |
 
 ---
 
-## 1. Sasaran dan prinsip
+## 1. Goals and principles
 
-### 1.1 Sasaran **[Keputusan]**
+### 1.1 Goals **[Decided]**
 
-- Setiap NPC bereaksi dan berpendapat berbeda terhadap kejadian yang sama (diam termenung, mempertanyakan pemain, lari, menangis, memukul).
-- NPC **tidak digerakkan emosi berlabel eksak** (marah, takut, hati-hati). Reaksi bergantung pada waktu, lingkungan, budaya, latar belakang, dan kesehatan mental.
-- NPC dapat membalas dendam dalam waktu dekat maupun jauh.
-- NPC dapat mengalami ikatan traumatis (Stockholm syndrome) tergantung kondisi.
-- NPC dapat memiliki teman atau tidak, hidup inklusif atau eksklusif, ramah atau jahat, semuanya sebagai hasil kondisi, bukan pilihan awal.
-- Diksi pemain berdampak nyata (register, tabu, gaya pendekatan).
-- NPC dapat membahas event dunia dan keluarganya, menanyakan keluarga pemain, dan bereaksi beragam terhadap klaim aneh pemain.
+- Every NPC reacts to and forms a different opinion about the same event (falls silent and broods, questions the player, runs, cries, hits back).
+- NPCs are **not driven by exact labelled emotions** (angry, afraid, cautious). Reactions depend on time, environment, culture, background, and mental health.
+- NPCs can take revenge both soon and far in the future.
+- NPCs can develop traumatic bonding (Stockholm syndrome) depending on conditions.
+- NPCs may or may not have friends, live inclusively or exclusively, be kind or cruel, all as an outcome of conditions, not an initial choice.
+- The player's diction has real impact (register, taboo, approach style).
+- NPCs can discuss world events and their family, ask about the player's family, and react in varied ways to the player's strange claims.
 
-### 1.2 Prinsip desain **[Usulan]**
+### 1.2 Design principles **[Proposed]**
 
-1. **Emosi adalah keadaan kontinu.** Label hanya hasil turunan untuk tampilan (UI, dialog, log), tidak pernah menjadi input keputusan.
-2. **NPC bertindak berdasarkan belief, bukan kebenaran dunia.** Salah paham, rumor, dan dusta muncul otomatis.
-3. **Semua aktor memakai jalur `Command` yang sama.** Pemain bukan kasus khusus; NPC↔NPC memakai struktur aksi yang sama dengan NPC↔pemain.
-4. **Kopling sedikit-ke-banyak.** Setiap modulator menyentuh maksimal dua suku rumus. "Semua bergantung pada semua" menghasilkan perilaku seperti bubur acak yang tidak bisa dituning.
-5. **Fakta dijaga, detail direkonstruksi.** LOD boleh mengubah *bagaimana* sesuatu terjadi, tidak boleh mengubah *apakah* itu terjadi.
-6. **Keterjelasan.** Setiap keputusan menyimpan jejak singkat sehingga bisa di-debug.
-7. **AI tidak memutuskan.** AI hanya mengusulkan atau menghias tampilan; simulasi tetap otoritas dan harus berfungsi tanpa AI.
-8. **Registry tertutup.** Semua aksi, jenis event, dan jenis entri ledger berasal dari registry data; yang tidak terdaftar tidak ada di dunia dan ditolak validator tanpa efek (bagian 15).
-9. **Presentasi terpisah dari simulasi.** Tingkat detail tampilan konten gelap diatur di klien dan tidak memengaruhi state.
+1. **Emotion is a continuous state.** Labels are only derived outputs for display (UI, dialogue, log), never an input to decisions.
+2. **NPCs act on belief, not world truth.** Misunderstandings, rumours, and lies emerge automatically.
+3. **All actors use the same `Command` path.** The player is not a special case; NPC↔NPC uses the same action structure as NPC↔player.
+4. **Few-to-many coupling.** Each modulator touches at most two terms of a formula. "Everything depends on everything" produces behaviour like random mush that cannot be tuned.
+5. **Facts are preserved, details are reconstructed.** LOD may change *how* something happens; it may not change *whether* it happens.
+6. **Explainability.** Every decision stores a short trace so it can be debugged.
+7. **AI does not decide.** AI only proposes or decorates the presentation; the simulation remains the authority and must work without AI.
+8. **Closed registry.** All actions, event types, and ledger entry types come from a data registry; anything not registered does not exist in the world and is rejected by the validator with no effect (part 15).
+9. **Presentation is separate from simulation.** The display detail level of dark content is set on the client and does not affect state.
 
 ---
 
-## 2. Gambaran pipeline
+## 2. Pipeline overview
 
 ```
-Identitas ──► Persepsi ──► Belief & Memori ──► Appraisal & Afek ──► Keputusan ──► Aksi
-     ▲                                                                              │
-     └─────────────── Belajar (relasi, sifat, kebiasaan, ledger) ◄── Konsekuensi ◄──┘
+Identity ──► Perception ──► Belief & Memory ──► Appraisal & Affect ──► Decision ──► Action
+	 ▲                                                                              │
+	 └─────────────── Learning (relationships, traits, habits, ledger) ◄── Consequences ◄──┘
 ```
 
-Tiga tempo keputusan berjalan bersamaan:
+Three decision tempos run at the same time:
 
-| Tempo | Skala | Isi |
+| Tempo | Scale | Contents |
 |---|---|---|
-| Cepat | detik | reaksi segera (membeku, kabur, melawan, menangis, bertanya) |
-| Menengah | menit sampai bulan | tujuan, rencana, dendam, pelaporan, pemulihan |
-| Lambat | tahun | perjalanan hidup: pendidikan, pekerjaan, pernikahan, migrasi, penuaan, kematian |
+| Fast | seconds | immediate reactions (freeze, flee, fight back, cry, ask) |
+| Medium | minutes to months | goals, plans, grudges, reporting, recovery |
+| Slow | years | life course: education, work, marriage, migration, ageing, death |
 
 ---
 
-## 3. Identitas dan data NPC
+## 3. NPC identity and data
 
-### 3.1 Lima lapisan data **[Usulan]**
+### 3.1 Five data layers **[Proposed]**
 
-| Lapisan | Kecepatan | Contoh isi | Sifat |
+| Layer | Speed | Example contents | Nature |
 |---|---|---|---|
-| Temperamen dan sifat | Sangat lambat | sensitivitas ancaman, impulsivitas, empati, keterbukaan, skeptisisme, kebutuhan afiliasi, gaya kelekatan | ledger |
-| Latar belakang | Hanya bertambah | pengasuhan, kehilangan, adversitas masa kecil (parameter abstrak, bukan peristiwa), pengalaman kekerasan saat dewasa, status ekonomi, pendidikan | ledger |
-| Budaya | Lambat, per komunitas | norma kehormatan, deferensi, legitimasi kekerasan, aturan ekspresi emosi, norma pengungkapan diri, norma mencari bantuan, tabu leksikal | data komunitas |
-| Kesehatan mental | Menengah | beban stres, regulasi, baseline suasana hati, sensitisasi, kualitas tidur, dukungan sosial | ledger |
-| Keadaan sesaat | Cepat | valence, arousal, dominance, kelelahan, kebutuhan, posisi, aktivitas | ephemeral (boleh dibuang saat LOD turun) |
+| Temperament and traits | Very slow | threat sensitivity, impulsivity, empathy, openness, scepticism, need for affiliation, attachment style | ledger |
+| Background | Append-only | upbringing, losses, childhood adversity (abstract parameters, not events), experience of violence as an adult, economic status, education | ledger |
+| Culture | Slow, per community | honour norms, deference, legitimacy of violence, emotional display rules, self-disclosure norms, help-seeking norms, lexical taboos | community data |
+| Mental health | Medium | stress load, regulation, mood baseline, sensitization, sleep quality, social support | ledger |
+| Momentary state | Fast | valence, arousal, dominance, fatigue, needs, position, activity | ephemeral (may be discarded when LOD drops) |
 
-Tambahan di luar lima lapisan: tubuh dan kesehatan fisik, pekerjaan dan ekonomi, keluarga, serta idiolek (gaya bahasa pribadi).
+Additional to the five layers: body and physical health, work and economy, family, and idiolect (personal language style).
 
-### 3.2 Identitas
+### 3.2 Identity
 
-- Setiap NPC memiliki **ID persisten 64-bit** (bukan indeks array), stabil lintas save dan lintas LOD.
-- Identitas tetap konsisten walau frekuensi update diturunkan.
+- Every NPC has a **persistent 64-bit ID** (not an array index), stable across saves and across LOD.
+- Identity stays consistent even when update frequency is lowered.
 
-### 3.3 Tidak ada flag diagnosis
+### 3.3 No diagnosis flags
 
-Kondisi seperti depresi atau trauma tidak disimpan sebagai flag. Ia muncul dari kombinasi parameter (baseline suasana hati rendah, regulasi lemah, sensitisasi tinggi). Bila game perlu menampilkan nama, nama itu hanya label turunan.
+Conditions such as depression or trauma are not stored as flags. They emerge from a combination of parameters (low mood baseline, weak regulation, high sensitization). If the game needs to display a name, that name is only a derived label.
 
 ---
 
-## 4. Persepsi, belief, dan memori
+## 4. Perception, belief, and memory
 
-### 4.1 Persepsi
+### 4.1 Perception
 
-NPC tidak melihat segalanya. Persepsi dibatasi jangkauan, perhatian (anggaran terbatas), dan kondisi (kelelahan, keramaian). Yang masuk adalah **observasi** yang kemudian ditafsirkan. Niat pelaku, misalnya, dinilai dari belief NPC tentang pelaku, sehingga pukulan tak sengaja dapat dibaca sebagai serangan.
+NPCs do not see everything. Perception is limited by range, attention (a limited budget), and condition (fatigue, crowding). What comes in are **observations**, which are then interpreted. The actor's intent, for example, is judged from the NPC's belief about the actor, so an accidental blow can be read as an attack.
 
 ### 4.2 Belief store
 
 ```
-Belief { prop, confidence, provenance(lihat/dengar/simpulkan + dari siapa),
-         learned_at, salience, valence, sensitivity, thread: Open|Closed }
+Belief { prop, confidence, provenance(seen/heard/inferred + from whom),
+		 learned_at, salience, valence, sensitivity, thread: Open|Closed }
 
 Proposition { kind: Event|State|Relation|Causal|Capability|Invention,
-              subject, predicate, object, polarity, magnitude, time, causes[] }
+			  subject, predicate, object, polarity, magnitude, time, causes[] }
 ```
 
-Konsekuensi:
+Consequences:
 
-- Saksi mata dan pendengar rumor memiliki keadaan pengetahuan berbeda.
-- Belief dapat salah, parsial, atau terdistorsi.
-- **Reputasi tidak disimpan.** Ia dihitung dari belief pengamat tentang seseorang sehingga selalu kontekstual per NPC dan komunitas.
+- Eyewitnesses and rumour listeners have different knowledge states.
+- Beliefs can be wrong, partial, or distorted.
+- **Reputation is not stored.** It is computed from observers' beliefs about someone, so it is always contextual per NPC and community.
 
-### 4.3 Memori
+### 4.3 Memory
 
-| Jenis | Isi | Dinamika |
+| Type | Contents | Dynamics |
 |---|---|---|
-| Episodik | kejadian, peserta, tempat, waktu, salience, valence, sumber | terbentuk hanya bila cukup *salient*; meluruh tanpa pengulangan |
-| Semantik | ringkasan ("Budi pekerja keras"), kebiasaan dunia | hasil konsolidasi berkala (batch) dari episodik |
-| Sosial | apa yang dilakukan orang lain kepadaku, siapa dekat dengan siapa | dasar relasi dan grievance |
+| Episodic | events, participants, place, time, salience, valence, source | formed only if *salient* enough; decays without repetition |
+| Semantic | summaries ("Budi is a hard worker"), world regularities | result of periodic (batch) consolidation of episodic memory |
+| Social | what others did to me, who is close to whom | basis of relationships and grievances |
 
-Siklus: pembentukan → penguatan (pengulangan, rumination) → peluruhan → konsolidasi → **distorsi saat dipanggil** (bias suasana hati, bias menguntungkan diri) → retrieval. Kapasitas dibatasi sehingga hal kecil terlupa secara alami. Provenance dipertahankan saat konsolidasi.
+Cycle: formation → strengthening (repetition, rumination) → decay → consolidation → **distortion on recall** (mood bias, self-serving bias) → retrieval. Capacity is limited so that small things are forgotten naturally. Provenance is preserved during consolidation.
 
 ---
 
-## 5. Appraisal dan keadaan afektif
+## 5. Appraisal and affective state
 
-### 5.1 Keadaan afektif
+### 5.1 Affective state
 
 ```
-Affect { valence[-1,1], arousal[0,1], dominance[0,1] /*rasa kendali*/, fatigue }
+Affect { valence[-1,1], arousal[0,1], dominance[0,1] /*sense of control*/, fatigue }
 ```
 
-Tiga sumbu kontinu ini menggerakkan ekspresi wajah, nada bicara, ambang impulsivitas, dan suhu pemilihan tindakan.
+These three continuous axes drive facial expression, tone of voice, the impulsivity threshold, and the action-selection temperature.
 
-**Sudah dibangun (2026-12-13), versi awal:** `scenes/world/npc_affect.gd` (`NpcAffect`) menghitung `[valence, arousal, dominance]` per warga. Rumusnya: dasar + temperamen pribadi (offset tetap dari ID orang itu) + jumlah kondisi × bobotnya (`data/npc/affect.json`). Kondisinya: ikatan dengan pemain, luka, cacat, berkelahi, menuntut balas, kabur, dendam, menolak bicara, berduka, semangat rendah, mogok. Angka-angkanya masih ilustrasi dan belum dikalibrasi. Afek ini baru menggerakkan wajah. Nada bicara dan pemilihan tindakan belum memakainya. Teks sapaan masih memilih kata suasana hati dengan aturan berurutan (`VillagerNPC.mood_expression`), supaya sapaan "berduka" selalu punya orang yang ditangisi. Kondisi lingkungan (cuaca, malam, kelaparan desa) belum menjadi suku karena sistemnya belum menyediakan nilainya.
+**Already built (2026-12-13), early version:** `scenes/world/npc_affect.gd` (`NpcAffect`) computes `[valence, arousal, dominance]` per villager. The formula: base + personal temperament (a fixed offset derived from that person's ID) + sum of conditions × their weights (`data/npc/affect.json`). The conditions: bond with the player, wounded, disabled, fighting, seeking retribution, fleeing, grudge, refusing to talk, grieving, low morale, on strike. The numbers are still illustrations and not calibrated. This affect currently drives only the face. Tone of voice and action selection do not use it yet. Greeting text still picks the mood word with ordered rules (`VillagerNPC.mood_expression`), so that a "grieving" greeting always has someone being mourned. Environmental conditions (weather, night, village hunger) are not yet terms because their systems do not yet provide the values.
 
-### 5.2 Dimensi appraisal
+### 5.2 Appraisal dimensions
 
-Setiap kejadian dinilai pada:
+Every event is appraised on:
 
-- relevansi pribadi dan kebaruan,
-- niat pelaku (dari belief) dan keadilan,
-- pelanggaran norma (dihitung terhadap budaya NPC sendiri),
-- potensi koping yang **dipisah tiga**: melawan, kabur, mencari bantuan,
-- ekspektasi pengulangan,
-- relevansi pelaku bagi NPC.
+- personal relevance and novelty,
+- actor's intent (from belief) and fairness,
+- norm violation (computed against the NPC's own culture),
+- coping potential, **split three ways**: fight, flee, seek help,
+- expectation of repetition,
+- the actor's relevance to the NPC.
 
-Untuk aksi sosial ditambah: `face_threat`, `intimacy_claim`, `power_claim`, `humor_fit`, `reciprocity_expectation`, `register_mismatch`, `taboo_offense`, `accommodation`, `comprehension`.
+For social actions, add: `face_threat`, `intimacy_claim`, `power_claim`, `humor_fit`, `reciprocity_expectation`, `register_mismatch`, `taboo_offense`, `accommodation`, `comprehension`.
 
-### 5.3 Rumus inti (ilustrasi)
+### 5.3 Core formulas (illustration)
 
 ```
 threat_eff   = clamp(threat_raw * (1 + 0.5 * sensitization(trigger)))
@@ -176,27 +176,27 @@ arousal      = clamp(0.5*threat_eff + 0.3*novelty + 0.2*norm_viol + stress_carry
 valence      = -(0.6*threat_eff + 0.4*unfairness) + mood_baseline*0.3
 ```
 
-Pukulan yang sama menghasilkan vektor appraisal berbeda: penghinaan bagi petarung berhormat tinggi, hal "biasa" yang memicu pembekuan bagi orang yang tumbuh di lingkungan keras, nyaris tak terasa bagi orang yang sedang berduka.
+The same blow produces different appraisal vectors: an insult for a high-honour fighter, something "ordinary" that triggers freezing for someone who grew up in a harsh environment, barely felt by someone who is grieving.
 
-### 5.4 Dinamika kesehatan mental
+### 5.4 Mental health dynamics
 
-| Parameter | Naik oleh | Turun oleh | Efek |
+| Parameter | Raised by | Lowered by | Effect |
 |---|---|---|---|
-| Beban stres | kejadian negatif berbobot salience, kebutuhan tak terpenuhi | istirahat, dukungan sosial, waktu | menaikkan arousal dasar |
-| Regulasi | sifat bawaan, dukungan, tidur cukup | stres kronis, kelelahan | menurunkan impulsivitas efektif dan reaksi ekstrem |
-| Sensitisasi (per pemicu) | peristiwa mengancam yang terkait pemicu | paparan aman berulang (ekstingsi, lambat) | menaikkan `threat_eff` untuk pemicu itu |
-| Baseline suasana hati | rata-rata bergerak lambat dari valence | kehilangan, isolasi, tidur buruk | menggeser valence semua kejadian |
-| Dukungan sosial | dihitung dari relasi (kepercayaan + afeksi orang yang terjangkau) | kehilangan orang dekat, isolasi | menaikkan `support_pot`, menurunkan stres |
+| Stress load | salience-weighted negative events, unmet needs | rest, social support, time | raises baseline arousal |
+| Regulation | innate traits, support, enough sleep | chronic stress, fatigue | lowers effective impulsivity and extreme reactions |
+| Sensitization (per trigger) | threatening events tied to the trigger | repeated safe exposure (extinction, slow) | raises `threat_eff` for that trigger |
+| Mood baseline | slow moving average of valence | loss, isolation, poor sleep | shifts the valence of all events |
+| Social support | computed from relationships (trust + affection of reachable people) | loss of close people, isolation | raises `support_pot`, lowers stress |
 
 ---
 
-## 6. Keputusan
+## 6. Decisions
 
-### 6.1 Tempo cepat: reaksi
+### 6.1 Fast tempo: reactions
 
-**Dorongan (drive):**
+**Drives:**
 
-| Drive | Rumus (ilustrasi) |
+| Drive | Formula (illustration) |
 |---|---|
 | retaliate | `intent * (0.4*unfair + 0.3*norm_viol + 0.3*honor) * (1 - 0.5*agreeableness)` |
 | protect | `threat_eff * (0.5 + 0.5*threat_sensitivity)` |
@@ -205,9 +205,9 @@ Pukulan yang sama menghasilkan vektor appraisal berbeda: penghinaan bagi petarun
 | understand | `novelty * (1 - 0.5*threat_eff) * openness * (1 - arousal)` |
 | express | `arousal * abs(valence) * (1 - regulation)` |
 
-**Repertoar tindakan** (data, bukan kode; kontributor menambah lewat file konten):
+**Action repertoire** (data, not code; contributors add to it through content files):
 
-| Tindakan | retaliate | protect | appease | seek_help | understand | express | Kelayakan |
+| Action | retaliate | protect | appease | seek_help | understand | express | Feasibility |
 |---|---|---|---|---|---|---|---|
 | freeze | 0 | 0.5 | 0.1 | 0 | 0 | 0.1 | 1 |
 | flee | 0 | 1.0 | 0 | 0 | 0 | 0 | escape_pot |
@@ -217,25 +217,25 @@ Pukulan yang sama menghasilkan vektor appraisal berbeda: penghinaan bagi petarun
 | appease | 0 | 0.3 | 1.0 | 0 | 0 | 0 | 1 |
 | call_help | 0 | 0 | 0 | 1.0 | 0 | 0 | support_pot |
 
-**Utilitas dan pemilihan:**
+**Utility and selection:**
 
 ```
 U(a) = feasibility(a) * Σ_k drive_k * serves[a][k]
-       - display_cost(a, audience, culture) - risk_cost(a) + habit(a)
+	   - display_cost(a, audience, culture) - risk_cost(a) + habit(a)
 
 T    = 0.15 + 0.5 * arousal * impulsivity * (1 - regulation)
-P(a) = softmax(U(a) / T)            // RNG berkunci (npc_id, event_id)
+P(a) = softmax(U(a) / T)            // RNG keyed on (npc_id, event_id)
 ```
 
-- `display_cost` membawa aturan ekspresi budaya (menangis di depan umum, lari dari tantangan).
-- `habit` adalah bias kecil dari tindakan yang dulu berhasil; memberi tiap NPC "gaya" konsisten.
-- Suhu rendah berarti pilihan nyaris deterministik (tenang, menimbang); suhu tinggi menyebar pilihan (impulsif).
-- **Reaksi adalah urutan.** Evaluasi diulang tiap 0,5 sampai 1 detik; contoh: membeku → menangis → lari.
-- Reaksi cepat meninggalkan **jejak** (grievance, luka, ketakutan terkondisi) yang dibaca tempo lambat.
+- `display_cost` carries the culture's display rules (crying in public, running from a challenge).
+- `habit` is a small bias from actions that succeeded before; it gives each NPC a consistent "style".
+- Low temperature means near-deterministic choice (calm, deliberate); high temperature spreads the choices (impulsive).
+- **A reaction is a sequence.** Evaluation repeats every 0.5 to 1 second; example: freeze → cry → flee.
+- Fast reactions leave **traces** (grievance, wounds, conditioned fear) that the slow tempo reads.
 
-**Contoh ilustrasi: pemain memukul di depan umum**
+**Illustrative example: the player hits someone in public**
 
-| Tindakan | P untuk A (budaya kehormatan, impulsif, ada teman) | P untuk B (riwayat trauma, tanpa dukungan) |
+| Action | P for A (honour culture, impulsive, friends present) | P for B (trauma history, no support) |
 |---|---|---|
 | fight | ~37% | ~2% |
 | freeze | ~20% | ~31% |
@@ -245,64 +245,64 @@ P(a) = softmax(U(a) / T)            // RNG berkunci (npc_id, event_id)
 | ask_why | ~11% | ~4% |
 | call_help | ~8% | ~3% |
 
-Bahkan NPC yang paling cenderung membalas hanya memukul balik sekitar sepertiga waktu.
+Even the NPC most inclined to retaliate only hits back about a third of the time.
 
-### 6.2 Tempo menengah: tujuan dan rencana
+### 6.2 Medium tempo: goals and plans
 
-Kebutuhan, nilai, sumber tujuan, arbitrasi, dan perencanaan dirinci di **bagian 7 dan 8**. Ringkasnya: tujuan lahir dari kebutuhan, nilai, kewajiban, grievance, dan peluang; dipilih di titik keputusan dengan inersia komitmen; dan rencana multi-langkah disimpan sebagai event kelanjutan agar konsisten di semua LOD.
+Needs, values, goal sources, arbitration, and planning are detailed in **parts 7 and 8**. In short: goals arise from needs, values, obligations, grievances, and opportunities; they are chosen at decision points with commitment inertia; and multi-step plans are stored as continuation events so they stay consistent across all LODs.
 
-### 6.3 Tempo lambat: perjalanan hidup
+### 6.3 Slow tempo: life course
 
-Kelahiran, pendidikan, pekerjaan, pernikahan, migrasi, penuaan, dan kematian dijadwalkan sebagai proses berbasis *hazard rate* dengan semantik yang sama di semua level LOD. Kondisi yang berubah (misalnya jatuh sakit) membatalkan dan menyampel ulang event terjadwal.
+Birth, education, work, marriage, migration, ageing, and death are scheduled as *hazard rate*-based processes with the same semantics at every LOD level. Changing conditions (for example falling ill) cancel and resample scheduled events.
 
 ---
 
-## 7. Kebutuhan dan nilai
+## 7. Needs and values
 
-### 7.1 Prinsip **[Usulan]**
+### 7.1 Principles **[Proposed]**
 
-- Kebutuhan adalah **tingkat kepuasan kontinu**, bukan hierarki kaku. Urgensi muncul dari kurva non-linear, sehingga rasa lapar yang parah mengalahkan hampir semuanya tanpa aturan "fisiologis selalu menang".
-- Setiap kebutuhan punya **bobot per individu** (sifat, budaya, tahap hidup), jadi orang berbeda memprioritaskan hal berbeda.
-- Kebutuhan dipenuhi lewat **affordance** yang disediakan benda, tempat, orang, dan institusi. Affordance adalah data, bukan kode.
+- Needs are **continuous satisfaction levels**, not a rigid hierarchy. Urgency arises from non-linear curves, so severe hunger overrides almost everything without a "physiological always wins" rule.
+- Every need has a **per-individual weight** (traits, culture, life stage), so different people prioritise different things.
+- Needs are satisfied through **affordances** provided by objects, places, people, and institutions. Affordances are data, not code.
 
-### 7.2 Skema kebutuhan
+### 7.2 Need schema
 
 ```
 Need {
-  id, level: 0..1,          // 1 = terpenuhi penuh
-  decay_rate,               // per jam; dimodulasi aktivitas, usia, kesehatan
-  weight,                   // dari sifat, budaya, tahap hidup
-  k,                        // kekerasan kurva urgensi
-  theta_crit                // ambang kritis (pemicu interupsi keras)
+  id, level: 0..1,          // 1 = fully satisfied
+  decay_rate,               // per hour; modulated by activity, age, health
+  weight,                   // from traits, culture, life stage
+  k,                        // steepness of the urgency curve
+  theta_crit                // critical threshold (triggers a hard interrupt)
 }
 
 urgency(n) = weight_n * (1 - level_n)^k_n
 ```
 
-| Kebutuhan | Sumber nilai | k (ilustrasi) | Dimodulasi oleh |
+| Need | Value source | k (illustration) | Modulated by |
 |---|---|---|---|
-| Makan, minum | meluruh dengan waktu dan aktivitas | 3–4 (curam) | usia, kerja fisik, kesehatan |
-| Tidur | meluruh saat terjaga | 2,5 | usia, stres, lingkungan |
-| Kehangatan/naungan | dihitung dari iklim dan tempat tinggal | 2 | cuaca, pakaian |
-| Kesehatan/nyeri | dari kondisi tubuh | 3 | luka, penyakit |
-| Keselamatan | dari belief tentang bahaya dan ketidakamanan kronis | 2 | sensitisasi, riwayat |
-| Afiliasi | meluruh saat terisolasi | 1,5 | sifat, gaya kelekatan |
-| Keintiman/romansa | dari status hubungan | 1,2 | tahap hidup, budaya |
-| Status/dihormati | dihitung dari belief orang lain tentangnya | 1,5 | budaya, sifat |
-| Otonomi, kompetensi | dari ruang memilih dan kemajuan keterampilan | 1,2 | sifat, peran |
-| Makna | dari kecocokan hidup dengan nilai dan keyakinan | 1,0 | agama, nilai |
-| Stimulasi | meluruh saat rutin | 1,0 | keterbukaan |
-| Pengasuhan | hanya bila ada tanggungan | 2,5 | kondisi tanggungan |
+| Food, drink | decays with time and activity | 3–4 (steep) | age, physical labour, health |
+| Sleep | decays while awake | 2.5 | age, stress, environment |
+| Warmth/shelter | computed from climate and dwelling | 2 | weather, clothing |
+| Health/pain | from bodily condition | 3 | wounds, illness |
+| Safety | from beliefs about danger and chronic insecurity | 2 | sensitization, history |
+| Affiliation | decays while isolated | 1.5 | traits, attachment style |
+| Intimacy/romance | from relationship status | 1.2 | life stage, culture |
+| Status/being respected | computed from others' beliefs about them | 1.5 | culture, traits |
+| Autonomy, competence | from room to choose and skill progress | 1.2 | traits, role |
+| Meaning | from how well life fits values and beliefs | 1.0 | religion, values |
+| Stimulation | decays during routine | 1.0 | openness |
+| Caregiving | only when there are dependants | 2.5 | dependants' condition |
 
-Kebutuhan fisiologis curam (k tinggi), sedangkan kebutuhan sosial dan makna landai: kekurangannya terasa pelan tetapi menumpuk.
+Physiological needs are steep (high k), while social and meaning needs are gentle: their shortfall is felt slowly but accumulates.
 
-### 7.3 Pemenuhan lewat affordance
+### 7.3 Satisfaction through affordances
 
 ```
 Affordance {
-  action, provider (benda | tempat | orang | institusi),
+  action, provider (benda | place | pedestrian | institusi),
   satisfies: { need → delta },
-  requires: [...],            // alat, izin, hubungan
+  requires: [...],            // tools, permission, relationship
   cost: { time, resources, risk, social_cost },
   social_context
 }
@@ -310,47 +310,47 @@ Affordance {
 delta_efektif = base * quality(provider, relasi) * (1 - saturation)
 ```
 
-- `quality` untuk orang bergantung pada relasi: mengobrol dengan sahabat memenuhi afiliasi jauh lebih baik daripada dengan orang asing.
-- `saturation` memberi *diminishing returns*, sehingga tidak ada satu aksi yang bisa dieksploit.
-- Kontributor menambah cara memenuhi kebutuhan (ritual, pasar, taman) lewat file data, tanpa menyentuh kode inti.
+- `quality` for people depends on the relationship: chatting with a close friend satisfies affiliation far better than chatting with a stranger.
+- `saturation` gives *diminishing returns*, so no single action can be exploited.
+- Contributors add ways to satisfy needs (rituals, markets, parks) through data files, without touching core code.
 
-### 7.4 Dampak ke kesehatan mental dan afek
+### 7.4 Effect on mental health and affect
 
 ```
 stress_load      += γ * Σ_n max(0, urgency_n - 0.5) * dt
 baseline_valence -= c * Σ_n max(0, urgency_n - 0.3)
 ```
 
-Kebutuhan tak terpenuhi menaikkan stres dan menggeser suasana hati, sehingga reaksi tempo cepat ikut berubah (arousal dasar lebih tinggi, regulasi lebih lemah). Ini menjembatani kebutuhan dan sistem afek tanpa kopling tambahan.
+Unmet needs raise stress and shift mood, so fast-tempo reactions change too (higher baseline arousal, weaker regulation). This bridges needs and the affect system without extra coupling.
 
-### 7.5 Keputusasaan dan perilaku merugikan
+### 7.5 Desperation and harmful behaviour
 
-Perilaku merugikan tidak diberi flag. Ia muncul ketika kebutuhan mendesak menekan biaya norma:
+Harmful behaviour is not given a flag. It emerges when pressing needs push down the norm cost:
 
 ```
-norm_cost_eff = norm_cost * (1 - δ * desperation)      // desperation = urgensi fisiologis maksimum
-                                                        // δ ≤ 0.6, dimodulasi nilai moral pribadi
+norm_cost_eff = norm_cost * (1 - δ * desperation)      // desperation = maximum physiological urgency
+														// δ ≤ 0.6, modulated by personal moral values
 ```
 
-Orang yang kelaparan lebih mungkin mencuri, tetapi tidak semua orang: batas δ dan nilai pribadi (7.6) membuat sebagian tetap menolak. Saksi dan penegak norma bereaksi lewat sistem belief dan konsekuensi yang sudah ada.
+A starving person is more likely to steal, but not everyone: the δ cap and personal values (7.6) make some still refuse. Witnesses and norm enforcers react through the existing belief and consequence systems.
 
-### 7.6 Vektor nilai **[Usulan]**
+### 7.6 Value vector **[Proposed]**
 
 ```
 Values { security, achievement, benevolence, tradition, power, hedonism, self_direction }
 ```
 
-Dibangkitkan dari budaya, latar belakang, dan temperamen; hanya bergeser sangat lambat (lebih cepat pada masa remaja, lalu stabil). Nilai dipakai untuk:
+Generated from culture, background, and temperament; shifts only very slowly (faster in adolescence, then stable). Values are used to:
 
-1. memberi bobot pada **pentingnya** tujuan,
-2. menilai aksi secara moral (appraisal norma dan keadilan),
-3. menentukan **konflik batin**: dua nilai yang bertentangan menaikkan stres dan memunculkan rumination tanpa skrip khusus.
+1. weight the **importance** of goals,
+2. judge actions morally (norm and fairness appraisal),
+3. determine **inner conflict**: two conflicting values raise stress and produce rumination without a special script.
 
 ---
 
-## 8. Tujuan, arbitrasi, dan perencanaan
+## 8. Goals, arbitration, and planning
 
-### 8.1 Struktur dan sumber tujuan **[Usulan]**
+### 8.1 Goal structure and sources **[Proposed]**
 
 ```
 Goal {
@@ -362,351 +362,351 @@ Goal {
 }
 ```
 
-| Sumber | Contoh |
+| Source | Example |
 |---|---|
-| Kebutuhan | makan, tidur, mencari teman |
-| Nilai dan ambisi | menjadi kepala suku, membangun usaha, membesarkan keluarga |
-| Kewajiban | janji, utang, tugas peran, thread terbuka, kewajiban keluarga |
-| Reaktif | melarikan diri, melapor, membalas dendam (dari grievance) |
-| Peluang | tawaran pekerjaan, affordance yang terlihat |
+| Needs | eat, sleep, look for friends |
+| Values and ambition | become chief, build a business, raise a family |
+| Obligations | promises, debts, role duties, open threads, family obligations |
+| Reactive | escape, report, take revenge (from grievance) |
+| Opportunity | job offers, visible affordances |
 
-Tujuan berlapis: **hidup** (bertahun-tahun), **proyek** (hari sampai bulan), dan **tindakan** (menit sampai jam). Transisi tahap hidup (remaja, dewasa, lansia) memunculkan kandidat tujuan baru: identitas dan kebersamaan, pasangan dan penghidupan, warisan.
+Goals are layered: **life** (years), **project** (days to months), and **action** (minutes to hours). Life-stage transitions (adolescent, adult, elder) produce new candidate goals: identity and belonging, partner and livelihood, legacy.
 
-### 8.2 Skor tujuan
+### 8.2 Goal score
 
 ```
 S(g) = ( a*urgency + b*importance ) * P_success * norm_support
-       + inertia(g) - switch_cost
+	   + inertia(g) - switch_cost
 ```
 
-- `P_success` dihitung dari belief NPC tentang kemampuan dan kondisi, bukan kebenaran dunia.
-- `norm_support` mencerminkan dukungan budaya, termasuk biaya norma yang sudah dilunakkan oleh keputusasaan (7.5).
-- `inertia` memberi bonus pada tujuan yang sedang dikerjakan dan luruh bila macet atau gagal berulang. Ini mencegah NPC berganti tujuan tiap tick, sekaligus mencegah ngotot selamanya.
-- Nilai masa depan memakai diskon hiperbolik `v / (1 + k*delay)`, dengan `k` sebagai sifat. Impulsif berarti `k` tinggi, sehingga kecenderungan menunda atau memilih gratifikasi cepat muncul alami.
+- `P_success` is computed from the NPC's beliefs about ability and conditions, not world truth.
+- `norm_support` reflects cultural support, including the norm cost already softened by desperation (7.5).
+- `inertia` gives a bonus to the goal currently being worked on and decays when it stalls or fails repeatedly. This stops NPCs switching goals every tick, and also stops them persisting forever.
+- Future value uses hyperbolic discounting `v / (1 + k*delay)`, with `k` as a trait. Impulsive means high `k`, so procrastination or choosing quick gratification emerges naturally.
 
-### 8.3 Kapan arbitrasi dijalankan
+### 8.3 When arbitration runs
 
-Bukan tiap tick, tetapi di **titik keputusan**:
+Not every tick, but at **decision points**:
 
-- kebutuhan melewati ambang,
-- belief baru yang relevan,
-- langkah rencana selesai atau gagal,
-- interupsi dari SocialAct atau event,
-- jeda periodik (interval menyesuaikan level LOD).
+- a need crosses a threshold,
+- a relevant new belief,
+- a plan step completes or fails,
+- an interrupt from a SocialAct or event,
+- a periodic pause (interval adjusts to the LOD level).
 
-**Interupsi keras** (kebutuhan di bawah `theta_crit`, ancaman, kesakitan) melangkahi arbitrasi biasa. Pemilihan di antara kandidat memakai top-K dengan softmax dan suhu dari sifat, sehingga perilaku bervariasi tetapi tetap terjelaskan.
+**Hard interrupts** (a need below `theta_crit`, threat, pain) bypass normal arbitration. Selection among candidates uses top-K with softmax and a temperature from traits, so behaviour varies but stays explainable.
 
-### 8.4 Contoh arbitrasi (ilustrasi, belum dijalankan)
+### 8.4 Arbitration example (illustration, not yet run)
 
-Sari sedang memanen. Perutnya mulai lapar, anaknya sakit, dan ia punya dendam kecil pada tetangga. Bobot `a=0,6`, `b=0,4`.
+Sari is harvesting. She is starting to get hungry, her child is ill, and she holds a small grudge against a neighbour. Weights `a=0,6`, `b=0,4`.
 
-| Tujuan | urgensi | penting | P_success | norm | inersia/biaya | Skor |
+| Goal | urgency | importance | P_success | norm | inertia/cost | Score |
 |---|---|---|---|---|---|---|
-| G1 Lanjut panen | 0,4 | 0,6 | 0,9 | 1,0 | +0,10 (inersia) | 0,53 |
-| G2 Makan | 0,7 | 0,7 | 0,95 | 1,0 | −0,05 (ganti) | 0,62 |
-| G3 Jenguk anak sakit | 0,5 | 0,9 | 1,0 | 1,0 | −0,05 | 0,61 |
-| G4 Balas dendam tetangga | 0,2 | 0,4 | 0,4 | 0,6 | −0,05 | 0,02 |
+| G1 Keep harvesting | 0.4 | 0.6 | 0.9 | 1.0 | +0.10 (inertia) | 0.53 |
+| G2 Eat | 0.7 | 0.7 | 0.95 | 1.0 | −0.05 (switch) | 0.62 |
+| G3 Visit sick child | 0.5 | 0.9 | 1.0 | 1.0 | −0.05 | 0.61 |
+| G4 Take revenge on neighbour | 0.2 | 0.4 | 0.4 | 0.6 | −0.05 | 0.02 |
 
-G2 dan G3 hampir seri. Dua mekanisme menyelesaikannya:
+G2 and G3 are nearly tied. Two mechanisms resolve this:
 
-1. **Penggabungan rencana:** perencana mencari rencana yang memenuhi keduanya ("ambil makanan lalu bawa ke anak sambil menjenguk").
-2. **Konflik tak terselesaikan** menaikkan stres dan rumination. Bila tujuan penting gagal terpenuhi, NPC mengalami frustrasi: dominance turun, `habit` bergeser, dan tujuan dapat ditunda atau ditinggalkan.
+1. **Plan merging:** the planner looks for a plan that satisfies both ("get food, then bring it to the child while visiting").
+2. **Unresolved conflict** raises stress and rumination. If an important goal fails to be met, the NPC experiences frustration: dominance drops, `habit` shifts, and the goal may be postponed or abandoned.
 
-### 8.5 Perencanaan
+### 8.5 Planning
 
 ```
-PlanAction { id, preconds (atas belief), effects, cost{time,energy,risk,social_cost},
-             duration, skill_req }
+PlanAction { id, preconds (up belief), effects, cost{time,energy,risk,social_cost},
+			 duration, skill_req }
 ```
 
-- GOAP/HTN dengan **anggaran**: kedalaman maksimal (misalnya 6 langkah) dan jumlah ekspansi node dibatasi. Tujuan umum memakai metode HTN yang di-*cache*.
-- Prakondisi dievaluasi terhadap **belief** NPC. Rencana bisa gagal karena dunia tidak sesuai dugaan, dan kegagalan memperbarui belief dan `habit`.
-- Replan maksimal dua kali, lalu tujuan ditandai frustrasi dan importance dikalibrasi ulang (atau ditinggalkan, dengan bias biaya tenggelam sesuai sifat).
-- **Rutinitas:** urutan aksi yang sering berhasil dipadatkan menjadi rutinitas. Ini juga menjadi sumber template jadwal F1.
+- GOAP/HTN with a **budget**: maximum depth (for example 6 steps) and the number of node expansions are capped. Common goals use *cached* HTN methods.
+- Preconditions are evaluated against the NPC's **beliefs**. Plans can fail because the world is not as expected, and failure updates beliefs and `habit`.
+- Replan at most twice, then the goal is marked frustrated and importance is recalibrated (or it is abandoned, with a sunk-cost bias according to traits).
+- **Routines:** action sequences that often succeed are compressed into routines. These are also the source of the F1 schedule templates.
 
-### 8.6 Tujuan bersama dan komitmen
+### 8.6 Shared goals and commitments
 
-Rencana yang melibatkan pihak lain (pernikahan, perdagangan, berburu bersama) dinegosiasikan lewat SocialAct (`Offer`, `Promise`) dan disimpan sebagai:
+Plans that involve other parties (marriage, trade, hunting together) are negotiated through SocialActs (`Offer`, `Promise`) and stored as:
 
 ```
 Commitment { id, parties, terms: Proposition, deadline, penalty, created_by, status }
 ```
 
-Komitmen yang melibatkan pemain masuk ledger kelas permanen (C0) dan menjadi event keras di LOD sehingga NPC dijamin naik resolusi tepat waktu.
+Commitments involving the player go into the permanent-class ledger (C0) and become hard events in LOD, so the NPC is guaranteed to be raised in resolution on time.
 
-### 8.7 Peran sosial
+### 8.7 Social roles
 
-Peran dan pekerjaan menghasilkan **kewajiban terjadwal** dan norma perilaku. Ini sumber tujuan yang membuat orang tampak "hidup": petani, penjaga, dan guru punya ritme berbeda.
+Roles and jobs produce **scheduled obligations** and behavioural norms. This is the source of goals that make people look "alive": farmers, guards, and teachers have different rhythms.
 
-### 8.8 Sambungan ke appraisal
+### 8.8 Link to appraisal
 
-Dua dimensi appraisal tambahan:
+Two additional appraisal dimensions:
 
 ```
-goal_relevance   = overlap(event, tujuan aktif NPC)
-goal_congruence  = -1..1  // membantu atau menghambat tujuan
+goal_relevance   = overlap(event, NPC active goals)
+goal_congruence  = -1..1  // helps or hinders goals
 valence          += k * goal_congruence * importance(goal)
 dominance        += m * goal_congruence
 ```
 
-Kejadian yang sama bisa membuat dua NPC bereaksi berbeda hanya karena tujuan aktif mereka berbeda, dan kemajuan atau kegagalan tujuan menggerakkan suasana hati secara wajar.
+The same event can make two NPCs react differently purely because their active goals differ, and goal progress or failure moves mood in a natural way.
 
 ---
 
-## 9. Relasi, dendam, dan ikatan traumatis
+## 9. Relationships, grudges, and traumatic bonding
 
-### 9.1 Prinsip **[Usulan]**
+### 9.1 Principles **[Proposed]**
 
-1. **Relasi bersifat terarah.** Pandangan A terhadap B tidak sama dengan pandangan B terhadap A.
-2. **Relasi adalah ringkasan pengalaman**, diperbarui oleh event dan SocialAct yang ditimbang oleh appraisal dan belief, bukan variabel yang dikarang.
-3. **Kejadian dinilai lewat atribusi.** Kerugian yang disengaja berbobot besar, yang tak sengaja kecil.
-4. **Kopling antar-dimensi dibatasi dan eksplisit** (9.7). Dimensi lain bergerak sendiri.
-5. **Penurunan lebih cepat daripada pemulihan** (bias negatif), dimodulasi sifat dan gaya kelekatan.
+1. **Relationships are directed.** A's view of B is not the same as B's view of A.
+2. **A relationship is a summary of experience**, updated by events and SocialActs weighed by appraisal and belief, not an invented variable.
+3. **Events are judged through attribution.** Intentional harm weighs heavily, accidental harm lightly.
+4. **Cross-dimension coupling is limited and explicit** (9.7). Other dimensions move on their own.
+5. **Decline is faster than recovery** (negativity bias), modulated by traits and attachment style.
 
-### 9.2 Skema
+### 9.2 Schema
 
 ```
 Relation (terarah, jarang/sparse) {
-  // dimensi inti
-  trust: Beta(alpha, beta),    // mean = alpha/(alpha+beta); alpha+beta = kepastian
+  // core dimensions
+  trust: Beta(alpha, beta),    // mean = alpha/(alpha+beta); alpha+beta = certainty
   affection, fear, resentment, dependence, respect, perceived_power,   // 0..1
-  familiarity,                 // paparan kumulatif (0..1, log)
-  obligation_balance,          // -1..1: siapa berutang budi pada siapa
-  romantic_interest,           // 0..1, hanya bila ada preferensi dan norma yang membolehkan
-  // keadaan internal per relasi
-  rationalization,             // 0..1: pembenaran atas perlakuan buruk
-  believed_reciprocity,        // dugaan NPC tentang perasaan lawannya
-  // struktur
+  familiarity,                 // cumulative exposure (0..1, log)
+  obligation_balance,          // -1..1: who owes a favour to whom
+  romantic_interest,           // 0..1, only when there is a preference and norms allow it
+  // internal per-relationship state
+  rationalization,             // 0..1: justification of mistreatment
+  believed_reciprocity,        // the NPC's guess about the other's feelings
+  // structure
   structural_ties: [Kin | Spouse | Employer | Lord | Neighbor | ...],
   last_interaction, bond_strength
 }
 
-Impression (belief tentang sifat orang lain, dengan keyakinan) {
+Impression (belief about another person's traits, with confidence) {
   warmth, competence, honesty, danger
 }
 ```
 
-- **Trust sebagai Beta** memberi tingkat kepercayaan sekaligus *seberapa yakin* NPC. Orang asing `Beta(2,2)` bermean 0,5 tetapi mudah bergeser; orang yang sudah dikenal lama sulit digoyang.
-- **Impression** adalah belief tentang sifat (hangat, mampu, jujur, berbahaya). Ia menjadi sumber `intent` pada appraisal dan menjelaskan mengapa reputasi menyebar lewat gosip.
-- **Label** (kenalan, teman, sahabat, rival, musuh, kekasih) dihitung dari vektor dan tipe struktural, dengan histeresis. Label hanya untuk UI dan dialog, tidak pernah menjadi input keputusan.
+- **Trust as a Beta** gives both the level of trust and *how certain* the NPC is. A stranger at `Beta(2,2)` has a mean of 0.5 but shifts easily; someone known for a long time is hard to sway.
+- **Impression** is a belief about traits (warm, capable, honest, dangerous). It is the source of `intent` in appraisal and explains why reputation spreads through gossip.
+- **Labels** (acquaintance, friend, close friend, rival, enemy, lover) are computed from the vector and structural type, with hysteresis. Labels are only for UI and dialogue, never an input to decisions.
 
-### 9.3 Bentuk umum aturan pembaruan
+### 9.3 General form of the update rule
 
 ```
 Δdim = lr_dim(NPC) * w_event * impact_dim(event_class, appraisal)
-       * attribution(event) * surprise(event) * (1 - saturation_dim)
-       * context(audience, culture)
+	   * attribution(event) * surprise(event) * (1 - saturation_dim)
+	   * context(audience, culture)
 ```
 
-- **lr_dim(NPC)** dari sifat dan kelekatan. Kelekatan cemas menaikkan takut dan kemelekatan lebih cepat; yang menghindar menaikkan afeksi lebih lambat.
-- **attribution**: `intent_belief` untuk kerugian atau manfaat. Tak sengaja ≈ 0,2×.
-- **surprise** = `|aktual − ekspektasi|`. Kebaikan dari orang yang dikira jahat (dan sebaliknya) berbobot lebih besar.
-- **saturation** memberi *diminishing returns*, sehingga hadiah berulang tidak otomatis membeli afeksi.
-- **context**: kejadian di depan umum berbobot lebih besar untuk rasa hormat dan kekuasaan; budaya memodulasi (penghinaan publik jauh lebih berat di budaya kehormatan).
+- **lr_dim(NPC)** comes from traits and attachment. Anxious attachment raises fear and clinginess faster; avoidant attachment raises affection more slowly.
+- **attribution**: `intent_belief` for harm or benefit. Accidental ≈ 0.2×.
+- **surprise** = `|aktual − ekspektasi|`. Kindness from someone thought to be bad (and vice versa) weighs more.
+- **saturation** gives *diminishing returns*, so repeated gifts do not automatically buy affection.
+- **context**: public events weigh more for respect and power; culture modulates (public humiliation is far heavier in honour cultures).
 
-**Trust sebagai Beta, dengan bias negatif:**
+**Trust as a Beta, with negativity bias:**
 
 ```
 benefit event:  alpha += w_pos * value * sincerity
 harm event:     beta  += w_neg * severity * intent
-                 w_neg ≈ 3 * w_pos           // bias negatif (ilustrasi)
+				 w_neg ≈ 3 * w_pos           // negativity bias (illustration)
 ```
 
-Satu pengkhianatan menghapus banyak kebaikan, dan pemulihan trust membutuhkan banyak peristiwa baik berturut-turut.
+One betrayal erases many kindnesses, and restoring trust takes many good events in a row.
 
-### 9.4 Tabel dampak peristiwa (data, bukan kode)
+### 9.4 Event impact table (data, not code)
 
-Arah dan besaran relatif (ilustrasi):
+Direction and relative magnitude (illustration):
 
-| Kejadian | trust | affection | fear | resentment | respect | perceived_power | obligation |
+| Event | trust | affection | fear | resentment | respect | perceived_power | obligation |
 |---|---|---|---|---|---|---|---|
-| Bantuan diberikan | ++ (α) | + | 0 | − | + | 0 | berutang budi |
-| Hadiah | + | + (jenuh cepat) | 0 | 0 | 0 | 0 | berutang budi (kecil) |
-| Kerugian disengaja | −−− (β) | − | ++ | ++ | − | + (bila pelaku kuat) | 0 |
-| Pengkhianatan | −−−− | −− | + | +++ | −− | 0 | 0 |
-| Penghinaan publik | − | − | 0 | ++ | −− (menurut budaya) | 0 | 0 |
-| Lelucon yang diterima | + (kecil) | ++ | 0 | 0 | 0 | 0 | 0 |
-| Pengungkapan diri | + | ++ | 0 | 0 | 0 | 0 | 0 |
-| Janji ditepati | + (α) | + | 0 | 0 | + | 0 | 0 |
-| Janji dilanggar | −− (β) | − | 0 | + | − | 0 | 0 |
-| Dusta terbongkar | −−− (β) | − | 0 | ++ | − | 0 | 0 |
-| Perlindungan/penyelamatan | +++ | ++ | −− | −− | ++ | 0 | berutang budi (besar) |
-| Pengalaman bersama (bekerja, berburu) | + | + | 0 | − (kecil) | + | 0 | 0 |
-| Pemukulan | −−− | − | +++ | +++ | − | + | 0 |
+| Help given | ++ (α) | + | 0 | − | + | 0 | indebted |
+| Gift | + | + (saturates quickly) | 0 | 0 | 0 | 0 | indebted (small) |
+| Intentional harm | −−− (β) | − | ++ | ++ | − | + (if the actor is strong) | 0 |
+| Betrayal | −−−− | −− | + | +++ | −− | 0 | 0 |
+| Public humiliation | − | − | 0 | ++ | −− (depending on culture) | 0 | 0 |
+| Joke well received | + (small) | ++ | 0 | 0 | 0 | 0 | 0 |
+| Self-disclosure | + | ++ | 0 | 0 | 0 | 0 | 0 |
+| Promise kept | + (α) | + | 0 | 0 | + | 0 | 0 |
+| Promise broken | −− (β) | − | 0 | + | − | 0 | 0 |
+| Lie exposed | −−− (β) | − | 0 | ++ | − | 0 | 0 |
+| Protection/rescue | +++ | ++ | −− | −− | ++ | 0 | indebted (large) |
+| Shared experience (working, hunting) | + | + | 0 | − (small) | + | 0 | 0 |
+| Beating | −−− | − | +++ | +++ | − | + | 0 |
 
-Kontributor menambah kelas peristiwa baru lewat satu entri data.
+Contributors add new event classes through a single data entry.
 
-### 9.5 Mekanisme khusus
+### 9.5 Special mechanisms
 
-**Paparan dan keakraban.**
+**Exposure and familiarity.**
 
 ```
 familiarity += lr_f * (1 - familiarity) * quality_of_contact
 ```
 
-Paparan murni menaikkan afeksi sedikit bagi NPC dengan kebutuhan afiliasi tinggi, hanya bila tidak ada pengalaman buruk. Keakraban memperlambat peluruhan dimensi lain dan memperlebar rentang topik yang pantas dibahas.
+Mere exposure raises affection slightly for NPCs with a high need for affiliation, only when there has been no bad experience. Familiarity slows the decay of other dimensions and widens the range of topics that are appropriate to discuss.
 
-**Timbal balik dan utang budi.**
+**Reciprocity and debts of gratitude.**
 
 ```
 obligation_balance += (nilai_bantuan_diterima - nilai_bantuan_diberikan) * reciprocity_norm(culture)
 ```
 
-Saldo positif besar menimbulkan rasa terima kasih (dorongan membalas); saldo negatif besar menimbulkan kesal pada pihak yang terus memberi. Pemberi yang "berhitung" dibaca transaksional, sehingga afeksi tumbuh lebih lambat.
+A large positive balance produces gratitude (an urge to repay); a large negative balance produces irritation in the party who keeps giving. A giver who "keeps score" is read as transactional, so affection grows more slowly.
 
-**Peluruhan.** Setiap dimensi meluruh ke baseline dengan waktu paruh berbeda:
+**Decay.** Each dimension decays toward baseline with a different half-life:
 
-| Dimensi | Waktu paruh (ilustrasi) | Catatan |
+| Dimension | Half-life (illustration) | Notes |
 |---|---|---|
-| affection | berminggu pada ikatan dangkal, bertahun pada ikatan kuat (`bond_strength`) | tanpa kontak meluruh perlahan |
-| trust | sangat lambat | tidak meluruh sendiri, hanya bergeser oleh bukti |
-| fear | bergantung sensitisasi | luruh cepat bila aman, lambat bila sensitisasi tinggi |
-| resentment | berbulan, tetapi **dijaga rumination** | tertahan selama grievance terus dipikirkan |
-| familiarity | sangat lambat | tidak pernah nol setelah kenal lama |
+| affection | weeks for shallow bonds, years for strong bonds (`bond_strength`) | decays slowly without contact |
+| trust | very slow | does not decay on its own, only shifts with evidence |
+| fear | depends on sensitization | decays quickly when safe, slowly when sensitization is high |
+| resentment | months, but **kept alive by rumination** | held in place as long as the grievance keeps being dwelt on |
+| familiarity | very slow | never zero after knowing someone a long time |
 
-**Reputasi dan kabar angin (pembaruan tidak langsung).**
+**Reputation and hearsay (indirect updates).**
 
 ```
 w_effective = w_event * trust(sumber) * discount_secondhand * (1 - kepercayaan_diri_pada_impresi_lama)
 ```
 
-Gosip dari orang yang dipercaya berbobot lebih besar, tetapi tetap kurang dari pengalaman langsung. Distorsi rumor bisa membuat impression salah, yang terkoreksi bila NPC bertemu orang itu sendiri.
+Gossip from a trusted person weighs more, but still less than direct experience. Rumour distortion can make an impression wrong, which is corrected when the NPC meets that person themselves.
 
-**Niat tersembunyi dan penjilatan.**
+**Hidden motives and flattery.**
 
 ```
-sincerity_belief = 1 - ulterior_motive_estimate       // dari impression, konteks, skeptisisme
+sincerity_belief = 1 - ulterior_motive_estimate       // from impression, context, scepticism
 ```
 
-Pemberian yang jelas menguntungkan pemberi dan muncul tiba-tiba menurunkan `sincerity_belief`, sehingga kenaikan afeksi dan trust didiskon besar dan bisa memicu kecurigaan. Hadiah berulang juga terkena saturasi.
+A gift that clearly benefits the giver and appears suddenly lowers `sincerity_belief`, so the rise in affection and trust is heavily discounted and can trigger suspicion. Repeated gifts are also subject to saturation.
 
-### 9.6 Pengkhianatan, permintaan maaf, dan pemulihan
+### 9.6 Betrayal, apology, and recovery
 
 ```
 betrayal_impact = base * (0.5 + 0.5*trust_prior) * (0.5 + 0.5*intimacy)
 
 apology_quality = sincerity * costliness * acknowledgment_of_harm * culture.repair_norm
 Δresentment    = - r * apology_quality * (1 - severity_factor)
-trust: alpha  += small * apology_quality     // jauh lebih kecil daripada bobot kerugian
+trust: alpha  += small * apology_quality     // much smaller than the harm weight
 ```
 
-- Semakin dekat dan percaya, semakin dalam luka pengkhianatan.
-- Permintaan maaf yang murah dan berulang tanpa perubahan perilaku kehilangan efek. Kompensasi dan konsistensi perilaku berikutnya lebih kuat daripada kata-kata.
-- Pemaafan hanya terjadi bila `resentment` di bawah ambang dan NPC bersedia (sifat, budaya, nilai).
-- Setelah pengkhianatan, hubungan jarang kembali ke posisi semula.
+- The closer and more trusting, the deeper the wound of betrayal.
+- Cheap, repeated apologies without a change in behaviour lose their effect. Compensation and consistent subsequent behaviour are stronger than words.
+- Forgiveness only happens when `resentment` is below a threshold and the NPC is willing (traits, culture, values).
+- After a betrayal, a relationship rarely returns to where it was.
 
-### 9.7 Kopling antar-dimensi (satu-satunya yang diizinkan)
+### 9.7 Cross-dimension coupling (the only ones allowed)
 
-| Kopling | Aturan |
+| Coupling | Rule |
 |---|---|
-| `resentment` → `affection` | `resentment` tinggi mengerem pertumbuhan afeksi: pengali `(1 − 0,5*resentment)` |
-| `trust` → pengungkapan | trust membatasi kedalaman topik yang bersedia dibahas |
-| `fear` → `respect` | rasa takut dapat menaikkan respect semu terhadap yang kuat (via `perceived_power`), bukan afeksi |
-| Ikatan traumatis | lihat 9.9 |
-| Perlindungan → `fear`, `affection` | penyelamat menurunkan takut dan menaikkan afeksi dan hormat |
-| Kesetiaan segitiga | lihat 9.11 |
+| `resentment` → `affection` | high `resentment` brakes the growth of affection: multiplier `(1 − 0,5*resentment)` |
+| `trust` → disclosure | trust limits the depth of topics one is willing to discuss |
+| `fear` → `respect` | fear can raise a false respect toward the strong (via `perceived_power`), not affection |
+| Traumatic bonding | see 9.9 |
+| Protection → `fear`, `affection` | a rescuer lowers fear and raises affection and respect |
+| Triangle loyalty | see 9.11 |
 
-### 9.8 Grievance dan dendam
+### 9.8 Grievances and grudges
 
 ```
-Grievance { target, intensitas, atribusi(disengaja?), kerugian,
-            dipikirkan_berulang, waktu_terakhir_dipicu }
+Grievance { target, intensity, attribution(intended?), harm,
+			rumination, last_triggered_at }
 ```
 
-- **Naik** lewat rumination (mengingat, melihat pelaku, diejek).
-- **Turun** lewat peluruhan, dukungan sosial, permintaan maaf, perubahan hidup.
-- Menjadi **tujuan balas dendam** bila intensitas tinggi, ada peluang (kekuatan relatif, sekutu), norma budaya membolehkan, dan sifat mendukung (impulsivitas, empati rendah, kesabaran).
-- Dapat berakhir sebagai pemaafan, rekonsiliasi, atau pengalihan ke target lain.
-- Rencana dibuat dengan GOAP dan dijadwalkan sebagai event kelanjutan, sehingga balas dendam bertahun-tahun kemudian murah dan konsisten dengan LOD.
+- **Rises** through rumination (remembering, seeing the actor, being mocked).
+- **Falls** through decay, social support, apology, life changes.
+- Becomes a **revenge goal** when intensity is high, there is an opportunity (relative strength, allies), cultural norms allow it, and traits support it (impulsivity, low empathy, patience).
+- Can end as forgiveness, reconciliation, or displacement onto another target.
+- Plans are made with GOAP and scheduled as continuation events, so revenge years later is cheap and consistent with LOD.
 
-### 9.9 Ikatan traumatis
+### 9.9 Traumatic bonding
 
-Tidak diimplementasikan sebagai status. Pola ini muncul bila berkumpul: asimetri kuasa tinggi dan NPC tak bisa pergi, ketergantungan pada pelaku, isolasi sosial, penguatan acak (kekerasan bercampur kebaikan), disonansi kognitif yang memicu rasionalisasi, serta gaya kelekatan dan riwayat yang rentan.
+Not implemented as a status. The pattern emerges when these come together: high power asymmetry and the NPC cannot leave, dependence on the perpetrator, social isolation, random reinforcement (violence mixed with kindness), cognitive dissonance that triggers rationalization, and a vulnerable attachment style and history.
 
 ```
 dissonance = harm_recent * (1 - escape_pot) * dependence * isolation
-rationalization += σ * dissonance                       // σ ≈ 0.35 (ilustrasi)
-resentment_gain  = base_harm * (1 - rationalization)    // pembenaran meredam dendam
-affection_gain  *= (1 + κ * recent_harm * dependence)   // efek lega saat kebaikan muncul setelah kerugian
+rationalization += σ * dissonance                       // σ ≈ 0.35 (illustration)
+resentment_gain  = base_harm * (1 - rationalization)    // justification dampens the grudge
+affection_gain  *= (1 + κ * recent_harm * dependence)   // relief effect when kindness appears after harm
 ```
 
-Semua variabel sudah ada di sistem lain: `escape_pot` dari appraisal, `dependence` dari relasi atau ekonomi, `isolation = 1 − social_support`. Bila `dependence` atau `isolation` rendah, dissonance mendekati nol dan pola tidak terbentuk. `rationalization` juga mengubah perilaku lewat utilitas aksi (membela pelaku, menyalahkan diri, menolak bantuan), bukan aturan terpisah.
+All variables already exist in other systems: `escape_pot` from appraisal, `dependence` from relationships or economy, `isolation = 1 − social_support`. When `dependence` or `isolation` is low, dissonance approaches zero and the pattern does not form. `rationalization` also changes behaviour through action utility (defending the perpetrator, self-blame, refusing help), not through a separate rule.
 
-**Contoh ilustrasi** (tidak dikalibrasi): tiga siklus pukulan lalu pemberian makanan. B bergantung pada pemain dan terisolasi (`dependence=0,7`, `isolation=0,9`, `escape_pot=0,2`). A mandiri (`dependence=0`, `isolation=0,3`, `escape_pot=0,8`).
+**Illustrative example** (not calibrated): three cycles of beating followed by giving food. B depends on the player and is isolated (`dependence=0,7`, `isolation=0,9`, `escape_pot=0,2`). A is independent (`dependence=0`, `isolation=0,3`, `escape_pot=0,8`).
 
-| Variabel setelah 3 siklus | NPC B | NPC A |
+| Variable after 3 cycles | NPC B | NPC A |
 |---|---|---|
-| `rationalization` | ≈ 0,32 | 0 |
-| `resentment` | ≈ 0,64 | ≈ 0,81 |
-| `fear` | ≈ 0,83 | ≈ 0,58 |
-| `affection` | ≈ 0,46 | ≈ 0,26 |
-| `trust` (mean) | ≈ 0,32 | ≈ 0,32 |
-| `dependence` | 0,70 | 0 |
+| `rationalization` | ≈ 0.32 | 0 |
+| `resentment` | ≈ 0.64 | ≈ 0.81 |
+| `fear` | ≈ 0.83 | ≈ 0.58 |
+| `affection` | ≈ 0.46 | ≈ 0.26 |
+| `trust` (mean) | ≈ 0.32 | ≈ 0.32 |
+| `dependence` | 0.70 | 0 |
 
-B menjadi takut, mempertahankan afeksi yang cukup, dan dendamnya sebagian teredam pembenaran: takut dan afeksi naik bersamaan, dan ia cenderung membela pelaku. A menumpuk dendam dengan afeksi rendah dan tidak terikat, sehingga mengarah ke penghindaran, laporan, atau balas dendam. Trust tetap rendah pada keduanya: ikatan traumatis bukan soal trust, tetapi takut dan ketergantungan.
+B becomes afraid, keeps a fair amount of affection, and B's grudge is partly dampened by justification: fear and affection rise together, and B tends to defend the perpetrator. A accumulates a grudge with low affection and is not bonded, so A tends toward avoidance, reporting, or revenge. Trust stays low in both: traumatic bonding is not about trust, but about fear and dependence.
 
-### 9.10 Pertemanan, inklusif/eksklusif, "baik/jahat"
+### 9.10 Friendship, inclusive/exclusive, "good/evil"
 
-- **Pertemanan** = paparan berulang × kecocokan nilai × timbal balik × kebutuhan afiliasi, dikurangi hambatan (kecemasan sosial, pengkhianatan, norma kelompok). Penarikan diri setelah pengkhianatan atau kekerasan bisa menetap atau pulih.
-- **Inklusif/eksklusif** adalah hasil kelekatan, riwayat, temperamen, dan budaya.
-- **Tidak ada alignment baik/jahat.** Perilaku merugikan muncul dari empati rendah, kebutuhan mendesak, kesempatan, pembenaran moral, dan tekanan kelompok. "Jahat" adalah penilaian pengamat berdasarkan belief mereka.
+- **Friendship** = repeated exposure × value compatibility × reciprocity × need for affiliation, minus barriers (social anxiety, betrayal, group norms). Withdrawal after betrayal or violence can persist or recover.
+- **Inclusive/exclusive** is the result of attachment, history, temperament, and culture.
+- **There is no good/evil alignment.** Harmful behaviour emerges from low empathy, pressing needs, opportunity, moral justification, and group pressure. "Evil" is an observer's judgement based on their beliefs.
 
-### 9.11 Jaringan sosial dan kelompok
+### 9.11 Social networks and groups
 
-- **Batas ukuran:** relasi aktif dibatasi (ilustrasi: lingkaran inti ≈ 5, dekat ≈ 15, teman ≈ 50, kenalan ≈ 150). Relasi di luar batas dipangkas berdasarkan `bond_strength` dan kontak terakhir. Graf tetap jarang dan murah.
-- **Transitivitas:** teman dari teman cenderung menjadi dikenal dan disukai; musuh teman cenderung dicurigai (laju kecil, untuk menghasilkan klaster).
-- **Pembelaan sekutu:** bila A merugikan B dan C dekat dengan B:
+- **Size limits:** active relationships are capped (illustration: inner circle ≈ 5, close ≈ 15, friends ≈ 50, acquaintances ≈ 150). Relationships beyond the cap are pruned based on `bond_strength` and last contact. The graph stays sparse and cheap.
+- **Transitivity:** friends of friends tend to become known and liked; enemies of friends tend to be suspected (small rate, to produce clusters).
+- **Ally defence:** if A harms B and C is close to B:
 
   ```
   Δresentment(C→A) = affection(C→B) * empathy(C) * norm_support * severity
   ```
 
-  Perselisihan menyebar dan membentuk faksi tanpa skrip.
-- **Bias kelompok:** parameter budaya yang menggeser bobot kerugian dan kebaikan terhadap anggota kelompok lain.
-- **Struktur peran:** ikatan struktural (orang tua–anak, pasangan, majikan–pekerja, penguasa–pengikut) membawa ekspektasi norma. Ketidaksesuaian vektor aktual dengan ekspektasi menjadi sumber konflik dan keputusan.
+  Disputes spread and form factions without a script.
+- **Group bias:** a cultural parameter that shifts the weight of harm and kindness toward members of other groups.
+- **Role structure:** structural ties (parent–child, spouses, employer–worker, ruler–follower) carry normative expectations. A mismatch between the actual vector and the expectation becomes a source of conflict and decisions.
 
-### 9.12 Pengaruh relasi ke bagian lain
+### 9.12 How relationships affect other parts
 
-| Dimensi | Mempengaruhi |
+| Dimension | Affects |
 |---|---|
-| `trust`, `impression.honesty` | prior atribusi niat; penerimaan gosip; kredibilitas klaim; kesediaan mengungkap |
-| `resentment` | drive retaliate, rumination grievance, perilaku menghindari |
-| `fear`, `perceived_power` | drive appease dan protect, ketaatan terhadap perintah |
-| `affection`, `familiarity` | pemenuhan afiliasi, perilaku membantu, pemilihan topik, toleransi atas kesalahan |
-| `dependence` | appease, ketahanan hubungan merugikan, ikatan traumatis |
-| `respect` | deferensi, penerimaan nasihat, status |
-| `obligation_balance` | dorongan membalas budi atau menuntut balasan |
-| `romantic_interest` | aksi romantis, kepekaan terhadap skrip pendekatan dan tabu |
-| `believed_reciprocity` | keputusan menyatakan perasaan, risiko penolakan yang diantisipasi |
+| `trust`, `impression.honesty` | intent-attribution prior; acceptance of gossip; credibility of claims; willingness to disclose |
+| `resentment` | retaliate drive, grievance rumination, avoidance behaviour |
+| `fear`, `perceived_power` | appease and protect drives, obedience to commands |
+| `affection`, `familiarity` | affiliation satisfaction, helping behaviour, topic choice, tolerance of mistakes |
+| `dependence` | appease, persistence of harmful relationships, traumatic bonding |
+| `respect` | deference, acceptance of advice, status |
+| `obligation_balance` | urge to repay a favour or demand repayment |
+| `romantic_interest` | romantic actions, sensitivity to approach scripts and taboos |
+| `believed_reciprocity` | decision to confess feelings, anticipated risk of rejection |
 
 ---
 
-## 10. Budaya sebagai modulator
+## 10. Culture as a modulator
 
-Budaya hanya memiliki titik pengaruh terbatas:
+Culture has only a limited set of points of influence:
 
-| Titik | Efek |
+| Point | Effect |
 |---|---|
-| `norm_distance` | seberapa besar suatu kejadian dianggap pelanggaran |
-| `display_cost` | membuat tindakan tertentu mahal atau murah di depan penonton |
-| `violence_legitimacy`, `honor_weight` | menggeser drive retaliate |
-| `deference` | menskalakan ancaman muka dari ketidaksesuaian register |
-| `disclosure_norm`, `help_seeking_norm` | menggeser kesediaan bercerita dan mencari bantuan |
-| tabu leksikal, skrip pendekatan | menentukan diksi yang menyinggung atau pantas |
+| `norm_distance` | how much an event is considered a violation |
+| `display_cost` | makes certain actions expensive or cheap in front of an audience |
+| `violence_legitimacy`, `honor_weight` | shift the retaliate drive |
+| `deference` | scales face threat from register mismatch |
+| `disclosure_norm`, `help_seeking_norm` | shift willingness to confide and to seek help |
+| lexical taboos, approach scripts | determine which diction is offensive or appropriate |
 
-**Aturan tampilan ekspresi (sudah dibangun 2026-12-13):** tiap budaya boleh punya `display` di `cultures.json`:
+**Expression display rules (built 2026-12-13):** each culture may have a `display` in `cultures.json`:
 
-| Kunci | Arti |
+| Key | Meaning |
 |---|---|
-| `expressiveness` | seberapa jauh perasaan tampak di wajah (1 = apa adanya) |
-| `mask_negative` | seberapa banyak perasaan buruk ditahan di depan pemain; berkurang makin akrab orang itu dengan pemain |
-| `leak` | bagian dari yang ditahan yang tetap bocor, hanya di satu sisi wajah (sisi favorit orang itu), jadi wajahnya tidak simetris |
+| `expressiveness` | how far feelings show on the face (1 = as they are) |
+| `mask_negative` | how much bad feeling is held back in front of the player; decreases the closer that person is to the player |
+| `leak` | the part of what is held back that still leaks out, only on one side of the face (that person's favoured side), so the face is asymmetric |
 
-Perasaan yang kuat menembus topeng: saat arousal melewati `mask_break_from`, penahanan melemah (`data/portrait/expressions.json` `affect_blend`). Budaya yang tidak menulis aturannya memakai `display_default` di `data/npc/affect.json`. Angka awal: padang_angin dan ombak_biru terbuka, kabut_utara dan puncak_api serta akar_tua menahan diri, arus_sungai di tengah.
+Strong feelings break through the mask: when arousal passes `mask_break_from`, the holding back weakens (`data/portrait/expressions.json` `affect_blend`). Cultures that do not write their own rules use `display_default` in `data/npc/affect.json`. Initial numbers: `wind_plains` and `blue_wave` are open, `northern_mist`, `fire_peak` and `old_roots` hold back, `river_current` is in the middle.
 
 ---
 
-## 11. Interaksi sosial dan percakapan
+## 11. Social interaction and conversation
 
 ### 11.1 SocialAct
 
@@ -714,263 +714,263 @@ Perasaan yang kuat menembus topeng: saat arousal melewati `mask_break_from`, pen
 SocialAct {
   actor, target,
   act:     Greet | Ask | Tell | Request | Command | Offer | Promise | Threaten |
-           Insult | Compliment | Joke | Flirt | Confess | Apologize | Forgive |
-           Gossip | Persuade | Deceive | Comfort | Refuse | Invite | Trade | Claim ...
-  topic:   Proposition / benda / orang / tindakan
+		   Insult | Compliment | Joke | Flirt | Confess | Apologize | Forgive |
+		   Gossip | Persuade | Deceive | Comfort | Refuse | Invite | Trade | Claim ...
+  topic:   Proposition / benda / pedestrian / tindakan
   manner:  { warmth, dominance, directness, humor, intensity }
   channel: Speech | Gesture | Touch | Gift | Physical
   diction: DictionProfile
 }
 ```
 
-Puluhan aksi × parameter nada menutup berteman, bermusuhan, bercanda, romantis, dan menyuruh tanpa menggandakan menu. NPC membalas dengan struktur yang sama lewat mesin utilitas yang sama.
+A few dozen actions × tone parameters cover befriending, hostility, joking, romance, and giving orders without multiplying menus. NPCs reply with the same structure through the same utility engine.
 
-### 11.2 Diksi dan idiolek
+### 11.2 Diction and idiolect
 
-- Kata peka-sosial adalah **leksem bertanda** (register, penanda sosial, kehangatan, keintiman, tabu per budaya, domain metafora).
-- **Ketidaksesuaian register:** `face_threat = max(0,-delta) * (0.5 + 0.5*status_gap) * (0.6 + 0.4*audience) * deference`, dengan `delta = register_aktual - register_diharapkan`.
-- **Tabu:** `offense = Σ severity(culture) * conservatism * context * (1 - intimacy)`; gaya pendekatan yang terlalu langsung juga dinilai menurut skrip budaya.
-- **Akomodasi dan pemahaman:** dialek dan idiom yang sama menaikkan afeksi; jarak dialek menurunkan `comprehension`.
-- **Idiolek per NPC:** bobot formalitas, kata favorit, pola kalimat, domain metafora, penghindaran tabu. Gaya berubah menurut afek (marah memendekkan kalimat). Kata dapat menyebar lewat sistem difusi budaya.
+- Socially sensitive words are **marked lexemes** (register, social marker, warmth, intimacy, per-culture taboo, metaphor domain).
+- **Register mismatch:** `face_threat = max(0,-delta) * (0.5 + 0.5*status_gap) * (0.6 + 0.4*audience) * deference`, with `delta = register_aktual - register_diharapkan`.
+- **Taboo:** `offense = Σ severity(culture) * conservatism * context * (1 - intimacy)`; an approach style that is too direct is also judged according to the cultural script.
+- **Accommodation and comprehension:** shared dialect and idioms raise affection; dialect distance lowers `comprehension`.
+- **Per-NPC idiolect:** formality weight, favourite words, sentence patterns, metaphor domains, taboo avoidance. Style changes with affect (anger shortens sentences). Words can spread through the cultural diffusion system.
 
-### 11.3 Pengetahuan dalam percakapan
+### 11.3 Knowledge in conversation
 
-- **Topik** dipilih dari belief: `salience × stake × relevansi × kepantasan × kesediaan mengungkap`. NPC membahas perang atau harga pangan sesuai kepentingan pekerjaannya, dengan penjelasan sebab-akibat sesuai lensanya (benar, parsial, atau keliru).
-- **Topik sensitif** (misalnya duka kehilangan anak) memiliki `sensitivity`. Kesediaan menjawab:
+- **Topics** are chosen from beliefs: `salience × stake × relevansi × kepantasan × kesediaan mengungkap`. An NPC discusses war or food prices according to the stakes for their job, with a cause-and-effect explanation through their own lens (correct, partial, or mistaken).
+- **Sensitive topics** (for example grief over losing a child) have a `sensitivity`. Willingness to answer:
 
   ```
   willingness = σ( a1*trust + a2*intimacy + a3*need_to_share + a4*tact(manner, diction)
-                   + a5*culture.disclosure_norm - a6*sensitivity*(1 - intimacy)
-                   - a7*audience - a8*trigger_arousal )
+				   + a5*culture.disclosure_norm - a6*sensitivity*(1 - intimacy)
+				   - a7*audience - a8*trigger_arousal )
   ```
 
-  Respons: menjawab penuh, sebagian, mengalihkan, diam, menangis, marah karena dicampuri, atau berbohong. Penolakan adalah informasi yang dapat dibaca pemain.
-- **Thread terbuka:** belief tentang hal yang masih berjalan (misalnya anak pemain sakit) dijadwalkan sebagai event lanjutan sehingga NPC dapat bertanya kembali ("Budi sehat?"). `Ask` membuat `PendingQuestion`; pemain menjawab dari kebenaran dunia atau memilih menghindar atau berbohong. Tidak menjawab adalah aksi.
-- **Klaim dan dusta** dicatat (`Claim` dengan `truth_hidden`). Bila NPC kemudian mendapat belief yang bertentangan, terjadi deteksi dusta dan kepercayaan serta reputasi turun.
-- **Kredibilitas klaim:**
+  Responses: answer fully, partially, deflect, stay silent, cry, get angry at the intrusion, or lie. A refusal is information the player can read.
+- **Open threads:** beliefs about things still in progress (for example the player's child being ill) are scheduled as follow-up events so the NPC can ask again ("Is Budi well?"). `Ask` creates a `PendingQuestion`; the player answers from world truth or chooses to evade or lie. Not answering is an action.
+- **Claims and lies** are recorded (`Claim` with `truth_hidden`). If the NPC later acquires a contradicting belief, the lie is detected and trust and reputation drop.
+- **Claim credibility:**
 
   ```
   logit(b') = logit(prior) + w1*cred(speaker) + w2*evidence + w3*group_belief
-              + w4*benefit_to_NPC - w5*skepticism*implausibility
+			  + w4*benefit_to_NPC - w5*skepticism*implausibility
   ```
 
-  Penelitian dipicu oleh nilai harapan positif (`EV = b * benefit - cost(experiment)`), bukan keyakinan penuh. Klaim yang diterima sebagian dapat menjadi `IdeaSeed` dan `ResearchProject` yang diselesaikan validator domain (lihat Grand Design bagian 10.5). Reaksi terhadap klaim memakai mesin utilitas yang sama dengan tindakan Laugh, Scold, Dismiss, AskEvidence, Believe, Investigate, Report, Exploit.
+  Research is triggered by positive expected value (`EV = b * benefit - cost(experiment)`), not full belief. A partially accepted claim can become an `IdeaSeed` and a `ResearchProject` resolved by a domain validator (see Grand Design part 10.5). Reactions to claims use the same utility engine with the actions Laugh, Scold, Dismiss, AskEvidence, Believe, Investigate, Report, Exploit.
 
-### 11.4 Tampilan
+### 11.4 Presentation
 
-- Teks adalah realisasi dari SocialAct (tata bahasa + leksikon + idiolek + evidensialitas dari provenance) dan **tidak pernah mengubah state**.
-- Ekspresi potret memakai `FaceParams` kontinu **[Keputusan]**:
+- Text is a realization of a SocialAct (grammar + lexicon + idiolect + evidentiality from provenance) and **never changes state**.
+- Portrait expression uses continuous `FaceParams` **[Decided]**:
 
   ```
   FaceParams { brow_height, brow_tilt, brow_furrow, eye_open, gaze_x, gaze_y,
-               mouth_curve, mouth_open, mouth_tension, cheek_flush, tear, head_tilt }
+			   mouth_curve, mouth_open, mouth_tension, cheek_flush, tear, head_tilt }
   ```
 
-  Dipetakan dari afek (basis), aksi (modifier), dan aturan ekspresi budaya (penekanan, dengan sebagian emosi "bocor" lewat mikro-ekspresi).
+  Mapped from affect (base), action (modifier), and the culture's expression rules (suppression, with some emotion "leaking" through micro-expressions).
 
-  **Sudah dibangun (2026-12-13):** potret membaca `gaze_x`, `gaze_y`, lebar mulut (`mouth_w`, bagian dari `mouth_tension`) dan kerut hidung (`sneer`) di samping parameter alis, kelopak, mulut, air mata, pucat, dan rona yang sudah ada (`scenes/ui/portrait/face_renderer.gd`). Ada 20 ekspresi bernama: netral, senang, bahagia, ragu, bangga, menangis, trauma, marah, lelah, kesakitan, takut, terkejut, curiga, sinis, jijik, malu, berduka, cemas, murka, termenung. Selama afek kontinu (5.1) belum ada, `VillagerNPC.mood_expression()` memilih nama ekspresi dari keadaan yang ada (luka, perkelahian, lari, rasa sayang, dendam, duka, mogok). Nama itu hanya untuk tampilan, sesuai prinsip 1.2. Sejak versi berikutnya di hari yang sama, wajah warga tidak lagi diambil dari label. Tiap ekspresi bernama punya jangkar `vad` (valence, arousal, dominance), dan wajah dicampur dari dua ekspresi terdekat dengan keadaan afek warga, berbobot `exp(-d²/width²)`. Hasilnya lalu disaring aturan tampilan budayanya (bagian 10). Rasa sakit tubuh adalah saluran terpisah yang ditimpakan ke wajah, bukan emosi. Ekspresi yang diminta dialog (reaksi terhadap SocialAct) juga disaring budaya yang sama. Momen berganti mengikuti hari dalam game (siklus `moment_cycle` hari), jadi suasana hati yang sama tidak selalu menghasilkan wajah yang persis sama. Wajah semacam ini diberi nama berawalan `~` (`FaceExpressionModel.shown_name`) dan nilainya dibulatkan, supaya keadaan yang berdekatan berbagi satu potret di cache. Sejak hari yang sama, ekspresi dibangun per bagian wajah (`scenes/ui/portrait/face_expression_model.gd`, data `data/portrait/expressions.json`). Ada 19 kontrol pada skala -100..100, lima di antaranya per sisi kiri dan kanan (alis dalam, alis luar, kelopak, pipi, sudut mulut). Tiap ekspresi adalah rentang per kontrol, dan tiap orang punya posisi sendiri di dalam rentang itu (gaya pribadi 65%, sisanya per ekspresi). Kontrol penanda dibuat sempit supaya ekspresi tetap terbaca, sedangkan kontrol bebas dibuat lebar. Bagian wajah saling terhubung lewat kopling otot: senyum besar mengangkat pipi dan menyipitkan mata, kerut hidung mengangkat bibir atas dan menurunkan alis. Gerak dihitung dalam ukuran wajah itu sendiri (jarak alis ke mata, lebar mulut, panjang wajah, tinggi mata), jadi menyesuaikan proporsi tiap ras. Ras berbeda proporsinya, bukan spesiesnya, jadi struktur tulang dijaga tetap manusia. Lebar kepala dan rasio panjang:lebar wajah dibatasi pada rentang manusia, sepertiga wajah dijaga (alis–dasar hidung kira-kira sama dengan dasar hidung–dagu, mulut sekitar sepertiga jarak hidung–dagu), dan panjang hidung dibatasi. Tengkorak tidak lebih sempit dari wajah. Rambut dipasang dari garis rambut anatomis, satu sepertiga di atas alis, dan memeluk tengkorak (tebal di ubun-ubun, menyempit ke pelipis); bayangan rambut di dahi mengikuti garis itu. Bentuk rambut diambil dari garis tengkorak dan kontur wajah itu sendiri (tidak menggantung, tidak menyisakan kulit kosong), garis rambutnya berbentuk M lembut. Jarak antarmata kira-kira satu lebar mata dan sudut luar mata selalu menyisakan tepi dari kontur wajah; mata yang terlalu besar untuk wajahnya diperkecil. Bibir bawah adalah pita setebal bibir sendiri yang mengikuti dasar bukaan mulut, jadi tidak melar saat mulut terbuka. Bayangan kelopak pada iris mengikuti bentuk iris, bulu mata tumbuh ke atas dari garis kelopak (`face_renderer.gd` `HEAD_W_*`, `FACE_RATIO_*`, `NOSE_*`, `MOUTH_THIRD_*`, `HAIRLINE_*`; `hair_renderer.gd`).
+  **Already built (2026-12-13):** the portrait reads `gaze_x`, `gaze_y`, mouth width (`mouth_w`, part of `mouth_tension`) and nose wrinkle (`sneer`) alongside the existing brow, eyelid, mouth, tear, pallor, and flush parameters (`scenes/ui/portrait/face_renderer.gd`). There are 20 named expressions: `neutral` (neutral), `happy` (pleased), `joyful` (happy), `ragu` (doubtful), `proud` (proud), `crying` (crying), `trauma` (trauma), `angry` (angry), `tired` (tired), `in_pain` (in pain), `takut` (afraid), `surprised` (surprised), `suspicious` (suspicious), `sneering` (cynical), `disgusted` (disgusted), `shy` (ashamed), `grieving` (grieving), `anxious` (anxious), `furious` (furious), `pensive` (pensive). While continuous affect (5.1) did not yet exist, `VillagerNPC.mood_expression()` picked the expression name from existing states (wounds, fighting, fleeing, fondness, grudge, grief, strike). That name is only for display, in line with principle 1.2. Since a later version on the same day, villagers' faces are no longer taken from the label. Each named expression has a `vad` anchor (valence, arousal, dominance), and the face is blended from the two expressions nearest to the villager's affect state, weighted `exp(-d²/width²)`. The result is then filtered by their culture's display rules (part 10). Bodily pain is a separate channel overlaid on the face, not an emotion. Expressions requested by dialogue (reactions to a SocialAct) are also filtered by the same culture. The moment changes with the in-game day (a cycle of `moment_cycle` days), so the same mood does not always produce exactly the same face. Faces of this kind are given names prefixed with `~` (`FaceExpressionModel.shown_name`) and their values are rounded, so that nearby states share a single portrait in the cache. Since the same day, expressions are built per facial part (`scenes/ui/portrait/face_expression_model.gd`, data `data/portrait/expressions.json`). There are 19 controls on a -100..100 scale, five of them per left and right side (inner brow, outer brow, eyelid, cheek, mouth corner). Each expression is a range per control, and each person has their own position within that range (personal style 65%, the rest per expression). Marker controls are made narrow so the expression stays readable, while free controls are made wide. Facial parts are linked through muscle coupling: a big smile lifts the cheeks and narrows the eyes, a nose wrinkle lifts the upper lip and lowers the brows. Movement is computed in that face's own measurements (brow-to-eye distance, mouth width, face length, eye height), so it adapts to each race's proportions. Races differ in proportions, not species, so the bone structure is kept human. Head width and the face length:width ratio are limited to the human range, the facial thirds are kept (brow–nose base roughly equal to nose base–chin, mouth about one third of the nose–chin distance), and nose length is capped. The skull is not narrower than the face. Hair is placed from the anatomical hairline, one third above the brows, and hugs the skull (thick at the crown, narrowing toward the temples); the hair shadow on the forehead follows that line. Hair shape is taken from that face's own skull line and facial contour (not hanging loose, not leaving bare skin gaps), and the hairline is a soft M shape. The distance between the eyes is about one eye width and the outer corner of the eye always leaves a margin from the facial contour; eyes too large for their face are scaled down. The lower lip is a band as thick as the lip itself that follows the base of the mouth opening, so it does not stretch when the mouth opens. The eyelid shadow on the iris follows the iris shape, and eyelashes grow upward from the eyelid line (`face_renderer.gd` `HEAD_W_*`, `FACE_RATIO_*`, `NOSE_*`, `MOUTH_THIRD_*`, `HAIRLINE_*`; `hair_renderer.gd`).
 
 ---
 
-## 12. Pembelajaran: sifat bergeser oleh pengalaman
+## 12. Learning: traits shift with experience
 
-| Pengalaman berulang | Kemungkinan pergeseran |
+| Repeated experience | Possible shift |
 |---|---|
-| Kekerasan tanpa jalan keluar | kendali yang dirasakan turun (*learned helplessness*) |
-| Kekerasan yang dibalas atau berhasil dilawan | pengerasan: empati turun, agresi naik |
-| Tempat, suara, atau orang terkait peristiwa buruk | sensitisasi: ambang pemicu turun |
-| Dukungan dan pengalaman positif | resiliensi naik, regulasi membaik |
-| Tindakan yang berhasil | `habit` untuk tindakan itu menguat |
+| Violence with no way out | perceived control drops (*learned helplessness*) |
+| Violence that was returned or successfully resisted | hardening: empathy drops, aggression rises |
+| Places, sounds, or people tied to bad events | sensitization: trigger threshold drops |
+| Support and positive experiences | resilience rises, regulation improves |
+| Actions that succeed | the `habit` for that action strengthens |
 
-Batas dan arah pergeseran bergantung pada profil (sifat, riwayat, dukungan). Dua orang dengan pengalaman sama dapat berkembang berbeda.
+The limits and direction of the shift depend on the profile (traits, history, support). Two people with the same experience can develop differently.
 
 ---
 
-## 13. Ledger, salience, dan konsolidasi memori
+## 13. Ledger, salience, and memory consolidation
 
-### 13.1 Peran ledger **[Usulan]**
+### 13.1 Role of the ledger **[Proposed]**
 
-Ledger adalah kumpulan fakta durabel yang menjadi **sumber kebenaran** untuk materialisasi, memori, reputasi, dan sejarah. Ia bukan log semua kejadian: ia hanya memegang yang perlu bertahan, dalam bentuk yang bisa dipadatkan.
+The ledger is the collection of durable facts that serves as the **source of truth** for materialization, memory, reputation, and history. It is not a log of every event: it holds only what needs to persist, in a form that can be compacted.
 
-### 13.2 Kategori isi
+### 13.2 Content categories
 
-| Kategori | Isi | Mutabilitas |
+| Category | Contents | Mutability |
 |---|---|---|
-| Identitas inti | id, kelahiran, orang tua, budaya, tempat lahir, seed penampilan | hampir tidak berubah |
-| Keadaan lambat | sifat, nilai, parameter kesehatan mental, keterampilan, kondisi kesehatan | lambat |
-| Relasi | vektor relasi + ringkasan riwayat bermakna | berubah per event |
-| Properti dan hak | kepemilikan, jabatan, gelar | berubah per event |
-| Tujuan dan komitmen | tujuan hidup/proyek, janji, utang, thread terbuka | berubah |
-| Belief signifikan | belief berkeyakinan dan salience cukup | berubah |
-| Memori | episodik salient (terbatas) + ringkasan semantik | meluruh dan dipadatkan |
-| Biografi | event hidup bermakna | hanya bertambah |
-| Observasi ter-commit | atribut yang pernah dilihat atau dialami pemain | hanya bertambah |
+| Core identity | id, birth, parents, culture, birthplace, appearance seed | almost never changes |
+| Slow state | traits, values, mental health parameters, skills, health conditions | slow |
+| Relationships | relationship vectors + summary of meaningful history | changes per event |
+| Property and rights | ownership, office, titles | changes per event |
+| Goals and commitments | life/project goals, promises, debts, open threads | changes |
+| Significant beliefs | beliefs with enough confidence and salience | changes |
+| Memory | salient episodic (limited) + semantic summaries | decays and is compacted |
+| Biography | meaningful life events | append-only |
+| Committed observations | attributes the player has seen or experienced | append-only |
 
-### 13.3 Bentuk entri
+### 13.3 Entry shape
 
 ```
 LedgerEntry {
   id, kind, subject,
   payload,
   t_start, t_end?,
-  source_event,            // pointer ke Event bersama (13.9)
-  importance,              // skor salience terkunci saat dibuat
+  source_event,            // pointer to the shared Event (13.9)
+  importance,              // salience score locked at creation
   retention: C0 | C1 | C2,
-  visibility               // siapa yang boleh tahu (privat, publik, saksi tertentu)
+  visibility               // who may know (private, public, specific witnesses)
 }
 ```
 
-`kind` berasal dari registry tertutup (bagian 15): jenis entri yang tidak terdaftar tidak dapat dibuat.
+`kind` comes from the closed registry (part 15): entry types that are not registered cannot be created.
 
-### 13.4 Skor salience
+### 13.4 Salience score
 
-Appraisal sudah menghitung sebagian besar bahan, sehingga salience hampir gratis:
+Appraisal already computes most of the ingredients, so salience is almost free:
 
 ```
 salience = clamp(
-    w1 * emotional_intensity          // |valence| * arousal
+	w1 * emotional_intensity          // |valence| * arousal
   + w2 * goal_relevance
-  + w3 * surprise                     // novelty / ketidaksesuaian ekspektasi
-  + w4 * social_significance          // melibatkan orang dekat, pelanggaran norma, status
-  + w5 * magnitude                    // ireversibilitas: kematian, luka, kerugian besar
-  + w6 * self_relevance               // pelaku/korban vs hanya saksi
-  + w7 * player_involvement )         // pemain melihat, berbicara, atau berinteraksi
+  + w3 * surprise                     // novelty / expectation mismatch
+  + w4 * social_significance          // involves close people, norm violation, status
+  + w5 * magnitude                    // irreversibility: death, wounds, major loss
+  + w6 * self_relevance               // perpetrator/victim vs only a witness
+  + w7 * player_involvement )         // the player saw, spoke, or interacted
 ```
 
-`w7` sengaja besar: apa pun yang menyangkut pemain harus konsisten antar-kunjungan.
+`w7` is deliberately large: anything that concerns the player must be consistent between visits.
 
-### 13.5 Kelas retensi
+### 13.5 Retention classes
 
-| Kelas | Isi | Perlakuan |
+| Class | Contents | Treatment |
 |---|---|---|
-| **C0 Permanen** | kelahiran, kematian, pernikahan, luka besar, kejahatan berat yang dialami atau dilakukan, perubahan peran dan properti besar, janji kepada pemain, trauma, observasi ter-commit | tidak pernah dihapus atau dipadatkan tanpa jejak |
-| **C1 Berumur panjang** | memori episodik salient | meluruh; bila kekuatan di bawah ambang, dipadatkan menjadi ringkasan semantik dengan contoh teratas dipertahankan |
-| **C2 Sementara** | rutinitas dan kejadian sepele | tidak disimpan; hanya agregat statistik ("sering mampir ke pasar pagi") |
+| **C0 Permanent** | birth, death, marriage, major wounds, serious crimes suffered or committed, major changes of role and property, promises to the player, trauma, committed observations | never deleted or compacted without a trace |
+| **C1 Long-lived** | salient episodic memories | decays; when strength falls below a threshold, compacted into a semantic summary with the top examples kept |
+| **C2 Temporary** | routines and trivial events | not stored; only statistical aggregates ("often stops by the morning market") |
 
-### 13.6 Dinamika kekuatan memori
+### 13.6 Memory strength dynamics
 
 ```
 strength(t) = s0 * exp(-λ_eff * Δt)
 λ_eff       = λ0 * (1 - 0.7*emotional_intensity) / (1 + 0.5*rehearsals)
 ```
 
-Peristiwa emosional bertahan lebih lama, dan pengulangan (rumination, bercerita) memperlambat peluruhan. Ini selaras dengan grievance yang tumbuh oleh rumination.
+Emotional events last longer, and repetition (rumination, retelling) slows decay. This fits with grievances growing through rumination.
 
-### 13.7 Konsolidasi (batch berkala)
+### 13.7 Consolidation (periodic batch)
 
-Pada tempo kasar (mingguan atau bulanan permainan):
+At a coarse tempo (weekly or monthly in game time):
 
-1. Kelompokkan memori C1 berkekuatan rendah menurut `(tipe, peserta, tempat)`.
-2. Hasilkan ringkasan semantik, misalnya "Budi pekerja keras (bukti 14, keyakinan 0,8)". Ini juga membentuk *impresi* NPC tentang orang lain.
-3. Pertahankan *k* contoh paling salient beserta provenance.
-4. Hapus sisanya.
+1. Group low-strength C1 memories by `(tipe, peserta, place)`.
+2. Produce a semantic summary, for example "Budi is a hard worker (evidence 14, confidence 0.8)". This also forms the NPC's *impressions* of other people.
+3. Keep the *k* most salient examples together with their provenance.
+4. Delete the rest.
 
-Biayanya linear terhadap jumlah memori dan dibatasi anggaran per NPC (`memory_budget` bergantung usia dan sifat). Konsolidasi harus idempoten.
+The cost is linear in the number of memories and capped by a per-NPC budget (`memory_budget` depends on age and traits). Consolidation must be idempotent.
 
-### 13.8 Pemanggilan dan distorsi harus di-commit
+### 13.8 Recall and distortion must be committed
 
-Memori didistorsi saat dipanggil (bias suasana hati, bias menguntungkan diri). Agar NPC tidak menceritakan versi berbeda tiap ditanya, **versi yang diceritakan di-commit**:
+Memories are distorted on recall (mood bias, self-serving bias). So that an NPC does not tell a different version every time they are asked, **the version told is committed**:
 
 ```
 retell(npc, memory, epoch) = distort(memory, seed = (npc_id, memory_id, epoch))
 → simpan sebagai MemoryVersion
 ```
 
-Cerita NPC konsisten kecuali ia memang mengubahnya (misalnya karena belief baru), dan perubahan itu tercatat.
+An NPC's story is consistent unless they actually change it (for example because of a new belief), and that change is recorded.
 
-### 13.9 Event bersama (deduplikasi)
+### 13.9 Shared events (deduplication)
 
-Peristiwa publik disimpan **sekali** di tingkat dunia:
+Public events are stored **once** at world level:
 
 ```
 Event { id, type, participants, place, time, severity, truth }
 ```
 
-Memori NPC hanya menyimpan penunjuk ke `event_id` ditambah lapisan subjektif kecil `{valence, interpretasi, distorsi, sumber}`. Sepuluh saksi tidak berarti sepuluh salinan kejadian, dan perbedaan sudut pandang tetap terjaga.
+NPC memory stores only a pointer to `event_id` plus a small subjective layer `{valence, interpretasi, distorsi, sumber}`. Ten witnesses do not mean ten copies of the event, and differences in point of view are preserved.
 
-### 13.10 Kebijakan commit observasi
+### 13.10 Observation commit policy
 
-Detail yang dibangkitkan saat materialisasi bebas sampai ada yang mengamatinya secara bermakna. Commit dilakukan per **atribut**, bukan per piksel:
+Details generated at materialization are free until someone observes them meaningfully. Commits are made per **attribute**, not per pixel:
 
 ```
 Observed { npc, attribute, value, t, observer }
 ```
 
-| Pemicu | Yang di-commit |
+| Trigger | What is committed |
 |---|---|
-| Pemain fokus pada NPC (kamera, hover, durasi) | penampilan terlihat (rambut, pakaian, benda yang dibawa) |
-| Dialog | gist percakapan, profil diksi, janji, belief yang diubah |
-| Interaksi fisik | hasilnya (luka, pertukaran benda) |
+| The player focuses on the NPC (camera, hover, duration) | visible appearance (hair, clothing, carried items) |
+| Dialogue | gist of the conversation, diction profile, promises, beliefs changed |
+| Physical interaction | its outcome (wounds, exchange of items) |
 
-### 13.11 Anggaran ukuran (estimasi kasar, belum diukur)
+### 13.11 Size budget (rough estimate, not yet measured)
 
-Asumsi per NPC: inti dan keadaan lambat ≈ 1 KB, relasi 30 × 48 B, belief signifikan 100 × 40 B, memori episodik 100 × 48 B, biografi 60 × 48 B, tujuan dan komitmen ≈ 1 KB. Totalnya sekitar 15 KB per NPC, atau ≈150 MB untuk 10.000 NPC. Dengan penyimpanan berlapis (aktif di RAM, dingin di disk/SQLite) ini realistis, tetapi angka sebenarnya harus diukur lewat benchmark 100 tahun.
+Assumptions per NPC: core and slow state ≈ 1 KB, relationships 30 × 48 B, significant beliefs 100 × 40 B, episodic memories 100 × 48 B, biography 60 × 48 B, goals and commitments ≈ 1 KB. The total is about 15 KB per NPC, or ≈150 MB for 10,000 NPCs. With tiered storage (active in RAM, cold on disk/SQLite) this is realistic, but the real figures must be measured with a 100-year benchmark.
 
-### 13.12 Kematian dan warisan
+### 13.12 Death and legacy
 
-- Biografi NPC diarsipkan ke sejarah dunia.
-- Memori yang pernah diceritakan tetap hidup sebagai belief orang lain; yang tak pernah dibagikan hilang bersama pemiliknya.
-- Properti, kewajiban, dan jabatan diwariskan sesuai aturan budaya (bagian 14.7).
-- **Grievance** dapat diwariskan ke kerabat bila norma budaya mendukung.
-- Pengetahuan teknis hilang bila pemegangnya meninggal tanpa mewariskan.
+- The NPC's biography is archived into world history.
+- Memories that were ever told live on as other people's beliefs; those never shared are lost with their owner.
+- Property, obligations, and offices are inherited according to cultural rules (part 14.7).
+- **Grievances** can be inherited by kin when cultural norms support it.
+- Technical knowledge is lost when its holder dies without passing it on.
 
 ---
 
-## 14. Romansa, keluarga, dan pewarisan
+## 14. Romance, family, and inheritance
 
-Romansa SMA dan pernikahan antar-bangsawan memakai **sistem yang sama**; yang berbeda hanya skrip budaya, peran, dan taruhannya. Batas konten untuk bagian ini ada di bagian 15 dan `CONTENT_BOUNDARIES.md`.
+High-school romance and marriages between nobles use the **same system**; only the cultural script, roles, and stakes differ. The content limits for this part are in part 15 and `CONTENT_BOUNDARIES.md`.
 
-### 14.1 Prinsip **[Usulan]**
+### 14.1 Principles **[Proposed]**
 
-1. **Romansa adalah dimensi tambahan pada relasi yang ada**, bukan modul terpisah. Ia memakai appraisal, belief, diksi, dan skrip budaya yang sama.
-2. **Tidak ada stereotip.** Preferensi, orientasi, dan kapasitas romantis adalah parameter individu. Budaya menentukan norma dan stigma lewat `display_cost`, risiko sosial, dan konsekuensi hukum.
-3. **Penolakan dihormati simulasi.** Pendekatan yang terus ditolak menurunkan afeksi dan menaikkan takut serta dendam, dan memicu konsekuensi sosial, bukan "dimenangkan" dengan pengulangan.
-4. **Keluarga adalah struktur sosial dan ekonomi**, bukan sekadar relasi: memiliki sumber daya, kewajiban, dan memori kolektif.
-5. **Fakta keluarga (kelahiran, pernikahan, kematian, keturunan) adalah ledger C0** dan tidak boleh hilang di LOD mana pun.
-6. **Fakta dan konsekuensi, bukan adegan.** Hubungan antartokoh ditampilkan sebagai status, kabar, dan reaksi, tanpa gambaran adegan intim.
+1. **Romance is an additional dimension on existing relationships**, not a separate module. It uses the same appraisal, beliefs, diction, and cultural scripts.
+2. **No stereotypes.** Romantic preferences, orientation, and capacity are individual parameters. Culture sets norms and stigma through `display_cost`, social risk, and legal consequences.
+3. **The simulation respects rejection.** An approach that keeps being rejected lowers affection, raises fear and resentment, and triggers social consequences; it is not "won" through repetition.
+4. **Family is a social and economic structure**, not just a relationship: it has resources, obligations, and collective memory.
+5. **Family facts (birth, marriage, death, descent) are C0 ledger** and must not be lost at any LOD.
+6. **Facts and consequences, not scenes.** Relationships between characters are shown as status, news, and reactions, with no depiction of intimate scenes.
 
-### 14.2 Ketertarikan romantis
+### 14.2 Romantic attraction
 
 ```
 RomanticProfile {
-  romantic_drive: 0..1,            // kecenderungan dasar mencari ikatan romantis
-  attraction_classes: set,         // kelas target yang bisa membuatnya tertarik
-  preferences: { physical_traits, values_similarity, status, humor, ... },  // bobot
+  romantic_drive: 0..1,            // baseline tendency to seek romantic bonds
+  attraction_classes: set,         // classes of target that can attract them
+  preferences: { physical_traits, values_similarity, status, humor, ... },  // weights
   attachment_style, desired_commitment, readiness (tahap hidup, kondisi)
 }
 ```
 
-`romantic_drive` rendah mencakup spektrum aseksual/aromantik tanpa kasus khusus. Preferensi fisik hanyalah salah satu dari banyak bobot.
+A low `romantic_drive` covers the asexual/aromantic spectrum without a special case. Physical preference is only one of many weights.
 
 ```
 Δinterest = lr * [ w1*similarity(values, interests) + w2*complementarity(traits)
-                 + w3*proximity_exposure + w4*shared_positive_experience
-                 + w5*arousal_misattribution + w6*status_fit(culture)
-                 + w7*believed_reciprocity + w8*physical_pref_match ]
-            * (1 - 0.5*resentment) * (0.5 + 0.5*trust)
-            * eligibility(NPC, target)
+				 + w3*proximity_exposure + w4*shared_positive_experience
+				 + w5*arousal_misattribution + w6*status_fit(culture)
+				 + w7*believed_reciprocity + w8*physical_pref_match ]
+			* (1 - 0.5*resentment) * (0.5 + 0.5*trust)
+			* eligibility(NPC, target)
 ```
 
-- `arousal_misattribution`: pengalaman menegangkan bersama (bahaya, festival) menaikkan ketertarikan sesaat.
-- `believed_reciprocity` dapat salah, sehingga menjadi sumber alami kesalahpahaman dan komedi.
+- `arousal_misattribution`: a shared tense experience (danger, a festival) raises momentary attraction.
+- `believed_reciprocity` can be wrong, which makes it a natural source of misunderstanding and comedy.
 
-**Filter kelayakan (`eligibility`)**, nol bila ada lapisan yang terlanggar:
+**Eligibility filter (`eligibility`)**, zero if any layer is violated:
 
-| Lapisan | Contoh | Bisa diubah? |
+| Layer | Example | Changeable? |
 |---|---|---|
-| Invarian engine | batas usia dewasa, validator konten (bagian 15) | Tidak |
-| Hukum/adat budaya | tabu kekerabatan, kelas atau kasta, status pernikahan, larangan antar-agama | Ya, per budaya |
-| Pribadi | tidak tertarik, nilai moral, sudah berkomitmen | Ya, per individu |
+| Engine invariants | adult age limit, content validator (part 15) | No |
+| Cultural law/custom | kinship taboos, class or caste, marital status, interfaith bans | Yes, per culture |
+| Personal | not attracted, moral values, already committed | Yes, per individual |
 
-### 14.3 Pendekatan sebagai proses
+### 14.3 Courtship as a process
 
-Tahapan **dihitung dari vektor relasi** (dengan histeresis), bukan state machine yang dipaksakan:
+Stages are **computed from the relationship vector** (with hysteresis), not a forced state machine:
 
 ```
 Awareness → Interest → Courtship → Mutual recognition → Commitment → Union → Maintenance/Strain → Dissolution
 ```
 
-**Skrip pendekatan per budaya:**
+**Per-culture courtship script:**
 
 ```
 CourtshipScript {
@@ -981,57 +981,57 @@ CourtshipScript {
 }
 ```
 
-Skrip inilah yang menjadi `script_fit` pada penilaian pengakuan, dan yang diacu leksikon (tabu, register, metafora).
+This script is what becomes `script_fit` in the evaluation of a confession, and what the lexicon refers to (taboos, register, metaphor).
 
-**Evaluasi pengakuan** memakai mesin utilitas yang sama (respons: Accept, Defer ke keluarga, Reject halus, Reject kasar, Salah paham, Menghindar):
+**Confession evaluation** uses the same utility engine (responses: Accept, Defer to family, gentle Reject, harsh Reject, Misunderstand, Evade):
 
 ```
 U_accept = a1*interest + a2*script_fit + a3*family_approval + a4*readiness
-         + a5*believed_sincerity - a6*opportunity_cost - a7*social_risk
-         - a8*taboo_offense
-P(accept) = σ((U_accept - θ) / τ)       // sisa massa dibagi ke respons lain
+		 + a5*believed_sincerity - a6*opportunity_cost - a7*social_risk
+		 - a8*taboo_offense
+P(accept) = σ((U_accept - θ) / τ)       // remaining mass is split among the other responses
 ```
 
-Contoh ilustrasi (`a = [1,2; 0,5; 0,6; 0,4; 0,5; 0,5; 0,7; 1,0]`, `θ = 1,0`, `τ = 0,3`; NPC dengan `interest=0,55`, `family_approval=0,4`, `readiness=0,6`, `sincerity=0,8`, `opportunity_cost=0,2`, `social_risk=0,5`):
+Illustrative example (`a = [1,2; 0,5; 0,6; 0,4; 0,5; 0,5; 0,7; 1,0]`, `θ = 1,0`, `τ = 0,3`; an NPC with `interest=0,55`, `family_approval=0,4`, `readiness=0,6`, `sincerity=0,8`, `opportunity_cost=0,2`, `social_risk=0,5`):
 
-| Pendekatan pemain | script_fit | taboo_offense | U | P(accept) |
+| Player's approach | script_fit | taboo_offense | U | P(accept) |
 |---|---|---|---|---|
-| Langsung, memakai kata tabu | 0,2 | 0,7 | 0,49 | ≈ 16% |
-| Tidak langsung, metafora alam sesuai skrip | 0,85 | 0 | 1,52 | ≈ 85% |
+| Direct, using a taboo word | 0.2 | 0.7 | 0.49 | ≈ 16% |
+| Indirect, nature metaphor matching the script | 0.85 | 0 | 1.52 | ≈ 85% |
 
-Kata yang sama dengan kemasan berbeda menghasilkan peluang berbeda, sehingga diksi menjadi pemicu afeksi lewat struktur, bukan skrip.
+The same words in different packaging produce different odds, so diction becomes a trigger of affection through structure, not through a script.
 
-**Penolakan dan batas.** Cara menolak dipilih dari repertoar yang sama (halus bila empati dan kepedulian pada hubungan tinggi, kasar bila ada marah). Pihak yang ditolak memilih respons dari afek dan sifat (menarik diri, duka, marah, mengalihkan). Pengejaran terus-menerus ditandai sebagai pelanggaran batas: `fear` dan `resentment` target naik, saksi membentuk belief negatif tentang pengejar, dan keluarga atau otoritas dapat bereaksi. Berlaku sama untuk pemain dan NPC.
+**Rejection and boundaries.** The way of rejecting is chosen from the same repertoire (gentle when empathy and care for the relationship are high, harsh when there is anger). The rejected party chooses a response from affect and traits (withdrawing, grief, anger, redirecting). Continued pursuit is flagged as a boundary violation: the target's `fear` and `resentment` rise, witnesses form negative beliefs about the pursuer, and family or authorities may react. This applies equally to the player and NPCs.
 
-### 14.4 Union: pasangan, pernikahan, dan aliansi
+### 14.4 Union: couples, marriage, and alliances
 
 ```
 Union {
   id, parties[], form: Monogamy | Polygyny | Polyandry | Polyamory | Betrothal | ...,
   terms: { residence: Patri|Matri|Neo|Ambi, property_regime, exchange,
-           obligations, inheritance_rights, child_affiliation, dissolution_rules },
+		   obligations, inheritance_rights, child_affiliation, dissolution_rules },
   status, created_at, witnesses, institution_recognition
 }
 ```
 
-- Bentuk dan syarat adalah data budaya. Union diakui oleh institusi (adat, agama, negara), sehingga perceraian, poligami, atau pernikahan beda budaya punya konsekuensi hukum berbeda.
-- **Perjodohan dan pernikahan aliansi:** pernikahan bangsawan adalah union antar-rumah tangga dengan syarat politik (mas kawin, wilayah, aliansi, hak suksesi). Bila preferensi individu bertentangan dengan keputusan keluarga, terjadi **konflik nilai**: utilitas menimbang loyalitas, kehormatan, dan keinginan pribadi. Hasilnya bisa kabur, menurut dengan dendam, bernegosiasi, atau pasrah dan menumbuhkan ikatan lewat keakraban. Tidak ada jaminan "jodoh pasti jadi cinta".
-- **Dinamika:** relasi dalam pernikahan diperbarui oleh aturan 9.x yang sama. Tekanan datang dari perbedaan nilai, kebutuhan tak terpenuhi, kemandulan, kemiskinan, ketidaksetiaan, atau campur tangan keluarga besar. Ketidaksetiaan adalah tindakan dengan konsekuensi relasi (pengkhianatan, 9.6), bukan skrip.
-- **Bubar:** perceraian, pisah, pembatalan, atau kematian dikendalikan aturan budaya (siapa boleh mengajukan, biaya sosial, pembagian harta, hak asuh). Perubahan properti dan hak asuh dicatat di ledger.
+- Forms and terms are cultural data. A union is recognised by institutions (custom, religion, state), so divorce, polygamy, or cross-cultural marriage have different legal consequences.
+- **Arranged marriages and alliance marriages:** a noble marriage is a union between households with political terms (dowry, territory, alliance, succession rights). When individual preference conflicts with the family's decision, a **value conflict** occurs: utility weighs loyalty, honour, and personal desire. The outcome may be eloping, complying while holding a grudge, negotiating, or resigning oneself and growing a bond through familiarity. There is no guarantee that "an arranged match always becomes love".
+- **Dynamics:** relationships within a marriage are updated by the same 9.x rules. Strain comes from differing values, unmet needs, infertility, poverty, infidelity, or interference from the extended family. Infidelity is an action with relationship consequences (betrayal, 9.6), not a script.
+- **Dissolution:** divorce, separation, annulment, or death are governed by cultural rules (who may file, social cost, division of property, custody). Changes to property and custody are recorded in the ledger.
 
-### 14.5 Keluarga
+### 14.5 Family
 
-**Graf kekerabatan:**
+**Kinship graph:**
 
 ```
 Kin { a, b, type: Parent|Child|Sibling|Half|Step|Adoptive|Foster|Spouse|InLaw|... , legitimacy }
 ```
 
-- Garis keturunan bersifat **acyclic** dan diverifikasi invarian (tidak ada kakek yang juga cucunya).
-- Relasi kekerabatan membawa ekspektasi norma yang dipakai appraisal (anak yang tidak menghormati orang tua dinilai menyimpang).
-- Adopsi, fosterage, dan yatim piatu adalah tipe struktural, bukan kasus khusus.
+- Lineage is **acyclic** and verified by an invariant (no grandfather who is also his own grandchild).
+- Kinship relations carry normative expectations used by appraisal (a child who does not respect their parents is judged deviant).
+- Adoption, fosterage, and orphanhood are structural types, not special cases.
 
-**Rumah tangga sebagai satuan:**
+**The household as a unit:**
 
 ```
 Household {
@@ -1041,250 +1041,250 @@ Household {
 }
 ```
 
-- Memiliki **sumber daya bersama** dan memutuskan alokasi (siapa bekerja, siapa sekolah, siapa menikah) sesuai aturan budaya.
-- Menjadi satuan materialisasi: anggota dibangkitkan bersama.
-- Dukungan sosial NPC dihitung dari rumah tangga dan kerabat, sehingga keruntuhan keluarga langsung menggeser kesehatan mental.
+- Has **shared resources** and decides allocation (who works, who goes to school, who marries) according to cultural rules.
+- Is the unit of materialization: members are generated together.
+- An NPC's social support is computed from household and kin, so the collapse of a family immediately shifts mental health.
 
-**Kehormatan keluarga dan pertikaian turun-temurun:** reputasi dan kehormatan dimiliki juga oleh keluarga. Grievance dapat diwariskan bila norma budaya mendukung, dengan mekanisme yang sama seperti dendam individu tetapi pewaris dan kelompok sebagai pihak.
+**Family honour and hereditary feuds:** reputation and honour are also held by families. Grievances can be inherited when cultural norms support it, with the same mechanism as individual grudges but with heirs and groups as the parties.
 
-### 14.6 Reproduksi, pewarisan sifat, dan pengasuhan
+### 14.6 Reproduction, trait inheritance, and upbringing
 
-**Reproduksi:**
+**Reproduction:**
 
 ```
-fertility(NPC, t) = f(usia, kesehatan, gizi, stres, budaya.kontrasepsi/pantang)
+fertility(NPC, t) = f(age, health, nutrition, stress, culture.contraception/abstinence)
 ```
 
-- Kehamilan, kelahiran, dan kematian bayi/ibu adalah proses *hazard rate* yang bergantung era, gizi, dan layanan kesehatan.
-- Keputusan memiliki anak dipengaruhi nilai, norma budaya, kondisi ekonomi, dan kesepakatan pasangan. Tidak ada tingkat kelahiran global yang dipaksa.
+- Pregnancy, birth, and infant/maternal death are *hazard rate* processes that depend on era, nutrition, and health services.
+- The decision to have children is influenced by values, cultural norms, economic conditions, and the partners' agreement. No global birth rate is forced.
 
-**Pewarisan sifat (genetika ringan):**
+**Trait inheritance (light genetics):**
 
 ```
 trait_child = h * mix(trait_ayah, trait_ibu) + (1 - h) * environment + noise(seed)
 ```
 
-- `h` sedang (ilustrasi 0,3–0,5) untuk temperamen; lingkungan menentukan sisanya.
-- Mixing dan noise memakai RNG berkunci `(anak_id, sifat)` sehingga deterministik.
-- Penampilan mengikuti sistem potret prosedural, dengan pewarisan fitur sebagai parameter.
+- `h` is moderate (illustration 0.3–0.5) for temperament; environment determines the rest.
+- Mixing and noise use an RNG keyed on `(anak_id, sifat)` so they are deterministic.
+- Appearance follows the procedural portrait system, with feature inheritance as a parameter.
 
-**Pengasuhan dan perkembangan anak:**
+**Upbringing and child development:**
 
-- **Gaya pengasuhan** muncul dari sifat orang tua dan budaya (kehangatan, kontrol, konsistensi), bukan dipilih dari daftar.
-- **Kelekatan** terbentuk pada tahun-tahun awal dari responsivitas pengasuh dan menjadi `attachment_style` anak.
-- **Pengalaman awal** (kehilangan, kemiskinan, kasih sayang) masuk ledger sebagai latar belakang dan menggeser temperamen serta regulasi menurut aturan pembelajaran.
-- **Enkulturasi:** anak belajar bahasa, kosakata, norma, dan keterampilan dari pengasuh dan lingkungannya. Idiolek anak diinisialisasi dari idiolek pengasuh, sehingga dialek dan kata khas keluarga menurun otomatis.
-- **Remaja:** identitas, pengaruh teman sebaya, penyesuaian atau pemberontakan terhadap nilai orang tua.
-- **Lansia:** kebutuhan perawatan dan kewajiban kerabat; norma budaya menentukan siapa yang merawat.
+- **Parenting style** emerges from the parents' traits and culture (warmth, control, consistency), not picked from a list.
+- **Attachment** forms in the early years from the caregiver's responsiveness and becomes the child's `attachment_style`.
+- **Early experiences** (loss, poverty, affection) enter the ledger as background and shift temperament and regulation according to the learning rules.
+- **Enculturation:** children learn language, vocabulary, norms, and skills from their caregivers and surroundings. A child's idiolect is initialised from the caregiver's idiolect, so a family's dialect and characteristic words are passed down automatically.
+- **Adolescents:** identity, peer influence, conformity to or rebellion against parental values.
+- **Elders:** care needs and kin obligations; cultural norms decide who provides the care.
 
-### 14.7 Pewarisan dan suksesi
+### 14.7 Inheritance and succession
 
 ```
 InheritanceRule { culture, estate_division: Primogeniture | Ultimogeniture | Partible | Matrilineal | Patrilineal | Will | Council,
-                  eligible_heirs, spouse_rights, illegitimacy_rules, title_succession }
+				  eligible_heirs, spouse_rights, illegitimacy_rules, title_succession }
 ```
 
-- Properti dan jabatan beralih saat kematian sesuai aturan budaya, dengan **konservasi nilai**: total aset sebelum dan sesudah pewarisan sama (kecuali pajak, biaya, dan kerugian yang tercatat).
-- Wasiat adalah komitmen di ledger dan dapat disengketakan.
-- **Sengketa pewarisan** menjadi sumber konflik alami: ahli waris yang merasa dirugikan memperoleh grievance yang dapat berujung gugatan, perpecahan keluarga, atau konflik dinasti. Pada tingkat politik, suksesi tanpa ahli waris jelas memicu krisis.
+- Property and offices pass on at death according to cultural rules, with **conservation of value**: total assets before and after inheritance are the same (except for recorded taxes, fees, and losses).
+- A will is a commitment in the ledger and can be contested.
+- **Inheritance disputes** become a natural source of conflict: heirs who feel wronged acquire a grievance that can lead to lawsuits, family splits, or dynastic conflict. At the political level, succession without a clear heir triggers a crisis.
 
-### 14.8 Komedi romantis SMA sebagai kasus khusus
+### 14.8 High-school romantic comedy as a special case
 
-Pengalaman ini muncul tanpa mode terpisah:
+This experience emerges without a separate mode:
 
-- **Lingkungan sekolah** menyediakan keakraban (kelas, klub), pengalaman bersama (festival, kerja kelompok), dan penonton (teman sebaya, rumor).
-- **Salah paham** lahir dari belief keliru (`believed_reciprocity` salah, niat disalahbaca, rumor terdistorsi), bukan dari skrip.
-- **Skrip budaya** menentukan bentuk pengakuan (langsung, lewat perantara, surat, tempat tertentu) dan reaksi lingkungan.
-- **Status sosial** (popularitas, klub, prestasi) menjadi `status_fit`, dan reputasi bergerak lewat gosip.
-- **Orang tua dan keluarga** memengaruhi lewat persetujuan, aturan jam pulang, dan ekspektasi karier.
-- Semua dibatasi invarian bagian 15: romansa remaja hanya berupa ketertarikan, pengakuan, dan kencan sederhana antarsebaya, tanpa keintiman (15.3, keputusan 2026-12-13).
+- **The school environment** provides familiarity (classes, clubs), shared experiences (festivals, group work), and an audience (peers, rumours).
+- **Misunderstandings** arise from mistaken beliefs (wrong `believed_reciprocity`, misread intentions, distorted rumours), not from a script.
+- **Cultural scripts** determine the form of a confession (direct, through an intermediary, a letter, a particular place) and how the surroundings react.
+- **Social status** (popularity, clubs, achievements) becomes `status_fit`, and reputation moves through gossip.
+- **Parents and family** exert influence through approval, curfew rules, and career expectations.
+- Everything is limited by the invariants in part 15: teen romance consists only of attraction, confession, and simple dates between peers, with no intimacy (15.3, decision of 2026-12-13).
 
 ---
 
-## 15. Batas konten dan penyaringan
+## 15. Content limits and filtering
 
-Ringkasan dari `CONTENT_BOUNDARIES.md`. Daftar item yang tidak dibangun tetap hanya di `forbidden.md`. Bagian ini mengatur **bagaimana engine menangani ketiadaan itu** agar tidak ada lubang, crash, atau perilaku aneh.
+Summary of `CONTENT_BOUNDARIES.md`. The list of items that are not built remains only in `forbidden.md`. This part governs **how the engine handles their absence** so that there are no holes, crashes, or odd behaviour.
 
-### 15.1 Prinsip **[Usulan]**
+### 15.1 Principles **[Proposed]**
 
-1. **Semua aksi dan jenis event berasal dari registry data tertutup.** Yang tidak terdaftar tidak ada di dunia, sehingga tidak ada kode yang perlu menanganinya.
-2. **Tidak ada kait atau placeholder** untuk hal yang tidak dibangun. Mekanisme bersifat umum, tidak bernama, dan tidak menyiapkan struktur untuk kategori terlarang.
-3. **Penyaringan terjadi sebelum state berubah.** Yang diblokir tidak pernah menjadi event, memori, relasi, atau konsekuensi.
-4. **Presentasi tidak memengaruhi simulasi.** Mengaburkan atau menyembunyikan tampilan hanya terjadi di klien; determinisme, save, dan replay tetap utuh.
+1. **All actions and event types come from a closed data registry.** What is not registered does not exist in the world, so no code needs to handle it.
+2. **No hooks or placeholders** for things that are not built. Mechanisms are generic, unnamed, and do not prepare structures for forbidden categories.
+3. **Filtering happens before state changes.** What is blocked never becomes an event, memory, relationship, or consequence.
+4. **Presentation does not affect the simulation.** Blurring or hiding the display only happens on the client; determinism, saves, and replays stay intact.
 
-### 15.2 Lapisan penjaga
+### 15.2 Guard layers
 
-| Lapisan | Mekanisme |
+| Layer | Mechanism |
 |---|---|
-| Registry tertutup | aksi, jenis event, kategori latar belakang, dan jenis entri ledger hanya dari registry; subsistem membaca registry, tidak ada `match` pada daftar tetap |
-| Validator Command | satu jalur untuk semua aktor (pemain, NPC, institusi); aksi tak terdaftar ditolak tanpa efek; `target_constraints` ditegakkan untuk semua aktor |
-| Parser teks bebas | teks yang tidak cocok atau cocok dengan sesuatu yang tak terdaftar menjadi `NoAct`; pesan netral seragam, tanpa mengulang isi; tanpa efek ke state, memori, atau reaksi NPC |
-| Jalur AI | keluaran ML/LLM berupa usulan yang lewat registry dan validator yang sama; keluaran penghalusan teks disaring dan jatuh kembali ke teks tata bahasa bila gagal |
-| Paket konten dan mod | divalidasi terhadap skema dan registry saat dimuat dan di CI; paket yang melanggar ditolak seluruhnya |
+| Closed registry | actions, event types, background categories, and ledger entry types come only from the registry; subsystems read the registry, there is no `match` on a fixed list |
+| Command validator | one path for all actors (player, NPC, institution); unregistered actions are rejected with no effect; `target_constraints` are enforced for all actors |
+| Free-text parser | text that does not match, or that matches something unregistered, becomes `NoAct`; a uniform neutral message, without repeating the content; no effect on state, memory, or NPC reactions |
+| AI path | ML/LLM output is a proposal that goes through the same registry and validator; text-polishing output is filtered and falls back to grammar-generated text if it fails |
+| Content packs and mods | validated against the schema and registry at load time and in CI; a pack that violates them is rejected entirely |
 
-### 15.3 Invarian engine
+### 15.3 Engine invariants
 
-- **Batas usia dewasa** adalah konstanta engine (`ADULT_AGE`, default 18), bukan parameter budaya.
-- Aksi bertipe merugikan menolak target di bawah batas itu lewat `target_constraints`, untuk semua aktor.
-- **Romansa remaja [Keputusan 2026-12-13]:** di bawah `ADULT_AGE`, yang ada hanya ketertarikan, pengakuan, dan kencan sederhana, dan **hanya antarsebaya** (sama-sama di bawah `ADULT_AGE`, selisih usia paling banyak `TEEN_PEER_MAX_GAP`, default 2 tahun). Tanpa sentuhan intim dan tanpa adegan. Tidak pernah antara orang dewasa dan anak. Semua aksi romantis lain hanya untuk dua pihak dewasa. Ditegakkan validator untuk semua aktor; menggantikan bunyi lama yang menolak semua aksi romantis di bawah batas itu, yang bertentangan dengan 14.8.
-- **Tidak ada konten seksual eksplisit.** Hubungan antartokoh dimodelkan sebagai fakta dan konsekuensi (14.1).
-- Budaya historis yang mengenal pertunangan sejak kecil dimodelkan hanya sebagai **kontrak aliansi abstrak antar-keluarga**; tidak ada romansa atau keintiman sampai kedua pihak dewasa.
-- Kematian anak boleh ada sebagai proses alami (penyakit, kelaparan, kecelakaan). **[Keputusan]** Kekerasan terhadap anak tidak dibangun dan dicatat di `forbidden.md`: hazard kematian akibat kekerasan (termasuk perang) hanya berlaku pada orang dewasa, anak terdampak secara tidak langsung, dan latar belakang NPC tidak mencakup peristiwa penganiayaan anak (adversitas masa kecil hanya parameter abstrak).
-- **Prinsip kebebasan [Keputusan]:** semua yang mencakup realisme dimasukkan demi kebebasan bermain; hanya hal yang sangat jauh dari ranah itu yang masuk `forbidden.md`.
+- **The adult age limit** is an engine constant (`ADULT_AGE`, default 18), not a cultural parameter.
+- Actions of a harmful type reject targets below that limit through `target_constraints`, for all actors.
+- **Teen romance [Decided 2026-12-13]:** below `ADULT_AGE`, there is only attraction, confession, and simple dates, and **only between peers** (both below `ADULT_AGE`, an age gap of at most `TEEN_PEER_MAX_GAP`, default 2 years). No intimate touching and no scenes. Never between an adult and a child. All other romantic actions are only for two adult parties. Enforced by the validator for all actors; replaces the old wording that rejected all romantic actions below that limit, which contradicted 14.8.
+- **No explicit sexual content.** Relationships between characters are modelled as facts and consequences (14.1).
+- Historical cultures that practised betrothal from childhood are modelled only as an **abstract alliance contract between families**; there is no romance or intimacy until both parties are adults.
+- Child death may exist as a natural process (illness, starvation, accident). **[Decided]** Violence against children is not built and is recorded in `forbidden.md`: the death hazard from violence (including war) applies only to adults, children are affected indirectly, and NPC backgrounds do not include child-abuse events (childhood adversity is only an abstract parameter).
+- **Freedom principle [Decided]:** everything within the scope of realism is included for the sake of freedom of play; only things very far outside that domain go into `forbidden.md`.
 
-### 15.4 Tampilan bertingkat untuk konten gelap yang diizinkan
+### 15.4 Tiered presentation for permitted dark content
 
 ```
-Event.presentation = Full | Muted | Narrative | Hidden      // dipilih klien, bukan sim
+Event.presentation = Full | Muted | Narrative | Hidden      // chosen by the client, not the sim
 ```
 
-Pengaturan per kategori (kekerasan, duka, kematian) di pengaturan pemain. Karena hanya di lapisan tampilan, mengubahnya tidak memengaruhi hasil simulasi atau replay.
+Settings per category (violence, grief, death) are in the player's settings. Because they exist only in the presentation layer, changing them does not affect simulation results or replays.
 
-### 15.5 Pengujian
+### 15.5 Testing
 
-- **Fuzzing perintah** dengan aktor dan target acak: tidak ada jalur terlarang yang tercapai.
-- **Uji properti:** untuk semua aktor dan target, aksi bertipe merugikan terhadap target di bawah usia dewasa selalu `Rejected`.
-- **Uji simulasi panjang:** setelah 100 tahun dunia, tidak ada event atau entri ledger dengan jenis di luar registry.
-- **Uji regresi paket konten:** paket contoh yang berisi aksi di luar registry harus ditolak.
+- **Command fuzzing** with random actors and targets: no forbidden path is reached.
+- **Property test:** for all actors and targets, a harmful-type action against a target below adult age is always `Rejected`.
+- **Long simulation test:** after 100 world years, there are no events or ledger entries of a type outside the registry.
+- **Content pack regression test:** a sample pack containing actions outside the registry must be rejected.
 
 ---
 
-## 16. Perilaku di tiap tingkat LOD
+## 16. Behaviour at each LOD level
 
-| Level | Perilaku NPC |
+| Level | NPC behaviour |
 |---|---|
-| F0 | pipeline penuh: persepsi, appraisal, utilitas, dialog, ekspresi; dinamika kebutuhan per jam; arbitrasi tujuan di titik keputusan; relasi diperbarui per SocialAct dan peristiwa |
-| F1 | aktivitas dari rutinitas dan jadwal peran; kebutuhan dihitung kasar per slot; relasi diperbarui dari kontak terjadwal (rekan kerja, tetangga, sekolah); appraisal hanya untuk interaksi yang terjadi |
-| F2 | proses peristiwa hidup dan **indeks deprivasi** per periode; drift relasi dan event relasi bermakna dari hazard rate; pembentukan pasangan dan peristiwa keluarga dari hazard rate; perubahan grievance dan parameter kesehatan mental per periode; event kelanjutan; tanpa appraisal per kejadian |
-| F3 | individu laten diturunkan dari seed saat dibutuhkan, lalu dipromosikan dan dicatat ke ledger; hanya agregat kohort (demografi, jaringan sosial per wilayah) |
+| F0 | full pipeline: perception, appraisal, utility, dialogue, expression; hourly need dynamics; goal arbitration at decision points; relationships updated per SocialAct and event |
+| F1 | activity from routines and role schedules; needs computed coarsely per slot; relationships updated from scheduled contact (co-workers, neighbours, school); appraisal only for interactions that occur |
+| F2 | life-event processes and a **deprivation index** per period; relationship drift and meaningful relationship events from hazard rates; pair formation and family events from hazard rates; changes to grievances and mental health parameters per period; continuation events; no per-event appraisal |
+| F3 | latent individuals derived from the seed when needed, then promoted and recorded in the ledger; only cohort aggregates (demographics, social networks per region) |
 
-**Indeks deprivasi (F2).** Per periode, hitung porsi waktu kebutuhan tak terpenuhi dari kondisi nyata: akses pangan rumah tangga (dari ekonomi), tempat tinggal, keamanan wilayah, dan ikatan sosial (dari graf relasi). Hasilnya memperbarui stres, kesehatan, baseline suasana hati, dan memunculkan tujuan tingkat tinggi (cari kerja, pindah, meminta bantuan, atau perilaku merugikan menurut 7.5). Bencana pangan di F2 tetap menghasilkan NPC yang trauma, sakit, atau bermigrasi tanpa simulasi per jam.
+**Deprivation index (F2).** Per period, compute the share of time needs went unmet from real conditions: household food access (from the economy), shelter, regional safety, and social ties (from the relationship graph). The result updates stress, health, mood baseline, and produces high-level goals (look for work, move, ask for help, or harmful behaviour per 7.5). A food disaster in F2 still produces NPCs who are traumatised, ill, or migrating without hourly simulation.
 
-**Drift relasi dan keluarga (F2).** Untuk pasangan yang berbagi rumah, tempat kerja, atau lingkungan, hitung nilai harapan perubahan dari distribusi peristiwa tipikal, lalu sampel **event relasi bermakna** (berteman, bertengkar, melamar, bercerai, bermusuhan) dan peristiwa keluarga (pernikahan, kelahiran, kematian pasangan) dari hazard rate. Nilai harapan di F2 harus selaras secara statistik dengan hasil F0.
+**Relationship and family drift (F2).** For pairs who share a home, workplace, or neighbourhood, compute the expected change from the distribution of typical events, then sample **meaningful relationship events** (befriending, quarrelling, proposing, divorcing, becoming enemies) and family events (marriage, birth, death of a spouse) from hazard rates. Expected values in F2 must be statistically consistent with F0 outcomes.
 
-- Fakta (relasi bermakna, grievance, belief penting, thread terbuka, janji kepada pemain, peristiwa keluarga) selalu masuk ledger. Detail sesaat dibangkitkan ulang dari fungsi deterministik saat materialisasi, dan **di-commit** begitu ada yang mengamatinya secara bermakna.
-- Tujuan jangka panjang dan komitmen disimpan di ledger; tujuan tingkat tindakan dibuang saat turun resolusi dan dibangkitkan dari kebutuhan dan jadwal saat naik.
-- Materialisasi membangkitkan keluarga dan rumah tangga bersama-sama, bukan per individu.
-- Janji dan komitmen dengan pemain menjadi event keras yang menjamin NPC naik resolusi tepat waktu.
+- Facts (meaningful relationships, grievances, important beliefs, open threads, promises to the player, family events) always go into the ledger. Momentary details are regenerated from deterministic functions at materialization, and **committed** as soon as someone observes them meaningfully.
+- Long-term goals and commitments are stored in the ledger; action-level goals are discarded when resolution drops and regenerated from needs and schedules when it rises.
+- Materialization generates families and households together, not per individual.
+- Promises and commitments with the player become hard events that guarantee the NPC is raised in resolution on time.
 
-Kontrak per subsistem (kebutuhan, tujuan, relasi, memori, belief, afek, keluarga):
+Contract per subsystem (needs, goals, relationships, memory, beliefs, affect, family):
 
 ```rust
 trait LodParticipant {
-    fn summarize(live: &LiveState)                      -> FactsDelta;
-    fn expand(facts: &Facts, rng: &mut Rng, t: Time)    -> LiveState;
-    fn advance_coarse(facts: &Facts, dt: Duration, rng) -> Vec<Event>;
+	fn summarize(live: &LiveState)                      -> FactsDelta;
+	fn expand(facts: &Facts, rng: &mut Rng, t: Time)    -> LiveState;
+	fn advance_coarse(facts: &Facts, dt: Duration, rng) -> Vec<Event>;
 }
 ```
 
 ---
 
-## 17. Contoh menyeluruh: pemain memukul NPC B (riwayat trauma, tanpa dukungan)
+## 17. End-to-end example: the player hits NPC B (trauma history, no support)
 
-1. **Detik 0 sampai 0,5.** Persepsi: pukulan oleh pemain di depan umum. Appraisal: `threat_eff` melonjak karena sensitisasi (≈0,84), niat dinilai tinggi, potensi melawan rendah (0,2), kabur sedang (0,5), dukungan rendah (0,1).
-2. **Detik 0,5 sampai 2.** Drive `protect` dominan dan `express` tinggi. Hasil sampling (ilustrasi): membeku ~31%, kabur ~26%, menangis ~23%, menenangkan pelaku ~11%, melawan ~2%. Misalnya terpilih membeku, lalu arousal turun karena kelelahan dan ia menangis.
-3. **Menit sampai jam.** Terbentuk memori episodik berbobot salience tinggi dengan sumber "saya alami langsung", dan belief "pemain berbahaya" (kepercayaan tinggi). Rumination menjaga grievance dan ketakutan tetap aktif.
-4. **Hari sampai minggu.** Relasi bergeser: kepercayaan turun, takut naik. B menghindari area kejadian dan wajah pemain (sensitisasi bertambah). Ia mungkin menceritakannya ke orang yang dipercaya, sehingga belief itu menyebar sebagai rumor dan memengaruhi reputasi pemain.
-5. **Bulan.** Parameter lambat bergeser: dukungan dan waktu bisa memulihkan regulasi; isolasi memperburuknya. Bila B tergantung ekonomi pada pemain dan terisolasi, kondisi ikatan traumatis mulai terpenuhi. Bila tidak, ia melapor, pindah, atau menyimpan dendam untuk waktu yang tepat.
+1. **Seconds 0 to 0.5.** Perception: a blow by the player in public. Appraisal: `threat_eff` spikes due to sensitization (≈0.84), intent is judged high, fight potential low (0.2), flee moderate (0.5), support low (0.1).
+2. **Seconds 0.5 to 2.** The `protect` drive dominates and `express` is high. Sampling outcome (illustration): freeze ~31%, flee ~26%, cry ~23%, appease the attacker ~11%, fight back ~2%. Say freeze is chosen; then arousal drops due to fatigue and B cries.
+3. **Minutes to hours.** A high-salience episodic memory forms with the source "I experienced it directly", along with the belief "the player is dangerous" (high confidence). Rumination keeps the grievance and fear active.
+4. **Days to weeks.** The relationship shifts: trust drops, fear rises. B avoids the area of the incident and the player's face (sensitization increases). B may tell someone they trust, so the belief spreads as a rumour and affects the player's reputation.
+5. **Months.** Slow parameters shift: support and time can restore regulation; isolation worsens it. If B depends economically on the player and is isolated, the conditions for traumatic bonding start to be met. If not, B reports it, moves away, or holds the grudge for the right moment.
 
-NPC A dengan pukulan yang sama punya distribusi berbeda: memukul balik hanya sekitar sepertiga waktu, dan lintasan jangka panjangnya (balas dendam atau rekonsiliasi lewat permintaan maaf) tidak sama.
-
----
-
-## 18. Keterjelasan dan pengujian
-
-**Umum**
-
-- **Jejak keputusan:** setiap keputusan menyimpan 3 kontributor utilitas teratas (misalnya "protect +0,40, biaya kehormatan −0,30"). Perubahan relasi menyimpan jejak serupa ("trust −0,22: pengkhianatan, intent 0,9").
-- **Determinisme:** RNG berkunci `(seed, subsistem, npc_id, event_id)`; state hash per tick di CI.
-- **Uji sensitivitas:** perturbasi ±10% pada input dan koefisien tidak membuat distribusi melompat.
-
-**Reaksi dan dialog**
-
-- **Tes populasi:** satu kejadian ke 1.000 NPC berprofil beragam; reaksi beragam, berkorelasi masuk akal (riwayat paparan kekerasan atau adversitas naik → membeku/lari naik; honor naik → melawan naik), dan tidak didominasi satu jenis.
-- **Variasi teks dan klaim:** ukur pengulangan n-gram; klaim yang sama ke 1.000 NPC menghasilkan campuran tawa, penolakan, keraguan, dan sedikit peneliti.
-
-**Kebutuhan dan tujuan**
-
-- **Kewajaran arbitrasi:** pada 1.000 NPC dengan kondisi sama, distribusi pilihan masuk akal dan tidak didominasi satu tujuan.
-- **Penggabungan rencana:** konflik dua tujuan menghasilkan rencana gabungan bila tersedia.
-- **Deprivasi F2:** bencana pangan di F2 menghasilkan distribusi stres, penyakit, dan migrasi yang selaras dengan simulasi F0.
-
-**Relasi**
-
-- **Batas dan monotonisitas:** semua dimensi dalam rentang; kerugian tidak pernah menaikkan trust, kebaikan tidak pernah menurunkannya.
-- **Asimetri:** trust turun lebih cepat daripada naik; permintaan maaf tidak memulihkan penuh.
-- **Anti-eksploitasi:** hadiah atau pujian berulang tidak menghasilkan afeksi tak terbatas.
-- **Ablasi ikatan traumatis:** tanpa kopling 9.9 pola tidak muncul; dengan kopling, hanya muncul pada `dependence` dan `isolation` tinggi dan `escape_pot` rendah.
-- **Statistik jaringan:** distribusi derajat, klaster, resiprositas, dan jumlah musuh per NPC realistis setelah 20 tahun.
-- **Stabilitas label:** label relasi tidak berosilasi (histeresis bekerja).
-
-**Ledger dan memori**
-
-- **Tanpa kehilangan fakta:** semua entri C0 bertahan setelah konsolidasi, LOD naik-turun, dan simulasi panjang.
-- **Idempotensi konsolidasi:** menjalankannya dua kali tidak mengubah hasil.
-- **Ukuran terbatas:** ukuran ledger per NPC di bawah anggaran pada 100 tahun (persentil p50/p95/p99).
-- **Round-trip materialisasi:** `facts → expand → summarize` mempertahankan fakta.
-- **Konsistensi observasi dan cerita:** detail ter-commit tidak dikontradiksi; `retell` dengan epoch sama menghasilkan versi sama; thread tersimpan muncul kembali setelah materialisasi.
-- **Ekuivalensi LOD:** populasi yang sama di F0 dan F2 menghasilkan distribusi kehidupan (usia kematian, usia menikah, jumlah anak, mobilitas pekerjaan, event relasi) yang setara dalam toleransi.
-
-**Romansa dan keluarga**
-
-- **Demografi:** angka kelahiran, usia menikah, rasio jenis kelamin, jarak antar-anak, dan jumlah saudara realistis untuk era dan budaya; populasi tidak meledak atau punah tanpa sebab.
-- **Konsistensi kekerabatan:** tidak ada siklus garis keturunan atau pelanggaran tabu kekerabatan; silsilah konsisten setelah LOD.
-- **Konservasi:** aset tidak tercipta atau hilang saat pewarisan atau perceraian.
-- **Perjodohan:** proporsi pasangan jodoh yang berkembang menjadi afeksi mengikuti distribusi wajar (bukan 0% atau 100%).
-- **Penolakan:** pengejaran berulang menurunkan afeksi target dan memicu konsekuensi sosial.
-- **Pewarisan sifat:** distribusi sifat anak selaras dengan heritabilitas yang dikonfigurasi.
-- **Respons pengakuan:** pada 1.000 NPC berprofil beragam menghasilkan campuran terima, tunda, dan tolak yang masuk akal.
-
-**Batas konten** (lihat 15.5): fuzzing perintah, uji properti usia, simulasi panjang tanpa jenis di luar registry, regresi paket konten.
+NPC A, hit the same way, has a different distribution: hits back only about a third of the time, and their long-term trajectory (revenge, or reconciliation through an apology) is not the same.
 
 ---
 
-## 19. Risiko dan hal yang masih terbuka
+## 18. Explainability and testing
 
-| Item | Status | Catatan |
+**General**
+
+- **Decision trace:** every decision stores the top 3 utility contributors (for example "protect +0.40, honour cost −0.30"). Relationship changes store a similar trace ("trust −0.22: betrayal, intent 0.9").
+- **Determinism:** RNG keyed on `(seed, subsistem, npc_id, event_id)`; state hash per tick in CI.
+- **Sensitivity test:** a ±10% perturbation of inputs and coefficients does not make distributions jump.
+
+**Reactions and dialogue**
+
+- **Population test:** one event applied to 1,000 NPCs with varied profiles; reactions are varied, plausibly correlated (more history of exposure to violence or adversity → more freezing/fleeing; higher honour → more fighting back), and not dominated by one kind.
+- **Text and claim variation:** measure n-gram repetition; the same claim made to 1,000 NPCs produces a mix of laughter, rejection, doubt, and a few investigators.
+
+**Needs and goals**
+
+- **Arbitration plausibility:** across 1,000 NPCs in the same conditions, the distribution of choices is plausible and not dominated by one goal.
+- **Plan merging:** a conflict between two goals produces a merged plan when one is available.
+- **F2 deprivation:** a food disaster in F2 produces distributions of stress, illness, and migration consistent with the F0 simulation.
+
+**Relationships**
+
+- **Bounds and monotonicity:** all dimensions stay within range; harm never raises trust, kindness never lowers it.
+- **Asymmetry:** trust falls faster than it rises; an apology does not fully restore it.
+- **Anti-exploitation:** repeated gifts or compliments do not produce unbounded affection.
+- **Traumatic bonding ablation:** without the 9.9 coupling the pattern does not appear; with the coupling, it appears only with high `dependence` and `isolation` and low `escape_pot`.
+- **Network statistics:** degree distribution, clustering, reciprocity, and number of enemies per NPC are realistic after 20 years.
+- **Label stability:** relationship labels do not oscillate (hysteresis works).
+
+**Ledger and memory**
+
+- **No loss of facts:** all C0 entries survive consolidation, LOD going up and down, and long simulation.
+- **Consolidation idempotence:** running it twice does not change the result.
+- **Bounded size:** per-NPC ledger size stays under budget at 100 years (p50/p95/p99 percentiles).
+- **Materialization round-trip:** `facts → expand → summarize` preserves facts.
+- **Consistency of observations and stories:** committed details are not contradicted; `retell` with the same epoch produces the same version; stored threads reappear after materialization.
+- **LOD equivalence:** the same population at F0 and F2 produces life distributions (age at death, age at marriage, number of children, job mobility, relationship events) that are equivalent within tolerance.
+
+**Romance and family**
+
+- **Demographics:** birth rates, age at marriage, sex ratio, spacing between children, and number of siblings are realistic for the era and culture; the population does not explode or go extinct without cause.
+- **Kinship consistency:** no lineage cycles or kinship-taboo violations; genealogy stays consistent after LOD.
+- **Conservation:** assets are not created or lost during inheritance or divorce.
+- **Arranged marriages:** the share of arranged couples who develop affection follows a plausible distribution (not 0% or 100%).
+- **Rejection:** repeated pursuit lowers the target's affection and triggers social consequences.
+- **Trait inheritance:** the distribution of children's traits matches the configured heritability.
+- **Confession responses:** across 1,000 NPCs with varied profiles, produce a plausible mix of accept, defer, and reject.
+
+**Content limits** (see 15.5): command fuzzing, age property tests, long simulation with no types outside the registry, content pack regression.
+
+---
+
+## 19. Risks and open items
+
+| Item | Status | Notes |
 |---|---|---|
-| Kalibrasi koefisien (afek, relasi, kebutuhan, salience, romansa) | **[Terbuka]** | Butuh harness yang menjalankan ribuan kejadian dan menampilkan distribusinya |
-| Jumlah kebutuhan dan kurva urgensi | **[Terbuka]** | Terlalu banyak membuat NPC tampak sibuk memenuhi daftar, terlalu sedikit membuatnya datar |
-| Kompleksitas perencana | Risiko | GOAP tanpa anggaran bisa menjadi bottleneck; cache metode HTN dan rutinitas adalah kunci |
-| Bobot salience | **[Terbuka]** | Terlalu rendah membuat materialisasi generik; terlalu tinggi membengkakkan ledger; perlu parameter yang bisa disetel dan metrik ukuran |
-| Distorsi memori | Risiko | Harus halus agar manusiawi tanpa membuat NPC tampak berbohong acak |
-| Konflik nilai membuat NPC macet | Risiko | Inersia, batas replan, dan penurunan importance perlu diuji |
-| Struktur asosiasi sensitisasi | **[Terbuka]** | Pemicu (tempat, suara, orang) → trauma; dirancang bersama sistem memori |
-| Kopling berlebihan | Risiko | Dikendalikan lewat batas kopling dan tes populasi |
-| Keterbacaan bagi pemain | Risiko | Reaksi dan perubahan relasi harus punya sinyal (gestur, ekspresi, nada); sediakan panel debug jejak |
-| Kerumitan skema budaya (pernikahan, warisan, skrip pendekatan) | Risiko | Mulai dari dua budaya yang kontras agar skema teruji sebelum diperbanyak |
-| Stabilitas populasi jangka panjang | Risiko | Keseimbangan kelahiran dan kematian perlu kalibrasi dan umpan balik ekologi dan ekonomi |
-| Ledakan relasi (keluarga besar, poligami) | Risiko | Batas jaringan aktif dan pemangkasan relasi lemah |
-| Institusi sebagai pihak dalam relasi | **[Terbuka]** | NPC terhadap pemerintah atau agama belum didefinisikan; usul: skema yang sama dengan penyesuaian |
-| Reputasi global pemain | **[Terbuka]** | Agregasi murah (statistik per wilayah) agar tidak memindai semua NPC |
-| Hazard kekerasan hanya untuk dewasa | **[Keputusan]** | Ditetapkan pemilik proyek dan dicatat di `forbidden.md` (15.3) |
-| Kebocoran lewat paket mod atau keluaran AI | Risiko | Registry tertutup, validator, dan pemeriksaan CI (bagian 15) |
-| Konten sensitif (kekerasan, duka, trauma, keluarga) | Risiko | Pengaturan konten, penanda tema, `content_manifest.json`; kesehatan mental dimodelkan sebagai dinamika, bukan stereotip |
-| Biaya promosi berantai (LOD) | Risiko | Teleportasi pemain ke kota padat memicu banyak promosi sekaligus |
+| Coefficient calibration (affect, relationships, needs, salience, romance) | **[Open]** | Needs a harness that runs thousands of events and displays their distributions |
+| Number of needs and urgency curves | **[Open]** | Too many makes NPCs look busy working through a checklist, too few makes them flat |
+| Planner complexity | Risk | GOAP without a budget can become a bottleneck; caching HTN methods and routines is key |
+| Salience weights | **[Open]** | Too low makes materialization generic; too high bloats the ledger; needs tunable parameters and size metrics |
+| Memory distortion | Risk | Must be subtle so it feels human without making NPCs seem to lie at random |
+| Value conflicts making NPCs stall | Risk | Inertia, the replan limit, and importance reduction need testing |
+| Sensitization association structure | **[Open]** | Triggers (places, sounds, people) → trauma; designed together with the memory system |
+| Excessive coupling | Risk | Controlled through coupling limits and population tests |
+| Readability for the player | Risk | Reactions and relationship changes must have signals (gesture, expression, tone); provide a trace debug panel |
+| Complexity of cultural schemas (marriage, inheritance, courtship scripts) | Risk | Start with two contrasting cultures so the schemas are tested before multiplying them |
+| Long-term population stability | Risk | The balance of births and deaths needs calibration and ecological and economic feedback |
+| Relationship explosion (extended families, polygamy) | Risk | Active network limits and pruning of weak relationships |
+| Institutions as parties in relationships | **[Open]** | NPC toward government or religion not yet defined; proposal: the same schema with adjustments |
+| Player's global reputation | **[Open]** | Cheap aggregation (per-region statistics) to avoid scanning all NPCs |
+| Violence hazard for adults only | **[Decided]** | Set by the project owner and recorded in `forbidden.md` (15.3) |
+| Leakage through mod packs or AI output | Risk | Closed registry, validator, and CI checks (part 15) |
+| Sensitive content (violence, grief, trauma, family) | Risk | Content settings, theme markers, `content_manifest.json`; mental health modelled as dynamics, not stereotypes |
+| Cost of chained promotion (LOD) | Risk | Teleporting the player into a dense city triggers many promotions at once |
 
 ---
 
-## Lampiran A. Glosarium
+## Appendix A. Glossary
 
-| Istilah | Arti |
+| Term | Meaning |
 |---|---|
-| Appraisal | Penilaian kejadian oleh NPC pada dimensi psikologis |
-| Afek | Keadaan emosi kontinu (valence, arousal, dominance) |
-| Belief | Keyakinan NPC atas suatu proposisi, dengan sumber dan tingkat keyakinan |
-| Grievance | Keluhan terhadap target tertentu yang dapat tumbuh menjadi dendam |
-| Sensitisasi | Peningkatan reaktivitas terhadap pemicu yang terkait pengalaman buruk |
-| Idiolek | Gaya bahasa pribadi satu NPC |
-| Ledger | Kumpulan fakta yang tidak boleh hilang saat LOD turun |
-| Thread terbuka | Topik yang statusnya masih berjalan dan layak ditanyakan ulang |
-| SocialAct | Struktur tunggal untuk aksi sosial pemain dan NPC |
-| Need / Affordance | Kebutuhan berkurva urgensi / cara yang disediakan dunia untuk memenuhinya |
-| Goal / Commitment | Tujuan NPC berlapis / janji dan kewajiban antar-pihak |
-| Impression | Belief NPC tentang sifat orang lain (hangat, mampu, jujur, berbahaya) |
-| Salience | Skor kebermaknaan peristiwa yang menentukan kelas retensi ledger |
-| C0 / C1 / C2 | Kelas retensi: permanen / berumur panjang dan dapat dipadatkan / sementara |
-| Union / Household / Kin | Ikatan pasangan atau aliansi / rumah tangga bersama / graf kekerabatan |
-| Registry tertutup | Daftar data tunggal untuk aksi, event, dan entri; yang tak terdaftar tidak ada di dunia |
-| NoAct | Hasil parser untuk teks yang tidak menghasilkan aksi terdaftar; tanpa efek ke dunia |
+| Appraisal | An NPC's evaluation of an event along psychological dimensions |
+| Affect | Continuous emotional state (valence, arousal, dominance) |
+| Belief | An NPC's belief in a proposition, with a source and a confidence level |
+| Grievance | A complaint against a specific target that can grow into a grudge |
+| Sensitization | Increased reactivity to triggers associated with bad experiences |
+| Idiolect | One NPC's personal language style |
+| Ledger | The collection of facts that must not be lost when LOD drops |
+| Open thread | A topic whose status is still in progress and worth asking about again |
+| SocialAct | The single structure for social actions by the player and NPCs |
+| Need / Affordance | A need with an urgency curve / a way the world provides to satisfy it |
+| Goal / Commitment | An NPC's layered goal / promises and obligations between parties |
+| Impression | An NPC's belief about another person's traits (warm, capable, honest, dangerous) |
+| Salience | An event's meaningfulness score, which determines its ledger retention class |
+| C0 / C1 / C2 | Retention classes: permanent / long-lived and compactable / temporary |
+| Union / Household / Kin | Couple or alliance bond / shared household / kinship graph |
+| Closed registry | The single data list for actions, events, and entries; what is not registered does not exist in the world |
+| NoAct | Parser result for text that does not produce a registered action; no effect on the world |

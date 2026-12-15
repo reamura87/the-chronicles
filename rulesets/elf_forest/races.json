@@ -1,0 +1,46 @@
+{
+	"races": [
+		{"id": "human", "remove": true},
+		{
+			"id": "elf",
+			"name": "Elf",
+			"desc": "A pointed-eared forest people who live among the old trees.",
+			"ears": "pointed",
+			"npc_weight": 1,
+			"skin": [
+				{"id": "moon_ivory", "name": "Moon Ivory", "hex": "#f3e2cf"},
+				{"id": "silver_pale", "name": "Silver Pale", "hex": "#e6ddd6"},
+				{"id": "dusk_honey", "name": "Dusk Honey", "hex": "#d4a37c"},
+				{"id": "cinnamon", "name": "Cinnamon", "hex": "#9a6845"},
+				{"id": "tree_bark", "name": "Tree Bark", "hex": "#6b4630"}
+			],
+			"hair": [
+				{"id": "moon_silver", "name": "Moon Silver", "hex": "#d9dde6"},
+				{"id": "honey_gold", "name": "Honey Gold", "hex": "#e0b552"},
+				{"id": "night_black", "name": "Night Black", "hex": "#1c1a24"},
+				{"id": "moss_green", "name": "Moss Green", "hex": "#4f6b3a"},
+				{"id": "maple_red", "name": "Maple Red", "hex": "#a8432a"}
+			],
+			"hair_styles": [
+				{"id": "long_loose", "name": "Long Loose", "style": 0},
+				{"id": "high_tie", "name": "High Tie", "style": 1},
+				{"id": "leaf_braid", "name": "Leaf Braid", "style": 4}
+			],
+			"faces": [
+				{"id": "calm", "name": "Calm", "face": 0},
+				{"id": "stern", "name": "Stern", "face": 1}
+			],
+			"outfits": [
+				{"id": "moss_robe", "name": "Moss Robe", "chief": ["#4f7a3a", "#2c4a22", "#7aa65a"], "npc": ["#5a7d45", "#34502a", "#86aa68"]},
+				{"id": "woven_bark", "name": "Woven Bark", "chief": ["#8a6a48", "#4e3a26", "#b38f68"], "npc": ["#7d6347", "#463627", "#a58565"]},
+				{"id": "dew_silk", "name": "Dew Silk", "chief": ["#3f8a85", "#21504d", "#6fbab4"], "npc": ["#4a7f7b", "#274a47", "#78aaa5"]},
+				{"id": "autumn_leaves", "name": "Autumn Leaves", "chief": ["#c0642c", "#6e3514", "#e3915a"], "npc": ["#b0632f", "#653417", "#d48a58"]}
+			],
+			"names": {
+				"male": ["Ilvaren", "Thandor", "Caelis", "Sylvan", "Aeron", "Lethir", "Merivan", "Orelion", "Talvar", "Ruvain"],
+				"female": ["Lyria", "Sennar", "Elowen", "Ithriel", "Naeva", "Sylra", "Aerin", "Miravel", "Thessa", "Yllana"]
+			},
+			"traits": ["Keen-Eyed Archer", "Forest Guardian", "Wind Listener", "Woodcrafter", "Twilight Singer"]
+		}
+	]
+}

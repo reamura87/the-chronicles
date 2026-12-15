@@ -1,19 +1,19 @@
 shader_type canvas_item;
-// Dipasang pada 1 Sprite2D per chunk (menutupi area chunk 256x256 px).
-// Menggambar: tebing tinggi (muka batu + strata + lumut), bibir tebing,
-// bayangan kaki tebing, mottling tanah, dan bayangan awan yang bergerak.
+// Put on 1 Sprite2D per chunk (covering the chunk's 256x256 px area).
+// Draws: tall cliffs (rock face + strata + moss), the cliff lip,
+// the shadow at the cliff foot, ground mottling, and moving cloud shadows.
 
-uniform sampler2D elev_tex : filter_linear, repeat_disable;  // elevasi, 18x22 texel
-uniform sampler2D mask_tex : filter_nearest, repeat_disable; // kode medan, 18x18 texel
+uniform sampler2D elev_tex : filter_linear, repeat_disable;  // elevation, 18x22 texels
+uniform sampler2D mask_tex : filter_nearest, repeat_disable; // terrain codes, 18x18 texels
 uniform vec2 chunk_origin = vec2(0.0);
-uniform float cliff_height = 48.0;       // tinggi muka tebing (px)
+uniform float cliff_height = 48.0;       // height of the cliff face (px)
 uniform float plateau_threshold = 0.44;
-uniform vec3 rock_light = vec3(0.66, 0.48, 0.30);   // warna batuan tebing (diatur per bioma)
+uniform vec3 rock_light = vec3(0.66, 0.48, 0.30);   // cliff rock colour (set per biome)
 uniform vec3 rock_dark = vec3(0.34, 0.22, 0.14);
-uniform float moss_amount = 0.85;                   // lumut di bibir tebing (0 = gurun/gunung)
-uniform float snow_amount = 0.0;                    // salju di bibir tebing (taiga/tundra/kutub)
-uniform float strata_amount = 0.28;                 // kontras lapisan batu (badlands tinggi)
-// Heaped earth (terrain edit "gundukan"): 1 per tile on the elev grid; its bank is a low
+uniform float moss_amount = 0.85;                   // moss on the cliff lip (0 = desert/mountain)
+uniform float snow_amount = 0.0;                    // snow on the cliff lip (taiga/tundra/polar)
+uniform float strata_amount = 0.28;                 // contrast of the rock layers (high in badlands)
+// Heaped earth (terrain edit "mound"): 1 per tile on the elev grid; its bank is a low
 // slope of soil instead of a rock cliff.
 uniform sampler2D mound_tex : filter_nearest, repeat_disable;
 uniform float mound_height = 14.0;                  // height of a heap's earth bank (px)
@@ -22,7 +22,7 @@ uniform vec3 soil_dark = vec3(0.30, 0.20, 0.13);    // shaded foot of the bank
 
 const float TEX_W = 18.0;
 const float ELEV_H = 22.0;
-const float ELEV_TOP = 5.0;              // jumlah baris margin di atas chunk
+const float ELEV_TOP = 5.0;              // number of margin rows above the chunk
 const float SHADOW_LEN = 10.0;
 
 float hash(vec2 p) {
@@ -54,8 +54,8 @@ float elev(vec2 lp) {
 	return texture(elev_tex, vec2((t.x + 1.5) / TEX_W, (t.y + ELEV_TOP + 0.5) / ELEV_H)).r;
 }
 
-// 1.0 jika titik berada di atas dataran tinggi. Kontur dari interpolasi bilinear
-// elevasi => sudut otomatis membulat, plus sedikit goyangan agar tepi tidak lurus.
+// 1.0 if the point lies on high ground. The contour comes from bilinear interpolation
+// of elevation => corners round off by themselves, plus a little wobble so edges are not straight.
 float plateau(vec2 lp) {
 	float wob = (vnoise((lp + chunk_origin) * 0.22) - 0.5) * 0.014;
 	return step(plateau_threshold, elev(lp) + wob);
@@ -73,16 +73,16 @@ int code_at(vec2 lp) {
 }
 
 void fragment() {
-	vec2 lp = floor(-8.0 + UV * 256.0) + 0.5;   // snap ke piksel dunia (gaya pixel art)
+	vec2 lp = floor(-8.0 + UV * 256.0) + 0.5;   // snap to world pixels (pixel art style)
 	vec2 wp = lp + chunk_origin;
 	int code = code_at(lp);
 	bool water = (code == 4 || code == 5 || code == 6 || code == 13);
-	bool special = (code == 10 || code == 11 || code == 12); // tangga / air terjun: jangan ditimpa
+	bool special = (code == 10 || code == 11 || code == 12); // stairs / waterfall: do not paint over
 
 	vec4 col = vec4(0.0);
 	float p0 = plateau(lp);
 
-	// ---------- MUKA TEBING ----------
+	// ---------- CLIFF FACE ----------
 	float depth = 0.0;
 	if (p0 < 0.5) {
 		for (int i = 1; i <= 29; i++) {
@@ -119,30 +119,30 @@ void fragment() {
 			float t = depth / cliff_height;
 			vec3 base = mix(rock_light, rock_dark, smoothstep(0.0, 1.0, t));
 
-			// strata batuan (lapisan horizontal tak beraturan)
+			// rock strata (irregular horizontal layers)
 			float strata = vnoise(vec2(wp.x * 0.09, floor(depth / 4.0) * 3.7));
 			base *= (1.0 - strata_amount * 0.5) + strata * strata_amount;
-			// garis tonjolan tiap ~9 px, offset acak per kolom
+			// ledge lines every ~9 px, random offset per column
 			float band = mod(depth + hash(vec2(floor(wp.x / 24.0), 0.0)) * 6.0, 9.0);
 			if (band < 1.0) base *= 0.78;
-			// retakan vertikal
+			// vertical cracks
 			float crack = step(0.82, vnoise(vec2(floor(wp.x / 3.0) * 1.3, floor(depth / 9.0) * 5.1)));
 			base *= 1.0 - crack * 0.18;
-			// lumut menggantung dari bibir tebing
+			// moss hanging from the cliff lip
 			float moss = step(0.55, vnoise(vec2(wp.x * 0.15, 7.0))) * (1.0 - smoothstep(2.0, 10.0, depth));
 			base = mix(base, vec3(0.28, 0.46, 0.17), moss * moss_amount);
 			base = mix(base, vec3(0.93, 0.96, 1.0), snow_amount * (1.0 - smoothstep(0.0, 12.0, depth)));
-			// highlight bibir & gelap di dasar
+			// highlight on the lip & dark at the base
 			if (depth < 2.0) base += 0.08;
 			if (t > 0.9) base *= 0.72;
 			col = vec4(base, 1.0);
 		} else if (depth <= cliff_height + SHADOW_LEN && !water) {
 			float a = 0.34 * (1.0 - (depth - cliff_height) / SHADOW_LEN);
-			col = vec4(0.03, 0.05, 0.02, a);   // bayangan di kaki tebing
+			col = vec4(0.03, 0.05, 0.02, a);   // shadow at the cliff foot
 		}
 	}
 
-	// ---------- BIBIR TEBING (di dalam dataran tinggi) ----------
+	// ---------- CLIFF LIP (inside the high ground) ----------
 	if (p0 > 0.5 && !special) {
 		bool edge_s = plateau(lp + vec2(0.0, 4.0)) < 0.5;
 		bool edge_n = plateau(lp - vec2(0.0, 3.0)) < 0.5;
@@ -161,18 +161,18 @@ void fragment() {
 		} else if (edge_n || edge_w || edge_e) {
 			col = vec4(mix(mix(rock_light * 0.78, vec3(0.85, 0.9, 0.96), snow_amount * 0.6), rock_dark * 1.2, hash(floor(wp / 2.0))), 1.0);
 		} else {
-			col = vec4(1.0, 1.0, 0.85, 0.05);   // permukaan atas sedikit lebih terang
+			col = vec4(1.0, 1.0, 0.85, 0.05);   // top surface a little lighter
 		}
 	}
 
-	// ---------- MOTTLING TANAH (bercak terang/gelap halus) ----------
+	// ---------- GROUND MOTTLING (soft light/dark patches) ----------
 	if (col.a < 0.06 && !water && !special) {
 		float n = fbm(wp * 0.03) + p0 * 0.07;
 		if (n > 0.58) col = vec4(1.0, 0.97, 0.65, (n - 0.58) * 0.45);
 		else if (n < 0.40) col = vec4(0.0, 0.06, 0.0, (0.40 - n) * 0.55);
 	}
 
-	// ---------- BAYANGAN AWAN BERGERAK ----------
+	// ---------- MOVING CLOUD SHADOWS ----------
 	float cl = fbm(wp * 0.0035 + vec2(TIME * 0.012, TIME * 0.004));
 	float cs = smoothstep(0.52, 0.66, cl) * 0.16;
 	vec4 sh = vec4(0.02, 0.04, 0.12, cs);

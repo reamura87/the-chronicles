@@ -112,11 +112,11 @@ func lines_for(act: String, response: String, band: String, kin: String = "") ->
 
 
 ## Face for a response in a band: the act's "face" is one expression or band -> expression.
-## Returns an expression name the portrait can draw (default "netral"); FaceRenderer maps it to a face.
+## Returns an expression name the portrait can draw (default "neutral"); FaceRenderer maps it to a face.
 func face_for(response: String, band: String) -> String:
-	var f: Variant = def(response).get("face", "netral")
+	var f: Variant = def(response).get("face", "neutral")
 	if f is Dictionary:
-		return str((f as Dictionary).get(band, (f as Dictionary).get("neutral", "netral")))
+		return str((f as Dictionary).get(band, (f as Dictionary).get("neutral", "neutral")))
 	return str(f)
 
 
@@ -187,7 +187,7 @@ static func validate(d: Dictionary, expressions: Array) -> Array[String]:
 		for k in (a.get("stance", {}) as Dictionary if a.get("stance", {}) is Dictionary else {}):
 			if str(k) not in STANCE_KEYS:
 				errs.append(where + ".stance: unknown drive \"%s\"" % k)
-		var face: Variant = a.get("face", "netral")
+		var face: Variant = a.get("face", "neutral")
 		var faces: Array = (face as Dictionary).values() if face is Dictionary else [face]
 		for f in faces:
 			if not str(f) in expressions:

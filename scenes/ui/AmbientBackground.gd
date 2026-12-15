@@ -16,7 +16,7 @@ extends Control
 ## How many stars twinkle in the upper sky.
 @export var star_count: int = 70
 ## Campfire glow centre, as a fraction of the control size (0..1 on each axis; y > 1 puts it below the bottom edge).
-@export var glow_pos: Vector2 = Vector2(0.5, 1.05)   # posisi cahaya api (normalisasi 0..1)
+@export var glow_pos: Vector2 = Vector2(0.5, 1.05)   # firelight position (normalised 0..1)
 ## Brightness multiplier of the campfire glow (1.0 = normal).
 @export var glow_strength: float = 1.0
 

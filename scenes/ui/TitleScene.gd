@@ -21,10 +21,10 @@ extends Control
 const STYLES: Array[String] = ["camp", "village", "town", "city"]
 ## How the land looks, by biome name (WorldGen.BIOME_NAMES); unknown biomes use "grass".
 const BIOME_LAND: Dictionary = {
-	"Hutan Tropis": "tropic", "Hutan Hujan Tropis": "tropic", "Kepulauan": "island",
-	"Laut": "island", "Samudera": "island", "Hutan Beriklim Sedang": "temperate",
-	"Padang Rumput": "grass", "Gurun": "desert", "Badlands": "desert", "Taiga": "taiga",
-	"Tundra": "snow", "Kutub Es": "snow", "Pegunungan": "mountain",
+	"Tropical Forest": "tropic", "Tropical Rainforest": "tropic", "Archipelago": "island",
+	"Sea": "island", "Ocean": "island", "Temperate Forest": "temperate",
+	"Grassland": "grass", "Desert": "desert", "Badlands": "desert", "Taiga": "taiga",
+	"Tundra": "snow", "Polar Ice": "snow", "Mountains": "mountain",
 }
 ## What is painted: {"seed", "settlement", "land", "role", "job"}.
 var scene: Dictionary = {}

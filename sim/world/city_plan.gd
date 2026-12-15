@@ -41,9 +41,9 @@ const DEFAULTS: Dictionary = {
 	## Tiles between street lamps along a sidewalk.
 	"lamp_every": 7,
 	## Vehicles driving round the player in a city, by the era that brings them: id -> count.
-	"vehicles": {"8": {"kereta_kuda": 4}, "10": {"mobil": 8, "bus": 1}, "11": {"mobil": 10, "bus": 2}},
+	"vehicles": {"8": {"horse_carriage": 4}, "10": {"car": 8, "bus": 1}, "11": {"car": 10, "bus": 2}},
 	## Driving speed of each vehicle (px/s).
-	"vehicle_speed": {"kereta_kuda": 46.0, "mobil": 92.0, "bus": 66.0},
+	"vehicle_speed": {"horse_carriage": 46.0, "car": 92.0, "bus": 66.0},
 	## Special blocks (x, y round the plaza block 0, 0).
 	"station_block": [0, -2],
 	"school_block": [1, 1],
@@ -54,12 +54,12 @@ const DEFAULTS: Dictionary = {
 	## What a district's lots get, by the era that sets the list (each lot takes the next
 	## one round the list); "@house" is the house of the city's era.
 	"buildings": {
-		"pusat": {"7": ["toko", "kafe", "toko"], "9": ["toko", "kantor", "kafe"], "10": ["kantor", "toko", "kafe"]},
-		"pemukiman": {"7": ["@house"], "10": ["@house", "apartemen"]},
-		"industri": {"8": ["pabrik", "gudang"]},
-		"stasiun": {"8": ["stasiun", "gudang"]},
-		"sekolah": {"9": ["sekolah", "taman"]},
-		"taman": {"7": ["taman", "taman"]},
+		"downtown": {"7": ["shop", "cafe", "shop"], "9": ["shop", "office", "cafe"], "10": ["office", "shop", "cafe"]},
+		"residential": {"7": ["@house"], "10": ["@house", "apartment"]},
+		"industrial": {"8": ["factory", "warehouse"]},
+		"station": {"8": ["station", "warehouse"]},
+		"school": {"9": ["school", "park"]},
+		"park": {"7": ["park", "park"]},
 	},
 	## Hours of the city clock: shops and offices open, school, dark.
 	"hours": {"open": 8, "close": 21, "school_in": 7, "school_out": 14, "work_in": 8, "work_out": 17, "dark_from": 18.5, "dark_to": 5.5},
@@ -70,9 +70,9 @@ const DEFAULTS: Dictionary = {
 }
 
 ## The buildings of the city districts (art in CityDistrictArt.gd).
-const DISTRICT_IDS: Array[String] = ["toko", "kafe", "kantor", "apartemen", "pabrik", "gudang", "sekolah", "taman", "stasiun"]
+const DISTRICT_IDS: Array[String] = ["shop", "cafe", "office", "apartment", "factory", "warehouse", "school", "park", "station"]
 ## Of those, the ones that keep shop hours (closed signs and dark windows out of hours).
-const SHOP_IDS: Array[String] = ["toko", "kafe"]
+const SHOP_IDS: Array[String] = ["shop", "cafe"]
 
 
 ## The active ruleset's city settings, kept until the ruleset changes (read every frame).
@@ -107,22 +107,22 @@ static func is_city(era: int, c: Dictionary) -> bool:
 
 
 ## The district of block [param b] (plaza block 0, 0) in a city of [param era]: "plaza",
-## "stasiun", "sekolah", "taman", "industri", "pusat" (the centre: the plaza row and the
-## row north of it, inner ring) or "pemukiman" (where people live).
+## "station", "school", "park", "industrial", "downtown" (the centre: the plaza row and the
+## row north of it, inner ring) or "residential" (where people live).
 static func district(b: Vector2i, era: int, c: Dictionary) -> String:
 	if b == Vector2i.ZERO:
 		return "plaza"
 	if era >= int(c["rail_era"]) and b == _vec(c["station_block"]):
-		return "stasiun"
+		return "station"
 	if era >= int(c["school_era"]) and b == _vec(c["school_block"]):
-		return "sekolah"
+		return "school"
 	if b == _vec(c["park_block"]):
-		return "taman"
+		return "park"
 	if era >= int(c["industry_era"]) and b.x == int(c["industry_column"]):
-		return "industri"
+		return "industrial"
 	if maxi(absi(b.x), absi(b.y)) == 1 and b.y <= 0:
-		return "pusat"
-	return "pemukiman"
+		return "downtown"
+	return "residential"
 
 
 ## What lot number [param lot] (0 the first lot filled) of a [param dist] district gets in
@@ -172,9 +172,9 @@ static func vehicles(era: int, c: Dictionary) -> Dictionary:
 ## keep "open".."close", a school "school_in".."school_out"; the rest are always open.
 static func is_open(id: String, h: float, c: Dictionary) -> bool:
 	var hr: Dictionary = c["hours"]
-	if id in SHOP_IDS or id == "kantor":
+	if id in SHOP_IDS or id == "office":
 		return h >= float(hr["open"]) and h < float(hr["close"])
-	if id == "sekolah":
+	if id == "school":
 		return h >= float(hr["school_in"]) and h < float(hr["school_out"])
 	return true
 
@@ -194,16 +194,16 @@ static func darkness(h: float, c: Dictionary) -> float:
 	return 0.0
 
 
-## Where a person of the city should be at hour [param h]: "sekolah" (a pupil in school
-## hours), "kerja" (a worker in working hours), "jalan" (out in the streets: the evening
-## and the afternoon after school), "rumah" (at home at night).
+## Where a person of the city should be at hour [param h]: "school" (a pupil in school
+## hours), "work" (a worker in working hours), "street" (out in the streets: the evening
+## and the afternoon after school), "home" (at home at night).
 static func routine(is_pupil: bool, h: float, c: Dictionary) -> String:
 	var hr: Dictionary = c["hours"]
 	if h < float(hr["school_in"]) - 0.5 or h >= 22.0:
-		return "rumah"
+		return "home"
 	if is_pupil:
-		return "sekolah" if h < float(hr["school_out"]) else "jalan"
-	return "kerja" if h >= float(hr["work_in"]) and h < float(hr["work_out"]) else "jalan"
+		return "school" if h < float(hr["school_out"]) else "street"
+	return "work" if h >= float(hr["work_in"]) and h < float(hr["work_out"]) else "street"
 
 
 ## Problems in rules.json "city" [param d]; empty when usable.

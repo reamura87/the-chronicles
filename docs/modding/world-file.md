@@ -8,7 +8,7 @@ Related: [rulesets.md](rulesets.md) (the definitions this file points at).
 Every generated world is written as one JSON file that a person can open in an IDE or
 notepad. Every person, village, dynasty, culture and religion in it has an id, and
 they point at each other by id, the way Crusader Kings keeps its world. The game's code
-holds no colours, names or lists of looks: a character's skin is `"skin": "sawo_cerah"`,
+holds no colours, names or lists of looks: a character's skin is `"skin": "light_tan"`,
 and the colour behind that id lives in the ruleset.
 
 Debugging happens in the file, not in game: start the game with `--debug-world` and the
@@ -21,7 +21,7 @@ file is written out, pretty-printed, while you play.
 | Definitions | `rulesets/<id>/*.json` | what can exist: races, skin and hair colours, hair styles, faces, outfits, cultures, religions | modders |
 | World | the save (`world.json`) | what does exist in one world: these people, these villages, this history | the game, as it is played and simulated |
 
-A world refers to definitions by their id (`"race": "manusia"`, `"skin": "sawo_cerah"`).
+A world refers to definitions by their id (`"race": "human"`, `"skin": "light_tan"`).
 A world's own things have world ids with a prefix and a number:
 
 | Prefix | Thing | Example |
@@ -53,26 +53,26 @@ ancestor keeps its id, so history can still point at it.
 {
   "format": 1,
   "seed": 777,
-  "ruleset": {"id": "dunia_purba", "version": "1.0.0"},
+  "ruleset": {"id": "ancient_world", "version": "1.0.0"},
   "date": {"year": 0, "day": 14},
   "cultures": {
     "cul_0003": {"def": "pesisir", "name": "Pesisir", "era": 0, "tech": [],
                  "has_writing": false, "forgotten": false}
   },
-  "religions": {"rel_0001": {"def": "leluhur", "name": "Pemuja Leluhur"}},
-  "dynasties": {"dyn_0012": {"name": "Wangsa Arga", "founder": "chr_000031", "culture": "cul_0003"}},
+  "religions": {"rel_0001": {"def": "ancestor", "name": "Pemuja Leluhur"}},
+  "dynasties": {"dyn_0012": {"name": "House of Arga", "founder": "chr_000031", "culture": "cul_0003"}},
   "villages": {
     "vil_0007": {"name": "Watu Lor", "region": [12, 40], "pos": [4120, 9800],
                  "culture": "cul_0003", "religion": "rel_0001", "chief": "chr_000031",
                  "people": 9, "tier": "camp", "status": "alive", "founded": -120}
   },
   "characters": {
-    "chr_000031": {"name": "Arga", "gender": "laki", "born": -32, "died": null,
-                   "race": "manusia", "culture": "cul_0003", "religion": "rel_0001",
+    "chr_000031": {"name": "Arga", "gender": "male", "born": -32, "died": null,
+                   "race": "human", "culture": "cul_0003", "religion": "rel_0001",
                    "dynasty": "dyn_0012", "village": "vil_0007",
                    "father": null, "mother": null, "spouse": null,
-                   "look": {"skin": "sawo_cerah", "hair": "hitam_arang", "style": "kepang_suku",
-                            "face": "tegas_berwibawa", "outfit": "kulit_macan_tutul"},
+                   "look": {"skin": "light_tan", "hair": "charcoal_black", "style": "tribal_braid",
+                            "face": "stern_dignified", "outfit": "leopard_skin"},
                    "traits": ["Pemberani"]}
   },
   "events": [
@@ -93,7 +93,7 @@ When a world is created:
   placed from the seed, with its culture, religion, size and tier. Only regions with
   good inland ground get a village: a world has about 250 villages.
 - **Every village's chief and the chief's family** (spouse, children, parents) are
-  characters with ids. The chief's father founds a dynasty ("Wangsa <name>"); the chief
+  characters with ids. The chief's father founds a dynasty ("House of <name>"); the chief
   heads it, and the chief's children belong to it. A spouse who married in has none yet.
   That is about 1,300 characters, built in well under a second
   (`scenes/world/WorldPopulation.gd`).
@@ -105,7 +105,7 @@ When a world is created:
   brothers and sisters (up to 10 years older or younger). The parents are made to fit the
   look the player chose: one has the player's skin, the other a shade beside it, one has
   the player's hair colour; the siblings inherit from the parents. The house is the
-  father's ("Wangsa <father>"); the player belongs to it. Living parents and grown
+  father's ("House of <father>"); the player belongs to it. Living parents and grown
   siblings stand in the home village and are known to the player from the start.
 - **Year 0** is the year the world begins; people born before it have a negative `born`.
 - The save holds the population (step 4). An old `.dat` save has none: its population is

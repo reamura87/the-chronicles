@@ -167,25 +167,25 @@ const C_TT_TERM: Color = Color("#7dd3fc")
 const C_WARN_TOAST: Color = Color("#fbbf24")
 
 # ---------- Player-facing texts (no localisation system yet; kept together here) ----------
-## Player-facing text labels (Indonesian) for tooltips and toasts, in order: era gate, cost, tech requirement, unlocks,
+## Player-facing text labels for tooltips and toasts, in order: era gate, cost, tech requirement, unlocks,
 ## recipes, buildings, done, not done, researched, can research, cannot research, owned, have, short, need era, need tech, need resources.
-const TXT_ERA_GATE: String = "Syarat naik zaman"
-const TXT_COST: String = "Biaya"
-const TXT_REQUIRES: String = "Syarat teknologi"
-const TXT_UNLOCKS: String = "Membuka"
-const TXT_RECIPES: String = "Resep"
-const TXT_BUILDINGS: String = "Bangunan"
-const TXT_DONE: String = "selesai"
-const TXT_NOT_DONE: String = "belum"
-const TXT_RESEARCHED: String = "Sudah diteliti"
-const TXT_CAN_RESEARCH: String = "Klik untuk meneliti"
-const TXT_CANNOT_RESEARCH: String = "Belum bisa diteliti"
-const TXT_OWNED: String = "Dimiliki"
-const TXT_HAVE: String = "punya"
-const TXT_SHORT: String = "kurang"
-const TXT_NEED_ERA: String = "Zaman belum tercapai"
-const TXT_NEED_TECH: String = "Butuh teknologi"
-const TXT_NEED_RES: String = "Sumber daya kurang"
+const TXT_ERA_GATE: String = "Needed for the next era"
+const TXT_COST: String = "Cost"
+const TXT_REQUIRES: String = "Requires technology"
+const TXT_UNLOCKS: String = "Unlocks"
+const TXT_RECIPES: String = "Recipes"
+const TXT_BUILDINGS: String = "Buildings"
+const TXT_DONE: String = "done"
+const TXT_NOT_DONE: String = "not yet"
+const TXT_RESEARCHED: String = "Researched"
+const TXT_CAN_RESEARCH: String = "Click to research"
+const TXT_CANNOT_RESEARCH: String = "Cannot be researched yet"
+const TXT_OWNED: String = "Owned"
+const TXT_HAVE: String = "have"
+const TXT_SHORT: String = "short of"
+const TXT_NEED_ERA: String = "Era not reached yet"
+const TXT_NEED_TECH: String = "Needs technology"
+const TXT_NEED_RES: String = "Resources"
 
 # ---------- Tooltip keys and arrow status ----------
 ## Tooltip key prefix for a tech (followed by the tech id).

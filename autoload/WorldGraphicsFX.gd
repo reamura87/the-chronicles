@@ -286,10 +286,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		current_preset = (current_preset + 1) % 4
 		# Player-facing banner texts, one per LightingPreset in order.
 		var preset_names: Array[String] = [
-			"Pencahayaan [L]: Siang Cerah Realistis",
-			"Pencahayaan [L]: Senja Emas (Golden Hour)",
-			"Pencahayaan [L]: Malam Api Unggun",
-			"Pencahayaan [L]: Siklus Siang-Malam Otomatis"
+			"Lighting [L]: Clear Realistic Day",
+			"Lighting [L]: Golden Hour",
+			"Lighting [L]: Campfire Night",
+			"Lighting [L]: Automatic Day-Night Cycle"
 		]
 		_show_preset_banner(preset_names[current_preset])
 
@@ -404,41 +404,77 @@ func _on_node_added(node: Node) -> void:
 	if node is Node2D:
 		call_deferred("_inspect_world_entity", node)
 
-## True when [param n] is a character, creature, resource or building, by group or by name keyword (English and Indonesian names).
+## Name words of resources and buildings (whole words of a node name or building id, see
+## [method _has_keyword]): "tree" must not match "street", nor "hut" "shutter".
+const RESOURCE_BUILDING_WORDS: Array[String] = [
+	"building", "tree", "rock", "stone", "boulder", "bush", "shrub", "berry",
+	"tent", "hut", "house", "workshop", "granary", "campfire", "field"
+]
+## Name words of shadow nodes drawn by older code (see [method _is_legacy_shadow_node]).
+const LEGACY_SHADOW_WORDS: Array[String] = ["shadow", "shade", "oval", "circle", "base"]
+
+
+## The lower-case words of [param text]: it is split at every character that is not a letter
+## ("_", spaces, digits, "@") and where a capital follows a small letter, so "BigTree2" gives
+## ["big", "tree"] and "stone_house" gives ["stone", "house"].
+static func _words_of(text: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var cur: String = ""
+	var prev_lower: bool = false
+	for i in text.length():
+		var ch: String = text[i]
+		if ch.to_lower() == ch.to_upper():
+			if cur != "":
+				out.append(cur.to_lower())
+			cur = ""
+			prev_lower = false
+			continue
+		var upper: bool = ch != ch.to_lower()
+		if upper and prev_lower and cur != "":
+			out.append(cur.to_lower())
+			cur = ""
+		cur += ch
+		prev_lower = not upper
+	if cur != "":
+		out.append(cur.to_lower())
+	return out
+
+
+## True when one of [param words] is a whole word of [param text] (see [method _words_of]).
+static func _has_keyword(text: String, words: Array) -> bool:
+	for w in _words_of(text):
+		if w in words:
+			return true
+	return false
+
+
+## Building id and node name of [param n] in one text, for keyword checks.
+static func _id_and_name(n: Node) -> String:
+	return str(n.get("building_id") if n.get("building_id") != null else "") + " " + str(n.name)
+
+
+## True when [param n] is a character, creature, resource or building, by group or by name keyword.
 func _is_world_entity(n: Node) -> bool:
 	for grp in ["player", "npc", "fauna", "gatherable", "building", "buildings", "resource", "tree", "rock", "bush"]:
 		if n.is_in_group(grp):
 			return true
-	var nm: String = n.name.to_lower()
-	for kw in [
-		"chief", "npc", "building", "bangunan",
-		"tree", "pohon", "batu", "rock", "stone", "bush", "semak", "berry",
-		"tenda", "gubuk", "rumah", "bengkel", "api_unggun", "ladang"
-	]:
-		if kw in nm:
-			return true
-	return false
+	if _has_keyword(str(n.name), ["chief", "npc"]):
+		return true
+	return _has_keyword(str(n.name), RESOURCE_BUILDING_WORDS)
 
 ## Like [method _is_world_entity] but only resources and buildings: those whose textures carry a baked oval shadow.
 func _is_resource_or_building(n: Node) -> bool:
 	for grp in ["gatherable", "building", "buildings", "resource", "tree", "rock", "bush"]:
 		if n.is_in_group(grp):
 			return true
-	var nm: String = n.name.to_lower()
-	for kw in [
-		"building", "bangunan", "tree", "pohon", "batu", "rock", "stone",
-		"bush", "semak", "berry", "tenda", "gubuk", "rumah", "bengkel", "api_unggun", "ladang"
-	]:
-		if kw in nm:
-			return true
-	return false
+	return _has_keyword(str(n.name), RESOURCE_BUILDING_WORDS)
 
 ## Shadow shape for [param n]: "flat" (fields), "low" (campfires) or "normal".
 func _get_entity_shadow_profile(n: Node) -> String:
-	var id_str: String = (str(n.get("building_id") if n.get("building_id") != null else "") + " " + n.name).to_lower()
-	if "ladang" in id_str or "farm" in id_str or "kebun" in id_str:
+	var id_str: String = _id_and_name(n)
+	if _has_keyword(id_str, ["field", "farm", "garden"]):
 		return "flat"
-	if "api_unggun" in id_str or "campfire" in id_str:
+	if _has_keyword(id_str, ["campfire"]):
 		return "low"
 	return "normal"
 
@@ -519,10 +555,8 @@ func _is_legacy_shadow_node(n: Node) -> bool:
 		return false
 	if not (n is Node2D):
 		return false
-	var nm: String = n.name.to_lower()
-	for kw in ["shadow", "bayang", "shade", "oval", "circle", "lingkar", "alas"]:
-		if kw in nm:
-			return true
+	if _has_keyword(str(n.name), LEGACY_SHADOW_WORDS):
+		return true
 	if n is Polygon2D or n is MeshInstance2D:
 		return true
 	if n is Sprite2D:
@@ -779,10 +813,10 @@ func _check_and_attach_light(node: Node2D) -> void:
 	if node.is_in_group("player"):
 		return
 
-	var b_id: String = (str(node.get("building_id") if node.get("building_id") != null else "") + " " + node.name).to_lower()
-	if "api_unggun" in b_id or "campfire" in b_id:
+	var b_id: String = _id_and_name(node)
+	if _has_keyword(b_id, ["campfire"]):
 		_attach_point_light(node, Color(1.0, 0.64, 0.24, 1.0), 1.25, Vector2(0, -10))
-	elif "bengkel" in b_id:
+	elif _has_keyword(b_id, ["workshop"]):
 		_attach_point_light(node, Color(1.0, 0.55, 0.20, 1.0), 1.45, Vector2(0, -14))
 
 ## Adds a PointLight2D named "DynamicPointLight" to [param target] with colour [param light_col], size [param scale_val] and offset [param offset_pos] (px), and registers it for flicker.

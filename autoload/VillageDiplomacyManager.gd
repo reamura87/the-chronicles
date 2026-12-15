@@ -37,11 +37,12 @@ const PLAYER_FAMILY_RELATION: int = 70
 
 ## Fallback first parts of village names, used when the village has no culture.
 const VILLAGE_PREFIXES: Array[String] = [
-	"Lembah", "Tepian", "Bukit", "Muara", "Batu", "Surya", "Tirta", "Cakra", "Bumi", "Telaga"
+	"Green", "Stone", "Oak", "Ash", "River", "Sun", "Red", "High", "Elm", "Clear"
 ]
-## Fallback last parts of village names, used when the village has no culture.
+## Fallback last parts of village names, used when the village has no culture. Lowercase,
+## so they join the prefix as one word ("Green" + "vale" = "Greenvale").
 const VILLAGE_SUFFIXES: Array[String] = [
-	"Aruna", "Kencana", "Mandala", "Wijaya", "Taruna", "Mahardika", "Nusantara", "Dharma", "Sentosa", "Kertajaya"
+	"vale", "ford", "brook", "field", "haven", "hill", "mere", "wick", "stead", "moor"
 ]
 
 ## village_id -> village record (see [method _create_village_record]): village_id, village_name, culture, religion, center_pos, era, relation, status, chief_*, specialty, unique_good, spawned_in_world, last_synced_era. Cleared by [method reset_villages].
@@ -230,12 +231,14 @@ func _is_terrain_walkable_for_village(world_pos: Vector2, world_manager: Node) -
 	if is_instance_valid(world_manager) and world_manager.has_method("is_footprint_buildable"):
 		var err: String = str(world_manager.is_footprint_buildable(core_rect)).to_lower()
 		# A failure caused only by trees/rocks is fine: the plaza is cleared later.
-		if err != "" and not ("pohon" in err or "batu" in err or "tree" in err or "rock" in err or "semak" in err):
+		if err != "" and not ("tree" in err or "rock" in err or "bush" in err):
 			return false
 
 	if is_instance_valid(world_manager) and world_manager.has_method("get_biome_at"):
 		var biome_str: String = str(world_manager.get_biome_at(world_pos)).to_lower()
-		if "sungai" in biome_str or "river" in biome_str or "air" in biome_str or "danau" in biome_str or "tebing" in biome_str:
+		# Biome names are English words (WorldGen.BIOME_NAMES, WorldEnvironment._get_biome_name_at):
+		# "water" covers "Shallow Water" and "Waterfall"; "cliff" covers "Cliff · ...".
+		if "river" in biome_str or "water" in biome_str or "lake" in biome_str or "cliff" in biome_str:
 			return false
 
 	return true
@@ -263,7 +266,7 @@ func beliefs_at(world_pos: Vector2, key: String, world_manager: Node = null) -> 
 
 
 ## The village whose ground [param world_pos] stands on (within VILLAGE_CLEARING_RADIUS of
-## its centre); empty in the wilds ("Wilayah Bebas").
+## its centre); empty in the wilds ("Free Land").
 func village_at(world_pos: Vector2) -> Dictionary:
 	for id in villages:
 		var v: Dictionary = villages[id]
@@ -272,7 +275,7 @@ func village_at(world_pos: Vector2) -> Dictionary:
 	return {}
 
 
-## "Kaum Ombak Biru · Penghormat Laut Dalam" for village [param v]; "" when it has neither.
+## "Blue Wave Folk · Reverence of the Deep Sea" for village [param v]; "" when it has neither.
 func beliefs_label(v: Dictionary) -> String:
 	var parts: Array[String] = []
 	var c: Dictionary = Rulesets.culture(str(v.get("culture", "")))
@@ -306,29 +309,29 @@ func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumber
 	var v_name: String = pre + suf if suf == suf.to_lower() else "%s %s" % [pre, suf]
 
 	# Chief: gender, race, name and look are all drawn from [param rng].
-	var chief_gender: String = "laki" if rng.randi() % 2 == 0 else "perempuan"
+	var chief_gender: String = "male" if rng.randi() % 2 == 0 else "female"
 	# The village's race: one of its culture's races (any race when the culture names
 	# none); a random draw picks it only when the ruleset has more than one race.
 	var race_roll: int = rng.randi() if Rulesets.needs_race_tag() else 0
 	var culture_races: Array[Dictionary] = Rulesets.culture_races(culture)
 	var race: Dictionary = culture_races[posmod(race_roll, culture_races.size())] if not culture_races.is_empty() else Rulesets.pick_race(race_roll)
-	var name_pool: Array[String] = _culture_names(culture, race, chief_gender == "perempuan")
+	var name_pool: Array[String] = _culture_names(culture, race, chief_gender == "female")
 	var chief_name: String = name_pool[rng.randi() % name_pool.size()]
 
 	var faces: Array = race["faces"]
 	var chief_app: Dictionary = {
 		"gender": chief_gender,
-		"kulit": rng.randi() % (race["skin"] as Array).size(),
-		"rambut": rng.randi() % (race["hair"] as Array).size(),
-		"gaya": 4,
-		"wajah": int(faces[rng.randi() % faces.size()]["face"]),
-		"baju": 2,
+		"skin_index": rng.randi() % (race["skin"] as Array).size(),
+		"hair_index": rng.randi() % (race["hair"] as Array).size(),
+		"hair_style": 4,
+		"face_shape": int(faces[rng.randi() % faces.size()]["face"]),
+		"outfit_index": 2,
 		"is_village_chief": true
 	}
 	Rulesets.tag_race(chief_app, race)
 
 	# The trade good the village is known for.
-	var specialties: Array[String] = ["kayu", "makanan", "batu"]
+	var specialties: Array[String] = ["wood", "food", "stone"]
 	var v_era: int = clampi(GameManager.current_era, 0, max_era())
 
 	return {
@@ -339,7 +342,7 @@ func _create_village_record(v_id: String, center_pos: Vector2, rng: RandomNumber
 		"center_pos": center_pos,
 		"era": v_era,
 		"relation": rng.randi_range(0, 20),
-		"status": "netral",
+		"status": "neutral",
 		"chief_name": chief_name,
 		"chief_gender": chief_gender,
 		"chief_appearance": chief_app,
@@ -355,7 +358,7 @@ func _village_record_from_population(v_id: String, center_pos: Vector2, pv: Dict
 	var chief: Dictionary = GameManager.population.character(str(pv["chief"]))
 	var look: Dictionary = (chief["look"] as Dictionary).duplicate(true)
 	look["is_village_chief"] = true
-	var specialties: Array[String] = ["kayu", "makanan", "batu"]
+	var specialties: Array[String] = ["wood", "food", "stone"]
 	return {
 		"village_id": v_id,
 		"vil": str(pv["id"]),
@@ -365,7 +368,7 @@ func _village_record_from_population(v_id: String, center_pos: Vector2, pv: Dict
 		"center_pos": center_pos,
 		"era": clampi(GameManager.current_era, 0, max_era()),
 		"relation": rng.randi_range(0, 20),
-		"status": "netral",
+		"status": "neutral",
 		"chief_id": str(chief["id"]),
 		"chief_name": str(chief["name"]),
 		"chief_gender": str(chief["gender"]),
@@ -377,16 +380,26 @@ func _village_record_from_population(v_id: String, center_pos: Vector2, pv: Dict
 	}
 
 
-## How [param c] is related to the chief of their village, for name tags: "Istri Kepala
-## Desa", "Anak Kepala Desa", "Ayah Kepala Desa"; "" when they are not.
+## Player-facing title of settlement [param v_name] at [param era]: "X Village", "X Town"
+## from the town era (VillageGrowth.is_town), "X City" from the city era (CityPlan.is_city).
+static func place_title(v_name: String, era: int) -> String:
+	if CityPlan.is_city(era, CityPlan.current()):
+		return "%s City" % v_name
+	if VillageGrowth.is_town(era, VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))):
+		return "%s Town" % v_name
+	return "%s Village" % v_name
+
+
+## How [param c] is related to the chief of their village, for name tags: "Chief's
+## Wife", "Chief's Daughter", "Chief's Father"; "" when they are not.
 static func kin_label(c: Dictionary, chief: Dictionary) -> String:
-	var female: bool = str(c["gender"]) == "perempuan"
+	var female: bool = str(c["gender"]) == "female"
 	if c["id"] == chief.get("spouse"):
-		return "Istri Kepala Desa" if female else "Suami Kepala Desa"
+		return "Chief's Wife" if female else "Chief's Husband"
 	if c["id"] in (chief.get("children", []) as Array):
-		return "Anak Kepala Desa"
+		return "Chief's Daughter" if female else "Chief's Son"
 	if c["id"] == chief.get("father") or c["id"] == chief.get("mother"):
-		return "Ibu Kepala Desa" if female else "Ayah Kepala Desa"
+		return "Chief's Mother" if female else "Chief's Father"
 	return ""
 
 
@@ -485,7 +498,7 @@ func _spawn_village_plaza_marker(v: Dictionary, center: Vector2, parent_node: No
 		return
 	parent_node.add_child(plaza)
 
-	# No sign floats over the village: the HUD location pill names it ("Bioma · Desa X").
+	# No sign floats over the village: the HUD location pill names it ("Biome · X Village").
 
 ## Spawns the village buildings: a campfire plus the houses of its era (a town: civic buildings and houses), plus what the village built itself (VillageGrowth, stored in the world manager). Skips spots where a building already stands.
 func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, parent_node: Node) -> void:
@@ -519,24 +532,24 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 				town_wm.clear_area(center, float(gs.get("town_clear_radius", 420.0)))
 				v["town_cleared"] = true
 	else:
-		layout.append({ "id": "api_unggun", "offset": Vector2(0.0, 0.0) })
+		layout.append({ "id": "campfire", "offset": Vector2(0.0, 0.0) })
 
 	if grid_on or VillageGrowth.is_town(era, gs):
 		pass
 	elif era == 0:
-		layout.append({ "id": "tenda_purba", "offset": Vector2(-78.0, -36.0) })
-		layout.append({ "id": "tenda_purba", "offset": Vector2(78.0, -36.0) })
+		layout.append({ "id": "ancient_tent", "offset": Vector2(-78.0, -36.0) })
+		layout.append({ "id": "ancient_tent", "offset": Vector2(78.0, -36.0) })
 	elif era == 1:
-		layout.append({ "id": "gubuk_kayu", "offset": Vector2(-84.0, -40.0) })
-		layout.append({ "id": "gubuk_kayu", "offset": Vector2(84.0, -40.0) })
-		layout.append({ "id": "ladang_berry", "offset": Vector2(-72.0, 56.0) })
+		layout.append({ "id": "wooden_hut", "offset": Vector2(-84.0, -40.0) })
+		layout.append({ "id": "wooden_hut", "offset": Vector2(84.0, -40.0) })
+		layout.append({ "id": "berry_field", "offset": Vector2(-72.0, 56.0) })
 	else:
 		# From the bronze age the village farms the land itself (fields dug into the ground,
 		# VillageGrowth), so no berry patch stands by the houses.
-		layout.append({ "id": "gubuk_kayu", "offset": Vector2(-92.0, -44.0) })
-		layout.append({ "id": "bengkel_perunggu", "offset": Vector2(92.0, -44.0) })
-		layout.append({ "id": "gubuk_kayu", "offset": Vector2(-76.0, 62.0) })
-		layout.append({ "id": "gubuk_kayu", "offset": Vector2(76.0, 62.0) })
+		layout.append({ "id": "wooden_hut", "offset": Vector2(-92.0, -44.0) })
+		layout.append({ "id": "bronze_workshop", "offset": Vector2(92.0, -44.0) })
+		layout.append({ "id": "wooden_hut", "offset": Vector2(-76.0, 62.0) })
+		layout.append({ "id": "wooden_hut", "offset": Vector2(76.0, 62.0) })
 	# What the village has built for itself since (VillageGrowth, saved by the world manager).
 	if is_instance_valid(wm) and wm.has_method("village_store") and not _player_leads(v):
 		var g: Dictionary = wm.village_store(center)
@@ -546,7 +559,6 @@ func _spawn_village_buildings_for_era(v: Dictionary, center: Vector2, era: int, 
 			_spawn_pen_animals(v, g, parent_node)
 
 	# Anything the player has built here already stands: the village builds round it.
-	# anything the player has built here already stands: the village builds round it
 	var others: Array[Rect2] = []
 	if is_instance_valid(wm):
 		others = wm.building_footprints(center, 300.0)
@@ -575,7 +587,7 @@ func _spawn_village_chief(v: Dictionary, spawn_pos: Vector2, era: int, parent_no
 
 	var v_id: String = str(v["village_id"])
 	var v_name: String = str(v["village_name"])
-	var chief_titles: Array = Rulesets.rules().get("chief_titles", ["Tetua Suku", "Kepala Kampung", "Datuk Perunggu", "Raja Muda"])
+	var chief_titles: Array = Rulesets.rules().get("chief_titles", ["Tribal Elder", "Village Headman", "Bronze Lord", "Petty King"])
 	var role_title: String = str(chief_titles[clampi(era, 0, chief_titles.size() - 1)])
 
 	# Profile read by VillagerNPC.setup_from_profile.
@@ -584,7 +596,7 @@ func _spawn_village_chief(v: Dictionary, spawn_pos: Vector2, era: int, parent_no
 		"character_id": str(v.get("chief_id", "")),
 		"npc_name": str(v["chief_name"]),
 		"gender": str(v["chief_gender"]),
-		"trait_name": "%s • Desa %s" % [role_title, v_name],
+		"trait_name": "%s • %s" % [role_title, place_title(v_name, era)],
 		"relationship": int(v["relation"]),
 		"is_recruited": false,
 		"origin_type": "foreign_village_chief",
@@ -643,7 +655,7 @@ func _spawn_player_family(v: Dictionary, center: Vector2, parent_node: Node) -> 
 			"character_id": str(c["id"]),
 			"npc_name": str(c["name"]),
 			"gender": str(c["gender"]),
-			"trait_name": "%smu • Desa %s" % [pop.kin_to_player(str(c["id"])).split(" ")[0], v["village_name"]],
+			"trait_name": "Your %s • %s" % [pop.kin_to_player(str(c["id"])).to_lower(), place_title(str(v["village_name"]), int(v["era"]))],
 			"relationship": PLAYER_FAMILY_RELATION,
 			"is_recruited": false,
 			"origin_type": "foreign_village_citizen",
@@ -673,17 +685,17 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 
 	var v_id: String = str(v["village_id"])
 	var v_name: String = str(v["village_name"])
-	var gender: String = "perempuan" if (idx % 2 == 0) else "laki"
+	var gender: String = "female" if (idx % 2 == 0) else "male"
 	# Citizens share their chief's race.
 	var race: Dictionary = Rulesets.race_of(v.get("chief_appearance", {}) as Dictionary)
-	var pool: Array[String] = _culture_names(Rulesets.culture(str(v.get("culture", ""))), race, gender == "perempuan")
+	var pool: Array[String] = _culture_names(Rulesets.culture(str(v.get("culture", ""))), race, gender == "female")
 	var base_name: String = pool[(abs(v_id.hash()) + idx * 3) % pool.size()]
 	# An ordinary resident does not share the chief's name.
 	if base_name == str(v.get("chief_name", "")) and pool.size() > 1:
 		base_name = pool[(abs(v_id.hash()) + idx * 3 + 1) % pool.size()]
 
 	# Role (shown in the NPC card) and, from the jobs era, the job look.
-	var roles_by_era: Array = Rulesets.rules().get("roles_by_era", [["Peramu", "Pemburu"]])
+	var roles_by_era: Array = Rulesets.rules().get("roles_by_era", [["Forager", "Hunter"]])
 	var era_roles: Array = roles_by_era[clampi(era, 0, roles_by_era.size() - 1)]
 	var role_name: String = str(era_roles[idx % era_roles.size()])
 	# From the jobs era a role shows in what one wears (soldier, merchant, scholar, sculptor).
@@ -705,7 +717,7 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 		"npc_id": str(kin["id"]) if not kin.is_empty() else "%s_citizen_%d" % [v_id, idx],
 		"npc_name": base_name,
 		"gender": gender,
-		"trait_name": "%s • Desa %s" % [role_name, v_name],
+		"trait_name": "%s • %s" % [role_name, place_title(v_name, era)],
 		"relationship": int(v["relation"]),
 		"is_recruited": false,
 		"origin_type": "foreign_village_citizen",
@@ -716,14 +728,14 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 		"is_village_chief": false,
 		"appearance": {
 			"gender": gender,
-			"kulit": (idx + era) % (race["skin"] as Array).size(),
-			"rambut": (idx * 2 + 1) % (race["hair"] as Array).size(),
-			"gaya": idx % 4,
-			"baju": clampi(era, 0, 3)
+			"skin_index": (idx + era) % (race["skin"] as Array).size(),
+			"hair_index": (idx * 2 + 1) % (race["hair"] as Array).size(),
+			"hair_style": idx % 4,
+			"outfit_index": clampi(era, 0, 3)
 		}
 	}
 	if job != "":
-		profile["appearance"]["kerja"] = job
+		profile["appearance"]["job"] = job
 	Rulesets.tag_race(profile["appearance"], race)
 	if not kin.is_empty():
 		profile["appearance"] = (kin["look"] as Dictionary).duplicate(true)
@@ -745,7 +757,7 @@ func _spawn_village_citizen(v: Dictionary, idx: int, spawn_pos: Vector2, era: in
 		if worker_script != null:
 			var w: Node = worker_script.new()
 			w.set("village_id", v_id)
-			w.set("job_role", ["penebang", "pengumpul", "penambang"][idx % 3])
+			w.set("job_role", ["woodcutter", "gatherer", "miner"][idx % 3])
 			w.set("move_speed", 40.0)
 			citizen.add_child(w)
 
@@ -791,7 +803,7 @@ func _build_compass_ui() -> void:
 	_compass_layer.add_child(_compass_pill)
 
 	_compass_label = Label.new()
-	_compass_label.text = "Mencari desa tetangga..."
+	_compass_label.text = "Looking for a neighbouring village..."
 	_compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_compass_label.add_theme_font_size_override("font_size", 11)
 	_compass_label.add_theme_color_override("font_color", Color("#fef08a"))
@@ -815,7 +827,7 @@ func _update_village_compass() -> void:
 		return
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player) or villages.is_empty():
-		_compass_label.text = "Mencari desa tetangga..."
+		_compass_label.text = "Looking for a neighbouring village..."
 		return
 
 	var nearest: Dictionary = _get_nearest_village(player.global_position)
@@ -828,29 +840,29 @@ func _update_village_compass() -> void:
 	var v_name: String = str(nearest["village_name"])
 
 	if diff.length() < 140.0:
-		_compass_label.text = "Kamu di Desa %s (Temui Kepala Desa!)" % v_name
+		_compass_label.text = "You are in %s (go meet the chief!)" % place_title(v_name, int(nearest["era"]))
 	else:
 		var arrow: String = _direction_to_arrow(diff)
-		_compass_label.text = "Desa %s: %dm %s  [F8: Ke Desa]" % [v_name, dist_m, arrow]
+		_compass_label.text = "%s: %dm %s  [F8: Go there]" % [place_title(v_name, int(nearest["era"])), dist_m, arrow]
 
-## Compass word (Timur/Tenggara/Selatan/...) for the direction of [param vec].
+## Compass word (East/Southeast/South/...) for the direction of [param vec].
 func _direction_to_arrow(vec: Vector2) -> String:
 	var deg: float = rad_to_deg(vec.angle())
 	if deg >= -22.5 and deg < 22.5:
-		return "Timur"
+		return "East"
 	elif deg >= 22.5 and deg < 67.5:
-		return "↘ Tenggara"
+		return "↘ Southeast"
 	elif deg >= 67.5 and deg < 112.5:
-		return "Selatan"
+		return "South"
 	elif deg >= 112.5 and deg < 157.5:
-		return "↙ Barat Daya"
+		return "↙ Southwest"
 	elif deg >= 157.5 or deg < -157.5:
-		return "Barat"
+		return "West"
 	elif deg >= -157.5 and deg < -112.5:
-		return "↖ Barat Laut"
+		return "↖ Northwest"
 	elif deg >= -112.5 and deg < -67.5:
-		return "Utara"
-	return "↗ Timur Laut"
+		return "North"
+	return "↗ Northeast"
 
 ## Moves the player 64 px below the nearest village centre (the [F8] shortcut).
 func _teleport_player_to_nearest_village() -> void:
@@ -868,14 +880,14 @@ func _teleport_player_to_nearest_village() -> void:
 ## Player-facing label for a relation value [param rel] (-100..100): hostile, wary, neutral, trade partner, close ally.
 func get_relation_status_label(rel: int) -> String:
 	if rel <= -40:
-		return "Bermusuhan (Siap Perang)"
+		return "Hostile (Ready for War)"
 	elif rel < 0:
-		return "Waspada"
+		return "Wary"
 	elif rel < 35:
-		return "Netral"
+		return "Neutral"
 	elif rel < 75:
-		return "Mitra Dagang"
-	return "Sekutu Erat"
+		return "Trade Partner"
+	return "Close Ally"
 
 ## Adds [param delta] to the village's relation (clamped to -100..100), updates its status word and emits [signal village_relation_changed]. Returns the new relation (0 when the village is unknown).
 func modify_village_relation(village_id: String, delta: int) -> int:
@@ -884,7 +896,7 @@ func modify_village_relation(village_id: String, delta: int) -> int:
 	var v: Dictionary = villages[village_id]
 	var new_rel: int = clampi(int(v["relation"]) + delta, -100, 100)
 	v["relation"] = new_rel
-	v["status"] = "perang" if new_rel <= -40 else ("sekutu" if new_rel >= 75 else ("dagang" if new_rel >= 35 else "netral"))
+	v["status"] = "war" if new_rel <= -40 else ("ally" if new_rel >= 75 else ("trading" if new_rel >= 35 else "neutral"))
 	village_relation_changed.emit(village_id, new_rel)
 	return new_rel
 
@@ -893,33 +905,33 @@ func get_trade_offers(village_id: String) -> Array[Dictionary]:
 	if not villages.has(village_id):
 		return []
 	var v: Dictionary = villages[village_id]
-	var spec: String = str(v.get("specialty", "kayu"))
+	var spec: String = str(v.get("specialty", "wood"))
 	var era: int = int(v.get("era", 0))
 	var discount: int = 1 if int(v["relation"]) >= 35 else 0
 
 	var offers: Array[Dictionary] = [
 		{
-			"title": "Barter Makanan -> Kayu Desa",
-			"give_type": "makanan", "give_amt": maxi(2, 5 - discount),
-			"get_type": "kayu", "get_amt": 8 + era * 3
+			"title": "Barter Food -> Village Wood",
+			"give_type": "food", "give_amt": maxi(2, 5 - discount),
+			"get_type": "wood", "get_amt": 8 + era * 3
 		},
 		{
-			"title": "Barter Kayu -> Batu Tambang Desa",
-			"give_type": "kayu", "give_amt": maxi(3, 6 - discount),
-			"get_type": "batu", "get_amt": 6 + era * 3
+			"title": "Barter Wood -> Village Quarry Stone",
+			"give_type": "wood", "give_amt": maxi(3, 6 - discount),
+			"get_type": "stone", "get_amt": 6 + era * 3
 		},
 		{
-			"title": "Barter Batu -> Bekal Makanan Desa",
-			"give_type": "batu", "give_amt": maxi(2, 4 - discount),
-			"get_type": "makanan", "get_amt": 9 + era * 3
+			"title": "Barter Stone -> Village Food Supplies",
+			"give_type": "stone", "give_amt": maxi(2, 4 - discount),
+			"get_type": "food", "get_amt": 9 + era * 3
 		}
 	]
 
-	# The village specialty is the "unggulan" offer with a better yield.
+	# The village specialty is the "featured" offer with a better yield.
 	for o in offers:
 		if str(o["get_type"]) == spec:
 			o["get_amt"] = int(o["get_amt"]) + 4
-			o["title"] = "★ [Unggulan] " + str(o["title"])
+			o["title"] = "★ [Featured] " + str(o["title"])
 
 	# Every village also deals in one unique resource: the trade road to the standard
 	# (metal) path for a player whose land lacks it (story 002).
@@ -927,7 +939,7 @@ func get_trade_offers(village_id: String) -> Array[Dictionary]:
 	var trade: Dictionary = UniqueResources.DATA[good]["trade"]
 	var give_t: String = str(trade["give_type"])
 	offers.append({
-		"title": "◆ [Langka] Barter %s -> %s" % [give_t.capitalize(), str(UniqueResources.DATA[good]["name"])],
+		"title": "◆ [Rare] Barter %s -> %s" % [give_t.capitalize(), str(UniqueResources.DATA[good]["name"])],
 		"give_type": give_t,
 		"give_amt": maxi(1, int(trade["give_amt"]) - discount * UniqueResources.TRADE_FRIEND_DISCOUNT),
 		"get_type": good,
@@ -938,10 +950,10 @@ func get_trade_offers(village_id: String) -> Array[Dictionary]:
 ## Carries out [param offer]: pays from the player's stock and adds the goods (GameManager), raises the relation by 4. Returns {"ok": bool, "msg": text}; refused when the village is hostile or the stock is short.
 func execute_trade(village_id: String, offer: Dictionary) -> Dictionary:
 	if not villages.has(village_id):
-		return { "ok": false, "msg": "Desa tidak ditemukan." }
+		return { "ok": false, "msg": "Village not found." }
 	var v: Dictionary = villages[village_id]
 	if int(v["relation"]) <= -40:
-		return { "ok": false, "msg": "Desa %s sedang bermusuhan dan menolak berdagang!" % v["village_name"] }
+		return { "ok": false, "msg": "%s is hostile and refuses to trade!" % place_title(str(v["village_name"]), int(v["era"])) }
 
 	var give_t: String = str(offer["give_type"])
 	var give_a: int = int(offer["give_amt"])
@@ -949,7 +961,7 @@ func execute_trade(village_id: String, offer: Dictionary) -> Dictionary:
 	var get_a: int = int(offer["get_amt"])
 
 	if GameManager.get_resource(give_t) < give_a:
-		return { "ok": false, "msg": "Stok %s tidak cukup (butuh %d)." % [give_t.capitalize(), give_a] }
+		return { "ok": false, "msg": "Not enough %s (need %d)." % [give_t.capitalize(), give_a] }
 
 	# -> GameManager.gd: pay from the stock, then add what was bought.
 	GameManager.spend_resource(give_t, give_a)
@@ -957,8 +969,8 @@ func execute_trade(village_id: String, offer: Dictionary) -> Dictionary:
 	var new_rel: int = modify_village_relation(village_id, 4)
 	return {
 		"ok": true,
-		"msg": "Perdagangan berhasil dengan Desa %s! (-%d %s, +%d %s | Hubungan: %d)" % [
-			v["village_name"], give_a, give_t, get_a, get_t, new_rel
+		"msg": "Trade with %s done! (-%d %s, +%d %s | Relation: %d)" % [
+			place_title(str(v["village_name"]), int(v["era"])), give_a, give_t, get_a, get_t, new_rel
 		]
 	}
 
@@ -1003,13 +1015,13 @@ func open_trade_window(village_id: String) -> void:
 	panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "Pasar Barter — Desa %s (%s)" % [v["village_name"], GameManager.era_names[int(v["era"])]]
+	title.text = "Barter Market — %s (%s)" % [place_title(str(v["village_name"]), int(v["era"])), GameManager.era_names[int(v["era"])]]
 	title.add_theme_font_size_override("font_size", 15)
 	title.add_theme_color_override("font_color", Color("#fde047"))
 	vbox.add_child(title)
 
 	var rel_lbl := Label.new()
-	rel_lbl.text = "Kepala Desa: %s  |  Status: %s (%d/100)" % [
+	rel_lbl.text = "Chief: %s  |  Status: %s (%d/100)" % [
 		v["chief_name"], get_relation_status_label(int(v["relation"])), int(v["relation"])
 	]
 	rel_lbl.add_theme_font_size_override("font_size", 12)
@@ -1018,20 +1030,20 @@ func open_trade_window(village_id: String) -> void:
 	var beliefs_txt: String = beliefs_label(v)
 	if beliefs_txt != "":
 		var bel_lbl := Label.new()
-		bel_lbl.text = "Budaya & Kepercayaan: " + beliefs_txt
+		bel_lbl.text = "Culture & Faith: " + beliefs_txt
 		bel_lbl.add_theme_font_size_override("font_size", 12)
 		bel_lbl.add_theme_color_override("font_color", Color("#e7d7b0"))
 		vbox.add_child(bel_lbl)
 
 	var status_lbl := Label.new()
-	status_lbl.text = "Pilih penawaran barter di bawah ini:"
+	status_lbl.text = "Pick a barter offer below:"
 	status_lbl.add_theme_font_size_override("font_size", 12)
 	status_lbl.add_theme_color_override("font_color", Color("#86efac"))
 	vbox.add_child(status_lbl)
 
 	for offer in get_trade_offers(village_id):
 		var btn := Button.new()
-		btn.text = "%s  [Tukar %d %s -> Dapat %d %s]" % [
+		btn.text = "%s  [Give %d %s -> Get %d %s]" % [
 			offer["title"], offer["give_amt"], str(offer["give_type"]).capitalize(),
 			offer["get_amt"], str(offer["get_type"]).capitalize()
 		]
@@ -1039,14 +1051,14 @@ func open_trade_window(village_id: String) -> void:
 		btn.pressed.connect(func() -> void:
 			var res: Dictionary = execute_trade(village_id, offer)
 			status_lbl.text = str(res["msg"])
-			rel_lbl.text = "Kepala Desa: %s  |  Status: %s (%d/100)" % [
+			rel_lbl.text = "Chief: %s  |  Status: %s (%d/100)" % [
 				v["chief_name"], get_relation_status_label(int(v["relation"])), int(v["relation"])
 			]
 		)
 		vbox.add_child(btn)
 
 	var close_btn := Button.new()
-	close_btn.text = "Tutup Pasar Barter"
+	close_btn.text = "Close Barter Market"
 	close_btn.pressed.connect(func() -> void:
 		layer.queue_free()
 	)
@@ -1074,8 +1086,8 @@ func gather_reach() -> float:
 	return float(VillageGrowth.settings(Rulesets.rules().get("village_growth", {}))["gather_reach"])
 
 
-## What village [param village_id] most needs its people to gather ("kayu", "batu",
-## "makanan"): the store furthest below its "gather_cap"; "" when every store is full, so
+## What village [param village_id] most needs its people to gather ("wood", "stone",
+## "food"): the store furthest below its "gather_cap"; "" when every store is full, so
 ## the land round a village is not stripped bare.
 func village_wants(village_id: String) -> String:
 	var wm: Node = get_tree().get_first_node_in_group("world_manager")
@@ -1106,7 +1118,7 @@ func village_gain(village_id: String, res: String, n: int) -> void:
 	if not g.has("stock"):
 		g["stock"] = {}
 	# Anything that is not wood or stone counts as food.
-	var key: String = res if res in ["kayu", "batu"] else "makanan"
+	var key: String = res if res in ["wood", "stone"] else "food"
 	g["stock"][key] = int((g["stock"] as Dictionary).get(key, 0)) + n
 
 
@@ -1182,8 +1194,8 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 	# Each field yields food through the world manager's ground work.
 	for t in g.get("fields", []):
 		# -> WorldEnvironment.gd: work_ground tends the field tile and reports the food it yields.
-		var r: Dictionary = wm.work_ground(_tile_center(t), "ladang", era, false, false)
-		stock["makanan"] = int(stock.get("makanan", 0)) + int(r.get("food", 0))
+		var r: Dictionary = wm.work_ground(_tile_center(t), "field", era, false, false)
+		stock["food"] = int(stock.get("food", 0)) + int(r.get("food", 0))
 	# Population grows by 1 when food allows, up to what its houses hold.
 	var cap: int = VillageGrowth.max_houses(era, s) * int(s["people_per_house"])
 	var grid_on: bool = _grid_mode(v, era, s)
@@ -1194,8 +1206,8 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 	elif VillageGrowth.is_town(era, s) and not bool(g.get("town_roads", false)):
 		# A town lays streets out in all four directions from its plaza.
 		_plan_town_roads(v, g, s)
-	if int(stock.get("makanan", 0)) >= n * 4 and n < cap:
-		stock["makanan"] = int(stock["makanan"]) - n * 2
+	if int(stock.get("food", 0)) >= n * 4 and n < cap:
+		stock["food"] = int(stock["food"]) - n * 2
 		n += 1
 		g["people"] = n
 	# State handed to VillageGrowth.choose (sim/world/village_growth.gd), which names the projects to take up this step.
@@ -1207,8 +1219,8 @@ func grow_step(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> Array[S
 		"ditch_done": bool(g.get("ditch_done", false)), "road_done": bool(g.get("road_done", false)),
 		"pen_done": bool(g.get("pen_done", false)), "fields_full": bool(g.get("fields_full", false)),
 		"no_room": int(g.get("no_room_until", -1)) >= int(g.get("last", 0)),
-		"houses": (0 if grid_on else LAYOUT_HOUSES[clampi(era, 0, LAYOUT_HOUSES.size() - 1)]) + _built_count(g, "rumah"),
-		"granary": _built_count(g, "lumbung") > 0, "stock": stock,
+		"houses": (0 if grid_on else LAYOUT_HOUSES[clampi(era, 0, LAYOUT_HOUSES.size() - 1)]) + _built_count(g, "house"),
+		"granary": _built_count(g, "granary") > 0, "stock": stock,
 		# -> village_growth.gd: village_cost turns fibre, resin, clay and coin into the wood,
 		# stone and food a village keeps (else no village could ever afford its houses)
 		"house_cost": VillageGrowth.village_cost((bdefs.get(house, {}) as Dictionary).get("cost", {})),
@@ -1395,12 +1407,12 @@ func _city_streets(v: Dictionary, g: Dictionary, s: Dictionary, c: Dictionary, w
 				continue
 			var have: Dictionary = wm.edit_at_tile(t.x, t.y)
 			var k: String = str(have.get("k", ""))
-			if k == "ladang":
+			if k == "field":
 				_grid_take_field(g, t, wm)
-			elif k != "" and k != "jalan" and k != "trotoar":
+			elif k != "" and k != "road" and k != "sidewalk":
 				continue
 			dry.append(t)
-			items.append([t, {"k": "rel", "tr": int(row[1]), "x": k == "jalan", "d": GameManager.game_day()}])
+			items.append([t, {"k": "rail", "tr": int(row[1]), "x": k == "road", "d": GameManager.game_day()}])
 		_add_stock(g["stock"], _clear_tiles(wm, dry))
 		wm.lay_edits(items)
 
@@ -1428,7 +1440,7 @@ func _renew_house(v: Dictionary, g: Dictionary, house: String, cost: Dictionary,
 	return false
 
 
-## Number of houses ("rumah") or granaries ("lumbung") among the buildings this village has built itself ([param g] its store record).
+## Number of houses ("house") or granaries ("granary") among the buildings this village has built itself ([param g] its store record).
 func _built_count(g: Dictionary, kind: String) -> int:
 	var c: int = 0
 	var granary: String = str(VillageGrowth.DEFAULTS["granary"])
@@ -1436,7 +1448,7 @@ func _built_count(g: Dictionary, kind: String) -> int:
 	var house_ids: Array = (s["houses"] as Dictionary).values()
 	for b in g.get("built", []):
 		var id: String = str(b["id"])
-		if (kind == "lumbung" and id == granary) or (kind == "rumah" and id in house_ids):
+		if (kind == "granary" and id == granary) or (kind == "house" and id in house_ids):
 			c += 1
 	return c
 
@@ -1479,7 +1491,7 @@ func _tile_center(t: Vector2i) -> Vector2:
 ## Adds the goods in [param got] (what clearing a tile gave) to [param stock]: trees/bush as wood, rocks and ores as stone, the rest as food.
 func _add_stock(stock: Dictionary, got: Dictionary) -> void:
 	for k in got:
-		var key: String = "kayu" if str(k) in ["pohon", "kayu", "semak"] else ("batu" if str(k) in ["batu", "tembaga", "timah"] else "makanan")
+		var key: String = "wood" if str(k) in ["tree", "wood", "bush"] else ("stone" if str(k) in ["stone", "copper", "tin"] else "food")
 		stock[key] = int(stock.get(key, 0)) + int(got[k])
 
 
@@ -1534,7 +1546,7 @@ func _grow_fields(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void
 	var stock: Dictionary = g["stock"]
 	var placed: int = 0
 	# Place a few fields per step while the village has food for seed.
-	while placed < int(s["fields_per_step"]) and int(stock.get("makanan", 0)) >= 1:
+	while placed < int(s["fields_per_step"]) and int(stock.get("food", 0)) >= 1:
 		if int(g["field_cursor"]) >= plan.size():
 			g["fields_full"] = true
 			break
@@ -1547,9 +1559,9 @@ func _grow_fields(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void
 				for cx in range(-2, 3):
 					_add_stock(stock, wm.clear_tile(t.x + cx, t.y + cy))
 		# -> WorldEnvironment.gd: work_ground digs the field tile; "ok" says whether it worked.
-		var r: Dictionary = wm.work_ground(_tile_center(t), "ladang", int(v["era"]), false, false)
+		var r: Dictionary = wm.work_ground(_tile_center(t), "field", int(v["era"]), false, false)
 		if bool(r["ok"]):
-			stock["makanan"] = int(stock["makanan"]) - 1
+			stock["food"] = int(stock["food"]) - 1
 			(g["fields"] as Array).append(t)
 			placed += 1
 
@@ -1621,7 +1633,7 @@ func _grow_ditch(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 		if not wm.edit_at_tile(t2.x, t2.y).is_empty():
 			continue
 		_add_stock(g["stock"], wm.clear_tile(t2.x, t2.y))
-		if bool(wm.work_ground(_tile_center(t2), "parit", int(v["era"]), false, false)["ok"]):
+		if bool(wm.work_ground(_tile_center(t2), "ditch", int(v["era"]), false, false)["ok"]):
 			dug += 1
 	if int(g["ditch_cursor"]) >= dpath.size():
 		g["ditch_done"] = true
@@ -1663,7 +1675,7 @@ func _grow_road(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 			continue
 		for cy in range(-1, 2):
 			_add_stock(g["stock"], wm.clear_tile(t.x, t.y + cy))
-		if bool(wm.work_ground(_tile_center(t), "jalan", int(v["era"]), false, false)["ok"]):
+		if bool(wm.work_ground(_tile_center(t), "road", int(v["era"]), false, false)["ok"]):
 			laid += 1
 	if int(g["road_cursor"]) >= rpath.size():
 		g["road_done"] = true
@@ -1703,8 +1715,8 @@ func _grow_pen(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node) -> void:
 			for x in range(-2, size.x + 2):
 				_add_stock(stock, wm.clear_tile(origin.x + x, origin.y + y))
 		for t in VillageGrowth.pen_tiles(origin, s):
-			if bool(wm.work_ground(_tile_center(t), "pagar", int(v["era"]), false, false)["ok"]):
-				stock["kayu"] = int(stock.get("kayu", 0)) - 2
+			if bool(wm.work_ground(_tile_center(t), "fence", int(v["era"]), false, false)["ok"]):
+				stock["wood"] = int(stock.get("wood", 0)) - 2
 		# Remember the pen and spawn its animals now.
 		g["pen_origin"] = origin
 		g["pen_done"] = true
@@ -1721,7 +1733,7 @@ func _spawn_pen_animals(v: Dictionary, g: Dictionary, parent_node: Node) -> void
 	var c: Vector2 = Vector2(g["pen_origin"] as Vector2i) * TILE_PX + size * 0.5
 	# Fauna.gd is built in code; the pen_center/pen_radius meta keeps each animal inside the pen.
 	var fauna_script := load("res://scenes/world/Fauna.gd") as GDScript
-	var kinds: Array[String] = ["babi", "ayam", "babi", "ayam"]
+	var kinds: Array[String] = ["boar", "chicken", "boar", "chicken"]
 	for i in int(s["pen_animals"]):
 		var a := CharacterBody2D.new()
 		a.set_script(fauna_script)
@@ -1742,7 +1754,7 @@ func footprint(id: String) -> Rect2:
 	# -> PixelArtFactory.gd: building plan with its foot rectangles and the stair in front.
 	var plan: Dictionary = PixelArtFactory.get_building_plan(id)
 	if plan.is_empty():
-		return Rect2(-56, -96, 112, 104) if id != "api_unggun" else Rect2(-30, -30, 60, 40)
+		return Rect2(-56, -96, 112, 104) if id != "campfire" else Rect2(-30, -30, 60, 40)
 	var r: Rect2 = plan["foot"][0]
 	for f in plan["foot"]:
 		r = r.merge(f)
@@ -1804,8 +1816,8 @@ func _grid_mode(v: Dictionary, era: int, s: Dictionary) -> bool:
 func _grid_plaza_layout(v: Dictionary, era: int, s: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if not VillageGrowth.is_town(era, s):
-		out.append({"id": "api_unggun", "offset": Vector2.ZERO})
-		out.append({"id": "bengkel_perunggu", "offset": Vector2(170.0, 96.0)})
+		out.append({"id": "campfire", "offset": Vector2.ZERO})
+		out.append({"id": "bronze_workshop", "offset": Vector2(170.0, 96.0)})
 		return out
 	var plaza: Rect2 = _grid_plaza_px(v, s)
 	for item in VillageGrowth.town_layout(era, s):
@@ -1860,7 +1872,7 @@ const GRID_VERSION: int = 2
 ## Terrain codes a village road bridges (deep and shallow river); the sea and lakes are not.
 const BRIDGE_CODES: Array[int] = [6, 13]
 
-## Lays up to [param budget] queued grid tiles: road tiles are paved ("jalan"), verge tiles
+## Lays up to [param budget] queued grid tiles: road tiles are paved ("road"), verge tiles
 ## only cleared. Trees on them are felled for the village's wood; one of the village's own
 ## fields in the way is given up (the town grows over its farmland); a road tile on a river
 ## becomes a plank bridge (WorldEnvironment.build_bridge); other water, and ground the
@@ -1894,13 +1906,13 @@ func _grow_grid_roads(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node, bud
 		var have: Dictionary = wm.edit_at_tile(t.x, t.y)
 		if not have.is_empty():
 			# a road of an older era: tagged with its lane for the markings of the city
-			if walks and str(have.get("k", "")) == "jalan" and not have.has("ln"):
+			if walks and str(have.get("k", "")) == "road" and not have.has("ln"):
 				var e: Dictionary = have.duplicate()
 				_lane_tag(gr, t, e)
 				tags.append([t, e])
 			continue
 		if not code in TerrainEdits.WATER_CODES:
-			wm.work_ground(_tile_center(t), "jalan", era, false, false)
+			wm.work_ground(_tile_center(t), "road", era, false, false)
 			if walks:
 				var e2: Dictionary = wm.edit_at_tile(t.x, t.y).duplicate()
 				_lane_tag(gr, t, e2)
@@ -1915,7 +1927,7 @@ func _grow_grid_roads(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node, bud
 		# the verges of a city's roads are paved as sidewalks (not over other ground work)
 		for t in verge:
 			if wm.edit_at_tile(t.x, t.y).is_empty() and not wm.natural_code(t.x, t.y) in TerrainEdits.WATER_CODES:
-				tags.append([t, {"k": "trotoar", "d": GameManager.game_day()}])
+				tags.append([t, {"k": "sidewalk", "d": GameManager.game_day()}])
 	if not tags.is_empty():
 		wm.lay_edits(tags)
 	g["road_done"] = _grid_roads_done(g)
@@ -2080,7 +2092,7 @@ func _grid_seed(v: Dictionary, g: Dictionary, s: Dictionary, wm: Node, era: int)
 		g["grid_plaza_clear"] = true
 	var want: Array[String] = []
 	var house: String = VillageGrowth.house_for(era, s)
-	for i in maxi(0, int(s["grid_seed_houses"]) - _built_count(g, "rumah")):
+	for i in maxi(0, int(s["grid_seed_houses"]) - _built_count(g, "house")):
 		want.append(house)
 	if VillageGrowth.is_town(era, s):
 		var have: Dictionary = {}

@@ -17,762 +17,762 @@
   "teeth_open_from": 25
  },
  "expressions": {
-  "netral": {"vad": [0, 0.2, 0.5], 
+  "neutral": {"vad": [0, 0.2, 0.5], 
    "brow_inner": [
-    -8,
-    8
+	-8,
+	8
    ],
    "brow_outer": [
-    -8,
-    8
+	-8,
+	8
    ],
    "lid": [
-    -12,
-    6
+	-12,
+	6
    ],
    "cheek": [
-    -5,
-    8
+	-5,
+	8
    ],
    "corner": [
-    -10,
-    8
+	-10,
+	8
    ],
    "gaze_x": [
-    -12,
-    12
+	-12,
+	12
    ],
    "gaze_y": [
-    -8,
-    8
+	-8,
+	8
    ]
   },
-  "senang": {"vad": [0.5, 0.35, 0.6], 
+  "happy": {"vad": [0.5, 0.35, 0.6], 
    "note": "smile, eyes soft",
    "corner": [
-    50,
-    72
+	50,
+	72
    ],
    "cheek": [
-    10,
-    30
+	10,
+	30
    ],
    "brow_inner": [
-    0,
-    22
+	0,
+	22
    ],
    "brow_outer": [
-    5,
-    25
+	5,
+	25
    ],
    "lid": [
-    -12,
-    4
+	-12,
+	4
    ],
    "open": [
-    0,
-    14
+	0,
+	14
    ],
    "flush": [
-    0,
-    12
+	0,
+	12
    ]
   },
-  "bahagia": {"vad": [0.9, 0.75, 0.65], "note": "laughing: corners high, jaw open, teeth; eyes from squeezed to shut, some glance away or up", "corner": [70, 98], "open": [40, 95], "lid": [-100, 0], "cheek": [40, 90], "brow_inner": [-5, 40], "brow_outer": [5, 45], "width": [10, 50], "teeth": [50, 100], "flush": [5, 45], "gaze_x": [-35, 35], "gaze_y": [-30, 10]},
-  "ragu": {"vad": [-0.1, 0.3, 0.3], 
+  "joyful": {"vad": [0.9, 0.75, 0.65], "note": "laughing: corners high, jaw open, teeth; eyes from squeezed to shut, some glance away or up", "corner": [70, 98], "open": [40, 95], "lid": [-100, 0], "cheek": [40, 90], "brow_inner": [-5, 40], "brow_outer": [5, 45], "width": [10, 50], "teeth": [50, 100], "flush": [5, 45], "gaze_x": [-35, 35], "gaze_y": [-30, 10]},
+  "doubtful": {"vad": [-0.1, 0.3, 0.3], 
    "note": "one brow up, mouth pulled to one side",
    "mirror": true,
    "brow_inner_l": [
-    15,
-    45
+	15,
+	45
    ],
    "brow_inner_r": [
-    45,
-    80
+	45,
+	80
    ],
    "brow_outer_l": [
-    -15,
-    10
+	-15,
+	10
    ],
    "brow_outer_r": [
-    20,
-    50
+	20,
+	50
    ],
    "corner_l": [
-    -32,
-    -12
+	-32,
+	-12
    ],
    "corner_r": [
-    -6,
-    14
+	-6,
+	14
    ],
    "press": [
-    20,
-    50
+	20,
+	50
    ],
    "gaze_x": [
-    -40,
-    40
+	-40,
+	40
    ],
    "lid": [
-    -8,
-    8
+	-8,
+	8
    ]
   },
-  "bangga": {"vad": [0.5, 0.45, 0.9], 
+  "proud": {"vad": [0.5, 0.45, 0.9], 
    "note": "chin up, lids lowered, one-sided smile",
    "mirror": true,
    "brow_inner": [
-    -30,
-    -8
+	-30,
+	-8
    ],
    "brow_outer": [
-    0,
-    22
+	0,
+	22
    ],
    "lid": [
-    -40,
-    -18
+	-40,
+	-18
    ],
    "cheek": [
-    5,
-    22
+	5,
+	22
    ],
    "corner_l": [
-    18,
-    38
+	18,
+	38
    ],
    "corner_r": [
-    38,
-    62
+	38,
+	62
    ],
    "gaze_y": [
-    -25,
-    -5
+	-25,
+	-5
    ]
   },
-  "menangis": {"vad": [-0.8, 0.6, 0.15], 
+  "crying": {"vad": [-0.8, 0.6, 0.15], 
    "note": "inner brows high, corners pulled down hard, tears",
    "brow_inner": [
-    70,
-    100
+	70,
+	100
    ],
    "brow_outer": [
-    -40,
-    -10
+	-40,
+	-10
    ],
    "brow_squeeze": [
-    20,
-    55
+	20,
+	55
    ],
    "lid": [
-    -50,
-    -20
+	-50,
+	-20
    ],
    "cheek": [
-    30,
-    58
+	30,
+	58
    ],
    "corner": [
-    -90,
-    -58
+	-90,
+	-58
    ],
    "open": [
-    18,
-    45
+	18,
+	45
    ],
    "width": [
-    10,
-    38
+	10,
+	38
    ],
    "tears": [
-    80,
-    100
+	80,
+	100
    ],
    "flush": [
-    20,
-    42
+	20,
+	42
    ],
    "bags": [
-    20,
-    45
+	20,
+	45
    ]
   },
   "trauma": {"vad": [-0.85, 0.85, 0.05], 
    "note": "wide fixed stare, drained",
    "brow_inner": [
-    50,
-    85
+	50,
+	85
    ],
    "brow_outer": [
-    40,
-    75
+	40,
+	75
    ],
    "lid": [
-    50,
-    88
+	50,
+	88
    ],
    "cheek": [
-    -30,
-    0
+	-30,
+	0
    ],
    "corner": [
-    -28,
-    -5
+	-28,
+	-5
    ],
    "open": [
-    8,
-    30
+	8,
+	30
    ],
    "pupil": [
-    -75,
-    -40
+	-75,
+	-40
    ],
    "pallor": [
-    55,
-    85
+	55,
+	85
    ],
    "bags": [
-    50,
-    85
+	50,
+	85
    ],
    "gaze_x": [
-    -15,
-    15
+	-15,
+	15
    ],
    "gaze_y": [
-    -10,
-    10
+	-10,
+	10
    ]
   },
-  "marah": {"vad": [-0.6, 0.7, 0.75], 
+  "angry": {"vad": [-0.6, 0.7, 0.75], 
    "note": "brows crushed down and in, glaring, lips pressed",
    "brow_inner": [
-    -95,
-    -60
+	-95,
+	-60
    ],
    "brow_outer": [
-    -10,
-    32
+	-10,
+	32
    ],
    "brow_squeeze": [
-    70,
-    100
+	70,
+	100
    ],
    "lid": [
-    0,
-    28
+	0,
+	28
    ],
    "cheek": [
-    30,
-    58
+	30,
+	58
    ],
    "corner": [
-    -52,
-    -25
+	-52,
+	-25
    ],
    "press": [
-    45,
-    90
+	45,
+	90
    ],
    "flush": [
-    15,
-    38
+	15,
+	38
    ],
    "pupil": [
-    -22,
-    0
+	-22,
+	0
    ]
   },
-  "lelah": {"vad": [-0.2, 0.05, 0.35], 
+  "tired": {"vad": [-0.2, 0.05, 0.35], 
    "note": "heavy lids, slack mouth, shadows",
    "lid": [
-    -62,
-    -40
+	-62,
+	-40
    ],
    "brow_inner": [
-    0,
-    30
+	0,
+	30
    ],
    "brow_outer": [
-    -32,
-    -5
+	-32,
+	-5
    ],
    "corner": [
-    -26,
-    -5
+	-26,
+	-5
    ],
    "open": [
-    4,
-    22
+	4,
+	22
    ],
    "bags": [
-    70,
-    100
+	70,
+	100
    ],
    "pallor": [
-    10,
-    28
+	10,
+	28
    ],
    "gaze_y": [
-    10,
-    38
+	10,
+	38
    ]
   },
-  "kesakitan": {"vad": [-0.7, 0.75, 0.25], 
+  "in_pain": {"vad": [-0.7, 0.75, 0.25], 
    "note": "squeezed eyes, frown, lip lifted off clenched teeth",
    "brow_inner": [
-    38,
-    72
+	38,
+	72
    ],
    "brow_squeeze": [
-    60,
-    92
+	60,
+	92
    ],
    "lid": [
-    -80,
-    -40
+	-80,
+	-40
    ],
    "cheek": [
-    48,
-    82
+	48,
+	82
    ],
    "nose_wrinkle": [
-    18,
-    50
+	18,
+	50
    ],
    "lip_raise": [
-    25,
-    58
+	25,
+	58
    ],
    "corner": [
-    -62,
-    -30
+	-62,
+	-30
    ],
    "open": [
-    15,
-    40
+	15,
+	40
    ],
    "width": [
-    30,
-    62
+	30,
+	62
    ],
    "teeth": [
-    65,
-    100
+	65,
+	100
    ],
    "tears": [
-    15,
-    42
+	15,
+	42
    ],
    "pallor": [
-    18,
-    42
+	18,
+	42
    ],
    "flush": [
-    10,
-    26
+	10,
+	26
    ]
   },
-  "takut": {"vad": [-0.7, 0.85, 0.1], 
+  "afraid": {"vad": [-0.7, 0.85, 0.1], 
    "note": "brows up and together, eyes wide, mouth stretched",
    "brow_inner": [
-    75,
-    100
+	75,
+	100
    ],
    "brow_outer": [
-    28,
-    60
+	28,
+	60
    ],
    "brow_squeeze": [
-    20,
-    48
+	20,
+	48
    ],
    "lid": [
-    65,
-    100
+	65,
+	100
    ],
    "cheek": [
-    -28,
-    0
+	-28,
+	0
    ],
    "corner": [
-    -36,
-    -10
+	-36,
+	-10
    ],
    "open": [
-    35,
-    62
+	35,
+	62
    ],
    "width": [
-    40,
-    72
+	40,
+	72
    ],
    "teeth": [
-    40,
-    90
+	40,
+	90
    ],
    "pupil": [
-    -65,
-    -30
+	-65,
+	-30
    ],
    "pallor": [
-    30,
-    58
+	30,
+	58
    ]
   },
-  "terkejut": {"vad": [0.0, 0.9, 0.4], 
+  "surprised": {"vad": [0.0, 0.9, 0.4], 
    "note": "brows high and level, eyes wide, round dropped jaw",
    "brow_inner": [
-    75,
-    100
+	75,
+	100
    ],
    "brow_outer": [
-    75,
-    100
+	75,
+	100
    ],
    "lid": [
-    70,
-    100
+	70,
+	100
    ],
    "cheek": [
-    -30,
-    -10
+	-30,
+	-10
    ],
    "corner": [
-    -10,
-    10
+	-10,
+	10
    ],
    "open": [
-    62,
-    92
+	62,
+	92
    ],
    "width": [
-    -72,
-    -45
+	-72,
+	-45
    ],
    "pupil": [
-    -30,
-    -5
+	-30,
+	-5
    ]
   },
-  "curiga": {"vad": [-0.3, 0.4, 0.6], 
+  "suspicious": {"vad": [-0.3, 0.4, 0.6], 
    "note": "narrowed eyes looking aside, one brow up",
    "mirror": true,
    "brow_inner": [
-    -45,
-    -15
+	-45,
+	-15
    ],
    "brow_outer_l": [
-    -22,
-    0
+	-22,
+	0
    ],
    "brow_outer_r": [
-    20,
-    58
+	20,
+	58
    ],
    "lid": [
-    -58,
-    -30
+	-58,
+	-30
    ],
    "cheek": [
-    28,
-    55
+	28,
+	55
    ],
    "corner_l": [
-    -22,
-    0
+	-22,
+	0
    ],
    "corner_r": [
-    -5,
-    10
+	-5,
+	10
    ],
    "press": [
-    20,
-    48
+	20,
+	48
    ],
    "gaze_x": [
-    45,
-    78
+	45,
+	78
    ]
   },
-  "sinis": {"vad": [-0.35, 0.3, 0.8], 
+  "sneering": {"vad": [-0.35, 0.3, 0.8], 
    "note": "one corner up, heavy lids, looking down the nose",
    "mirror": true,
    "lid": [
-    -52,
-    -30
+	-52,
+	-30
    ],
    "brow_inner": [
-    -10,
-    15
+	-10,
+	15
    ],
    "brow_outer_l": [
-    -5,
-    15
+	-5,
+	15
    ],
    "brow_outer_r": [
-    12,
-    42
+	12,
+	42
    ],
    "corner_l": [
-    -15,
-    5
+	-15,
+	5
    ],
    "corner_r": [
-    60,
-    90
+	60,
+	90
    ],
    "cheek_r": [
-    10,
-    32
+	10,
+	32
    ],
    "gaze_y": [
-    5,
-    28
+	5,
+	28
    ]
   },
-  "jijik": {"vad": [-0.6, 0.5, 0.65], 
+  "disgusted": {"vad": [-0.6, 0.5, 0.65], 
    "note": "nose wrinkled and upper lip raised are the sign; brows are personal",
    "brow_inner": [
-    -70,
-    70
+	-70,
+	70
    ],
    "brow_outer": [
-    -40,
-    40
+	-40,
+	40
    ],
    "nose_wrinkle": [
-    65,
-    100
+	65,
+	100
    ],
    "lip_raise": [
-    50,
-    90
+	50,
+	90
    ],
    "corner": [
-    -58,
-    -25
+	-58,
+	-25
    ],
    "lid": [
-    -42,
-    -15
+	-42,
+	-15
    ],
    "cheek": [
-    38,
-    65
+	38,
+	65
    ],
    "open": [
-    5,
-    25
+	5,
+	25
    ],
    "width": [
-    -10,
-    22
+	-10,
+	22
    ]
   },
-  "malu": {"vad": [-0.25, 0.55, 0.2], 
+  "shy": {"vad": [-0.25, 0.55, 0.2], 
    "note": "looks down and away, small pressed smile, flushed",
    "corner": [
-    22,
-    45
+	22,
+	45
    ],
    "press": [
-    10,
-    32
+	10,
+	32
    ],
    "width": [
-    -32,
-    -10
+	-32,
+	-10
    ],
    "gaze_x": [
-    -62,
-    -40
+	-62,
+	-40
    ],
    "gaze_y": [
-    40,
-    72
+	40,
+	72
    ],
    "lid": [
-    -38,
-    -15
+	-38,
+	-15
    ],
    "brow_inner": [
-    15,
-    38
+	15,
+	38
    ],
    "flush": [
-    50,
-    82
+	50,
+	82
    ]
   },
-  "berduka": {"vad": [-0.75, 0.2, 0.2], 
+  "grieving": {"vad": [-0.75, 0.2, 0.2], 
    "note": "inner brows up, lids low, eyes down, corners down",
    "brow_inner": [
-    55,
-    88
+	55,
+	88
    ],
    "brow_outer": [
-    -42,
-    -15
+	-42,
+	-15
    ],
    "lid": [
-    -52,
-    -30
+	-52,
+	-30
    ],
    "corner": [
-    -78,
-    -50
+	-78,
+	-50
    ],
    "gaze_y": [
-    55,
-    88
+	55,
+	88
    ],
    "bags": [
-    50,
-    82
+	50,
+	82
    ],
    "pallor": [
-    5,
-    18
+	5,
+	18
    ],
    "press": [
-    0,
-    22
+	0,
+	22
    ]
   },
-  "cemas": {"vad": [-0.45, 0.65, 0.25], 
+  "anxious": {"vad": [-0.45, 0.65, 0.25], 
    "note": "worried brows, lips pressed thin, glancing aside",
    "brow_inner": [
-    55,
-    82
+	55,
+	82
    ],
    "brow_outer": [
-    -10,
-    15
+	-10,
+	15
    ],
    "brow_squeeze": [
-    40,
-    72
+	40,
+	72
    ],
    "lid": [
-    0,
-    22
+	0,
+	22
    ],
    "press": [
-    50,
-    82
+	50,
+	82
    ],
    "width": [
-    -42,
-    -20
+	-42,
+	-20
    ],
    "corner": [
-    -30,
-    -10
+	-30,
+	-10
    ],
    "gaze_x": [
-    30,
-    62
+	30,
+	62
    ],
    "pupil": [
-    -28,
-    -5
+	-28,
+	-5
    ]
   },
-  "murka": {"vad": [-0.9, 0.95, 0.9], 
+  "furious": {"vad": [-0.9, 0.95, 0.9], 
    "note": "rage: brows crushed, nose wrinkled, teeth bared",
    "brow_inner": [
-    -100,
-    -78
+	-100,
+	-78
    ],
    "brow_squeeze": [
-    85,
-    100
+	85,
+	100
    ],
    "brow_outer": [
-    0,
-    42
+	0,
+	42
    ],
    "lid": [
-    8,
-    36
+	8,
+	36
    ],
    "cheek": [
-    42,
-    70
+	42,
+	70
    ],
    "nose_wrinkle": [
-    42,
-    75
+	42,
+	75
    ],
    "lip_raise": [
-    48,
-    82
+	48,
+	82
    ],
    "corner": [
-    -78,
-    -45
+	-78,
+	-45
    ],
    "open": [
-    45,
-    72
+	45,
+	72
    ],
    "width": [
-    30,
-    62
+	30,
+	62
    ],
    "teeth": [
-    90,
-    100
+	90,
+	100
    ],
    "flush": [
-    30,
-    58
+	30,
+	58
    ],
    "pupil": [
-    -52,
-    -25
+	-52,
+	-25
    ]
   },
-  "termenung": {"vad": [-0.05, 0.1, 0.45], 
+  "pensive": {"vad": [-0.05, 0.1, 0.45], 
    "note": "eyes up and aside, mouth slack",
    "mirror": true,
    "gaze_x": [
-    -72,
-    -40
+	-72,
+	-40
    ],
    "gaze_y": [
-    -62,
-    -30
+	-62,
+	-30
    ],
    "brow_inner": [
-    5,
-    25
+	5,
+	25
    ],
    "brow_outer_l": [
-    0,
-    12
+	0,
+	12
    ],
    "brow_outer_r": [
-    10,
-    32
+	10,
+	32
    ],
    "lid": [
-    -28,
-    -5
+	-28,
+	-5
    ],
    "corner_l": [
-    -16,
-    0
+	-16,
+	0
    ],
    "corner_r": [
-    -5,
-    10
+	-5,
+	10
    ],
    "open": [
-    0,
-    12
+	0,
+	12
    ]
   }
  }

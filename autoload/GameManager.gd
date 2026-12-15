@@ -43,10 +43,10 @@ signal npc_interaction_requested(npc_node: Node)
 signal conversation_interrupted(npc_node: Node)
 ## Emitted when a cultural path choice is recorded; [param path] is the resulting get_culture_path().
 signal culture_path_changed(path: String)
-## Emitted when an heir takes over as chief (story 003); [param cause] is "usia_tua" or "tempur".
+## Emitted when an heir takes over as chief (story 003); [param cause] is "old_age" or "combat".
 signal chief_succeeded(old_name: String, new_name: String, cause: String)
-## Story 011: a villager died; [param cause] is "binatang" (killed by a beast while wounded),
-## "luka" (left wounded too long) or "pemain" (struck down by the player). Bonds, grief and
+## Story 011: a villager died; [param cause] is "animal" (killed by a beast while wounded),
+## "wounds" (left wounded too long) or "player" (struck down by the player). Bonds, grief and
 ## the death talk listen to it.
 signal villager_died(npc_id: String, npc_name: String, cause: String)
 ## The player's job changed: taken, quit, lost, handed in, or the month closed.
@@ -84,7 +84,7 @@ var chief_death_age: int = 0
 var chief_generation: int = 1
 ## The heir waiting to take over ({} until needed); see ensure_heir().
 var heir: Dictionary = {}
-## How the last chief died ("usia_tua" old age, "tempur" fighting).
+## How the last chief died ("old_age", or "combat" for fighting).
 var last_death_cause: String = ""
 
 ## True when the player has claimed a home tent (it becomes the respawn point).
@@ -122,11 +122,11 @@ var known_npcs: Dictionary = {}
 ## The player's job and the skill earned in jobs (design/social-ladder.md §2).
 var job: JobBoard = JobBoard.new()
 ## The student's life when the scenario starts the player at school (rules.json "start" with
-## "role": "pelajar"): {"role", "title", "school_days", "attended", "skipped", "day_key",
+## "role": "student"): {"role", "title", "school_days", "attended", "skipped", "day_key",
 ## "letters": [npc keys], "setup": bool}; {} in every other scenario. Saved.
 var student: Dictionary = {}
 ## Fondness between the player and the people they court (sim/social/romance.gd): npc key ->
-## {"rasa": 0..100, "pacar": bool, "last": {kind: hour stamp}, "dates": int}. Saved.
+## {"feeling": 0..100, "partner": bool, "last": {kind: hour stamp}, "dates": int}. Saved.
 var romance: Dictionary = {}
 ## Fractions of extra yield from job skill, per resource, carried until they make a whole one.
 var _skill_yield_carry: Dictionary = {}
@@ -151,20 +151,20 @@ var era_names: Array[String] = _rule_era_names()
 var era_upgrade_costs: Array[Dictionary] = _rule_era_costs()
 
 ## Cultural path id (story 002): the standard road to the next era (needs a unique resource).
-const PATH_LOGAM: String = "logam"
+const PATH_METAL: String = "metal"
 ## Cultural path id: the local-material road to the next era (no unique resource).
-const PATH_LOKAL: String = "lokal"
+const PATH_LOCAL: String = "local"
 
 ## Cost of the local-road era upgrade: era index -> {cost, slot}. [code]slot[/code] is the name under which the
 ## road taken is recorded in [member path_choices] when the era is raised.
 var era_upgrade_alt_costs: Dictionary = _rule_era_alt_costs()
 
-## Cultural path choices taken so far: slot -> PATH_LOGAM | PATH_LOKAL. Saved.
+## Cultural path choices taken so far: slot -> PATH_METAL | PATH_LOCAL. Saved.
 var path_choices: Dictionary = {}
 
-## Building definitions from rules.json "buildings": id -> {nama, era, kategori, req_tech, cost, ...}.
-## "req_tech" is the tech that unlocks it ("" = available at once); "kategori" is "rumah" (house form) or
-## "fasilitas". A new id needs a visual and a handler in the build system (scenes/world build scripts).
+## Building definitions from rules.json "buildings": id -> {name, era, category, req_tech, cost, ...}.
+## "req_tech" is the tech that unlocks it ("" = available at once); "category" is "house" (house form) or
+## "facility". A new id needs a visual and a handler in the build system (scenes/world build scripts).
 var buildings: Dictionary = (Rulesets.rules()["buildings"] as Dictionary).duplicate(true)
 
 # ---- Active play session ----
@@ -175,19 +175,19 @@ var defer_initial_chunks: bool = false
 ## True while the player is placing a building.
 var is_building_mode: bool = false
 ## Name of the current world (also names its save and debug folder).
-var world_name: String = "Dunia Purba"
+var world_name: String = "Ancient World"
 ## Seed of the current world; the map, peoples and chief lifespans derive from it.
 var world_seed: int = 20260513
 ## Name of the player's chief.
-var player_name: String = "Kepala Desa"
-## Look of the chief in the in-memory form (positions in the race lists: kulit skin, rambut hair,
-## gaya hair style, wajah face, baju outfit). Saved as ids via Rulesets.look_to_ids.
+var player_name: String = "Village Chief"
+## Look of the chief in the in-memory form (positions in the race lists: skin_index skin, hair_index hair,
+## hair_style hair style, face_shape face, outfit_index outfit). Saved as ids via Rulesets.look_to_ids.
 var player_appearance: Dictionary = {
-	"kulit": 1,
-	"rambut": 0,
-	"gaya": 2,
-	"wajah": 0,
-	"baju": 0
+	"skin_index": 1,
+	"hair_index": 0,
+	"hair_style": 2,
+	"face_shape": 0,
+	"outfit_index": 0
 }
 
 ## Index of the current era (0 = first). SurvivalTechSystem.current_era reads and writes this.
@@ -237,6 +237,18 @@ func _ready() -> void:
 	if tm != null:
 		tm.month_passed.connect(_on_month_passed)
 		tm.day_passed.connect(_on_day_passed_villagers)
+	# SurvivalTechSystem is declared after GameManager in project.godot's autoload order.
+	# Defer the lookup so its node exists before we connect its crafting signal.
+	call_deferred("_connect_crafting_signal")
+
+
+## Connects the crafting event after all autoloads have entered the scene tree.
+func _connect_crafting_signal() -> void:
+	var tech: Node = _tech()
+	if tech != null and tech.has_signal("item_crafted"):
+		var callback := Callable(self, "_on_item_crafted")
+		if not tech.is_connected("item_crafted", callback):
+			tech.connect("item_crafted", callback)
 
 ## On a window close request: autosave when possible, tidy debug files, then quit (auto-quit is off).
 func _notification(what: int) -> void:
@@ -257,7 +269,7 @@ func _process(delta: float) -> void:
 	if _autosave_timer >= AUTOSAVE_INTERVAL:
 		_autosave_timer = 0.0
 		if save_autosave():
-			autosave_triggered.emit("Autosave tersimpan (5 menit bermain)")
+			autosave_triggered.emit("Autosaved (5 minutes of play)")
 
 	if debug_world:
 		_debug_world_timer += delta
@@ -286,9 +298,9 @@ func _tech() -> Node:
 ## ruleset), [param w_seed] world seed. Calls Rulesets.prepare_world (peoples), SurvivalTechSystem.reset_state
 ## and init_chief_line. Called by the new-world menu.
 func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_seed: int) -> void:
-	player_name = p_name.strip_edges() if p_name.strip_edges() != "" else "Kepala Desa"
+	player_name = p_name.strip_edges() if p_name.strip_edges() != "" else "Village Chief"
 	player_appearance = appearance.duplicate(true)
-	world_name = w_name.strip_edges() if w_name.strip_edges() != "" else str(Rulesets.info.get("name", "Dunia Purba"))
+	world_name = w_name.strip_edges() if w_name.strip_edges() != "" else str(Rulesets.info.get("name", "Ancient World"))
 	world_seed = w_seed
 	Rulesets.prepare_world(world_seed)
 	villagers_data.clear()
@@ -337,7 +349,7 @@ func start_new_world(p_name: String, appearance: Dictionary, w_name: String, w_s
 
 
 ## A scenario that starts elsewhere than the Stone Age (rules.json "start"): its era and the
-## techs before it, the player's age, pocket money and, for "pelajar", the student's life.
+## techs before it, the player's age, pocket money and, for "student", the student's life.
 func _apply_start_rules() -> void:
 	var st: Dictionary = Rulesets.rules().get("start", {}) if Rulesets.rules().get("start") is Dictionary else {}
 	if st.is_empty():
@@ -353,15 +365,15 @@ func _apply_start_rules() -> void:
 		chief_birth = tm.birth_date_for_age(int(st["age"]))
 		chief_death_age = maxi(chief_death_age, int(st["age"]) + 40)
 	if st.has("coins"):
-		resources["koin"] = int(resources.get("koin", 0)) + int(st["coins"])
-	if str(st.get("role", "")) == "pelajar":
-		student = {"role": "pelajar", "title": str(st.get("title", "Pelajar")), "school_days": 0,
+		resources["coin"] = int(resources.get("coin", 0)) + int(st["coins"])
+	if str(st.get("role", "")) == "student":
+		student = {"role": "student", "title": str(st.get("title", "Student")), "school_days": 0,
 			"attended": 0, "skipped": 0, "day_key": -1, "today": false, "letters": [], "setup": false}
 
 
-## True when the player is a student (the "Pelajar di Kota Modern" scenario).
+## True when the player is a student (the "Student in the Modern City" scenario).
 func is_student() -> bool:
-	return str(student.get("role", "")) == "pelajar"
+	return str(student.get("role", "")) == "student"
 
 # ---------- Economy ----------
 ## What the player can use of [param res_type]: the village stock plus their own bag.
@@ -457,8 +469,8 @@ signal band_changed
 ## Defaults of rules.json "inventory": bag sizes, deposit/porter reach (px), storage building ids and
 ## the by-product rates of hunting.
 const INVENTORY_DEFAULTS: Dictionary = {"bag_capacity": 40, "npc_bag_capacity": 25, "deposit_reach": 180.0,
-	"storage_buildings": ["api_unggun", "tenda_purba", "lumbung_desa"], "dig_clay": 1,
-	"kulit_per_food": 0.2, "tulang_per_food": 0.15, "porter_reach": 320.0}
+	"storage_buildings": ["campfire", "ancient_tent", "village_granary"], "dig_clay": 1,
+	"hide_per_food": 0.2, "bone_per_food": 0.15, "porter_reach": 320.0}
 
 ## rules.json "inventory" over INVENTORY_DEFAULTS.
 func inventory_rules() -> Dictionary:
@@ -630,22 +642,22 @@ func band_size() -> int:
 ## Why building [param b_id] cannot be built now (era, technology, village or people missing), or "" when it is open.
 func get_building_lock_reason(b_id: String) -> String:
 	if not buildings.has(b_id):
-		return "Bangunan tidak dikenal"
+		return "Unknown building"
 	var b: Dictionary = buildings[b_id]
 	var need_era: int = int(b.get("era", 0))
 	if current_era < need_era:
-		return "Butuh %s" % era_names[clampi(need_era, 0, era_names.size() - 1)]
+		return "Needs %s" % era_names[clampi(need_era, 0, era_names.size() - 1)]
 	var req_tech: String = str(b.get("req_tech", ""))
 	if req_tech != "":
 		var tech: Node = _tech()
 		if tech != null and not tech.is_tech_unlocked(req_tech):
-			return "Riset: %s" % tech.get_tech_name(req_tech)
+			return "Research: %s" % tech.get_tech_name(req_tech)
 	# Big buildings take many hands: a lone wanderer raises only a fire and small shelters.
 	if bool(b.get("needs_village", false)) and not settled:
-		return "Perlu desa"
+		return "Needs a village"
 	var need_people: int = int(b.get("min_people", 1))
 	if band_size() < need_people:
-		return "Perlu %d orang" % need_people
+		return "Needs %d people" % need_people
 	return ""
 
 ## True when [method get_building_lock_reason] has nothing to report.
@@ -670,18 +682,18 @@ func purchase_building(b_id: String, cell: Vector2i) -> bool:
 	return true
 
 # ---------- ERA ----------
-## Resource cost to leave the current era by [param path] (PATH_LOGAM standard, PATH_LOKAL
+## Resource cost to leave the current era by [param path] (PATH_METAL standard, PATH_LOCAL
 ## local road). Returns {} at the top era or when this era has no road of that kind.
-func get_era_cost(path: String = PATH_LOGAM) -> Dictionary:
+func get_era_cost(path: String = PATH_METAL) -> Dictionary:
 	if current_era >= era_names.size() - 1 or current_era >= era_upgrade_costs.size():
 		return {}
-	if path == PATH_LOKAL:
+	if path == PATH_LOCAL:
 		var alt: Dictionary = era_upgrade_alt_costs.get(current_era, {}) as Dictionary
 		return alt.get("cost", {}) as Dictionary
 	return era_upgrade_costs[current_era]
 
 ## True when the resources cover the era-upgrade cost of [param path].
-func can_afford_era_cost(path: String = PATH_LOGAM) -> bool:
+func can_afford_era_cost(path: String = PATH_METAL) -> bool:
 	var cost: Dictionary = get_era_cost(path)
 	if cost.is_empty():
 		return false
@@ -695,13 +707,13 @@ func get_era_tech_gate() -> Dictionary:
 	return { "ok": true, "reason": "" }
 
 ## True when the era can be upgraded by [param path] (cost affordable and tech gate met).
-func can_upgrade_era(path: String = PATH_LOGAM) -> bool:
+func can_upgrade_era(path: String = PATH_METAL) -> bool:
 	if not can_afford_era_cost(path):
 		return false
 	return bool(get_era_tech_gate().get("ok", true))
 
 ## Pays the standard or local-road cost of [param path] and advances the era.
-func upgrade_era(path: String = PATH_LOGAM) -> bool:
+func upgrade_era(path: String = PATH_METAL) -> bool:
 	if not can_upgrade_era(path):
 		return false
 	pay(get_era_cost(path))
@@ -710,21 +722,21 @@ func upgrade_era(path: String = PATH_LOGAM) -> bool:
 	era_upgraded.emit()
 	return true
 
-## Records that [param slot] (e.g. "perunggu", "zaman_besi") was reached by [param path]
-## (PATH_LOGAM | PATH_LOKAL) and emits culture_path_changed with the overall culture path.
+## Records that [param slot] (an era's alt_upgrade "slot" or a tech's "path_slot") was reached by [param path]
+## (PATH_METAL | PATH_LOCAL) and emits culture_path_changed with the overall culture path.
 func set_path_choice(slot: String, path: String) -> void:
 	if slot == "":
 		return
 	path_choices[slot] = path
 	culture_path_changed.emit(get_culture_path())
 
-## Overall culture: "lokal" if any choice is local, else "logam" if any is metal, else "".
+## Overall culture: "local" if any choice is local, else "metal" if any is metal, else "".
 func get_culture_path() -> String:
 	var values: Array = path_choices.values()
-	if values.has(PATH_LOKAL):
-		return PATH_LOKAL
-	if values.has(PATH_LOGAM):
-		return PATH_LOGAM
+	if values.has(PATH_LOCAL):
+		return PATH_LOCAL
+	if values.has(PATH_METAL):
+		return PATH_METAL
 	return ""
 
 ## Debug: jumps to era [param idx] without cost or requirements (used by SurvivalTechSystem debug helpers).
@@ -850,8 +862,8 @@ func _collect_current_state(save_label: String, is_auto: bool) -> Dictionary:
 	if player:
 		# The world wraps around: always save positions in wrapped coordinates (-16000..15999 tiles).
 		p_pos = WorldGen.wrap_pos(player.global_position)
-		if "kustom_penampilan" in player:
-			player_appearance = player.kustom_penampilan.duplicate(true)
+		if "custom_appearance" in player:
+			player_appearance = player.custom_appearance.duplicate(true)
 
 	var chunks_snapshot: Dictionary = pending_chunks_data
 	var wm := get_tree().get_first_node_in_group("world_manager")
@@ -928,7 +940,7 @@ func save_manual(slot_idx: int) -> bool:
 		return false
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var normalized_slot: int = maxi(1, slot_idx)
-	return _write_world_file("%smanual_%d.json" % [SAVE_DIR, normalized_slot], "Slot Manual %d" % normalized_slot, false)
+	return _write_world_file("%smanual_%d.json" % [SAVE_DIR, normalized_slot], "Manual Slot %d" % normalized_slot, false)
 
 ## The save at [param path] as one flat dictionary (the shape _collect_current_state
 ## makes), from a world file or an old .dat save; a world file adds "population".
@@ -981,26 +993,43 @@ func get_extra_save_files() -> Array[String]:
 ## Loads the save at [param path] into the session state (era, stock, bag, villagers, tech, calendar, chief line,
 ## bonds, affection, job...) and sets has_pending_load so the world scene applies it. Returns false when the
 ## file is missing or empty. Saves from an older world generator keep era/resources but drop the map.
+## A save whose ruleset is not installed (e.g. an old "dunia_purba" save) or whose data does not
+## match its ruleset is refused before anything changes: the session, the active ruleset and the
+## file stay as they were, [member last_load_error] says why, [signal load_failed] is emitted and a
+## notice is shown to the player.
 func load_from_path(path: String) -> bool:
+	last_load_error = ""
 	var data: Dictionary = read_save_metadata(path)
 	if data.is_empty():
-		return false
+		return _refuse_load("This save could not be read: the file is missing, empty or damaged.")
+	# The world was made under its own ruleset; its peoples follow from that ruleset and the seed.
+	var raw_rs: Variant = data.get("ruleset", null)
+	var saved_rs: String = str((raw_rs as Dictionary).get("id", "")) if raw_rs is Dictionary else ""
+	if saved_rs == "":
+		return _refuse_load("This save was made by an older version of the game and can no longer be loaded. Please start a new world.")
+	if not Rulesets.list_rulesets().has(saved_rs):
+		return _refuse_load("This save uses the scenario \"%s\", which is not installed. Saves from older versions of the game cannot be loaded. Please start a new world." % saved_rs)
+	var prev_rs: String = str(Rulesets.info.get("id", ""))
+	if saved_rs != prev_rs and not Rulesets.activate(saved_rs):
+		return _refuse_load("The scenario \"%s\" of this save could not be loaded:\n%s" % [saved_rs, "\n".join(Rulesets.errors)])
+	var mismatch: String = _save_mismatch(data)
+	if mismatch != "":
+		# Put the ruleset of the session that is still running back, with its world's peoples.
+		if saved_rs != prev_rs and prev_rs != "":
+			Rulesets.activate(prev_rs)
+			if is_in_world:
+				Rulesets.prepare_world(world_seed)
+		return _refuse_load("This save does not match the scenario \"%s\" (%s). It may come from an older version of the game. Please start a new world." % [saved_rs, mismatch])
+
 	# The world file holds the population; an old save gets it built from the seed and start.
 	population = null
 	_saved_this_session = false
 
-	world_name = data.get("world_name", "Dunia Purba")
+	world_name = data.get("world_name", "Ancient World")
 	world_seed = int(data.get("world_seed", 20260513))
-	# The world was made under its own ruleset; its peoples follow from that ruleset and the seed.
-	var saved_rs: String = str((data.get("ruleset", {}) as Dictionary).get("id", Rulesets.BASE_ID)) if data.get("ruleset") is Dictionary else Rulesets.BASE_ID
-	# A ruleset no longer shipped (e.g. the old "nusantara_purba") opens in the base ruleset.
-	if not Rulesets.list_rulesets().has(saved_rs):
-		saved_rs = Rulesets.BASE_ID
-	if saved_rs != str(Rulesets.info.get("id", "")):
-		Rulesets.activate(saved_rs)
 	Rulesets.prepare_world(world_seed)
-	player_name = data.get("player_name", "Kepala Desa")
-	player_appearance = Rulesets.look_from_ids(data.get("player_appearance", { "kulit": 1, "rambut": 0, "gaya": 2, "wajah": 0, "baju": 0 }))
+	player_name = data.get("player_name", "Village Chief")
+	player_appearance = Rulesets.look_from_ids(data.get("player_appearance", { "skin_index": 1, "hair_index": 0, "hair_style": 2, "face_shape": 0, "outfit_index": 0 }))
 	current_era = int(data.get("current_era", 0))
 	# Merge over defaults so older saves (without unique resources) gain the new keys at 0
 	resources = _default_resources()
@@ -1091,6 +1120,100 @@ func load_from_path(path: String) -> bool:
 	is_in_world = true
 	return true
 
+
+## Why the last [method load_from_path] refused its save, in words for the player; "" after a
+## load that worked.
+var last_load_error: String = ""
+## Emitted when [method load_from_path] refuses a save; [param message] is shown to the player.
+signal load_failed(message: String)
+
+
+## Records [param message] as the reason a save was refused, tells the player, and returns false
+## (so a caller can write [code]return _refuse_load(...)[/code]). Nothing is written to disk.
+func _refuse_load(message: String) -> bool:
+	last_load_error = message
+	push_warning("[GameManager] save not loaded: " + message)
+	load_failed.emit(message)
+	_show_load_notice(message)
+	return false
+
+
+## Shows [param message] in a small dialog over whatever screen is open (main menu or HUD).
+func _show_load_notice(message: String) -> void:
+	if not is_inside_tree():
+		return
+	var dlg := AcceptDialog.new()
+	dlg.title = "Cannot load this save"
+	dlg.dialog_text = message
+	dlg.dialog_autowrap = true
+	dlg.min_size = Vector2i(420, 0)
+	dlg.process_mode = Node.PROCESS_MODE_ALWAYS
+	dlg.confirmed.connect(dlg.queue_free)
+	dlg.canceled.connect(dlg.queue_free)
+	get_tree().root.add_child(dlg)
+	dlg.popup_centered()
+
+
+## What in save [param data] the active ruleset does not know, in a few words; "" when the save
+## fits it. Checks only what loading would otherwise trip over: the resource ids of the stock and
+## the bag, the era index, building ids, researched techs, cultural path choices and the chief's
+## look. Old saves made before the ids were renamed fail here.
+func _save_mismatch(data: Dictionary) -> String:
+	var rules: Dictionary = Rulesets.rules()
+	var known_res: Dictionary = {}
+	for k in (rules.get("start_resources", {}) as Dictionary):
+		known_res[str(k)] = true
+	for r in Rulesets.dicts(rules.get("resources", [])):
+		known_res[str(r.get("id", ""))] = true
+	for id in UniqueResources.IDS:
+		known_res[str(id)] = true
+	for key in ["resources", "bag"]:
+		var store: Variant = data.get(key, {})
+		if not store is Dictionary:
+			return "its %s are not a list of amounts" % key
+		for k in store:
+			if not known_res.has(str(k)):
+				return "unknown resource \"%s\"" % str(k)
+	var era_count: int = (rules.get("eras", []) as Array).size()
+	var era: Variant = data.get("current_era", 0)
+	if not (era is int or era is float) or int(era) < 0 or int(era) >= era_count:
+		return "unknown era %s" % str(era)
+	var cells: Variant = data.get("occupied_cells", {})
+	if not cells is Dictionary:
+		return "its building grid is damaged"
+	var known_buildings: Dictionary = rules.get("buildings", {})
+	for c in cells:
+		if not known_buildings.has(str(cells[c])):
+			return "unknown building \"%s\"" % str(cells[c])
+	var ts: Variant = data.get("tech_state", {})
+	if not ts is Dictionary:
+		return "its technology record is damaged"
+	var known_techs: Dictionary = {}
+	for t in Rulesets.dicts(rules.get("techs", [])):
+		known_techs[str(t.get("id", ""))] = true
+	var unlocked: Variant = (ts as Dictionary).get("unlocked_techs", [])
+	if not unlocked is Array:
+		return "its technology record is damaged"
+	for t in unlocked:
+		if not known_techs.has(str(t)):
+			return "unknown technology \"%s\"" % str(t)
+	var paths: Variant = data.get("path_choices", {})
+	if not paths is Dictionary:
+		return "its cultural path record is damaged"
+	for slot in paths:
+		if not str(paths[slot]) in [PATH_METAL, PATH_LOCAL]:
+			return "unknown cultural path \"%s\"" % str(paths[slot])
+	var look: Variant = data.get("player_appearance", null)
+	if look != null:
+		if not look is Dictionary or not Rulesets.is_id_look(look):
+			return "the chief's look is in an old format"
+		var race_id: String = str((look as Dictionary).get("race", ""))
+		if race_id != "" and str(Rulesets.race(race_id).get("id", "")) != race_id:
+			return "unknown race \"%s\"" % race_id
+	if not data.get("villagers_data", []) is Array:
+		return "its villager list is damaged"
+	return ""
+
 ## Remembers that the player has talked with villager [param npc_id].
 func mark_npc_known(npc_id: String) -> void:
 	if npc_id != "":
@@ -1135,7 +1258,7 @@ func quit_game_with_autosave() -> void:
 
 # ---------- Health, home tent and respawn ----------
 ## Hurts the player by [param amount]: armor reduces it (SurvivalTechSystem), an active conversation ends,
-## and at 0 health the chief dies (chief_dies("tempur")).
+## and at 0 health the chief dies (chief_dies("combat")).
 func take_player_damage(amount: int) -> void:
 	if is_dead or not is_in_world:
 		return
@@ -1148,7 +1271,7 @@ func take_player_damage(amount: int) -> void:
 		conversation_interrupted.emit(null)
 	health_changed.emit(health, max_health)
 	if health <= 0:
-		chief_dies("tempur")
+		chief_dies("combat")
 
 ## Restores [param amount] health, capped at max_health.
 func heal_player(amount: int) -> void:
@@ -1162,13 +1285,13 @@ func eat_food_to_heal() -> bool:
 	if is_dead or health >= max_health:
 		return false
 	# The player eats from their own bag first, then from the village stock.
-	if get_resource("makanan") < 2:
+	if get_resource("food") < 2:
 		return false
-	var from_bag: int = mini(2, int(bag.get("makanan", 0)))
-	bag["makanan"] = int(bag.get("makanan", 0)) - from_bag
-	if int(bag["makanan"]) <= 0:
-		bag.erase("makanan")
-	resources["makanan"] = int(resources.get("makanan", 0)) - (2 - from_bag)
+	var from_bag: int = mini(2, int(bag.get("food", 0)))
+	bag["food"] = int(bag.get("food", 0)) - from_bag
+	if int(bag["food"]) <= 0:
+		bag.erase("food")
+	resources["food"] = int(resources.get("food", 0)) - (2 - from_bag)
 	resources_changed.emit()
 	heal_player(25)
 	return true
@@ -1248,7 +1371,7 @@ func _on_month_passed(_month: int, _year: int) -> void:
 	if is_in_world and not is_dead:
 		_close_job_month()
 	if is_in_world and not is_dead and chief_death_age > 0 and get_chief_age() >= chief_death_age:
-		chief_dies("usia_tua")
+		chief_dies("old_age")
 
 
 # ---------- Jobs (design/social-ladder.md section 2) ----------
@@ -1289,7 +1412,13 @@ func deliver_job_quota() -> Dictionary:
 	return taken
 
 
-## [param amount] of [param res] gathered by [param source] ("pungut" or "buru"), raised by
+## Called after SurvivalTechSystem successfully crafts an item; records craft-based job progress.
+func _on_item_crafted(recipe_id: String) -> void:
+	if job != null and job.record_craft(recipe_id):
+		job_changed.emit()
+
+
+## [param amount] of [param res] gathered by [param source] ("gather" or "hunt"), raised by
 ## the player's job skill. Fractions are carried until they make a whole one.
 func skilled_yield(res: String, amount: int, source: String) -> int:
 	var extra: float = float(amount) * (job.yield_mult(res, source) - 1.0) + float(_skill_yield_carry.get(res, 0.0))
@@ -1311,11 +1440,11 @@ func _close_job_month() -> void:
 			for res in r["pay"]:
 				add_resource(res, int(r["pay"][res]))
 				parts.append("%d %s" % [int(r["pay"][res]), res])
-			job_notice.emit("Upah %s dari Desa %s: %s" % [r["job"], r["village"], ", ".join(parts)])
+			job_notice.emit("Wages as %s from %s village: %s" % [r["job"], r["village"], ", ".join(parts)])
 		"missed":
-			job_notice.emit("Setoran %s untuk Desa %s bulan ini kurang. Sekali lagi, kamu diberhentikan." % [r["job"], r["village"]])
+			job_notice.emit("You missed this month's target as %s for %s village. Miss it again and you will be dismissed." % [r["job"], r["village"]])
 		"dismissed":
-			job_notice.emit("Kamu diberhentikan sebagai %s oleh Desa %s." % [r["job"], r["village"]])
+			job_notice.emit("%s village has dismissed you as %s." % [r["village"], r["job"]])
 	_job_relation(v_id, int(r.get("relation", 0)))
 	job_changed.emit()
 
@@ -1326,7 +1455,7 @@ func _job_relation(village_id: String, delta: int) -> void:
 	if delta != 0 and vdm != null and vdm.villages.has(village_id):
 		vdm.modify_village_relation(village_id, delta)
 
-## The chief dies of [param cause] ("usia_tua" or "tempur"); an heir is made if none is waiting.
+## The chief dies of [param cause] ("old_age" or "combat"); an heir is made if none is waiting.
 ## play continues after the HUD's succession screen calls continue_as_heir().
 func chief_dies(cause: String) -> void:
 	if is_dead:
@@ -1347,8 +1476,8 @@ func ensure_heir() -> Dictionary:
 	rng.seed = hash("heir:%d:%d" % [world_seed, chief_generation])
 	var look: Dictionary = player_appearance.duplicate(true)
 	var race: Dictionary = Rulesets.race_of(look)
-	look["rambut"] = rng.randi_range(0, (race["hair"] as Array).size() - 1)
-	var female: bool = str(look.get("gender", "laki")) == "perempuan"
+	look["hair_index"] = rng.randi_range(0, (race["hair"] as Array).size() - 1)
+	var female: bool = str(look.get("gender", "male")) == "female"
 	var names: Array[String] = race_names(race, female)
 	var new_name: String = names[rng.randi_range(0, names.size() - 1)]
 	if new_name == player_name:
@@ -1423,7 +1552,7 @@ func report_villager_death(dead: Dictionary, cause: String) -> void:
 		if bond >= VillagerBonds.GRIEF_BOND_THRESHOLD:
 			v.grieve(str(dead.get("npc_name", "")), bond)
 	recent_deaths.append({"name": str(dead.get("npc_name", "")), "cause": cause, "day": game_day()})
-	if cause == "pemain":
+	if cause == "player":
 		_affection_after_kill(dead)
 	villager_bonds.forget(dead_id)
 	villager_died.emit(dead_id, str(dead.get("npc_name", "")), cause)
@@ -1541,13 +1670,13 @@ func death_talk_line() -> String:
 	if recent_deaths.is_empty():
 		return ""
 	var d: Dictionary = recent_deaths[recent_deaths.size() - 1]
-	var who: String = str(d.get("name", "seseorang"))
+	var who: String = str(d.get("name", "someone"))
 	match str(d.get("cause", "")):
-		"binatang":
-			return "%s tewas diterkam binatang buas. Akhir-akhir ini banyak binatang buas yang mengancam desa kita." % who
-		"pemain":
-			return "%s gugur di tangan kita sendiri. Darah di tanah itu belum kering; siapa yang menyaksikannya tak akan melupakannya." % who
-	return "%s gugur karena lukanya tak sempat dirawat. Kita harus lebih cepat menolong yang terluka." % who
+		"animal":
+			return "%s was mauled to death by a wild beast. Lately many wild beasts have been threatening our village." % who
+		"player":
+			return "%s fell at our own hands. The blood on that ground is not dry yet; no one who saw it will forget it." % who
+	return "%s died because their wounds were not tended in time. We must be quicker to help the wounded." % who
 
 # ---------- Population and NPC helpers ----------
 ## Given names of [param race] (a races.json entry) for one gender.
@@ -1559,10 +1688,10 @@ static func race_names(race: Dictionary, female: bool) -> Array[String]:
 static func random_look(race: Dictionary, gender: String) -> Dictionary:
 	var look: Dictionary = {
 		"gender": gender,
-		"kulit": randi() % (race["skin"] as Array).size(),
-		"rambut": randi() % (race["hair"] as Array).size(),
-		"gaya": int(race["hair_styles"][randi() % (race["hair_styles"] as Array).size()]["style"]),
-		"baju": randi() % (race["outfits"] as Array).size()
+		"skin_index": randi() % (race["skin"] as Array).size(),
+		"hair_index": randi() % (race["hair"] as Array).size(),
+		"hair_style": int(race["hair_styles"][randi() % (race["hair_styles"] as Array).size()]["style"]),
+		"outfit_index": randi() % (race["outfits"] as Array).size()
 	}
 	Rulesets.tag_race(look, race)
 	return look
@@ -1601,7 +1730,7 @@ func player_houses_near(at: Vector2) -> Array[Node2D]:
 		if not is_instance_valid(b) or b.is_queued_for_deletion() or not (b is Node2D):
 			continue
 		var bid: String = str(b.get("building_id"))
-		if bid != "tenda_purba" and str(buildings.get(bid, {}).get("kategori", "")) != "rumah":
+		if bid != "ancient_tent" and str(buildings.get(bid, {}).get("category", "")) != "house":
 			continue
 		if _village_owned(b) or (b as Node2D).global_position.distance_to(at) > reach:
 			continue
@@ -1615,12 +1744,12 @@ func market_rules() -> Dictionary:
 	return Rulesets.rules().get("market", {})
 
 
-## The market ("pasar") within the market's reach of [param at], or null.
+## The market ("market") within the market's reach of [param at], or null.
 func market_near(at: Vector2) -> Node2D:
 	var reach: float = float(market_rules().get("reach", 240.0))
 	var best: Node2D = null
 	for b in get_tree().get_nodes_in_group("buildings"):
-		if b is Node2D and is_instance_valid(b) and str(b.get("building_id")) == "pasar":
+		if b is Node2D and is_instance_valid(b) and str(b.get("building_id")) == "market":
 			var d: float = (b as Node2D).global_position.distance_to(at)
 			if d <= reach and (best == null or d < best.global_position.distance_to(at)):
 				best = b
@@ -1640,7 +1769,7 @@ func market_goods() -> Array[String]:
 ## How much better the player's merchants make every deal (0 .. bonus x max).
 func merchant_bonus() -> float:
 	var m: Dictionary = market_rules()
-	var n: int = mini(people_with_job("pedagang").size(), int(m.get("merchant_bonus_max", 3)))
+	var n: int = mini(people_with_job("merchant").size(), int(m.get("merchant_bonus_max", 3)))
 	return float(n) * float(m.get("merchant_bonus", 0.05))
 
 
@@ -1672,15 +1801,15 @@ func market_trade(res: String, selling: bool, market: Node) -> Dictionary:
 	var price: int = market_price(res, selling, market)
 	if selling:
 		if get_resource(res) < lot:
-			return {"ok": false, "msg": "%s kurang: perlu %d." % [resource_name(res), lot]}
+			return {"ok": false, "msg": "Not enough %s: need %d." % [resource_name(res), lot]}
 		pay({res: lot})
-		add_resource("koin", price)
-		return {"ok": true, "msg": "Terjual %d %s: +%d koin." % [lot, resource_name(res), price]}
-	if get_resource("koin") < price:
-		return {"ok": false, "msg": "Koin kurang: perlu %d." % price}
-	pay({"koin": price})
+		add_resource("coin", price)
+		return {"ok": true, "msg": "Sold %d %s: +%d coins." % [lot, resource_name(res), price]}
+	if get_resource("coin") < price:
+		return {"ok": false, "msg": "Not enough coins: need %d." % price}
+	pay({"coin": price})
 	add_resource(res, lot)
-	return {"ok": true, "msg": "Dibeli %d %s: -%d koin." % [lot, resource_name(res), price]}
+	return {"ok": true, "msg": "Bought %d %s: -%d coins." % [lot, resource_name(res), price]}
 
 
 ## rules.json "jobs": id -> {name, desc, buildings?, tech?, ...}.
@@ -1691,7 +1820,7 @@ func jobs() -> Dictionary:
 ## The job [param npc] works ("" none): shown in what they wear.
 func job_of(npc: Node) -> String:
 	var app: Variant = npc.get("appearance")
-	return str((app as Dictionary).get("kerja", "")) if app is Dictionary else ""
+	return str((app as Dictionary).get("job", "")) if app is Dictionary else ""
 
 
 ## The player's people (recruited, alive) who work [param job].
@@ -1715,20 +1844,20 @@ func owns_building(ids: Array) -> bool:
 func job_check(job: String) -> Dictionary:
 	var jd: Dictionary = jobs().get(job, {})
 	if jd.is_empty():
-		return {"ok": false, "msg": "Pekerjaan tidak dikenal."}
+		return {"ok": false, "msg": "Unknown job."}
 	var era_min: int = int(Rulesets.rules().get("jobs_era", 0))
 	if current_era < era_min:
-		return {"ok": false, "msg": "Belum ada sebelum %s." % era_names[clampi(era_min, 0, era_names.size() - 1)]}
+		return {"ok": false, "msg": "Not available before the %s." % era_names[clampi(era_min, 0, era_names.size() - 1)]}
 	var need: Array = jd.get("buildings", [])
 	if not need.is_empty() and not owns_building(need):
 		var names: Array[String] = []
 		for id in need:
-			names.append(str((buildings.get(str(id), {}) as Dictionary).get("nama", id)))
-		return {"ok": false, "msg": "Butuh %s milikmu." % " atau ".join(names)}
+			names.append(str((buildings.get(str(id), {}) as Dictionary).get("name", id)))
+		return {"ok": false, "msg": "Needs a %s of your own." % " or ".join(names)}
 	var tech_id: String = str(jd.get("tech", ""))
 	var tech: Node = _tech()
 	if tech_id != "" and tech != null and not tech.is_tech_unlocked(tech_id):
-		return {"ok": false, "msg": "Butuh riset %s." % tech_id.capitalize()}
+		return {"ok": false, "msg": "Needs the %s research." % tech_id.capitalize()}
 	return {"ok": true, "msg": ""}
 
 
@@ -1737,17 +1866,17 @@ func assign_job(npc: Node, job: String) -> Dictionary:
 	var app: Dictionary = npc.get("appearance")
 	var name_s: String = str(npc.get("npc_name"))
 	if job == "":
-		app.erase("kerja")
+		app.erase("job")
 		npc.set("_last_tex_key", "")
 		band_changed.emit()
-		return {"ok": true, "msg": "%s kembali bekerja seperti biasa." % name_s}
+		return {"ok": true, "msg": "%s goes back to their usual work." % name_s}
 	var chk: Dictionary = job_check(job)
 	if not chk["ok"]:
 		return chk
-	app["kerja"] = job
+	app["job"] = job
 	npc.set("_last_tex_key", "")
 	band_changed.emit()
-	return {"ok": true, "msg": "%s kini menjadi %s." % [name_s, str((jobs()[job] as Dictionary).get("name", job))]}
+	return {"ok": true, "msg": "%s is now a %s." % [name_s, str((jobs()[job] as Dictionary).get("name", job))]}
 
 
 ## How hard [param npc] hits, as a multiple of a villager's blow (soldiers hit harder).
@@ -1764,10 +1893,10 @@ func job_toughness(npc: Node) -> float:
 ## The share taken off research costs by the player's scholars (needs an academy or
 ## university of the player's own).
 func research_discount() -> float:
-	var jd: Dictionary = jobs().get("cendekiawan", {})
+	var jd: Dictionary = jobs().get("scholar", {})
 	if jd.is_empty() or not owns_building(jd.get("buildings", [])):
 		return 0.0
-	return minf(float(jd.get("discount_max", 0.4)), float(people_with_job("cendekiawan").size()) * float(jd.get("research_discount", 0.08)))
+	return minf(float(jd.get("discount_max", 0.4)), float(people_with_job("scholar").size()) * float(jd.get("research_discount", 0.08)))
 
 
 ## [param cost] with the scholars' discount applied.
@@ -1783,22 +1912,22 @@ func discounted(cost: Dictionary) -> Dictionary:
 
 ## Subjects a sculptor can carve: id -> [label, statue pose].
 const STATUE_SUBJECTS: Dictionary = {
-	"pemimpin": ["Patung Dirimu", 0],
-	"pejuang": ["Patung Pejuang", 1],
-	"leluhur": ["Patung Leluhur", 2],
+	"leader": ["Statue of Yourself", 0],
+	"warrior": ["Warrior Statue", 1],
+	"ancestor": ["Ancestor Statue", 2],
 }
 
 
 ## Sculptor [param npc] carves a statue of [param subject] (STATUE_SUBJECTS) beside them,
 ## paid in stone from the village stock and the bag. {ok, msg}.
 func carve_statue(npc: Node2D, subject: String) -> Dictionary:
-	if job_of(npc) != "pemahat":
-		return {"ok": false, "msg": "%s bukan pemahat." % str(npc.get("npc_name"))}
-	var cost: Dictionary = (jobs().get("pemahat", {}) as Dictionary).get("statue_cost", {"batu": 80})
+	if job_of(npc) != "sculptor":
+		return {"ok": false, "msg": "%s is not a sculptor." % str(npc.get("npc_name"))}
+	var cost: Dictionary = (jobs().get("sculptor", {}) as Dictionary).get("statue_cost", {"stone": 80})
 	if not has_resources(cost):
-		return {"ok": false, "msg": "Batu kurang: perlu %d." % int(cost.get("batu", 0))}
+		return {"ok": false, "msg": "Not enough stone: need %d." % int(cost.get("stone", 0))}
 	var wm: Node = get_tree().get_first_node_in_group("world_manager")
-	var foot: Rect2 = CityArt.FOOT["patung"]
+	var foot: Rect2 = CityArt.FOOT["statue"]
 	var spot: Variant = null
 	for k in 24:
 		var a: float = float(k) * 0.9
@@ -1815,20 +1944,20 @@ func carve_statue(npc: Node2D, subject: String) -> Dictionary:
 			spot = p
 			break
 	if spot == null:
-		return {"ok": false, "msg": "Tidak ada tempat lapang untuk patung di dekat %s." % str(npc.get("npc_name"))}
+		return {"ok": false, "msg": "There is no open ground for a statue near %s." % str(npc.get("npc_name"))}
 	pay(cost)
 	var pose: int = int((STATUE_SUBJECTS.get(subject, ["", 0]) as Array)[1])
 	var variant: int = pose + (3 if current_era >= 5 else 0)
 	var b := StaticBody2D.new()
 	b.set_script(load("res://scenes/world/Building.gd"))
-	b.building_id = "patung"
+	b.building_id = "statue"
 	b.set_meta("variant", variant)
 	b.global_position = spot
 	get_tree().current_scene.add_child(b)
 	if wm != null and wm.has_method("register_building"):
-		wm.register_building("patung", spot, Vector2i(int(spot.x / 16.0), int(spot.y / 16.0)), {"variant": variant})
-	var label: String = str((STATUE_SUBJECTS.get(subject, ["Patung"]) as Array)[0])
-	return {"ok": true, "msg": "%s selesai memahat %s." % [str(npc.get("npc_name")), label.to_lower()]}
+		wm.register_building("statue", spot, Vector2i(int(spot.x / 16.0), int(spot.y / 16.0)), {"variant": variant})
+	var label: String = str((STATUE_SUBJECTS.get(subject, ["Statue"]) as Array)[0])
+	return {"ok": true, "msg": "%s has finished carving the %s." % [str(npc.get("npc_name")), label.to_lower()]}
 
 
 ## True when [param b] is a building of an NPC village (in a village_entity_* group), not the player's.
@@ -1873,19 +2002,19 @@ func assign_house(npc: Node) -> Dictionary:
 	var free: Array[Node2D] = free_houses_near(at)
 	var nm: String = str(npc.get("npc_name"))
 	if free.is_empty():
-		return {"ok": false, "msg": "Tidak ada rumah kosong di dekatmu. Bangun Tenda Purba, Rumah Purba, atau Gubuk Kayu dulu [B]."}
+		return {"ok": false, "msg": "There is no empty house near you. Build an Ancient Tent, an Ancient House or a Wooden Hut first [B]."}
 	var house: Node2D = free[0]
 	var info: Dictionary = npc.get("info")
 	info["house_pos"] = house.global_position
-	var bname: String = str(buildings.get(str(house.get("building_id")), {}).get("nama", "rumah"))
+	var bname: String = str(buildings.get(str(house.get("building_id")), {}).get("name", "house"))
 	var msg: String
 	if settled or band_order(npc) == "wait":
 		npc.set("home_anchor_pos", house.global_position + Vector2(0.0, 40.0))
 		if band_order(npc) == "wait":
 			info["wait_pos"] = house.global_position + Vector2(0.0, 40.0)
-		msg = "%s kini tinggal di %s itu." % [nm, bname]
+		msg = "%s now lives in that %s." % [nm, bname]
 	else:
-		msg = "%s mendapat %s itu. Ia akan menempatinya saat desa didirikan di sini." % [nm, bname]
+		msg = "%s has been given that %s. They will move in when a village is founded here." % [nm, bname]
 	villagers_changed.emit()
 	return {"ok": true, "msg": msg}
 
@@ -1915,14 +2044,14 @@ func can_found_village(at: Vector2) -> Dictionary:
 	var nh: int = _housed_near(at) + free_houses_near(at).size()
 	var r := {"ok": false, "msg": "", "followers": nf, "houses": nh, "need": need}
 	if settled:
-		r["msg"] = "Kamu sudah menetap di Desa %s." % settlement_name
+		r["msg"] = "You have already settled in %s village." % settlement_name
 	elif nf < need:
-		r["msg"] = "Butuh %d pengikut untuk mendirikan desa (sekarang %d). Ajak orang bergabung dulu." % [need, nf]
+		r["msg"] = "Founding a village takes %d followers (you have %d). Invite people to join you first." % [need, nf]
 	elif nh < nf:
-		r["msg"] = "Setiap pengikut butuh rumah di sini: %d rumah untuk %d pengikut. Bangun %d lagi di dekatmu." % [nh, nf, nf - nh]
+		r["msg"] = "Every follower needs a house here: %d houses for %d followers. Build %d more near you." % [nh, nf, nf - nh]
 	else:
 		r["ok"] = true
-		r["msg"] = "Tanah ini siap: %d pengikut, %d rumah." % [nf, nh]
+		r["msg"] = "This land is ready: %d followers, %d houses." % [nf, nh]
 	return r
 
 
@@ -1950,10 +2079,10 @@ func found_village(at: Vector2, village_name: String) -> Dictionary:
 	centre /= float(maxi(1, folk.size()))
 	settled = true
 	settlement_pos = centre
-	settlement_name = village_name.strip_edges() if village_name.strip_edges() != "" else "Desa Baru"
+	settlement_name = village_name.strip_edges() if village_name.strip_edges() != "" else "New Village"
 	settlement_founded.emit(settlement_pos, settlement_name)
 	villagers_changed.emit()
-	r["msg"] = "Desa %s berdiri! %d keluarga kini menetap di rumah masing-masing." % [settlement_name, folk.size()]
+	r["msg"] = "%s village is founded! %d families now live in their own houses." % [settlement_name, folk.size()]
 	return r
 
 
@@ -1966,16 +2095,16 @@ func get_recruited_villager_count() -> int:
 	return count
 
 ## A new random villager profile Dictionary (id, name, gender, trait, relationship, look) for a
-## villager born at [param origin_type]; [param forced_gender] is "laki", "perempuan" or "" to alternate.
+## villager born at [param origin_type]; [param forced_gender] is "male", "female" or "" to alternate.
 func generate_npc_profile(forced_gender: String = "", origin_type: String = "debug_house") -> Dictionary:
 	_npc_spawn_counter += 1
 	var gender: String = forced_gender
 	if gender == "":
-		gender = "perempuan" if (_npc_spawn_counter % 2 == 1) else "laki"
+		gender = "female" if (_npc_spawn_counter % 2 == 1) else "male"
 
 	# A random draw picks the race only when the ruleset has more than one.
 	var race: Dictionary = Rulesets.pick_race(randi() if Rulesets.needs_race_tag() else 0)
-	var name_pool: Array[String] = race_names(race, gender == "perempuan")
+	var name_pool: Array[String] = race_names(race, gender == "female")
 	var chosen_name: String = name_pool[(_npc_spawn_counter + randi()) % name_pool.size()]
 	var traits: Array[String] = Rulesets.strings(race["traits"])
 	var trait_str: String = traits[randi() % traits.size()]

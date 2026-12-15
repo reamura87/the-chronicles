@@ -19,7 +19,7 @@ extends RefCounted
 var formality_bias: float = 0.0
 ## 0..1: how often optional words (fillers, particles, a saying) are spoken.
 var verbosity: float = 0.5
-## Lexeme ids of the filler words this person uses ("Anu,", "Yah,"); may be empty.
+## Lexeme ids of the filler words this person uses ("Um,", "Well,"); may be empty.
 var fillers: Array[String] = []
 ## Lexeme id of this person's saying, or "" for none.
 var saying: String = ""
@@ -31,7 +31,7 @@ var _seed: int = 0
 ## facts = {"age": years, "chief": bool, "bold": 0..1}; [param fillers] and [param sayings]
 ## are the lexeme ids the language offers for each.
 ## Deterministic: the same inputs always return the same idiolect (no stored state).
-## [param filler_ids] and [param saying_ids] are the lexeme ids of the "pengisi" and "ungkapan" concepts.
+## [param filler_ids] and [param saying_ids] are the lexeme ids of the "filler" and "interjection" concepts.
 ## Returns a new Idiolect.
 static func generate(world_seed: int, key: String, facts: Dictionary, filler_ids: Array, saying_ids: Array) -> Idiolect:
 	# Keyed RNG: same (seed, person) always draws the same numbers.

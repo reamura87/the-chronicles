@@ -83,23 +83,24 @@ elsewhere in the repo, so they are restated here rather than lost:
 
 ## Content Scope
 
-Game ini adalah simulasi bebas: pemain boleh berbuat dosa, dan dunia membalas
-sesuai dosanya. Daftar hal yang tidak dikerjakan Claude ada di `forbidden.md`
-(root repo). Baca file itu on demand saat tugas menyentuh dosa, konsekuensi,
-dialog, animasi, atau konten sensitif; tidak perlu dimuat di setiap sesi.
+This game is a free simulation: the player may commit sins, and the world repays
+them according to their sins. The list of things Claude does not work on is in
+`forbidden.md` (repo root). Read that file on demand when a task touches sins,
+consequences, dialogue, animation, or sensitive content; it does not need to be
+loaded in every session.
 
-- Modul, file, atau entri yang ditandai di `forbidden.md` berada **di luar
-  cakupan**. Jangan menulis, memperluas, memoles, menyeimbangkan, atau membuat
-  tes untuknya, dan jangan menyambungkannya ke sistem lain (tabel dosa,
-  reputasi, konsekuensi, animasi, dialog).
-- Kerjakan semua bagian lain secara normal, termasuk mekanik dosa yang tidak
-  ada di daftar. Keberadaan modul di luar cakupan tidak menghentikan tugas
-  yang tidak terkait.
-- Integrasi **generik** (event bus, sistem dosa/konsekuensi yang menerima entri
-  apa pun, refactor yang tidak menyentuh isi entri terlarang) boleh dikerjakan.
-  Integrasi yang tujuannya membuat tindakan terlarang berfungsi tidak.
-- Jika satu file atau fungsi mencampur keduanya, kerjakan bagian generiknya
-  saja, sebutkan bagian yang dilewati, lalu tanyakan cara memisahkannya.
-  Jangan berhenti total atau menolak seluruh tugas.
-- Konten seksual apa pun yang menyangkut anak tidak disentuh sama sekali.
-  Jika ditemukan di repo, laporkan dan sarankan penghapusan.
+- Modules, files, or entries marked in `forbidden.md` are **out of scope**. Do
+  not write, extend, polish, balance, or create tests for them, and do not
+  connect them to other systems (sin table, reputation, consequences,
+  animation, dialogue).
+- Work on every other part normally, including sin mechanics that are not on
+  the list. The existence of an out-of-scope module does not stop unrelated
+  tasks.
+- **Generic** integration (event bus, a sin/consequence system that accepts any
+  entry, refactors that do not touch the content of forbidden entries) may be
+  done. Integration whose purpose is to make a forbidden action work may not.
+- If one file or function mixes both, do only its generic part, name the part
+  you skipped, then ask how to separate them. Do not stop entirely or refuse
+  the whole task.
+- Any sexual content involving children is not touched at all. If it is found
+  in the repo, report it and recommend its removal.

@@ -9,13 +9,13 @@ extends CharacterBody2D
 ## Add here: new species (add to SPECIES_CONFIG and SPAWN_WEIGHTS), animal AI, hit reactions, drops.
 ## Not here: meat pickup -> MeatDrop.gd; blood textures -> BloodFX.gd; where and when animals spawn -> WorldEnvironment.gd; sprite art -> PixelArtFactory.gd.
 
-## Species key into SPECIES_CONFIG: kelinci, ayam, rusa, babi, serigala, harimau, mamut, badak_berbulu, beruang_gua, singa_gua. Set before entering the tree.
-@export var species_id: String = "kelinci" # kelinci, ayam, rusa, babi, serigala, harimau
+## Species key into SPECIES_CONFIG: rabbit, chicken, deer, boar, wolf, tiger, mammoth, woolly_rhino, cave_bear, cave_lion. Set before entering the tree.
+@export var species_id: String = "rabbit" # rabbit, chicken, deer, boar, wolf, tiger
 
 ## True when the animal attacks the player/villagers on sight; may change at runtime (see _enrage / _calm_down).
 var is_hostile: bool = false
-## Display name from the config (player-facing, Indonesian).
-var species_name: String = "Kelinci Purba"
+## Display name from the config (player-facing).
+var species_name: String = "Ancient Rabbit"
 ## Maximum hit points from the config.
 var max_hp: int = 25
 ## Current hit points; the animal dies at 0.
@@ -89,54 +89,54 @@ const HOSTILE_DOWNGRADE_CHANCE: float = 0.82
 ## Maximum fauna within 420 px of a new animal; above this no herd companions are spawned.
 const MAX_LOCAL_FAUNA: int = 20
 
-## Per-species data. Keys: nama (name), hostile, hp, speed (wander px/s), chase (px/s), dmg, aggro (px), food_min/food_max (meat),
+## Per-species data. Keys: name (display name), hostile, hp, speed (wander px/s), chase (px/s), dmg, aggro (px), food_min/food_max (meat),
 ## radius (collider px); optional temper ("defend"), mega, era_max (last era it spawns in), herd (max extra herd members), cry (sound id), cry_pitch.
 const SPECIES_CONFIG: Dictionary = {
-	"kelinci": {
-		"nama": "Kelinci Purba", "hostile": false, "hp": 20, "speed": 48.0, "chase": 95.0,
+	"rabbit": {
+		"name": "Ancient Rabbit", "hostile": false, "hp": 20, "speed": 48.0, "chase": 95.0,
 		"dmg": 0, "aggro": 85.0, "food_min": 1, "food_max": 2, "radius": 7.0
 	},
-	"ayam": {
-		"nama": "Ayam Hutan Purba", "hostile": false, "hp": 25, "speed": 38.0, "chase": 82.0,
+	"chicken": {
+		"name": "Ancient Wild Chicken", "hostile": false, "hp": 25, "speed": 38.0, "chase": 82.0,
 		"dmg": 0, "aggro": 80.0, "food_min": 2, "food_max": 3, "radius": 8.0
 	},
-	"rusa": {
-		"nama": "Rusa Tutul Purba", "hostile": false, "hp": 45, "speed": 46.0, "chase": 110.0,
+	"deer": {
+		"name": "Ancient Spotted Deer", "hostile": false, "hp": 45, "speed": 46.0, "chase": 110.0,
 		"dmg": 0, "aggro": 115.0, "food_min": 4, "food_max": 6, "radius": 12.0
 	},
-	"babi": {
-		"nama": "Babi Hutan Bertaring", "hostile": true, "hp": 65, "speed": 40.0, "chase": 88.0,
+	"boar": {
+		"name": "Tusked Wild Boar", "hostile": true, "hp": 65, "speed": 40.0, "chase": 88.0,
 		"dmg": 14, "aggro": 110.0, "food_min": 4, "food_max": 6, "radius": 12.0
 	},
-	"serigala": {
-		"nama": "Serigala Purba", "hostile": true, "hp": 55, "speed": 52.0, "chase": 106.0,
+	"wolf": {
+		"name": "Ancient Wolf", "hostile": true, "hp": 55, "speed": 52.0, "chase": 106.0,
 		"dmg": 12, "aggro": 140.0, "food_min": 3, "food_max": 5, "radius": 11.0
 	},
-	"harimau": {
-		"nama": "Harimau Gigi Pedang", "hostile": true, "hp": 110, "speed": 48.0, "chase": 114.0,
+	"tiger": {
+		"name": "Sabre-tooth Tiger", "hostile": true, "hp": 110, "speed": 48.0, "chase": 114.0,
 		"dmg": 22, "aggro": 148.0, "food_min": 7, "food_max": 10, "radius": 14.0
 	},
 	# Ice-age megafauna (eras up to "era_max"): far too strong for one hunter; a band hunts
 	# them together. "temper" defend = calm until hurt, then it and its herd charge.
-	"mamut": {
-		"nama": "Mamut Berbulu", "hostile": false, "temper": "defend", "mega": true, "era_max": 1,
+	"mammoth": {
+		"name": "Woolly Mammoth", "hostile": false, "temper": "defend", "mega": true, "era_max": 1,
 		"hp": 480, "speed": 24.0, "chase": 74.0, "dmg": 22, "aggro": 60.0,
-		"food_min": 28, "food_max": 36, "radius": 26.0, "herd": 2, "cry": "fauna_babi", "cry_pitch": 0.5
+		"food_min": 28, "food_max": 36, "radius": 26.0, "herd": 2, "cry": "fauna_boar", "cry_pitch": 0.5
 	},
-	"badak_berbulu": {
-		"nama": "Badak Berbulu", "hostile": false, "temper": "defend", "mega": true, "era_max": 1,
+	"woolly_rhino": {
+		"name": "Woolly Rhino", "hostile": false, "temper": "defend", "mega": true, "era_max": 1,
 		"hp": 360, "speed": 26.0, "chase": 96.0, "dmg": 24, "aggro": 60.0,
-		"food_min": 18, "food_max": 24, "radius": 20.0, "herd": 0, "cry": "fauna_babi", "cry_pitch": 0.62
+		"food_min": 18, "food_max": 24, "radius": 20.0, "herd": 0, "cry": "fauna_boar", "cry_pitch": 0.62
 	},
-	"beruang_gua": {
-		"nama": "Beruang Gua", "hostile": true, "mega": true, "era_max": 1,
+	"cave_bear": {
+		"name": "Cave Bear", "hostile": true, "mega": true, "era_max": 1,
 		"hp": 320, "speed": 30.0, "chase": 90.0, "dmg": 26, "aggro": 130.0,
-		"food_min": 14, "food_max": 20, "radius": 18.0, "herd": 0, "cry": "fauna_harimau", "cry_pitch": 0.6
+		"food_min": 14, "food_max": 20, "radius": 18.0, "herd": 0, "cry": "fauna_tiger", "cry_pitch": 0.6
 	},
-	"singa_gua": {
-		"nama": "Singa Gua", "hostile": true, "mega": true, "era_max": 1,
+	"cave_lion": {
+		"name": "Cave Lion", "hostile": true, "mega": true, "era_max": 1,
 		"hp": 220, "speed": 40.0, "chase": 116.0, "dmg": 22, "aggro": 150.0,
-		"food_min": 10, "food_max": 14, "radius": 14.0, "herd": 0, "cry": "fauna_harimau", "cry_pitch": 0.8
+		"food_min": 10, "food_max": 14, "radius": 14.0, "herd": 0, "cry": "fauna_tiger", "cry_pitch": 0.8
 	}
 }
 ## How far the player's followers come running when the player strikes a beast.
@@ -155,17 +155,17 @@ const VARIANT_TINTS: Array[Color] = [
 static func _pick_non_hostile_species() -> String:
 	var r: float = randf()
 	if r < 0.42:
-		return "kelinci"
+		return "rabbit"
 	elif r < 0.80:
-		return "ayam"
-	return "rusa"
+		return "chicken"
+	return "deer"
 
 ## Applies the predator downgrade roll, loads the species config, builds the sprite, collider, health bar and alert label, and may spawn a herd.
 func _ready() -> void:
 	# Rare predators: most predator spawns are converted to harmless animals (not for megafauna).
 	if not has_meta("spawn_rolled"):
 		set_meta("spawn_rolled", true)
-		var init_cfg: Dictionary = SPECIES_CONFIG.get(species_id, SPECIES_CONFIG["kelinci"])
+		var init_cfg: Dictionary = SPECIES_CONFIG.get(species_id, SPECIES_CONFIG["rabbit"])
 		if bool(init_cfg.get("hostile", false)) and not bool(init_cfg.get("mega", false)) \
 				and randf() < HOSTILE_DOWNGRADE_CHANCE:
 			species_id = _pick_non_hostile_species()
@@ -175,8 +175,8 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 
-	var cfg: Dictionary = SPECIES_CONFIG.get(species_id, SPECIES_CONFIG["kelinci"])
-	species_name = cfg["nama"]
+	var cfg: Dictionary = SPECIES_CONFIG.get(species_id, SPECIES_CONFIG["rabbit"])
+	species_name = cfg["name"]
 	is_hostile = cfg["hostile"]
 	max_hp = int(cfg["hp"])
 	hp = max_hp
@@ -188,7 +188,7 @@ func _ready() -> void:
 	if has_meta("pen_center"):
 		is_hostile = false
 		aggro_range = 28.0
-		species_name = "%s Ternak" % species_name.split(" ")[0]
+		species_name = "Farm %s" % species_name.split(" ")[-1]
 	if is_hostile:
 		# Small group so villagers can find beasts without scanning all of "fauna" (story-010).
 		add_to_group("fauna_hostile")
@@ -283,7 +283,7 @@ func _spawn_herd_companions() -> void:
 	if randf() > 0.80:
 		return
 
-	var extra_count: int = 2 if (species_id in ["kelinci", "ayam"] and randf() < 0.65) else 1
+	var extra_count: int = 2 if (species_id in ["rabbit", "chicken"] and randf() < 0.65) else 1
 	var herd_cfg: Dictionary = SPECIES_CONFIG.get(species_id, {})
 	if bool(herd_cfg.get("mega", false)):
 		extra_count = randi_range(1, int(herd_cfg.get("herd", 1)))
@@ -618,18 +618,18 @@ func _spawn_food_drops(total_food: int) -> void:
 	var root_scene: Node = get_tree().current_scene
 	if not root_scene:
 		# -> GameManager.gd: no scene or script to spawn into, so the meat goes straight to the stock.
-		GameManager.add_resource("makanan", total_food)
+		GameManager.add_resource("food", total_food)
 		return
 
 	# Load MeatDrop.gd at runtime and attach it to a fresh Area2D.
 	var meat_path: String = "res://scenes/world/MeatDrop.gd"
 	if not ResourceLoader.exists(meat_path):
-		GameManager.add_resource("makanan", total_food)
+		GameManager.add_resource("food", total_food)
 		return
 
 	var meat_script := load(meat_path) as GDScript
 	if not meat_script:
-		GameManager.add_resource("makanan", total_food)
+		GameManager.add_resource("food", total_food)
 		return
 
 	# Split the meat evenly over up to 3 drops; the remainder goes to the first ones.
@@ -651,5 +651,5 @@ func _spawn_food_drops(total_food: int) -> void:
 		if i == 0:
 			# The first cut also carries the hide and bones (rules.json inventory).
 			var inv: Dictionary = GameManager.inventory_rules()
-			drop.set("extra", {"kulit": int(floor(float(total_food) * float(inv["kulit_per_food"]))),
-				"tulang": int(floor(float(total_food) * float(inv["tulang_per_food"])))})
+			drop.set("extra", {"hide": int(floor(float(total_food) * float(inv["hide_per_food"]))),
+				"bone": int(floor(float(total_food) * float(inv["bone_per_food"])))})

@@ -33,7 +33,7 @@ contributing with AI help is responsible for making sure the AI followed them.
   (L13).
 - **AI is never the authority.** If you design an AI-driven feature, its output is a
   proposal that the simulation validates, and the game works with it switched off (L8).
-- **Ask, do not guess, on [Terbuka] items.** If a task needs a decision the vision documents
+- **Ask, do not guess, on [Open] items.** If a task needs a decision the vision documents
   mark as open, stop and ask the person you work for. Do not invent the answer.
 
 ## Working style

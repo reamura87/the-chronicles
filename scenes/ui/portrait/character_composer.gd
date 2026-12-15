@@ -21,7 +21,7 @@ extends RefCounted
 ## and rasterizes the result to a 240x300 Image.
 ##
 ## `source` supplies the shared recipe: an object with get_appearance_colors(),
-## _hm_param_fitur() and _hm_param_wajah() (the PixelArtFactory autoload in the game).
+## _hm_feature_params() and _hm_face_params() (the PixelArtFactory autoload in the game).
 ## Passing it in keeps the composer testable without the autoload.
 ##
 ## Story 012 (design/game-brief.md Features item 10).
@@ -77,30 +77,30 @@ var clothing: ClothingRenderer = ClothingRenderer.new()
 
 
 ## The appearance resolved with the sprite's rules (PixelArtFactory._hm_render):
-## gender "perempuan" or not, gaya mod 5, fitur 0-5 (default 0), tekstur from the fitur's
-## hair texture when absent, wajah 0-3, baju 0-3, era 0-3.
+## gender "female" or not, hair_style mod 5, features 0-5 (default 0), hair_texture from the
+## features' hair texture when absent, face_shape 0-3, outfit_index 0-3, era 0-3.
 func resolve_recipe(appearance: Dictionary, era: int, source: Object) -> Dictionary:
-	# fitur = ancestry archetype 0..5; its table comes from PixelArtFactory (via source)
-	var fitur: int = clampi(int(appearance.get("fitur", 0)), 0, 5)
-	var f: Dictionary = _fitur_params(fitur, source)
+	# features = ancestry archetype 0..5; its table comes from PixelArtFactory (via source)
+	var features: int = clampi(int(appearance.get("features", 0)), 0, 5)
+	var f: Dictionary = _feature_params(features, source)
 	# one flat recipe dict, read by every layer painter
 	return {
-		"female": str(appearance.get("gender", "laki")) == "perempuan",
-		"gaya": int(appearance.get("gaya", 0)) % 5,
-		"fitur": fitur,
-		"tekstur": clampi(int(appearance.get("tekstur", int(f["hair_tex"]))), 0, 3),
-		"wajah": clampi(int(appearance.get("wajah", 0)), 0, 3),
-		"baju": clampi(int(appearance.get("baju", 0)), 0, 3),
+		"female": str(appearance.get("gender", "male")) == "female",
+		"hair_style": int(appearance.get("hair_style", 0)) % 5,
+		"features": features,
+		"hair_texture": clampi(int(appearance.get("hair_texture", int(f["hair_tex"]))), 0, 3),
+		"face_shape": clampi(int(appearance.get("face_shape", 0)), 0, 3),
+		"outfit": clampi(int(appearance.get("outfit_index", 0)), 0, 3),
 		"era": clampi(era, 0, ERA_MAX),
 		# the real era and the job: job clothes (clothing_renderer.gd) and headwear (hair_renderer.gd)
 		"era_real": maxi(era, 0),
-		"kerja": str(appearance.get("kerja", "")),
+		"job": str(appearance.get("job", "")),
 		"f": f,
 	}
 
 
-## Portrait image of the appearance with the given expression ("netral", "senang",
-## "ragu", "bangga"). `scale` multiplies the 240x300 raster size. Null if rasterizing fails.
+## Portrait image of the appearance with the given expression ("neutral", "happy",
+## "doubtful", "proud"). `scale` multiplies the 240x300 raster size. Null if rasterizing fails.
 ## `variant` picks a frame of the same expression: "" the still face, "m1" mouth slightly
 ## open, "m2" mouth open (talking), "b" eyes closed (blink). Everything else is identical,
 ## so the frames line up exactly.
@@ -122,12 +122,12 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	ctx["chief"] = chief
 	ctx["expr"] = expression
 	# -> PixelArtFactory.gd: face-type table; ctx["e"] -> face_renderer.gd: expression values
-	ctx["w"] = _wajah_params(int(rec["wajah"]), bool(rec["female"]), source)
+	ctx["w"] = _face_params(int(rec["face_shape"]), bool(rec["female"]), source)
 	ctx["e"] = FaceRenderer.variant_params(expression, variant, seed_base, moment)
 	ctx["blink"] = 1.0 if variant == "b" else 0.0
 	ctx["gray"] = bool(ctx["w"]["gray"])
 	# -> face_renderer.gd pick_traits: eye / lip / face-age type and pose
-	ctx["traits"] = FaceRenderer.pick_traits(appearance, int(rec["fitur"]), int(rec["wajah"]), seed_base)
+	ctx["traits"] = FaceRenderer.pick_traits(appearance, int(rec["features"]), int(rec["face_shape"]), seed_base)
 	# -> PixelArtFactory.get_appearance_colors: skin, hair and cloth colours as ramps
 	_palette(ctx, appearance, int(rec["era_real"]), chief, source)
 	ctx["wounds"] = clampi(wounds, 0, 5)
@@ -224,8 +224,8 @@ func _palette(ctx: Dictionary, appearance: Dictionary, era: int, chief: bool, so
 	# a soldier's cuirass and helmet (bronze, steel from era 6)
 	ctx["armor"] = PainterlyShadingRenderer.ramp(_mid(cols, "armor", Color("#b5782c")))
 	ctx["ears"] = str(cols.get("ears", "round"))
-	# the later eras' cut (PixelArtFactory._hm_palet_zaman), drawn by ClothingRenderer._later_garment
-	ctx["gaya_baju"] = str(cols.get("gaya_baju", ""))
+	# the later eras' cut (PixelArtFactory._hm_era_palette), drawn by ClothingRenderer._later_garment
+	ctx["garment"] = str(cols.get("garment", ""))
 	ctx["zv"] = int(cols.get("zv", 0))
 
 
@@ -238,10 +238,10 @@ static func _mid(cols: Dictionary, key: String, fallback: Color) -> Color:
 
 
 ## Face-shape parameters of feature type [param idx], asked from [param source]
-## (PixelArtFactory._hm_param_fitur); neutral defaults when no source is given.
-func _fitur_params(idx: int, source: Object) -> Dictionary:
-	if source != null and source.has_method("_hm_param_fitur"):
-		return source.call("_hm_param_fitur", idx)
+## (PixelArtFactory._hm_feature_params); neutral defaults when no source is given.
+func _feature_params(idx: int, source: Object) -> Dictionary:
+	if source != null and source.has_method("_hm_feature_params"):
+		return source.call("_hm_feature_params", idx)
 	return {
 		"rx_mul": 1.0, "ry_mul": 1.0, "jaw_mul": 1.0, "cheek": 0.4, "eye_w": 1.0, "eye_open": 1.0, "eye_gap": 0.0,
 		"fold": 0.0, "lid": 0.0, "ridge": 0.3, "nose_w": 1.0, "nose_len": 1.0, "bridge": 0.5, "flare": 0.5,
@@ -250,10 +250,10 @@ func _fitur_params(idx: int, source: Object) -> Dictionary:
 
 
 ## Face-type parameters of [param idx] (gender [param female]), asked from [param source]
-## (PixelArtFactory._hm_param_wajah); neutral defaults when no source is given.
-func _wajah_params(idx: int, female: bool, source: Object) -> Dictionary:
-	if source != null and source.has_method("_hm_param_wajah"):
-		return source.call("_hm_param_wajah", idx, female)
+## (PixelArtFactory._hm_face_params); neutral defaults when no source is given.
+func _face_params(idx: int, female: bool, source: Object) -> Dictionary:
+	if source != null and source.has_method("_hm_face_params"):
+		return source.call("_hm_face_params", idx, female)
 	return {
 		"rx_add": 0.0, "jaw_w": 1.0, "eye_open": 1.0, "eye_w": 1.0, "eye_gap": 0.46, "eye_tilt": 0.0,
 		"brow_r": 0.3 if female else 0.45, "brow_in": 0.0, "brow_y": -2.0, "brow_arch": 0.0, "nose": 1.0,

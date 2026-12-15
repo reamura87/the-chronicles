@@ -70,7 +70,7 @@ const DEATH_FADE_TIME: float = 0.35
 const WOUNDED_ROTATION_DEG: float = 80.0
 ## Sprite offset (px) when lying wounded.
 const WOUNDED_SPRITE_POS: Vector2 = Vector2(0, -8)
-## Sprite offset (texels at SKALA_DUNIA, y up) when standing.
+## Sprite offset (texels at WORLD_SCALE, y up) when standing.
 const HEALTHY_SPRITE_OFFSET: Vector2 = Vector2(0, -27)
 ## Sprite colour when wounded.
 const WOUNDED_TINT: Color = Color(0.55, 0.5, 0.5, 1.0)
@@ -147,10 +147,10 @@ const BLOOD_TEXT_COLOR: Color = Color("#f87171")
 var npc_id: String = ""
 ## Display name.
 var npc_name: String = "Raka"
-## "laki" (male) or "perempuan" (female); picks sprite and portrait.
-var gender: String = "laki" # "laki" atau "perempuan"
+## "male" or "female"; picks sprite and portrait.
+var gender: String = "male" # "male" or "female"
 ## Personality trait name; a shared trait raises the starting bond (VillagerBonds.gd) and shapes chat.
-var trait_name: String = "Pekerja Keras"
+var trait_name: String = "Hard Worker"
 ## Affection for the player, 0..100. Once the villager is set up every change is kept in
 ## GameManager.affection under this person, so it outlives the node (PlayerAffection).
 var relationship: int = 15:
@@ -187,12 +187,12 @@ var name_lbl: Label
 ## "Press E" prompt label.
 var interact_lbl: Label
 
-## Facing: "bawah" (down), "atas" (up), "samping" (side), "serong_atas", "serong_bawah" (diagonals).
-var arah_hadap: String = "bawah"
+## Facing: "down", "up", "side", "diag_up", "diag_down" (diagonals).
+var facing: String = "down"
 ## Walk-cycle frame, 0 = standing, 1..4 = steps.
-var fase_langkah: int = 0
+var step_phase: int = 0
 ## True while an action pose (working, healing) is shown; the sprite uses its action frame.
-var sedang_aksi: bool = false
+var is_acting: bool = false
 ## Where this villager's work (VillagerWorker of a world village) wants it to walk;
 ## zero when it is not on its way to work.
 var _work_vel: Vector2 = Vector2.ZERO
@@ -250,7 +250,7 @@ var _heal_patient: Node2D = null
 var _heal_progress: float = 0.0
 ## The healer that has claimed this downed villager, so two do not tend the same one.
 var _healer_claim: Node = null
-## What last hurt this villager ("pemain", "binatang", "luka"); passed on with the death report.
+## What last hurt this villager ("player", "animal", "wounds"); passed on with the death report.
 var _cause_of_harm: String = ""
 
 ## Textures built for villagers, shared by all of them (key built in [method _update_visual]).
@@ -260,7 +260,7 @@ var _player_fight: Node2D = null
 var _player_fight_timer: float = 0.0
 ## Knockback velocity (px/s), fades by HIT_KNOCKBACK_DECAY.
 var _knockback_vel: Vector2 = Vector2.ZERO
-## True once the "membalas!" text has been shown for the current fight.
+## True once the "strikes back!" text has been shown for the current fight.
 var _hurt_reported: bool = false
 ## True while badly hurt and running home instead of fighting.
 var _fleeing: bool = false
@@ -290,9 +290,9 @@ var _crawl_sfx_timer: float = 0.0
 func setup_from_profile(profile: Dictionary, spawn_pos: Vector2) -> void:
 	# Basic identity and look from the profile.
 	npc_id = str(profile.get("npc_id", "npc_%d" % randi()))
-	npc_name = str(profile.get("npc_name", "Warga"))
-	gender = str(profile.get("gender", "laki"))
-	trait_name = str(profile.get("trait_name", "Pekerja Keras"))
+	npc_name = str(profile.get("npc_name", "Villager"))
+	gender = str(profile.get("gender", "male"))
+	trait_name = str(profile.get("trait_name", "Hard Worker"))
 	relationship = clampi(int(profile.get("relationship", 15)), 0, 100)
 	is_recruited = bool(profile.get("is_recruited", false))
 	origin_type = str(profile.get("origin_type", "debug_house"))
@@ -377,10 +377,10 @@ func _ready() -> void:
 
 	sprite = Sprite2D.new()
 	sprite.name = "Sprite2D"
-	# Drawn at PixelArtFactory.SKALA_DUNIA texels per world pixel: scale down, offset in texels.
+	# Drawn at PixelArtFactory.WORLD_SCALE texels per world pixel: scale down, offset in texels.
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.scale = Vector2.ONE / float(PixelArtFactory.SKALA_DUNIA)
-	sprite.offset = Vector2(0, -27) * float(PixelArtFactory.SKALA_DUNIA)
+	sprite.scale = Vector2.ONE / float(PixelArtFactory.WORLD_SCALE)
+	sprite.offset = Vector2(0, -27) * float(PixelArtFactory.WORLD_SCALE)
 	add_child(sprite)
 	_wound_ov = BloodFX.attach_overlay(sprite)
 
@@ -436,7 +436,7 @@ func _ready() -> void:
 func _on_era_changed(_arg1 = null) -> void:
 	_last_tex_key = ""
 	_update_visual()
-	_spawn_floating_text("Pakaian Zaman Baru!", Color("#fde047"))
+	_spawn_floating_text("New Era Clothes!", Color("#fde047"))
 
 ## True when the player stands close enough to talk ([E]) and the villager is alive. Read by the HUD and the NPC card.
 func is_player_near() -> bool:
@@ -446,12 +446,12 @@ func is_player_near() -> bool:
 ## What [E] does with this villager now, for the NPC card.
 func interact_hint() -> String:
 	if is_wounded:
-		return "[E] Rawat (%d Makanan)" % HEAL_FOOD_COST
+		return "[E] Tend (%d Food)" % HEAL_FOOD_COST
 	if is_fighting_player():
-		return "[Spasi] Serang · menimpamu"
+		return "[Space] Attack · fighting you"
 	if refuses_player():
-		return "Tidak mau bicara denganmu"
-	return "[E] Bicara"
+		return "Won't talk to you"
+	return "[E] Talk"
 
 
 ## Mood word for this villager now (a portrait expression name in data/portrait/expressions.json); same as [method mood_label_by_rule].
@@ -527,31 +527,31 @@ static func _home_culture() -> String:
 
 
 ## The mood as a word, for choosing what is said (greetings, the response chooser): the
-## first condition that applies names it, so a "berduka" greeting always has someone to
-## grieve and a "sinis" one a grudge. Faces do not use it: they come from affect()
+## first condition that applies names it, so a "grieving" greeting always has someone to
+## grieve and a "sneering" one a grudge. Faces do not use it: they come from affect()
 ## (face_expression).
 func mood_label_by_rule() -> String:
 	if _crippled or is_wounded:
-		return "kesakitan"
+		return "in_pain"
 	if is_fighting_player():
-		return "murka" if _avenging else "marah"
+		return "furious" if _avenging else "angry"
 	if _fleeing:
-		return "takut"
+		return "afraid"
 	if hp * 2 <= MAX_HP:
-		return "kesakitan"
+		return "in_pain"
 	if refuses_player():
-		return "jijik"
+		return "disgusted"
 	if GameManager.affection.has_grudge(self):
-		return "sinis"
+		return "sneering"
 	if hp < MAX_HP:
-		return "kesakitan"
+		return "in_pain"
 	if is_grieving():
-		return "berduka"
+		return "grieving"
 	if is_on_strike():
-		return "lelah"
+		return "tired"
 	if relationship < SUSPICIOUS_BELOW:
-		return "curiga"
-	return "senang" if relationship >= FRIENDLY_FROM else "netral"
+		return "suspicious"
+	return "happy" if relationship >= FRIENDLY_FROM else "neutral"
 
 
 ## Affection under which a villager eyes the player with suspicion, and from which they
@@ -562,27 +562,27 @@ const SUSPICIOUS_BELOW: int = 20
 const FRIENDLY_FROM: int = 50
 
 
-## The villager's state in a few words for the NPC card: "Terluka", "Mogok", "Berduka",
-## "Warga" (recruited); "" when none applies.
+## The villager's state in a few words for the NPC card: "Wounded", "On strike", "Grieving",
+## "Villager" (recruited); "" when none applies.
 func status_text() -> String:
 	if _crippled:
-		return "Cacat, merangkak (HP %d)" % hp
+		return "Crippled, crawling (HP %d)" % hp
 	if is_wounded:
-		return "Merangkak terluka (HP %d)" % hp
+		return "Crawling, wounded (HP %d)" % hp
 	if is_fighting_player() and _avenging:
-		return "Menuntut balas atas %s" % GameManager.affection.grudge_for(self)
+		return "Seeking revenge for %s" % GameManager.affection.grudge_for(self)
 	if is_fighting_player():
-		return "Memukulmu balik (HP %d)" % hp
+		return "Hitting you back (HP %d)" % hp
 	if GameManager.affection.has_grudge(self):
-		return "Mendendam atas %s" % GameManager.affection.grudge_for(self)
+		return "Holds a grudge over %s" % GameManager.affection.grudge_for(self)
 	if hp < MAX_HP:
-		return "Terluka (HP %d)" % hp
+		return "Wounded (HP %d)" % hp
 	if is_on_strike():
-		return "Mogok"
+		return "On strike"
 	if is_grieving():
-		return "Berduka"
+		return "Grieving"
 	if is_recruited:
-		return "Warga desamu" if GameManager.settled else "Pengikutmu"
+		return "Villager of yours" if GameManager.settled else "Your follower"
 	return ""
 
 
@@ -591,22 +591,22 @@ func _refresh_nameplate() -> void:
 	if not name_lbl:
 		return
 	if _crippled:
-		name_lbl.text = "%s (Cacat)" % [npc_name]
+		name_lbl.text = "%s (Crippled)" % [npc_name]
 		name_lbl.add_theme_color_override("font_color", WOUNDED_NAME_COLOR)
 	elif is_wounded:
-		name_lbl.text = "%s (Terluka %d)" % [npc_name, hp]
+		name_lbl.text = "%s (Wounded %d)" % [npc_name, hp]
 		name_lbl.add_theme_color_override("font_color", WOUNDED_NAME_COLOR)
 	elif hp < MAX_HP:
 		name_lbl.text = "%s (HP %d)" % [npc_name, hp]
 		name_lbl.add_theme_color_override("font_color", BLOOD_TEXT_COLOR)
 	elif is_on_strike():
-		name_lbl.text = "%s (Mogok)" % [npc_name]
+		name_lbl.text = "%s (On strike)" % [npc_name]
 		name_lbl.add_theme_color_override("font_color", STRIKE_NAME_COLOR)
 	elif is_grieving():
-		name_lbl.text = "%s (Berduka)" % [npc_name]
+		name_lbl.text = "%s (Grieving)" % [npc_name]
 		name_lbl.add_theme_color_override("font_color", GRIEF_NAME_COLOR)
 	elif is_recruited:
-		name_lbl.text = "%s (%s)" % [npc_name, "Warga" if GameManager.settled else "Pengikut"]
+		name_lbl.text = "%s (%s)" % [npc_name, "Villager" if GameManager.settled else "Follower"]
 		name_lbl.add_theme_color_override("font_color", Color("#86efac"))
 	else:
 		name_lbl.text = "%s [Rel:%d]" % [npc_name, relationship]
@@ -721,7 +721,7 @@ func _physics_process(delta: float) -> void:
 		velocity = _process_fight() + _knockback_vel
 	elif _update_healing(delta):
 		velocity = _heal_velocity() + separation_vel + _knockback_vel
-	elif _is_player_near or sedang_aksi:
+	elif _is_player_near or is_acting:
 		velocity = separation_vel + _knockback_vel
 	elif is_following():
 		velocity = _follow_velocity(delta) + separation_vel + _knockback_vel
@@ -752,9 +752,9 @@ func _physics_process(delta: float) -> void:
 		_anim_timer += delta
 		if _anim_timer >= 0.20:
 			_anim_timer = 0.0
-			fase_langkah = (fase_langkah % 4) + 1
+			step_phase = (step_phase % 4) + 1
 	else:
-		fase_langkah = 0
+		step_phase = 0
 
 	_update_visual()
 
@@ -788,7 +788,7 @@ func can_be_targeted() -> bool:
 ##
 ## Story-013, when [param source_pos] is the player: the villager turns on them and fights
 ## back (never while down), a hard blow throws a gore burst, and `_cause_of_harm` becomes
-## "pemain" so the others talk about a death by the player's hand.
+## "player" so the others talk about a death by the player's hand.
 func take_damage(amount: int, source_pos: Vector2) -> void:
 	if _is_dead or amount <= 0:
 		return
@@ -825,14 +825,14 @@ func take_damage(amount: int, source_pos: Vector2) -> void:
 	if sprite:
 		sprite.modulate = HURT_TINT
 	if by_player:
-		_cause_of_harm = "pemain"
+		_cause_of_harm = "player"
 		# The first blow of a fight costs the victim's and the onlookers' affection.
 		if _player_fight != player and not was_down:
 			# -> GameManager.gd: lowers this villager's (and witnesses') affection for the player (PlayerAffection.gd).
 			GameManager.affection_after_hit(self)
 	# HP thresholds: dead at MIN_HP; down at 0 (or crippled when already down).
 	if hp <= MIN_HP:
-		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "binatang"
+		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "animal"
 		_die()
 		return
 	if hp <= 0:
@@ -878,7 +878,7 @@ func _engage_player(player: Node2D) -> void:
 	_face_towards(player.global_position)
 	if not _hurt_reported:
 		_hurt_reported = true
-		_spawn_floating_text("%s membalas!" % npc_name, DAMAGE_TEXT_COLOR)
+		_spawn_floating_text("%s strikes back!" % npc_name, DAMAGE_TEXT_COLOR)
 
 ## Blood on the body for its current HP ratio (nothing at full health, nothing while the
 ## lying-down wound look takes over).
@@ -903,7 +903,7 @@ func _process_player_fight() -> Vector2:
 	# -> Rulesets.gd: "revenge_sight" from rules.json affection; an avenging villager pursues farther.
 	var reach: float = float(Rulesets.affection()["revenge_sight"]) * 1.5 if _avenging else RETALIATE_RANGE
 	if to_p.length() > reach or global_position.distance_to(home_anchor_pos) > LEASH_DISTANCE * 1.8:
-		_end_player_fight("%s melepas" % npc_name)
+		_end_player_fight("%s lets you go" % npc_name)
 		return Vector2.ZERO
 	# Punch when close enough and off cooldown; the player takes the blow in its own take_damage (Chief.gd).
 	var in_reach: bool = to_p.length() <= PLAYER_RANGE
@@ -912,7 +912,7 @@ func _process_player_fight() -> Vector2:
 		_update_direction_from_vec(to_p)
 		# -> Chief.gd: take_damage on the player.
 		_player_fight.call("take_damage", PLAYER_DAMAGE, global_position)
-		_spawn_floating_text("Memukul!", BLOOD_TEXT_COLOR)
+		_spawn_floating_text("Punch!", BLOOD_TEXT_COLOR)
 		return Vector2.ZERO
 	# A badly hurt villager backs away toward home instead of closing in.
 	if _fleeing and to_p.length() < PLAYER_RANGE * 1.6:
@@ -961,7 +961,7 @@ func _go_down(hit_dir: Vector2) -> void:
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
 		am.play_sfx_at("hurt", global_position, randf_range(0.7, 0.82), 3.0)
-	_spawn_floating_text("Terluka! %s" % ("Merangkak..." if _down_move else "Terdiam..."), WOUND_TEXT_COLOR)
+	_spawn_floating_text("Wounded! %s" % ("Crawling..." if _down_move else "Lying still..."), WOUND_TEXT_COLOR)
 	_update_hp_bar()
 
 ## The nearest living person (player or another villager) to crawl to, or null.
@@ -989,7 +989,7 @@ func _maybe_cripple() -> void:
 	_crippled = true
 	BloodFX.gore_burst(get_parent(), global_position, 1.6)
 	BloodFX.pool(get_parent(), global_position, 1.5)
-	_spawn_floating_text("%s cacat! Masih bernapas." % npc_name, WOUND_TEXT_COLOR)
+	_spawn_floating_text("%s is crippled! Still breathing." % npc_name, WOUND_TEXT_COLOR)
 	_apply_wound_visuals()
 
 ## Each frame while down: drain the wound clock (bleeding out), wail, and either crawl for
@@ -1000,7 +1000,7 @@ func _process_wounded(delta: float) -> void:
 	_is_player_near = is_instance_valid(player) and not GameManager.is_dead and global_position.distance_to(player.global_position) <= HEAL_PLAYER_REACH
 	if interact_lbl:
 		interact_lbl.visible = _is_player_near
-		interact_lbl.text = "[E] Rawat (%d Makanan)" % HEAL_FOOD_COST
+		interact_lbl.text = "[E] Tend (%d Food)" % HEAL_FOOD_COST
 	if hp <= CRAWL_HP:
 		_maybe_cripple()
 	# bleeding: a fractional accumulator so the bar falls at HP_DRAIN_PER_SEC, not a point
@@ -1014,7 +1014,7 @@ func _process_wounded(delta: float) -> void:
 	wound_time_left -= delta
 	# Dead when HP reaches MIN_HP or the wound clock runs out.
 	if hp <= MIN_HP or wound_time_left <= 0.0:
-		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "luka"
+		_cause_of_harm = _cause_of_harm if _cause_of_harm != "" else "wounds"
 		_die()
 		return
 	# Cries for help; crawl toward someone only when this villager chose to crawl.
@@ -1032,7 +1032,7 @@ func _wail(delta: float) -> void:
 	var am := get_tree().get_first_node_in_group("audio_manager")
 	if am:
 		am.play_sfx_at("hurt", global_position, randf_range(0.72, 0.86), -2.0)
-	_spawn_floating_text("Aduh..." if not _crippled else "Tolong...", WOUND_TEXT_COLOR)
+	_spawn_floating_text("Ow..." if not _crippled else "Help...", WOUND_TEXT_COLOR)
 
 ## Dragging itself (crawl, or a slower crippled drag) toward the nearest living person.
 func _crawl(delta: float) -> void:
@@ -1058,7 +1058,7 @@ func _crawl(delta: float) -> void:
 			am.play_sfx_at("crawl", global_position, randf_range(0.85, 1.1), -3.0)
 
 ## Removes the villager: leaves group "npc", is dropped from GameManager.villagers_data (so the
-## save fallback cannot revive it), population signal fires, "gugur" text shows.
+## save fallback cannot revive it), population signal fires, "has fallen" text shows.
 func _die() -> void:
 	if _is_dead:
 		return
@@ -1074,7 +1074,7 @@ func _die() -> void:
 		am.play_sfx_at("death", global_position, randf_range(0.9, 1.05), 2.0)
 	# -> GameManager.gd: report_villager_death makes bonded villagers grieve and records the death for village talk.
 	# Story 011: the others grieve, remember the death for the village talk, drop its bonds
-	GameManager.report_villager_death(to_save_dict(), _cause_of_harm if _cause_of_harm != "" else "luka")
+	GameManager.report_villager_death(to_save_dict(), _cause_of_harm if _cause_of_harm != "" else "wounds")
 	# Drop this villager from the saved list so a save fallback cannot revive it.
 	if npc_id != "":
 		for i in range(GameManager.villagers_data.size() - 1, -1, -1):
@@ -1085,7 +1085,7 @@ func _die() -> void:
 	GameManager.villagers_changed.emit()
 	BloodFX.pool(get_parent(), global_position, 1.4)
 	BloodFX.gore_burst(get_parent(), global_position + Vector2(0, -8), 1.6)
-	_spawn_floating_text("%s gugur" % npc_name, DEATH_TEXT_COLOR)
+	_spawn_floating_text("%s has fallen" % npc_name, DEATH_TEXT_COLOR)
 	_player_fight = null
 	_fleeing = false
 	# Disable collision, hide labels and fade the sprite out before freeing the node.
@@ -1116,16 +1116,16 @@ func _apply_wound_visuals() -> void:
 		sprite.rotation_degrees = WOUNDED_ROTATION_DEG if not _crippled else 96.0
 		sprite.modulate = CRIPPLED_TINT if _crippled else WOUNDED_TINT
 		sprite.flip_h = false
-		arah_hadap = "bawah"
-		fase_langkah = 0
-		sedang_aksi = false
+		facing = "down"
+		step_phase = 0
+		is_acting = false
 		_is_player_near = false
 		_fight_target = null
 		_player_fight = null
 		_fleeing = false
 		_hurt_reported = false
 	else:
-		sprite.offset = HEALTHY_SPRITE_OFFSET * float(PixelArtFactory.SKALA_DUNIA)
+		sprite.offset = HEALTHY_SPRITE_OFFSET * float(PixelArtFactory.WORLD_SCALE)
 		sprite.position = Vector2.ZERO
 		sprite.rotation_degrees = 0.0
 		sprite.modulate = Color.WHITE
@@ -1251,7 +1251,7 @@ func grieve(dead_name: String, bond: int) -> void:
 		return
 	grieving_for = dead_name
 	morale = maxf(0.0, morale - float(bond) * VillagerBonds.MORALE_DROP_PER_BOND)
-	_spawn_floating_text("Berduka atas %s" % dead_name, GRIEF_NAME_COLOR)
+	_spawn_floating_text("Grieving for %s" % dead_name, GRIEF_NAME_COLOR)
 	_refresh_nameplate()
 
 ## Once per game day: morale recovers toward its base; grief ends once morale is back up.
@@ -1269,8 +1269,8 @@ func heal_by_player() -> bool:
 	if not is_wounded or _is_dead:
 		return false
 	# -> GameManager.gd: the player pays the food from the village stock.
-	if not GameManager.spend_resource("makanan", HEAL_FOOD_COST):
-		_spawn_floating_text("Butuh %d Makanan" % HEAL_FOOD_COST, WOUND_TEXT_COLOR)
+	if not GameManager.spend_resource("food", HEAL_FOOD_COST):
+		_spawn_floating_text("Need %d Food" % HEAL_FOOD_COST, WOUND_TEXT_COLOR)
 		return false
 	# Heal now, then raise affection.
 	_recover(HEAL_HP)
@@ -1287,12 +1287,12 @@ func _recover(amount: int) -> void:
 	_down_move = false
 	_healer_claim = null
 	_apply_wound_visuals()
-	_spawn_floating_text("Dirawat +%d HP" % maxi(amount, 1), HEAL_TEXT_COLOR)
+	_spawn_floating_text("Tended +%d HP" % maxi(amount, 1), HEAL_TEXT_COLOR)
 
 ## True when this villager belongs to the player's village (pays from the player's food)
 ## and the player cannot afford a heal.
 func _cannot_afford_heal() -> bool:
-	return is_recruited and GameManager.get_resource("makanan") < HEAL_FOOD_COST
+	return is_recruited and GameManager.get_resource("food") < HEAL_FOOD_COST
 
 ## Healer AI, on the beast-search timer phase: pick the nearest wounded villager of the same
 ## village nobody else is tending, walk over, tend for HEAL_TIME, then heal. Returns true
@@ -1315,17 +1315,17 @@ func _update_healing(delta: float) -> bool:
 	# Walk over (see _heal_velocity); once in reach, tend for HEAL_TIME and then heal.
 	if global_position.distance_to(_heal_patient.global_position) <= HEAL_REACH:
 		_heal_progress += delta
-		sedang_aksi = true
+		is_acting = true
 		_face_towards(_heal_patient.global_position)
 		if _heal_progress >= HEAL_TIME:
 			# Villagers of the player's village pay the food from the player's stock -> GameManager.spend_resource.
-			if is_recruited and not GameManager.spend_resource("makanan", HEAL_FOOD_COST):
+			if is_recruited and not GameManager.spend_resource("food", HEAL_FOOD_COST):
 				_release_patient()
 				return false
 			var patient: Node2D = _heal_patient
 			_release_patient()
 			patient.call("_recover", HEAL_HP)
-			_spawn_floating_text("Merawat %s" % str(patient.get("npc_name")), HEAL_TEXT_COLOR)
+			_spawn_floating_text("Tending %s" % str(patient.get("npc_name")), HEAL_TEXT_COLOR)
 			return false
 	return true
 
@@ -1344,7 +1344,7 @@ func _release_patient() -> void:
 		_heal_patient.set("_healer_claim", null)
 	_heal_patient = null
 	_heal_progress = 0.0
-	sedang_aksi = false
+	is_acting = false
 
 ## Nearest downed villager of the same village within HEAL_SEEK_RADIUS that no other healer has claimed; null when none.
 func _find_patient() -> Node2D:
@@ -1366,19 +1366,19 @@ func _find_patient() -> Node2D:
 			best = other
 	return best
 
-## Recruited villagers' periodic work: adds 1 food (women, "Pemburu Ulung") or wood to the village stock via GameManager.add_resource, with a short action pose and floating text.
+## Recruited villagers' periodic work: adds 1 food (women, "Skilled Hunter") or wood to the village stock via GameManager.add_resource, with a short action pose and floating text.
 func _perform_village_contribution() -> void:
-	sedang_aksi = true
+	is_acting = true
 	_update_visual()
-	# Women and "Pemburu Ulung" bring food; the rest wood.
-	var res_type: String = "makanan" if (gender == "perempuan" or trait_name == "Pemburu Ulung") else "kayu"
+	# Women and "Skilled Hunter" bring food; the rest wood.
+	var res_type: String = "food" if (gender == "female" or trait_name == "Skilled Hunter") else "wood"
 	# -> GameManager.gd: adds 1 to the village stock.
 	GameManager.add_resource(res_type, 1)
 	_spawn_floating_text("+1 %s (%s)" % [res_type.capitalize(), npc_name], Color("#86efac"))
 	# Drop the action pose after 0.65 s.
 	get_tree().create_timer(0.65).timeout.connect(func() -> void:
 		if is_instance_valid(self):
-			sedang_aksi = false
+			is_acting = false
 			_update_visual()
 	)
 
@@ -1396,70 +1396,70 @@ func _routine_target() -> Vector2:
 	if now >= _routine_until:
 		_routine_until = now + 15000
 		var v: Dictionary = VillageDiplomacyManager.villages.get(str(get_meta("village_id", get_meta("home_village", ""))), {})
-		_routine_pos = home_anchor_pos if v.is_empty() else CityTraffic.routine_anchor(get_tree(), int(v.get("era", 0)), home_anchor_pos, hash(npc_id), has_meta("pelajar"))
+		_routine_pos = home_anchor_pos if v.is_empty() else CityTraffic.routine_anchor(get_tree(), int(v.get("era", 0)), home_anchor_pos, hash(npc_id), has_meta("student"))
 	return _routine_pos
 
 
-## Sets [member arah_hadap] and the sprite flip from the direction vector [param v] (side, diagonal or straight up/down).
+## Sets [member facing] and the sprite flip from the direction vector [param v] (side, diagonal or straight up/down).
 func _update_direction_from_vec(v: Vector2) -> void:
 	if absf(v.x) > absf(v.y) * 1.35:
-		arah_hadap = "samping"
+		facing = "side"
 		sprite.flip_h = (v.x < 0.0)
 	elif v.y < 0.0:
 		if absf(v.x) > 12.0:
-			arah_hadap = "serong_atas"
+			facing = "diag_up"
 			sprite.flip_h = (v.x < 0.0)
 		else:
-			arah_hadap = "atas"
+			facing = "up"
 			sprite.flip_h = false
 	else:
 		if absf(v.x) > 12.0:
-			arah_hadap = "serong_bawah"
+			facing = "diag_down"
 			sprite.flip_h = (v.x < 0.0)
 		else:
-			arah_hadap = "bawah"
+			facing = "down"
 			sprite.flip_h = false
 
 ## Picks the sprite texture for facing, step, action pose, era and look; builds it with PixelArtFactory only when the cache has no entry.
 func _update_visual() -> void:
 	# Cache key: anything that changes the picture is part of it.
 	var key: String = "%d_%s_%s_%d_%s_%d_%d" % [
-		Rulesets.stamp, gender, arah_hadap, fase_langkah, str(sedang_aksi), GameManager.current_era, appearance.hash()
+		Rulesets.stamp, gender, facing, step_phase, str(is_acting), GameManager.current_era, appearance.hash()
 	]
 	if key == _last_tex_key and sprite.texture != null:
 		return
 	_last_tex_key = key
 
 	if not _npc_tex_cache.has(key):
-		_npc_tex_cache[key] = PixelArtFactory.gambar_npc(
-			arah_hadap,
-			fase_langkah,
-			sedang_aksi,
+		_npc_tex_cache[key] = PixelArtFactory.draw_npc(
+			facing,
+			step_phase,
+			is_acting,
 			GameManager.current_era,
 			appearance
 		)
 	sprite.texture = _npc_tex_cache[key]
 	_refresh_wound_overlay()
 
-## Title for the NPC card, from [member relationship] (0..100); "Membencimu" below the refuse_below rule.
+## Title for the NPC card, from [member relationship] (0..100); "Hates you" below the refuse_below rule.
 func get_relationship_title() -> String:
-	if relationship >= 90: return "Kepercayaan Penuh"
-	if relationship >= 70: return "Sahabat Erat"
-	if relationship >= 45: return "Teman Baik"
-	if relationship >= 20: return "Kenalan"
-	if relationship < int(Rulesets.affection()["refuse_below"]): return "Membencimu"
-	return "Orang Asing"
+	if relationship >= 90: return "Complete Trust"
+	if relationship >= 70: return "Close Friend"
+	if relationship >= 45: return "Good Friend"
+	if relationship >= 20: return "Acquaintance"
+	if relationship < int(Rulesets.affection()["refuse_below"]): return "Hates You"
+	return "Stranger"
 
 ## Recruit chance in percent: 15 + 0.85 * relationship, 15..100.
 func get_recruit_chance_percent() -> int:
 	return clampi(15 + int(round(float(relationship) * 0.85)), 15, 100)
 
-## Adds [param delta_rel] to the relationship (clamped), refreshes the label and shows "+n Hubungan" when positive. Used for chat, gifts and failed recruits.
+## Adds [param delta_rel] to the relationship (clamped), refreshes the label and shows "+n Bond" when positive. Used for chat, gifts and failed recruits.
 func change_relationship(delta_rel: int) -> void:
 	relationship = clampi(relationship + delta_rel, 0, 100)
 	_refresh_nameplate()
 	if delta_rel > 0:
-		_spawn_floating_text("+%d Hubungan" % delta_rel, Color("#f472b6"))
+		_spawn_floating_text("+%d Bond" % delta_rel, Color("#f472b6"))
 
 ## Affection moved by what the player did (PlayerAffection): shown over the head both ways.
 func shift_affection(delta_rel: int) -> void:
@@ -1467,8 +1467,8 @@ func shift_affection(delta_rel: int) -> void:
 		return
 	relationship += delta_rel
 	_refresh_nameplate()
-	# A moment later, so it does not sit on top of the hit or "membalas!" text.
-	var line: String = "%+d Hubungan" % delta_rel
+	# A moment later, so it does not sit on top of the hit or "strikes back!" text.
+	var line: String = "%+d Bond" % delta_rel
 	var col: Color = Color("#f472b6") if delta_rel > 0 else DAMAGE_TEXT_COLOR
 	get_tree().create_timer(0.45).timeout.connect(func() -> void:
 		if is_instance_valid(self) and not _is_dead:
@@ -1495,47 +1495,47 @@ func _check_revenge(delta: float, player: Node2D) -> void:
 	_avenging = true
 	_engage_player(player)
 	if shout:
-		_spawn_floating_text("Pembunuh %s!" % GameManager.affection.grudge_for(self), DAMAGE_TEXT_COLOR)
+		_spawn_floating_text("Killer of %s!" % GameManager.affection.grudge_for(self), DAMAGE_TEXT_COLOR)
 
-## One chat: raises the relationship (more when the trait is "Ramah & Ceria"; less after a recent chat) and returns a random line for the villager's gender. Called by NPCDialogueUI.gd.
+## One chat: raises the relationship (more when the trait is "Friendly & Cheerful"; less after a recent chat) and returns a random line for the villager's gender. Called by NPCDialogueUI.gd.
 func interact_chat() -> String:
 	if _chat_cooldown > 0.0:
 		change_relationship(2)
-		return "%s: \"Senang mengobrol lagi denganmu, Kepala Desa!\"" % npc_name
+		return "%s: \"Good to chat with you again, Chief!\"" % npc_name
 
 	_chat_cooldown = 5.0
 	var gain: int = randi_range(9, 14)
-	if trait_name == "Ramah & Ceria":
+	if trait_name == "Friendly & Cheerful":
 		gain += 4
 	change_relationship(gain)
 
 	var lines_female: Array[String] = [
-		"%s: \"Tanah di sekitar sini subur sekali. Desa ini pasti akan berkembang pesat!\"",
-		"%s: \"Terima kasih sudah menyapaku, Chief. Aku suka melihat warga saling membantu.\"",
-		"%s: \"Jika kita bekerja sama mengumpulkan makanan, tak ada yang akan kelaparan.\""
+		"%s: \"The land around here is so fertile. This village is bound to grow fast!\"",
+		"%s: \"Thanks for stopping to greet me, Chief. I like seeing folk help each other.\"",
+		"%s: \"If we gather food together, nobody will go hungry.\""
 	]
 	var lines_male: Array[String] = [
-		"%s: \"Kayu dan batu di wilayah ini sangat kokoh untuk membangun peradaban baru!\"",
-		"%s: \"Aku melihat jejak binatang buas di hutan, tapi kepemimpinanmu membuatku tenang.\"",
-		"%s: \"Senang bisa berbincang langsung dengan Kepala Desa!\""
+		"%s: \"The wood and stone around here are sturdy enough to build a new civilisation!\"",
+		"%s: \"I saw tracks of wild beasts in the forest, but with you leading us I feel safe.\"",
+		"%s: \"Glad I could speak with the Chief in person!\""
 	]
-	var pool: Array[String] = lines_female if gender == "perempuan" else lines_male
+	var pool: Array[String] = lines_female if gender == "female" else lines_male
 	return pool[randi() % pool.size()] % npc_name
 
-## Gives [param cost] of [param res_key] ("makanan" or kayu) from the player's stock for a relationship gain. Returns {"ok": bool, "msg": text}. Called by NPCDialogueUI.gd.
+## Gives [param cost] of [param res_key] ("food" or "wood") from the player's stock for a relationship gain. Returns {"ok": bool, "msg": text}. Called by NPCDialogueUI.gd.
 func interact_gift(res_key: String, cost: int = 3) -> Dictionary:
 	if GameManager.get_resource(res_key) < cost:
-		return { "ok": false, "msg": "Stok %s tidak cukup (butuh %d)." % [res_key.capitalize(), cost] }
+		return { "ok": false, "msg": "Not enough %s (need %d)." % [res_key.capitalize(), cost] }
 
 	GameManager.spend_resource(res_key, cost)
 	GameManager.resources_changed.emit()
 
-	var gain: int = 18 if res_key == "makanan" else 15
+	var gain: int = 18 if res_key == "food" else 15
 	change_relationship(gain)
-	var item_label: String = "bekal makanan hangat" if res_key == "makanan" else "tumpukan kayu pilihan"
+	var item_label: String = "a warm meal" if res_key == "food" else "a stack of choice wood"
 	return {
 		"ok": true,
-		"msg": "%s menerima %s dengan gembira! (+%d Hubungan)" % [npc_name, item_label, gain]
+		"msg": "%s happily accepts %s! (+%d Bond)" % [npc_name, item_label, gain]
 	}
 
 ## True while this person walks with the player's wandering band (recruited, no village yet).
@@ -1603,9 +1603,9 @@ func _join_band() -> void:
 ## Tries to recruit this villager: chiefs refuse; otherwise a roll against [method get_recruit_chance_percent]. On success becomes a follower or village member and emits GameManager.villagers_changed. Returns {"success": bool, "msg": text}.
 func attempt_recruit() -> Dictionary:
 	if is_recruited:
-		return { "success": true, "msg": "%s sudah bersamamu!" % npc_name }
+		return { "success": true, "msg": "%s is already with you!" % npc_name }
 	if bool(info.get("is_village_chief", false)):
-		return { "success": false, "msg": "%s: \"Aku kepala desa ini. Aku tidak bisa meninggalkan orang-orangku.\"" % npc_name }
+		return { "success": false, "msg": "%s: \"I am this village's chief. I cannot leave my people.\"" % npc_name }
 
 	# Roll 1..100 against the recruit chance.
 	var chance: int = get_recruit_chance_percent()
@@ -1616,19 +1616,19 @@ func attempt_recruit() -> Dictionary:
 		# Recruited: leaves its birth village and joins the player's band.
 		_join_band()
 		_refresh_nameplate()
-		var joined: String = "Bergabung ke Desa!" if GameManager.settled else "Menjadi Pengikut!"
+		var joined: String = "Joined the Village!" if GameManager.settled else "Became a Follower!"
 		_spawn_floating_text(joined, Color("#facc15"))
 		GameManager.villagers_changed.emit()
 		# Message depends on whether the player has settled in a village.
-		var msg: String = ("Berhasil! %s pindah ke Desa %s dan siap membantu." % [npc_name, GameManager.settlement_name]) \
+		var msg: String = ("Success! %s moves to %s and is ready to help." % [npc_name, GameManager.settlement_name]) \
 			if GameManager.settled else \
-			("Berhasil! %s kini menjadi pengikutmu dan akan berjalan bersamamu ke mana pun." % npc_name)
+			("Success! %s is now your follower and will walk with you wherever you go." % npc_name)
 		return {"success": true, "msg": msg}
 	else:
 		change_relationship(3)
 		return {
 			"success": false,
-			"msg": "%s: \"Aku masih ragu untuk menetap di sini (Peluang %d%%). Mari lebih akrab dulu!\" (+3 Rel)" % [npc_name, chance]
+			"msg": "%s: \"I'm not sure about settling here yet (Chance %d%%). Let's get to know each other first!\" (+3 Rel)" % [npc_name, chance]
 		}
 
 ## Shows [param txt] in colour [param col] above the villager; it rises 22 px and fades out in under a second, then frees itself.

@@ -30,22 +30,22 @@ Last verified: 2026-10-17 (4.7 changes); 2026-02-12 (rest) | Engine: Godot 4.7
 ### Input Actions (unchanged)
 ```gdscript
 func _physics_process(delta: float) -> void:
-    var input_dir: Vector2 = Input.get_vector(
-        &"move_left", &"move_right", &"move_forward", &"move_back"
-    )
-    if Input.is_action_just_pressed(&"jump"):
-        jump()
+	var input_dir: Vector2 = Input.get_vector(
+		&"move_left", &"move_right", &"move_forward", &"move_back"
+	)
+	if Input.is_action_just_pressed(&"jump"):
+		jump()
 ```
 
 ### Input Events (unchanged)
 ```gdscript
 func _unhandled_input(event: InputEvent) -> void:
-    if event is InputEventMouseButton:
-        if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-            handle_click(event.position)
-    elif event is InputEventKey:
-        if event.keycode == KEY_ESCAPE and event.pressed:
-            toggle_pause()
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			handle_click(event.position)
+	elif event is InputEventKey:
+		if event.keycode == KEY_ESCAPE and event.pressed:
+			toggle_pause()
 ```
 
 ### Focus Management (4.6 — CHANGED)
@@ -56,7 +56,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # Standard approach still works:
 func _ready() -> void:
-    %StartButton.grab_focus()  # Keyboard/gamepad focus
+	%StartButton.grab_focus()  # Keyboard/gamepad focus
 
 # But be aware: mouse hover focus != keyboard focus in 4.6
 ```
@@ -69,9 +69,9 @@ func _ready() -> void:
 # - More consistent button mapping
 
 func _input(event: InputEvent) -> void:
-    if event is InputEventJoypadButton:
-        if event.button_index == JOY_BUTTON_A and event.pressed:
-            confirm_selection()
+	if event is InputEventJoypadButton:
+		if event.button_index == JOY_BUTTON_A and event.pressed:
+			confirm_selection()
 ```
 
 ## Common Mistakes

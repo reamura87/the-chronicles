@@ -1,0 +1,118 @@
+{
+	"cultures": [
+		{
+			"id": "blue_wave", "display": {"expressiveness": 1.15, "mask_negative": 0.15, "leak": 0.5}, "speech": {"base_register": 0.3, "deference": 0.6, "conservatism": 0.35, "taboos": [{"tone": "joking", "when": "grieving", "severity": 0.8, "note": "joking in front of someone who is grieving"}, {"act": "insult", "when": "public", "severity": 0.5, "note": "shaming someone in front of fellow sailors"}]},
+			"name": "Blue Wave People",
+			"desc": "Sailors and fishers of the coasts and islands. The sea is a road, not a border.",
+			"type": "naval",
+			"biomes": ["Coast", "Archipelago", "Shallow Water"],
+			"hearths": 4,
+			"expansionism": 2,
+			"races": ["human"],
+			"religions": [{"id": "sea_reverence", "weight": 4}, {"id": "ancestor_worshippers", "weight": 1}],
+			"names": {
+				"male": ["Bahar", "Arung", "Samudra", "Layar", "Tirta", "Gelombang", "Karang", "Bandar", "Lunas", "Pasang"],
+				"female": ["Mutiara", "Lautan", "Kerang", "Nila", "Buih", "Tasik", "Camar", "Pandan", "Selat", "Teluk"]
+			},
+			"village_names": {
+				"prefixes": ["Tanjung", "Muara", "Teluk", "Karang", "Pulau", "Labuh"],
+				"suffixes": ["Biru", "Buih", "Camar", "Layar", "Pasang", "Mutiara", "Angin"]
+			}
+		},
+		{
+			"id": "jungle_roots", "display": {"expressiveness": 0.95, "mask_negative": 0.3, "leak": 0.4}, "speech": {"base_register": 0.4, "deference": 0.8, "conservatism": 0.55, "taboos": [{"tone": "joking", "when": "grieving", "severity": 0.8, "note": "joking in front of someone who is grieving"}, {"tone": "cutting", "when": "elder", "severity": 0.7, "note": "speaking rudely to the forest elders"}]},
+			"name": "Jungle Roots People",
+			"desc": "Hunters and foragers of the deep forest. They know every track and every tree spirit.",
+			"type": "hunting",
+			"biomes": ["Tropical Rainforest", "Tropical Forest"],
+			"hearths": 4,
+			"expansionism": 1,
+			"races": ["human"],
+			"religions": [{"id": "forest_spirit_path", "weight": 4}, {"id": "ancestor_worshippers", "weight": 1}],
+			"names": {
+				"male": ["Rimba", "Damar", "Rotan", "Meranti", "Gaharu", "Belukar", "Jati", "Tunas", "Akar", "Kijang"],
+				"female": ["Anggrek", "Melati", "Rinai", "Embun", "Kenanga", "Lumut", "Pakis", "Cempaka", "Rumbia", "Liana"]
+			},
+			"village_names": {
+				"prefixes": ["Rimba", "Talun", "Ladang", "Hulu", "Sela", "Rumpun"],
+				"suffixes": ["Damar", "Meranti", "Rotan", "Gaharu", "Pakis", "Lebat", "Hijau"]
+			}
+		},
+		{
+			"id": "fire_peak", "display": {"expressiveness": 0.8, "mask_negative": 0.45, "leak": 0.4}, "speech": {"base_register": 0.55, "deference": 1.0, "conservatism": 0.7, "taboos": [{"tone": "joking", "when": "grieving", "severity": 0.8, "note": "joking in front of someone who is grieving"}, {"tone": "familiar", "when": "elder", "severity": 0.6, "note": "speaking carelessly to a mountain elder"}, {"act": "compliment", "tone": "joking", "severity": 0.4, "note": "praise given as a joke is taken as mockery"}]},
+			"name": "Fire Peak People",
+			"desc": "Dwellers of volcano slopes and highlands. Hard, patient, and loyal to their mountain.",
+			"type": "highland",
+			"biomes": ["Mountains", "Cliff", "Badlands"],
+			"hearths": 3,
+			"expansionism": 1,
+			"races": ["human"],
+			"religions": [{"id": "holy_mountain_teaching", "weight": 4}, {"id": "ancestor_worshippers", "weight": 2}],
+			"names": {
+				"male": ["Arga", "Giri", "Wukir", "Cadas", "Bara", "Merapi", "Prabu", "Galih", "Lahar", "Tebing"],
+				"female": ["Kabut", "Kawah", "Edelweis", "Halimun", "Puspa", "Arunika", "Senja", "Candra", "Lereng", "Sari"]
+			},
+			"village_names": {
+				"prefixes": ["Giri", "Watu", "Puncak", "Lereng", "Kawah", "Ngarai"],
+				"suffixes": ["Api", "Kabut", "Cadas", "Arga", "Wukir", "Tinggi", "Sunyi"]
+			}
+		},
+		{
+			"id": "river_current", "display": {"expressiveness": 0.9, "mask_negative": 0.45, "leak": 0.4}, "speech": {"base_register": 0.5, "deference": 0.9, "conservatism": 0.6, "taboos": [{"tone": "joking", "when": "grieving", "severity": 0.8, "note": "joking in front of someone who is grieving"}, {"tone": "firm", "when": "public", "severity": 0.4, "note": "ordering people about in public"}]},
+			"name": "River Current People",
+			"desc": "Early farmers and boat-folk on the banks of great rivers. The flood is both a blessing and a trial.",
+			"type": "river",
+			"biomes": ["River", "Temperate Forest", "Waterfall"],
+			"hearths": 3,
+			"expansionism": 2,
+			"races": ["human"],
+			"religions": [{"id": "sea_reverence", "weight": 2}, {"id": "ancestor_worshippers", "weight": 3}],
+			"names": {
+				"male": ["Bengawan", "Arus", "Tirtayasa", "Sagara", "Kali", "Bayu", "Saka", "Genta", "Jaya", "Pandu"],
+				"female": ["Sendang", "Tirtasari", "Ayu", "Laras", "Kirana", "Sekar", "Wulan", "Ratih", "Gangga", "Naya"]
+			},
+			"village_names": {
+				"prefixes": ["Kali", "Tepian", "Lembah", "Bantaran", "Sendang", "Tirta"],
+				"suffixes": ["Arus", "Jernih", "Bening", "Wening", "Mulya", "Makmur", "Sari"]
+			}
+		},
+		{
+			"id": "wind_plains", "display": {"expressiveness": 1.2, "mask_negative": 0.1, "leak": 0.5}, "speech": {"base_register": 0.25, "deference": 0.5, "conservatism": 0.3, "taboos": [{"tone": "joking", "when": "grieving", "severity": 0.8, "note": "joking in front of someone who is grieving"}]},
+			"name": "Wind Plains People",
+			"desc": "Wanderers of the grasslands and dry country. They move with the rains and the herds.",
+			"type": "nomadic",
+			"biomes": ["Grassland", "Desert", "Badlands"],
+			"hearths": 3,
+			"expansionism": 3,
+			"races": ["human"],
+			"religions": [{"id": "sky_and_sun", "weight": 4}, {"id": "forest_spirit_path", "weight": 1}],
+			"names": {
+				"male": ["Bayu", "Surya", "Gurun", "Raka", "Bima", "Wira", "Ilalang", "Taji", "Elang", "Debu"],
+				"female": ["Mentari", "Sabana", "Tara", "Naya", "Angin", "Fajar", "Rerumput", "Lintang", "Bintang", "Sahara"]
+			},
+			"village_names": {
+				"prefixes": ["Padang", "Tegal", "Alas", "Tanah", "Ara", "Sabana"],
+				"suffixes": ["Angin", "Surya", "Ilalang", "Kering", "Luas", "Elang", "Fajar"]
+			}
+		},
+		{
+			"id": "northern_mist", "display": {"expressiveness": 0.75, "mask_negative": 0.4, "leak": 0.45}, "speech": {"base_register": 0.5, "deference": 0.85, "conservatism": 0.65, "taboos": [{"tone": "joking", "when": "grieving", "severity": 0.8, "note": "joking in front of someone who is grieving"}, {"tone": "joking", "when": "elder", "severity": 0.4, "note": "joking while an elder is speaking"}]},
+			"name": "Northern Mist People",
+			"desc": "Dwellers of the cold forests and frozen lands of the far north and south. Enduring is the highest virtue.",
+			"type": "generic",
+			"biomes": ["Taiga", "Tundra", "Polar Ice", "Temperate Forest"],
+			"hearths": 3,
+			"expansionism": 1,
+			"races": ["human"],
+			"religions": [{"id": "ancestor_worshippers", "weight": 3}, {"id": "sky_and_sun", "weight": 2}],
+			"names": {
+				"male": ["Salju", "Beku", "Cemara", "Tangguh", "Gelap", "Dingin", "Batu", "Kukuh", "Gagah", "Teguh"],
+				"female": ["Kabut", "Bulan", "Embun", "Sunyi", "Putih", "Pinus", "Senyap", "Sejuk", "Teduh", "Hening"]
+			},
+			"village_names": {
+				"prefixes": ["Lembah", "Rawa", "Hutan", "Dataran", "Tanah", "Bukit"],
+				"suffixes": ["Kabut", "Beku", "Cemara", "Putih", "Sejuk", "Hening", "Utara"]
+			}
+		}
+	]
+}

@@ -1,0 +1,72 @@
+{
+	"settings": {
+		"min_relation": 0,
+		"misses_to_dismiss": 2,
+		"relation_paid": 2,
+		"relation_quit": -2,
+		"relation_dismissed": -8,
+		"skill_months_per_level": 3,
+		"skill_bonus_per_level": 0.1,
+		"skill_levels": ["", "Skilled", "Adept", "Expert"]
+	},
+	"jobs": [
+		{
+			"id": "forager",
+			"name": "Forager",
+			"desc": "Gathers fruit, tubers and greens for the village granary.",
+			"era_min": 0,
+			"quota": {"food": 12},
+			"pay": {"wood": 3, "stone": 2},
+			"skill": {"resource": "food", "source": "gather"}
+		},
+		{
+			"id": "hunter",
+			"name": "Hunter",
+			"desc": "Hunts animals and brings the meat home.",
+			"era_min": 0,
+			"quota": {"food": 15},
+			"pay": {"wood": 4, "stone": 3},
+			"skill": {"resource": "food", "source": "hunt"}
+		},
+		{
+			"id": "woodcutter",
+			"name": "Woodcutter",
+			"desc": "Fells trees and branches for fires and village buildings.",
+			"era_min": 0,
+			"quota": {"wood": 20},
+			"pay": {"food": 8},
+			"skill": {"resource": "wood", "source": "gather"}
+		},
+		{
+			"id": "miner",
+			"name": "Stone Miner",
+			"desc": "Breaks stone for tools and walls.",
+			"era_min": 0,
+			"quota": {"stone": 15},
+			"pay": {"food": 8},
+			"skill": {"resource": "stone", "source": "gather"}
+		},
+		{
+			"id": "farmer",
+			"name": "Farmer",
+			"desc": "Tends the village fields and harvests the crops.",
+			"era_min": 1,
+			"quota": {"food": 20},
+			"pay": {"wood": 5, "stone": 4},
+			"skill": {"resource": "food", "source": "gather"}
+		},
+		{
+			"id": "toolmaker",
+			"name": "Toolmaker",
+			"desc": "Makes one stone axe and one stone pickaxe as the work target.",
+			"era_min": 1,
+			"quota": {},
+			"craft_quota": {"stone_axe": 1, "stone_pickaxe": 1},
+			"pay": {"food": 12, "wood": 2},
+			"skill": {
+				"craft_categories": ["axe", "pickaxe"],
+				"durability_bonus_per_level": 0.1
+			}
+		}
+	]
+}

@@ -22,24 +22,24 @@ extends RefCounted
 ## Add here: new kinds of ground work and their rules (can it be done here, what it becomes, growth timing).
 ## Not here: how an edit looks -> scenes/world/TerrainEditArt.gd; where edits are stored and saved -> scenes/world/WorldEnvironment.gd.
 
-## Edit kinds (ids are Indonesian, they are stored in saves): ditch, mound, field, sapling, road, fence.
-const KINDS: Array[String] = ["parit", "gundukan", "ladang", "bibit", "jalan", "pagar"]
+## Edit kinds (ids are stored in saves): ditch, mound, field, sapling, road, fence.
+const KINDS: Array[String] = ["ditch", "mound", "field", "sapling", "road", "fence"]
 ## Fallback rules per kind; rules.json "terrain_edits" overrides keys. label: button text (player-facing),
 ## era_min: first era allowed, seed: resources spent, grow_days: days to ripen/grow, yield: food of a ripe field at fertility 1.
 const DEFAULTS: Dictionary = {
-	"parit": {"label": "Gali Parit", "era_min": 0},
-	"gundukan": {"label": "Timbun Tanah", "era_min": 0},
-	"ladang": {"label": "Garap Ladang", "era_min": 2, "seed": {"makanan": 1}, "grow_days": 60, "yield": 8},
-	"bibit": {"label": "Tanam Pohon", "era_min": 0, "seed": {"makanan": 1}, "grow_days": 240},
-	"jalan": {"label": "Buat Jalan", "era_min": 0},
-	"pagar": {"label": "Pasang Pagar", "era_min": 1, "seed": {"kayu": 2}},
+	"ditch": {"label": "Dig Ditch", "era_min": 0},
+	"mound": {"label": "Heap Mound", "era_min": 0},
+	"field": {"label": "Till Field", "era_min": 2, "seed": {"food": 1}, "grow_days": 60, "yield": 8},
+	"sapling": {"label": "Plant Tree", "era_min": 0, "seed": {"food": 1}, "grow_days": 240},
+	"road": {"label": "Build Road", "era_min": 0},
+	"fence": {"label": "Put Up Fence", "era_min": 1, "seed": {"wood": 2}},
 }
 ## Terrain codes (WorldEnvironment): open ground and forest floor can be worked.
 const WORKABLE_CODES: Array[int] = [0, 1, 3]
 ## Terrain codes that hold water a ditch can draw from.
 const WATER_CODES: Array[int] = [4, 5, 6, 11, 12, 13]
 ## Crop stages a field shows.
-const STAGES: Array[String] = ["benih", "tunas", "muda", "masak"]
+const STAGES: Array[String] = ["seed", "sprout", "young", "ripe"]
 
 
 ## The rules of [param kind], rules.json "terrain_edits" over DEFAULTS.
@@ -58,27 +58,27 @@ static func def(kind: String, own: Variant) -> Dictionary:
 static func refusal(kind: String, code: int, existing: Dictionary, era: int, own: Variant) -> String:
 	# Checks run in order: unknown kind, era, terrain, then what the tile already holds.
 	if not kind in KINDS:
-		return "Tidak dikenal."
+		return "Unknown."
 	var d: Dictionary = def(kind, own)
 	if era < int(d.get("era_min", 0)):
-		return "%s belum dikenal di zaman ini." % str(d["label"])
+		return "%s is not known in this era yet." % str(d["label"])
 	if not code in WORKABLE_CODES:
-		return "Tanah di sini tidak bisa digarap." if not code in WATER_CODES else "Itu air."
+		return "This ground cannot be worked." if not code in WATER_CODES else "That is water."
 	var have: String = str(existing.get("k", ""))
 	# What may not be stacked on what: a field/sapling/fence needs an empty tile; a road may replace only a mound.
 	match kind:
-		"parit":
-			if have in ["parit", "ladang", "bibit"]:
-				return "Sudah ada %s di sini." % _name(have)
-		"gundukan":
-			if have in ["gundukan", "ladang", "bibit"]:
-				return "Sudah ada %s di sini." % _name(have)
-		"ladang", "bibit", "pagar":
+		"ditch":
+			if have in ["ditch", "field", "sapling"]:
+				return "There is already a %s here." % _name(have)
+		"mound":
+			if have in ["mound", "field", "sapling"]:
+				return "There is already a %s here." % _name(have)
+		"field", "sapling", "fence":
 			if have != "":
-				return "Sudah ada %s di sini." % _name(have)
-		"jalan":
-			if have != "" and have != "gundukan":
-				return "Sudah ada %s di sini." % _name(have)
+				return "There is already a %s here." % _name(have)
+		"road":
+			if have != "" and have != "mound":
+				return "There is already a %s here." % _name(have)
 	return ""
 
 
@@ -86,13 +86,13 @@ static func refusal(kind: String, code: int, existing: Dictionary, era: int, own
 ## what was there (a mound on a ditch, a ditch in a mound).
 static func apply(kind: String, existing: Dictionary, day: int, fertility: float) -> Dictionary:
 	var have: String = str(existing.get("k", ""))
-	if (kind == "gundukan" and have == "parit") or (kind == "parit" and have == "gundukan") or (kind == "jalan" and have == "gundukan"):
+	if (kind == "mound" and have == "ditch") or (kind == "ditch" and have == "mound") or (kind == "road" and have == "mound"):
 		return {}
 	# Fresh edit record; ditches start dry (wet_ditches() decides later), fields remember fertility at sowing.
 	var e: Dictionary = {"k": kind, "d": day}
-	if kind == "parit":
+	if kind == "ditch":
 		e["w"] = false
-	if kind == "ladang":
+	if kind == "field":
 		e["f"] = snappedf(fertility, 0.01)
 	return e
 
@@ -171,7 +171,7 @@ static func validate(d: Variant) -> Array[String]:
 
 ## Player-facing noun for [param kind], used in refusal messages.
 static func _name(kind: String) -> String:
-	return {"parit": "parit", "gundukan": "gundukan", "ladang": "ladang", "bibit": "bibit pohon", "jalan": "jalan", "pagar": "pagar"}.get(kind, kind)
+	return {"ditch": "ditch", "mound": "mound", "field": "field", "sapling": "sapling", "road": "road", "fence": "fence"}.get(kind, kind)
 
 
 ## The four neighbours of tile [param t] (no diagonals).

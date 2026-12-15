@@ -4,10 +4,10 @@ extends RefCounted
 ## cap, individually shaped bangs, side locks and the pieces of each style), then softened:
 ## a blurred light-and-shadow pass cut by the hair's own silhouette gives volume, fine
 ## semi-transparent strands follow each lock, and a thin rim of light separates the hair
-## from the background. Five styles follow the world sprite's `gaya` 0-4 silhouettes:
-##   0 Gondrong Liar (long, wild), 1 Kuncir Purba (tied up in a knot), 2 Jabrik Rimba (spiky),
-##   3 Cepak Tangguh (bob for a woman, crop for a man), 4 Kepang Suku (two braids).
-## Hair texture `tekstur` 0-3 (straight, wavy, curly, coily) bends the locks, roughens the
+## from the background. Five styles follow the world sprite's `hair_style` 0-4 silhouettes:
+##   0 Wild Long (long, wild), 1 Ancient Ponytail (tied up in a knot), 2 Jungle Spiky (spiky),
+##   3 Tough Crew Cut (bob for a woman, crop for a man), 4 Tribal Braid (two braids).
+## Hair texture `hair_texture` 0-3 (straight, wavy, curly, coily) bends the locks, roughens the
 ## outline and grows the volume. Head accessories (feather, headband) sit on the hair.
 ##
 ## Story 012 (design/game-brief.md Features item 10).
@@ -21,7 +21,7 @@ extends RefCounted
 ## Add here: new hair styles, hair textures, head accessories (feather, headband), hair light.
 ## Not here: face and ears -> face_renderer.gd; clothes, cape and body -> clothing_renderer.gd;
 ##           which style / texture a villager gets -> PixelArtFactory.gd (appearance keys
-##           gaya and tekstur).
+##           hair_style and hair_texture).
 
 ## Horizontal centre of the head on the 240-wide canvas (SVG units).
 const CX: float = 120.0
@@ -41,7 +41,7 @@ const TEXTURE_LENGTH: Array[float] = [1.0, 0.97, 0.86, 0.66]
 const TEXTURE_CURLS: Array[int] = [0, 6, 30, 52]
 ## Sheen strength per texture (coily hair scatters light).
 const TEXTURE_SHEEN: Array[float] = [0.5, 0.42, 0.3, 0.2]
-## Grey mixed into the hair of an old face (wajah 3), and the grey itself.
+## Grey mixed into the hair of an old face (face_shape 3), and the grey itself.
 const GRAY_MIX: float = 0.35
 ## Grey of aged hair, mixed in by [constant GRAY_MIX].
 const GRAY: Color = Color("#c9c5be")
@@ -75,10 +75,10 @@ func layout(ctx: Dictionary) -> Dictionary:
 	var r: OrganicPathRenderer = ctx["r"]
 	var g: Dictionary = ctx["g"]
 	var female: bool = ctx["female"]
-	var gaya: int = ctx["gaya"]
-	var tex: int = ctx["tekstur"]
+	var hair_style: int = ctx["hair_style"]
+	var tex: int = ctx["hair_texture"]
 	var vol: float = TEXTURE_VOLUME[tex]
-	var crop: bool = gaya == 3 and not female
+	var crop: bool = hair_style == 3 and not female
 	# hair lies on the skull: a crop is thin, thick hair adds only part of its volume sideways
 	var sw: float = float(g["skull_hw"]) + (3.0 if crop else 5.0) + vol * (0.35 if crop else 0.7)
 	# a crop is cut close: its texture shows, but it adds little height over the skull
@@ -90,8 +90,8 @@ func layout(ctx: Dictionary) -> Dictionary:
 	# style decides where the fringe line sits and how many locks hang from it
 	var fringe_y: float
 	var n_locks: int
-	var spiky: bool = gaya == 2
-	match gaya:
+	var spiky: bool = hair_style == 2
+	match hair_style:
 		0:
 			fringe_y = ey - 20.0
 			n_locks = 7
@@ -111,18 +111,18 @@ func layout(ctx: Dictionary) -> Dictionary:
 	fringe_y = maxf(lerpf(hl - 2.0, fringe_y, TEXTURE_LENGTH[tex]), hl - 2.0)
 	# lock tips across the forehead: x spread over the skull width, y jittered per style
 	var tips: PackedVector2Array = []
-	var span: float = sw * (0.86 if gaya != 1 else 0.6)
+	var span: float = sw * (0.86 if hair_style != 1 else 0.6)
 	for i in range(n_locks):
 		var t: float = float(i) / float(n_locks - 1)
 		var x: float = CX - span + t * span * 2.0
 		var dy: float = r.rand(-3.0, 4.0)
-		if gaya == 0 and i % 3 == 1:
+		if hair_style == 0 and i % 3 == 1:
 			dy += 6.0
-		if gaya == 3 and female:
+		if hair_style == 3 and female:
 			dy = r.rand(-1.0, 1.2)
-		if gaya == 4:
+		if hair_style == 4:
 			dy = -absf(t - 0.5) * 6.0 + r.rand(-1.5, 1.5)
-		var edge_lift: float = pow(absf(t - 0.5) * 2.0, 2.0) * (4.0 if gaya == 3 else 10.0)
+		var edge_lift: float = pow(absf(t - 0.5) * 2.0, 2.0) * (4.0 if hair_style == 3 else 10.0)
 		tips.append(Vector2(x + r.rand(-2.0, 2.0), fringe_y + dy - edge_lift))
 	var fringe: PackedVector2Array = []
 	for i in range(tips.size()):
@@ -132,7 +132,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 			fringe.append(Vector2(m.x, m.y - (9.0 if spiky else 6.0)))
 	# length of the hair mass behind the shoulders (0 = none)
 	var back_len: float
-	match gaya:
+	match hair_style:
 		0:
 			back_len = 292.0 if female else 250.0
 		2:
@@ -143,7 +143,7 @@ func layout(ctx: Dictionary) -> Dictionary:
 			back_len = 238.0
 		_:
 			back_len = 0.0
-	if back_len > 0.0 and gaya != 3:
+	if back_len > 0.0 and hair_style != 3:
 		back_len = lerpf(ey + 20.0, back_len, TEXTURE_LENGTH[tex])
 	# geometry kept in ctx["hair_geo"] for the draw functions
 	return {
@@ -168,7 +168,7 @@ func draw_back(ctx: Dictionary) -> void:
 	var sw: float = hg["sw"]
 	var crown: float = hg["crown"]
 	var ey: float = g["eye_y"]
-	var tex: int = ctx["tekstur"]
+	var tex: int = ctx["hair_texture"]
 	# long styles hang wide past the shoulders
 	var long_hair: bool = back_len > 240.0
 	var hem_hw: float = sw + (22.0 if long_hair else 6.0) + float(hg["vol"])
@@ -188,7 +188,7 @@ func draw_back(ctx: Dictionary) -> void:
 		if tex == 3:
 			y += r.rand(-3.0, 3.0)
 		outline.append(Vector2(x + r.rand(-2.0, 2.0), y))
-		if is_tip and int(ctx["gaya"]) != 3:
+		if is_tip and int(ctx["hair_style"]) != 3:
 			corners.append(outline.size() - 1)
 	var left: PackedVector2Array = OrganicPathRenderer.mirror(right, CX)
 	for i in range(left.size() - 1, -1, -1):
@@ -222,19 +222,19 @@ func draw_back(ctx: Dictionary) -> void:
 ## strands, sheen, rim light, grey streaks and head accessories.
 func draw_front(ctx: Dictionary) -> void:
 	var r: OrganicPathRenderer = ctx["r"]
-	# gaya = style 0..4 (PixelArtFactory appearance key)
-	var gaya: int = ctx["gaya"]
+	# hair_style = style 0..4 (PixelArtFactory appearance key)
+	var hair_style: int = ctx["hair_style"]
 	var female: bool = ctx["female"]
 	var g: Dictionary = ctx["g"]
 	r.begin_crisp()
 	# style pieces drawn under the cap: spikes, top knot back part
-	if gaya == 2 and not _head_covered(ctx):
+	if hair_style == 2 and not _head_covered(ctx):
 		_spikes(ctx)
-	if gaya == 1 and not _head_covered(ctx):
+	if hair_style == 1 and not _head_covered(ctx):
 		_top_knot(ctx, true)
 	# cap over the skull, then the style-specific side pieces
 	_cap(ctx)
-	match gaya:
+	match hair_style:
 		0:
 			_side_locks(ctx, 236.0 if female else 168.0, 15.0)
 			_stray_locks(ctx)
@@ -254,7 +254,7 @@ func draw_front(ctx: Dictionary) -> void:
 			_side_locks(ctx, float(g["eye_y"]) + 10.0, 8.0)
 	# bangs and the front part of the knot sit on top of everything
 	_bangs(ctx)
-	if gaya == 1 and not _head_covered(ctx):
+	if hair_style == 1 and not _head_covered(ctx):
 		_top_knot(ctx, false)
 	# soft volume pass, then fine strands, sheen, grey streaks and accessory
 	r.begin_soft("hair", SOFT_RES)
@@ -263,8 +263,8 @@ func draw_front(ctx: Dictionary) -> void:
 	_crown_strands(ctx)
 	_sheen(ctx)
 	_gray_streaks(ctx)
-	# a worker wears the job's headwear, as on the sprite (PixelArtFactory._hm_topi)
-	if str(ctx.get("kerja", "")) != "":
+	# a worker wears the job's headwear, as on the sprite (PixelArtFactory._hm_hat)
+	if str(ctx.get("job", "")) != "":
 		_job_headwear(ctx)
 	else:
 		_accessory(ctx)
@@ -325,7 +325,7 @@ func _cap(ctx: Dictionary) -> void:
 	var front: PackedVector2Array = [Vector2(CX + tx, temple), Vector2(CX + tx * 0.5, hl + 1.6), Vector2(CX, hl - (0.0 if crop else 1.0)), Vector2(CX - tx * 0.5, hl + 1.6), Vector2(CX - tx, temple)]
 	cap.append_array(front)
 	cap = r.jitter(cap, 0.6)
-	var tex: int = ctx["tekstur"]
+	var tex: int = ctx["hair_texture"]
 	# the corner where the right side meets the hairline (the left one is point 0)
 	var corner: int = cap.size() - front.size() - 1
 	if TEXTURE_BUMP[tex] > 0.0:
@@ -338,7 +338,7 @@ func _cap(ctx: Dictionary) -> void:
 	hg["cap_d"] = d
 	hg["cap_pts"] = cap
 	r.fill_masked(d, r.linear(hr["mid"], hr["sh"], Vector2(CX - sw, crown), Vector2(CX + sw, low)), "hair")
-	if int(ctx["gaya"]) == 4:
+	if int(ctx["hair_style"]) == 4:
 		r.begin_clip(d)
 		r.ribbon(PackedVector2Array([Vector2(CX + 1.0, crown + 4.0), Vector2(CX, crown + 20.0), Vector2(CX + 1.0, FACE_TOP)]), 0.4, 1.6, 0.6, OrganicPathRenderer.hex(ctx["skin"]["sh"]), 0.75, 0.5)
 		r.end_clip()
@@ -353,24 +353,24 @@ func _bangs(ctx: Dictionary) -> void:
 	var tips: PackedVector2Array = hg["tips"]
 	var sw: float = hg["sw"]
 	var crown: float = hg["crown"]
-	var gaya: int = ctx["gaya"]
+	var hair_style: int = ctx["hair_style"]
 	var n: int = tips.size()
-	var lock_w: float = sw * 2.0 / float(n) * (1.55 if gaya != 2 else 1.25)
+	var lock_w: float = sw * 2.0 / float(n) * (1.55 if hair_style != 2 else 1.25)
 	var wa: float = float(hg["wave_amp"]) * 0.6
 	var wc: float = float(hg["wave_cycles"]) * 0.6
 	var locks: Array = []
 	for i in range(n):
 		var tip: Vector2 = tips[i]
-		var root: Vector2 = Vector2(CX + (tip.x - CX) * (0.35 if gaya != 4 else 0.15), crown + 10.0 + r.rand(-2, 2))
+		var root: Vector2 = Vector2(CX + (tip.x - CX) * (0.35 if hair_style != 4 else 0.15), crown + 10.0 + r.rand(-2, 2))
 		var sway: float = (tip.x - CX) * 0.14 + r.rand(-5.0, 5.0)
-		if gaya == 4:
+		if hair_style == 4:
 			sway = (tip.x - CX) * 0.35
 		var mid: Vector2 = root.lerp(tip, 0.55) + Vector2(sway, 0)
 		# each clump its own width, and some split into a second, thinner tip
 		var wf: float = r.rand(0.7, 1.3)
-		var fork: bool = gaya != 3 and r.rng.randf() < 0.38
+		var fork: bool = hair_style != 3 and r.rng.randf() < 0.38
 		var fork_tip: Vector2 = tip + Vector2(r.rand(-5.0, 5.0), r.rand(-4.0, 3.0))
-		locks.append([PackedVector2Array([root, mid, tip]), 0.0 if gaya != 3 else lock_w * 0.55, wf, fork, fork_tip])
+		locks.append([PackedVector2Array([root, mid, tip]), 0.0 if hair_style != 3 else lock_w * 0.55, wf, fork, fork_tip])
 	for L: Array in locks:
 		var lw0: float = lock_w * float(L[2])
 		r.ribbon(OrganicPathRenderer.shifted(L[0], Vector2(1.6, 2.4)), lw0 * 0.8, lw0, float(L[1]), OrganicPathRenderer.hex(hr["deep"]), 0.45, 0.35, wa, wc)
@@ -397,9 +397,9 @@ func _side_locks(ctx: Dictionary, length_in: float, w: float) -> void:
 	var hr: Dictionary = ctx["hair"]
 	var hg: Dictionary = ctx["hair_geo"]
 	var sw: float = hg["sw"]
-	var gaya: int = ctx["gaya"]
-	var blunt: bool = gaya == 3
-	var length: float = length_in if blunt else lerpf(FACE_TOP + 20.0, length_in, TEXTURE_LENGTH[int(ctx["tekstur"])])
+	var hair_style: int = ctx["hair_style"]
+	var blunt: bool = hair_style == 3
+	var length: float = length_in if blunt else lerpf(FACE_TOP + 20.0, length_in, TEXTURE_LENGTH[int(ctx["hair_texture"])])
 	var wa: float = float(hg["wave_amp"])
 	var wc: float = float(hg["wave_cycles"])
 	for side: float in [-1.0, 1.0]:
@@ -470,7 +470,7 @@ func _top_knot(ctx: Dictionary, body_pass: bool) -> void:
 		for k in range(8):
 			var ang: float = TAU * float(k) / 8.0
 			blob.append(c + Vector2(cos(ang) * rad * r.rand(0.85, 1.12), sin(ang) * rad * 0.82 * r.rand(0.85, 1.12)))
-		if int(ctx["tekstur"]) == 3:
+		if int(ctx["hair_texture"]) == 3:
 			blob = _bumpy(blob, 2.5, true)
 		var d: String = OrganicPathRenderer.smooth_closed(blob)
 		r.fill_masked(d, r.linear(hr["mid"], hr["sh"], c + Vector2(-rad, -rad), c + Vector2(rad, rad)), "hair")
@@ -579,7 +579,7 @@ func _soft_volume(ctx: Dictionary) -> void:
 	var crown: float = hg["crown"]
 	var ey: float = g["eye_y"]
 	var ry: float = FACE_TOP + 18.0 - crown
-	var sheen: float = TEXTURE_SHEEN[int(ctx["tekstur"])]
+	var sheen: float = TEXTURE_SHEEN[int(ctx["hair_texture"])]
 	if bool(hg["crop"]):
 		sheen *= 0.6
 	r.soft_blob(hr["hi"], Vector2(CX - sw * 0.35, crown + ry * 0.42), sw * 0.6, ry * 0.36, -18.0, sheen * 0.8)
@@ -613,7 +613,7 @@ func _crown_strands(ctx: Dictionary) -> void:
 		return
 	var sw: float = hg["sw"]
 	var crown: float = hg["crown"]
-	var tied: bool = int(ctx["gaya"]) == 1
+	var tied: bool = int(ctx["hair_style"]) == 1
 	var wa: float = float(hg["wave_amp"]) * 0.4
 	var wc: float = float(hg["wave_cycles"]) * 0.5
 	r.begin_clip(d)
@@ -628,8 +628,8 @@ func _crown_strands(ctx: Dictionary) -> void:
 			end = tmp
 		var col: Color = hr["hi"] if (x < CX and k % 3 == 0) else (hr["deep"] if k % 2 == 0 else hr["sh"])
 		r.ribbon(PackedVector2Array([root, root.lerp(end, 0.5) + Vector2((x - CX) * 0.08, 0), end]), 0.1, r.rand(0.5, 0.9), 0.0, OrganicPathRenderer.hex(col), r.rand(0.18, 0.32) * (1.0 - absf(u) * 0.6), 0.4, wa, wc)
-	if int(ctx["tekstur"]) > 0:
-		_curl_texture(ctx, Rect2(CX - sw, crown, sw * 2.0, FACE_TOP - crown + 10.0), int(TEXTURE_CURLS[int(ctx["tekstur"])] * 0.6))
+	if int(ctx["hair_texture"]) > 0:
+		_curl_texture(ctx, Rect2(CX - sw, crown, sw * 2.0, FACE_TOP - crown + 10.0), int(TEXTURE_CURLS[int(ctx["hair_texture"])] * 0.6))
 	r.end_clip()
 
 
@@ -641,7 +641,7 @@ func _sheen(ctx: Dictionary) -> void:
 	var hg: Dictionary = ctx["hair_geo"]
 	var sw: float = hg["sw"]
 	var crown: float = hg["crown"]
-	var op: float = TEXTURE_SHEEN[int(ctx["tekstur"])]
+	var op: float = TEXTURE_SHEEN[int(ctx["hair_texture"])]
 	if bool(hg["crop"]):
 		op *= 0.6
 	var ry: float = FACE_TOP + 18.0 - crown
@@ -654,7 +654,7 @@ func _sheen(ctx: Dictionary) -> void:
 		r.ribbon(PackedVector2Array([p - down * length * 0.4, p, p + down * length * 0.6]), 0.2, r.rand(0.6, 1.2), 0.0, OrganicPathRenderer.hex(hr["hi"]), clampf(op * fade, 0.0, 1.0), 0.4)
 
 
-## Grey locks for an old face (wajah 3).
+## Grey locks for an old face (face_shape 3).
 func _gray_streaks(ctx: Dictionary) -> void:
 	if not bool(ctx["gray"]):
 		return
@@ -670,8 +670,8 @@ func _gray_streaks(ctx: Dictionary) -> void:
 ## Head accessory, when the sprite shows one (chief, or styles 2-4): an era-0 feather, a
 ## headband from era 1 (red in era 1, the trim colour later) with a front bead from era 2.
 func _accessory(ctx: Dictionary) -> void:
-	var gaya: int = ctx["gaya"]
-	if not (bool(ctx["chief"]) or gaya >= 2):
+	var hair_style: int = ctx["hair_style"]
+	if not (bool(ctx["chief"]) or hair_style >= 2):
 		return
 	var r: OrganicPathRenderer = ctx["r"]
 	var hg: Dictionary = ctx["hair_geo"]
@@ -705,28 +705,28 @@ func _accessory(ctx: Dictionary) -> void:
 ## True when the job's headwear covers the top of the head (all but the early scholar's
 ## laurel), so a top knot or spikes are tucked under it.
 func _head_covered(ctx: Dictionary) -> bool:
-	var kerja: String = str(ctx.get("kerja", ""))
-	return kerja != "" and not (kerja == "cendekiawan" and int(ctx.get("era_real", 0)) < 6)
+	var job: String = str(ctx.get("job", ""))
+	return job != "" and not (job == "scholar" and int(ctx.get("era_real", 0)) < 6)
 
 
 ## Headwear of a job, drawn over the hair: a soldier's crested helmet, a merchant's turban,
 ## a scholar's laurel (a cap from era 6), a sculptor's head cloth.
 func _job_headwear(ctx: Dictionary) -> void:
-	match str(ctx["kerja"]):
-		"prajurit":
+	match str(ctx["job"]):
+		"soldier":
 			# from the Industrial age a soldier or policeman wears a peaked cap
 			if int(ctx.get("era_real", 0)) >= 8:
 				_peaked_cap(ctx)
 			else:
 				_helmet(ctx)
-		"pedagang":
+		"merchant":
 			_turban(ctx)
-		"cendekiawan":
+		"scholar":
 			if int(ctx.get("era_real", 0)) >= 6:
 				_scholar_cap(ctx)
 			else:
 				_laurel(ctx)
-		"pemahat":
+		"sculptor":
 			_head_cloth(ctx)
 
 
