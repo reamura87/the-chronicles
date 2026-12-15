@@ -1,7 +1,7 @@
 # art_snapshot.gd — pasang di scene kosong, jalankan dengan F6
 extends Node
 
-const TAG := "after5"   # ganti jadi "after" setelah refaktor
+const TAG := "before6"   # ganti jadi "after" setelah refaktor
 
 const NAMES := ["wood_0","wood_1","wood_2","wood_3","wood_4","wood_5","food_0","food_1",
 	"forest_fern","wildflower","stone","stump","fallen_log","bridge","berry_field",
@@ -12,7 +12,8 @@ const NAMES := ["wood_0","wood_1","wood_2","wood_3","wood_4","wood_5","food_0","
 	"fauna_rabbit_1","fauna_rabbit_2","fauna_chicken_1","fauna_deer_2","fauna_boar_1",
 	"fauna_wolf_2","fauna_tiger_1","fauna_mammoth_1","fauna_cave_lion_2","fauna_cave_bear_1",
 	"fauna_woolly_rhino_2","ancient_house","wooden_hut","stone_house","stilt_house",
-	"stilt_house_roof","joglo_house","village_fort","bronze_workshop"]
+	"stilt_house_roof","joglo_house","village_fort","bronze_workshop,","village_granary","village_granary_roof","joglo_house_roof","noble_house",
+	"noble_house_roof","village_fort_roof","obsidian_workshop",]
 
 func _h(tex: Texture2D) -> String:
 	var ctx := HashingContext.new()
@@ -67,6 +68,25 @@ func _palettes(out: Dictionary) -> void:
 					"outfit_index": era % 3, "hair_style": era % 5, "face_shape": era % 4, "job": job}
 				out["pal_%s_%d_%s" % [g, era, job]] = str(PixelArtFactory.get_appearance_colors(look, era, era % 2 == 0)).md5_text()
 
+func _houses(out: Dictionary) -> void:
+	for id in ["stilt_house", "joglo_house", "stone_house"]:
+		for v in range(6):
+			var got: Array = []
+			var cb := func(pair: Array) -> void: got.append(pair)
+			var ready_now: Array = PixelArtFactory.house_look(id, v, cb)
+			if not ready_now.is_empty():
+				got.append(ready_now)
+			var tries: int = 0
+			while got.is_empty() and tries < 900:
+				await get_tree().process_frame
+				tries += 1
+			var key := "house_%s_%d" % [id, v]
+			if got.is_empty():
+				out[key] = "TIMEOUT"
+				continue
+			var pair: Array = got[0]
+			out[key] = [_h(pair[0]) if pair[0] != null else "", _h(pair[1]) if pair[1] != null else ""]
+
 func _ready() -> void:
 	var out := {}
 	for n in NAMES:
@@ -87,6 +107,7 @@ func _ready() -> void:
 		out["item_" + r] = _h(PixelArtFactory.get_item_icon(r))
 	out["atlas"] = _h(PixelArtFactory.create_environment_atlas())
 	_humanoid(out)
+	await _houses(out)
 	var f := FileAccess.open("user://art_snapshot_%s.json" % TAG, FileAccess.WRITE)
 	f.store_string(JSON.stringify(out, "\t"))
 	print("snapshot tersimpan: ", f.get_path_absolute())
