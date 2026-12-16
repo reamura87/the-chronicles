@@ -736,7 +736,7 @@ func _process(_delta: float) -> void:
 ## Keys: [B] build mode, [F3] coordinates, [R] band panel, Esc closes the market / band panel or cancels a drag; and the drag-and-drop of a building card (mouse or touch).
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_B:
+		if event.keycode == KEY_B and not _typing():
 			_on_toggle_build_mode()
 			return
 		elif event.keycode == KEY_F3:

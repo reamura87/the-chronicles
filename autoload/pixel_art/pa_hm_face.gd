@@ -6,6 +6,12 @@ class_name PixelArtHmFace
 ## (5 gaya, 4 tekstur, kuncir, ikal, kilau, aksesori kepala).
 ## Ubah di sini: bentuk wajah, ciri khas ras, gaya rambut baru, ekspresi wajah.
 
+## Number of hair styles the rig can draw (look["hair_style"] is wrapped into 0..HM_HAIR_STYLES-1).
+## 0 wild long, 1 ancient ponytail, 2 spiky, 3 crew cut, 4 tribal braids, 5 bob, 6 topknot.
+const HM_HAIR_STYLES: int = 7
+## Suggested menu names, in the order of look["hair_style"].
+const HM_HAIR_STYLE_NAMES: Array[String] = ["Liar Panjang", "Kuncir Kuno", "Runcing", "Cepak", "Kepang Suku", "Bob", "Cepol"]
+
 # ------------------------------------------------------------------------------
 # FACE CHARACTER  (look["face_shape"])
 # ------------------------------------------------------------------------------
@@ -463,6 +469,16 @@ func _hm_hair_back(img: Image, c: Dictionary) -> void:
 			o["jag"] = 1.6
 	elif hair_style == 4:
 		keys = [[7.0, 4.9, 4.6, -1.0], [11.0, 5.3, 4.5, -1.4], [15.0, 5.0, 3.8, -1.6], [19.5, 4.0, 2.8, -1.6]]
+	elif hair_style == 5:
+		# bob: a smooth bell of hair down to the jaw line, with a softly curved hem
+		keys = [[7.0, 4.9, 4.6, -1.0], [11.0, 5.6, 4.8, -1.5], [15.5, 5.9, 4.4, -1.8], [19.0, 5.7, 3.9, -1.8]]
+		o["fold_amp"] = 0.06
+		o["fold_freq"] = 4.0
+		o["tex"] = 0.05
+		o["hem_wave"] = 0.6
+		o["hem_ph"] = float(c["ps"]) * 2.0
+	elif hair_style == 6:
+		return   # topknot: the hair is pulled up, nothing hangs behind
 	elif hair_style == 1:
 		_hm_ponytail(img, c)
 		return
@@ -508,7 +524,7 @@ func _hm_curl(img: Image, c: Dictionary, cxc: float, cyc: float, crx: float, cry
 	if tex < 2 or hair_style == 2:
 		return
 	var hair: Array[Color] = c["hair"]
-	var tight: bool = hair_style == 3
+	var tight: bool = hair_style == 3 or hair_style == 6
 	var n: int = 30 if tight else (26 if tex == 2 else 34)
 	var r: float = 0.85 if tight else (1.25 if tex == 2 else 1.5)
 	var vol: float = 1.0 if (tight or tex == 2) else 1.18
@@ -627,6 +643,13 @@ func _hm_hair_front(img: Image, c: Dictionary) -> void:
 		cap_rx = rx + 0.25
 		cap_ry = 5.35
 		front_clip = 2.0
+	elif hair_style == 5:
+		cap_rx = rx + 0.75
+		cap_ry = 5.7
+	elif hair_style == 6:
+		cap_rx = rx + 0.3
+		cap_ry = 5.4
+		front_clip = 2.2
 	var clip_y: float = 9999.0
 	if pc >= -0.15:
 		clip_y = yh - 0.3 - (front_clip - 0.3) * clampf(pc, 0.0, 1.0)
@@ -639,7 +662,7 @@ func _hm_hair_front(img: Image, c: Dictionary) -> void:
 		# hair at the back of the head, seen from the side: a lock that hangs from the crown
 		# behind the ear (a short one for the crew cut), drawn flat so it does not read as a disc
 		var lock_mat: Array[Color] = _hm_mat(hair[0], hair[0].lerp(hair[1], 0.55), hair[1])
-		if hair_style == 3:
+		if hair_style == 3 or hair_style == 6:
 			_hm_capsule(img, Vector2(cxh - ps * 2.6, yh - 0.6), Vector2(cxh - ps * 3.0, yh + 2.2), 2.3, 1.6, lock_mat)
 		else:
 			_hm_capsule(img, Vector2(cxh - ps * 2.4, yh - 1.0), Vector2(cxh - ps * 3.2, yh + 4.0), 2.6, 1.5, lock_mat)
@@ -650,7 +673,14 @@ func _hm_hair_front(img: Image, c: Dictionary) -> void:
 
 	# fringe
 	if pc > 0.3:
-		if hair_style == 0:
+		if hair_style == 5:
+			# bob: a blunt fringe of straight strands that stops just above the brows
+			for i in range(7):
+				var kf: float = float(i) - 3.0
+				var bxf: float = cxh + kf * 1.2 + ps * 1.0
+				var tipf := Vector2(cxh + kf * 1.35 + ps * 1.6, yh - 2.0 + _hash2d(i, 6, 9) * 0.5)
+				_hm_strand(img, Vector2(bxf, yh - 5.4), Vector2(bxf + kf * 0.5, yh - 3.8), tipf, 1.5, 0.9, hair)
+		elif hair_style == 0:
 			for i in range(6):
 				var k: float = float(i) - 2.5
 				var bx: float = cxh + k * 1.1 + ps * 1.0
@@ -663,7 +693,7 @@ func _hm_hair_front(img: Image, c: Dictionary) -> void:
 					var jf: float = float(j)
 					var tip2 := Vector2(cxh + sdf * (4.2 + jf * 0.3) + ps * 1.5, yh - 0.8 + jf * 0.8)
 					_hm_strand(img, Vector2(cxh + sdf * 0.4, yh - 5.6), Vector2(cxh + sdf * 2.6, yh - 5.0), tip2, 1.9, 0.5, hair)
-	elif pc > -0.15 and ps > 0.45 and (hair_style == 0 or hair_style == 4):
+	elif pc > -0.15 and ps > 0.45 and (hair_style == 0 or hair_style == 4 or hair_style == 5):
 		_hm_strand(img, Vector2(cxh + 0.8, yh - 5.6), Vector2(cxh + 3.6, yh - 4.6), Vector2(cxh + rx * ps * 0.9, yh - 1.2), 1.8, 0.5, hair)
 
 	# strands at the side of the face
@@ -674,6 +704,8 @@ func _hm_hair_front(img: Image, c: Dictionary) -> void:
 		lock_len = 3.4
 	elif hair_style == 4:
 		lock_len = 4.6
+	elif hair_style == 5:
+		lock_len = 9.0
 	if lock_len > 0.0:
 		for sd2 in [-1.0, 1.0]:
 			var th: float = psi + float(sd2) * 1.45
@@ -725,7 +757,16 @@ func _hm_hair_front(img: Image, c: Dictionary) -> void:
 			var tp: Vector2 = _hm_proj(s4 * (3.4 if front else 2.0), yh + 3.5 + float(segs) * 3.2, zz, cxh, pc, ps)
 			_hm_ellipse(img, tp, 1.0, 0.8, bone)
 
-	_hm_head_accessory(img, c, chief or hair_style >= 2)
+	if hair_style == 6 and str(c.get("job", "")) == "":
+		# topknot: a bun on the crown tied with a band, same shape from every direction
+		var bun := Vector2(cap_cx, yh - 8.0)
+		_hm_ellipse(img, bun, 2.3, 2.0, hair, 0.0, 0.12)
+		_hm_ellipse(img, Vector2(cap_cx, yh - 6.5), 1.9, 0.55, trim)
+		if _detail:
+			_hm_capsule(img, bun + Vector2(-0.9, -0.5), bun + Vector2(0.2, -1.2), 0.14, 0.1, _hm_flat(hair[2]))
+
+	# the band / feather accessory stays on the original warrior styles 2..4 (and the chief)
+	_hm_head_accessory(img, c, chief or (hair_style >= 2 and hair_style <= 4))
 
 ## Draws the head accessory (band or laurel) when [param active] is true.
 func _hm_head_accessory(img: Image, c: Dictionary, active: bool) -> void:
