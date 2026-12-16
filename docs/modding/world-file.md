@@ -197,7 +197,14 @@ entry). It is plain JSON, so it needs no image file next to the save:
 - Views that are missing or damaged are rebuilt from `front` and `plan`. A style that cannot be
   read at all is dropped on load and the built-in `hair_style` is used. A save without
   `custom_hair` (every older save) loads and looks as before.
-- The heir does not inherit a painted style.
+- The heir inherits the painted style with the rest of the chief's look.
+- `plan.parting` is `"none"`, `"center"` or `"side"`. `by` is `"manual"` when the player
+  edited the plan on the preview page. With `plan.tie == "topknot"`, `views.front` holds the
+  painting with the knot added (otherwise the front view is `front` itself).
+- The chief's head accessory (feather, headband, crown) is drawn over a painted style, as over
+  the built-in ones.
+- Styles the player saves to the shelf (`user://hair_styles/<name>.json`) are outside every
+  world; each file holds one `custom_hair` object as above.
 - `by: "ai"` only appears when the player switched the online helper on
   (`[hair_ai]` in `user://settings.cfg`); the game never needs it.
 

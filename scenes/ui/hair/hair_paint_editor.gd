@@ -58,6 +58,21 @@ var _prev_portrait: TextureRect
 var _prev_notes: Label
 var _btn_gen: Button
 var _remote: HairAIRemote
+## The plan behind the current style, and who made it ("local", "ai", "manual" after the player edited it).
+var _plan: Dictionary = {}
+var _by: String = "local"
+## Controls of the preview page that edit the plan, and the pause before an edit remakes the views.
+var _c_tie: OptionButton
+var _c_part: OptionButton
+var _c_len: HSlider
+var _c_vol: HSlider
+var _c_tie_len: HSlider
+var _c_curtain: CheckBox
+var _regen_timer: Timer
+var _ctl_lock: bool = false
+## Shelf of saved styles (page 1) and the name box (page 2).
+var _lib_pick: OptionButton
+var _lib_name: LineEdit
 
 
 ## The painting surface: shows the character's face, the painting over it and the face guide,
@@ -67,6 +82,8 @@ class PaintCanvas extends Control:
 	signal stroke(cell: Vector2i, erase: bool, begin: bool)
 	## The bald face behind the painting (ZOOM times the cell grid).
 	var backdrop: Texture2D
+	## The head accessory (feather, headband) that the game draws over the hair, so it is seen while painting.
+	var overlay: Texture2D
 	## The painting as a texture, refreshed by the editor.
 	var art: Texture2D
 	## How strongly the face shows through, 0..1.
@@ -87,6 +104,8 @@ class PaintCanvas extends Control:
 			draw_texture_rect(backdrop, r, false, Color(1, 1, 1, backdrop_alpha))
 		if art != null:
 			draw_texture_rect(art, r, false)
+		if overlay != null:
+			draw_texture_rect(overlay, r, false)
 		if guide:
 			var pts := PackedVector2Array()
 			for i in range(49):
@@ -119,8 +138,13 @@ func setup(look: Dictionary, swatches: Array[Color], existing: Dictionary) -> vo
 	_look.erase("custom_hair")
 	_img = CustomHair.front_image(existing).duplicate() if not existing.is_empty() else Image.create_empty(CustomHair.W, CustomHair.H, false, Image.FORMAT_RGBA8)
 	_build(swatches)
-	_canvas.backdrop = _make_backdrop()
+	_make_layers()
 	_refresh_art()
+	_refresh_library()
+	_regen_timer = Timer.new()
+	_regen_timer.one_shot = true
+	_regen_timer.timeout.connect(_rebuild)
+	add_child(_regen_timer)
 
 
 func _ready() -> void:
@@ -252,6 +276,23 @@ func _build(swatches: Array[Color]) -> void:
 		ub.pressed.connect(a[1])
 		ur.add_child(ub)
 	side.add_child(UIStyle.make_label("Klik kiri melukis, klik kanan menghapus. Ctrl+Z / Ctrl+Y.", 10, UIStyle.MUTED))
+	var lib := HBoxContainer.new()
+	side.add_child(lib)
+	lib.add_child(UIStyle.make_label("Pustaka", 12, UIStyle.MUTED))
+	_lib_pick = OptionButton.new()
+	_lib_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lib_pick.clip_text = true
+	lib.add_child(_lib_pick)
+	var lib_open := Button.new()
+	lib_open.text = "Buka"
+	UIStyle.style_button(lib_open, "secondary", 11, true)
+	lib_open.pressed.connect(_on_lib_open)
+	lib.add_child(lib_open)
+	var lib_del := Button.new()
+	lib_del.text = "🗑"
+	UIStyle.style_button(lib_del, "secondary", 11, true)
+	lib_del.pressed.connect(_on_lib_delete)
+	lib.add_child(lib_del)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(sp)
@@ -296,6 +337,44 @@ func _build(swatches: Array[Color]) -> void:
 	_prev_notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prev_notes.custom_minimum_size = Vector2(700, 0)
 	_page_preview.add_child(_prev_notes)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 4)
+	_page_preview.add_child(grid)
+	grid.add_child(UIStyle.make_label("Ikatan", 12, UIStyle.MUTED))
+	_c_tie = _make_option(["Tanpa", "Kuncir kuda", "Cepol"])
+	grid.add_child(_c_tie)
+	grid.add_child(UIStyle.make_label("Belahan", 12, UIStyle.MUTED))
+	_c_part = _make_option(["Tanpa", "Tengah", "Samping"])
+	grid.add_child(_c_part)
+	grid.add_child(UIStyle.make_label("Panjang belakang", 12, UIStyle.MUTED))
+	_c_len = _make_slider(26.0, 78.0, 1.0)
+	grid.add_child(_c_len)
+	grid.add_child(UIStyle.make_label("Ketebalan", 12, UIStyle.MUTED))
+	_c_vol = _make_slider(0.0, 1.0, 0.05)
+	grid.add_child(_c_vol)
+	_c_curtain = CheckBox.new()
+	_c_curtain.text = "Menjuntai di belakang bahu"
+	_c_curtain.toggled.connect(_on_plan_edit)
+	grid.add_child(_c_curtain)
+	grid.add_child(Control.new())
+	grid.add_child(UIStyle.make_label("Panjang kuncir", 12, UIStyle.MUTED))
+	_c_tie_len = _make_slider(4.0, 26.0, 1.0)
+	grid.add_child(_c_tie_len)
+	var lrow := HBoxContainer.new()
+	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	_page_preview.add_child(lrow)
+	_lib_name = LineEdit.new()
+	_lib_name.placeholder_text = "Nama gaya untuk pustaka"
+	_lib_name.custom_minimum_size = Vector2(220, 0)
+	_lib_name.max_length = HairLibrary.NAME_MAX
+	lrow.add_child(_lib_name)
+	var lib_save := Button.new()
+	lib_save.text = "Simpan ke Pustaka"
+	UIStyle.style_button(lib_save, "secondary", 12, true)
+	lib_save.pressed.connect(_on_lib_save)
+	lrow.add_child(lib_save)
 	var brow := HBoxContainer.new()
 	brow.alignment = BoxContainer.ALIGNMENT_CENTER
 	brow.add_theme_constant_override("separation", 8)
@@ -312,16 +391,39 @@ func _build(swatches: Array[Color]) -> void:
 	UIStyle.style_button(redo, "secondary", 13, true)
 	redo.pressed.connect(func() -> void:
 		_seed += 1
-		_on_generate())
+		_rebuild())
 	brow.add_child(redo)
 	var save := Button.new()
 	save.text = "💾 Simpan Gaya Ini"
 	save.custom_minimum_size = Vector2(180, 38)
 	UIStyle.style_button(save, "primary", 14)
 	save.pressed.connect(func() -> void:
+		if _regen_timer.time_left > 0.0:
+			_regen_timer.stop()
+			_rebuild()
 		saved.emit(_doc)
 		queue_free())
 	brow.add_child(save)
+
+
+## An option box with [param items] that edits the plan when changed.
+func _make_option(items: Array[String]) -> OptionButton:
+	var o := OptionButton.new()
+	for it in items:
+		o.add_item(it)
+	o.item_selected.connect(_on_plan_edit)
+	return o
+
+
+## A slider from [param lo] to [param hi] that edits the plan when moved.
+func _make_slider(lo: float, hi: float, step: float) -> HSlider:
+	var sl := HSlider.new()
+	sl.min_value = lo
+	sl.max_value = hi
+	sl.step = step
+	sl.custom_minimum_size = Vector2(160, 20)
+	sl.value_changed.connect(_on_plan_edit)
+	return sl
 
 
 # ==============================================================================
@@ -398,15 +500,21 @@ func _refresh_art() -> void:
 	_canvas.queue_redraw()
 
 
-## The character's bald face as a 64x80-cell picture, lined up with the painting canvas the same
-## way the final portrait is (CharacterComposer._blit_custom_hair), so what is painted over the
-## face here lands on the face in the game.
-func _make_backdrop() -> Texture2D:
+## Fills the canvas with the character's bald face (behind the painting) and the head accessory
+## (over it), both lined up with the painting canvas the same way the final portrait is
+## (CharacterComposer._blit_custom_hair), so what is painted over the face here lands on the face in the game.
+func _make_layers() -> void:
 	var look: Dictionary = _look.duplicate(true)
 	look["bald"] = true
 	var comp := CharacterComposer.new()
-	var shot: Image = comp.render(look, 0, "neutral", true, PixelArtFactory, 1.0)
+	var face: Image = comp.render(look, 0, "neutral", true, PixelArtFactory, 1.0)
 	var f: Dictionary = comp.head_frame
+	_canvas.backdrop = _warp(face, f)
+	_canvas.overlay = _warp(comp.render_accessory(look, 0, "neutral", true, PixelArtFactory, 1.0), f)
+
+
+## [param shot] (a portrait at scale 1) as a canvas-sized picture seen through the head frame [param f].
+func _warp(shot: Image, f: Dictionary) -> Texture2D:
 	var k: float = CustomHair.FACE_RX / float(f["hw"])
 	var roll: float = deg_to_rad(float(f["roll"]))
 	var pivot: Vector2 = f["pivot"]
@@ -453,23 +561,112 @@ func _on_generate() -> void:
 	_status.text = "Menyusun sisi samping dan belakang…"
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var views: Dictionary = HairSynth.generate(_img, plan, _seed)
-	_doc = CustomHair.make(_img, views, plan, by, _seed)
+	_plan = plan
+	_by = by
 	_btn_gen.disabled = false
 	_status.text = ""
-	_show_preview(by, plan)
+	_apply_plan_to_controls()
+	_rebuild()
+	_page_paint.visible = false
+	_page_preview.visible = true
+
+
+## Makes the views again from the current plan (after "Buat Ulang" or an edit of the plan) and shows them.
+func _rebuild() -> void:
+	_doc = CustomHair.make(_img, HairSynth.generate(_img, _plan, _seed), _plan, _by, _seed)
+	_refresh_preview()
 
 
 ## Fills page 2 with the portrait and the five turns of the sprite, using the real renderers.
-func _show_preview(by: String, plan: Dictionary) -> void:
+func _refresh_preview() -> void:
 	var look: Dictionary = _look.duplicate(true)
 	look["custom_hair"] = _doc
 	_prev_portrait.texture = PixelArtFactory.draw_portrait(look, 0, "down", 6, true, "neutral")
 	var dirs: Array[String] = ["down", "diag_down", "side", "diag_up", "up"]
 	for i in range(5):
 		_prev_sprites[i].texture = PixelArtFactory.draw_player(dirs[i], 0, false, 0, look)
-	var who: String = "dirancang AI" if by == "ai" else "disusun otomatis oleh game (tanpa AI daring)"
-	var tie: String = "" if str(plan["tie"]) == "none" else ", diikat (%s)" % str(plan["tie"])
-	_prev_notes.text = "Sisi belakang %s. Panjang ke baris %d%s%s. %s" % [who, int(plan["back_len"]), ", menjuntai di belakang bahu" if bool(plan["curtain"]) else "", tie, str(plan["notes"])]
+	var who: String = "dirancang AI" if _by == "ai" else ("kamu atur sendiri" if _by == "manual" else "disusun otomatis oleh game (tanpa AI daring)")
+	_prev_notes.text = "Sisi belakang %s. %s" % [who, str(_plan.get("notes", ""))]
+
+
+## Shows the values of [member _plan] in the preview controls without triggering a rebuild.
+func _apply_plan_to_controls() -> void:
+	_ctl_lock = true
+	_c_tie.selected = maxi(0, HairPlan.TIES.find(str(_plan["tie"])))
+	_c_part.selected = maxi(0, HairPlan.PARTINGS.find(str(_plan["parting"])))
+	_c_len.set_value_no_signal(float(_plan["back_len"]))
+	_c_vol.set_value_no_signal(float(_plan["volume"]))
+	_c_tie_len.set_value_no_signal(float(_plan["tie_len"]))
+	_c_curtain.set_pressed_no_signal(bool(_plan["curtain"]))
+	_c_tie_len.visible = str(_plan["tie"]) == "ponytail"
+	_ctl_lock = false
+
+
+## A preview control changed: take its values into the plan and remake the views shortly after the last change.
+func _on_plan_edit(_v: Variant = null) -> void:
+	if _ctl_lock:
+		return
+	_plan["tie"] = HairPlan.TIES[_c_tie.selected]
+	_plan["parting"] = HairPlan.PARTINGS[_c_part.selected]
+	_plan["back_len"] = _c_len.value
+	_plan["volume"] = _c_vol.value
+	_plan["tie_len"] = _c_tie_len.value
+	_plan["curtain"] = _c_curtain.button_pressed
+	_c_tie_len.visible = str(_plan["tie"]) == "ponytail"
+	_by = "manual"
+	_regen_timer.start(0.4)
+
+
+# ==============================================================================
+# SHELF OF SAVED STYLES
+# ==============================================================================
+## Refills the shelf list on page 1.
+func _refresh_library() -> void:
+	_lib_pick.clear()
+	var names: Array[String] = HairLibrary.names()
+	for n in names:
+		_lib_pick.add_item(n)
+	_lib_pick.disabled = names.is_empty()
+	if names.is_empty():
+		_lib_pick.add_item("(kosong)")
+
+
+## Opens the style picked on the shelf: its painting goes on the canvas and its preview is shown.
+func _on_lib_open() -> void:
+	if _lib_pick.disabled:
+		return
+	var doc: Dictionary = HairLibrary.load_style(_lib_pick.get_item_text(_lib_pick.selected))
+	if doc.is_empty():
+		_status.text = "Gaya itu rusak atau tidak ditemukan."
+		return
+	doc = HairSynth.ensure_views(doc)
+	_img = CustomHair.front_image(doc).duplicate()
+	_undo.clear()
+	_redo.clear()
+	_refresh_art()
+	_doc = doc
+	_plan = HairPlan.sanitize(doc.get("plan", null), HairPlan.analyze(_img))
+	_by = str(doc.get("by", "local"))
+	_seed = int(doc.get("seed", 1))
+	_apply_plan_to_controls()
+	_refresh_preview()
 	_page_paint.visible = false
 	_page_preview.visible = true
+
+
+## Removes the style picked on the shelf.
+func _on_lib_delete() -> void:
+	if not _lib_pick.disabled and HairLibrary.remove(_lib_pick.get_item_text(_lib_pick.selected)):
+		_refresh_library()
+
+
+## Puts the current style on the shelf under the name typed on page 2.
+func _on_lib_save() -> void:
+	if _regen_timer.time_left > 0.0:
+		_regen_timer.stop()
+		_rebuild()
+	if HairLibrary.save(_lib_name.text, _doc):
+		_prev_notes.text = "Tersimpan di pustaka sebagai \"%s\"." % HairLibrary.clean_name(_lib_name.text)
+		_refresh_library()
+	else:
+		_prev_notes.text = "Beri nama gaya ini (huruf, angka, spasi) agar bisa disimpan ke pustaka."

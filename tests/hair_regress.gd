@@ -82,5 +82,39 @@ func _run() -> void:
 	var ids: Dictionary = rs.look_to_ids(painted)
 	var restored: Dictionary = CustomHair.clean_look(rs.look_from_ids(WorldFile.decode(JSON.parse_string(JSON.stringify(WorldFile.encode(ids))))))
 	check("painted hair survives look -> world file -> look", CustomHair.of(restored).get("id", "") == doc["id"])
+	# --- parting, library, accessory
+	var split := Image.create_empty(64, 80, false, Image.FORMAT_RGBA8)
+	for v in range(14, 30):
+		for u in range(17, 47):
+			if v >= 19 and v < 24 and (u == 31 or u == 32):
+				continue
+			split.set_pixel(u, v, Color("#222222"))
+	check("a split fringe is read as a centre parting", HairPlan.analyze(split)["parting"] == "center")
+	check("a solid fringe has no parting", HairPlan.analyze(fr)["parting"] == "none")
+	var pd: Dictionary = HairSynth.generate(split, {"parting": "center"}, 1)
+	var pn: Dictionary = HairSynth.generate(split, {"parting": "none"}, 1)
+	check("a parting changes the back view", (pd["back"] as Image).get_data() != (pn["back"] as Image).get_data())
+	check("library name is made safe", HairLibrary.clean_name("../../x y/z.json") == "x yzjson" and HairLibrary.clean_name("///") == "")
+	check("library saves a style", HairLibrary.save("uji rambut", doc) and "uji rambut" in HairLibrary.names())
+	check("library gives the style back", HairLibrary.load_style("uji rambut").get("id", "") == doc["id"])
+	check("library refuses an invalid style", not HairLibrary.save("rusak", bad))
+	check("library removes a style", HairLibrary.remove("uji rambut") and HairLibrary.load_style("uji rambut").is_empty())
+	var knot_plan: Dictionary = HairPlan.analyze(fr)
+	knot_plan["tie"] = "topknot"
+	var knot_views: Dictionary = HairSynth.generate(fr, knot_plan, 1)
+	var knot_doc: Dictionary = CustomHair.make(fr, knot_views, knot_plan, "manual", 1)
+	check("a topknot is added to the front view", (knot_views["front"] as Image).get_data() != fr.get_data() and (CustomHair.view_image(knot_doc, "front") as Image).get_data() == (knot_views["front"] as Image).get_data())
+	check("without a topknot the front view stays the painting", CustomHair.view_image(doc, "front").get_data() == CustomHair.front_image(doc).get_data())
+	var comp := CharacterComposer.new()
+	var acc: Image = comp.render_accessory(painted, 0, "neutral", true, pa, 0.6)
+	var any_alpha: bool = false
+	for yy in range(0, acc.get_height(), 3):
+		for xx in range(0, acc.get_width(), 3):
+			if acc.get_pixel(xx, yy).a > 0.1:
+				any_alpha = true
+	check("accessory layer has a feather on a clear canvas", any_alpha and acc.get_pixel(2, 2).a == 0.0)
+	var with_acc: Image = pa.draw_portrait(painted, 0, "down", 6, true, "neutral").get_image()
+	var no_acc: Image = pa.draw_portrait(painted, 0, "down", 6, false, "neutral").get_image()
+	check("the chief's feather is drawn over painted hair", with_acc.get_data() != no_acc.get_data())
 	print(fails, " failure(s)")
 	quit(1 if fails > 0 else 0)

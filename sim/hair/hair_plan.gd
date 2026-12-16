@@ -15,7 +15,7 @@ extends RefCounted
 ## Add here: a new plan field (default, range, and how analyze() reads it).
 ## Not here: how a plan becomes pixels -> HairSynth.gd; the network call -> hair_ai_remote.gd.
 ##
-## Fields: "back_len" (cell row where the hair behind the head ends, 26..78), "curtain" (hair hangs
+## Fields: "parting" ("none", "center", "side"), "back_len" (cell row where the hair behind the head ends, 26..78), "curtain" (hair hangs
 ## behind the neck and shoulders), "volume" (0..1, how far the hair stands off the skull), "tie"
 ## ("none", "ponytail", "topknot"), "tie_len" (ponytail length in cells, 4..26), "streaks" (0..1,
 ## strand contrast on the unseen sides), "shade" (0..0.4, how much darker the back is), "notes"
@@ -23,6 +23,8 @@ extends RefCounted
 
 ## The tie styles HairSynth can build.
 const TIES: Array[String] = ["none", "ponytail", "topknot"]
+## The partings HairSynth can draw on the crown of the unseen side.
+const PARTINGS: Array[String] = ["none", "center", "side"]
 ## Alpha above which a painted cell counts as hair.
 const SOLID: float = 0.5
 
@@ -30,7 +32,7 @@ const SOLID: float = 0.5
 ## The plan used when nothing is known: medium length, no tie.
 static func default_plan() -> Dictionary:
 	return {"back_len": 40.0, "curtain": false, "volume": 0.4, "tie": "none", "tie_len": 12.0, "streaks": 0.5,
-		"shade": 0.2, "notes": ""}
+		"shade": 0.2, "parting": "none", "notes": ""}
 
 
 ## A plan read from the painting [param front] by image maths alone: the lowest hair beside the
@@ -72,7 +74,28 @@ static func analyze(front: Image) -> Dictionary:
 	else:
 		plan["back_len"] = clampf(float(cap_bottom) + 6.0, 30.0, 42.0)
 	plan["volume"] = clampf((upper_ext - 12.0) / 10.0, 0.0, 1.0)
+	plan["parting"] = _find_parting(front)
 	return plan
+
+
+## "center" or "side" when the fringe of [param front] is split by a gap of skin, else "none".
+## Looks along the rows just under the hairline for a short empty run with hair on both sides.
+static func _find_parting(front: Image) -> String:
+	var top: int = int(CustomHair.FACE_CY - CustomHair.FACE_RY)
+	for v in range(top, top + 5):
+		var row: Array[bool] = []
+		for u in range(CustomHair.W):
+			row.append(front.get_pixel(u, v).a >= SOLID)
+		for u in range(20, 44):
+			if row[u]:
+				continue
+			var a: int = u
+			while a < 44 and not row[a]:
+				a += 1
+			# an empty run of 1..3 cells with hair at least 3 cells wide on each side
+			if a - u <= 3 and u >= 4 and a < CustomHair.W - 4 and row[u - 1] and row[u - 2] and row[u - 3] and row[a] and row[a + 1] and row[a + 2]:
+				return "center" if absf(float(u + a) * 0.5 - CustomHair.FACE_CX) <= 2.0 else "side"
+	return "none"
 
 
 ## [param raw] (from an AI service or an old save) cleaned into a plan: only known fields,
@@ -92,6 +115,8 @@ static func sanitize(raw: Variant, base: Dictionary) -> Dictionary:
 		out["curtain"] = r["curtain"]
 	if str(r.get("tie", "")) in TIES:
 		out["tie"] = str(r["tie"])
+	if str(r.get("parting", "")) in PARTINGS:
+		out["parting"] = str(r["parting"])
 	if r.get("notes", null) is String:
 		var t: String = ""
 		for ch in (r["notes"] as String).substr(0, 140):

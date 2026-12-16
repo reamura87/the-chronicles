@@ -78,6 +78,8 @@ var clothing: ClothingRenderer = ClothingRenderer.new()
 ## of the face outline and its half width), "roll" (degrees), "dy" (head offset) and "pivot".
 ## The hair painter (scenes/ui/hair) lines its canvas up with this frame.
 var head_frame: Dictionary = {}
+## Set by [method render_accessory]: draw only the head accessory (feather, headband, crown) on a clear canvas.
+var accessory_only: bool = false
 
 
 ## The appearance resolved with the sprite's rules (PixelArtFactory._hm_render):
@@ -120,6 +122,7 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	# a hair style the player painted replaces the built-in hair; "bald" draws none (the painter's backdrop)
 	var custom: Dictionary = CustomHair.of(appearance)
 	var own_hair: bool = not custom.is_empty() or bool(appearance.get("bald", false))
+	var acc_only: bool = accessory_only
 	# -> organic_path_renderer.gd: the canvas all layers draw into
 	var r: OrganicPathRenderer = OrganicPathRenderer.new(CANVAS_W, CANVAS_H, seed_base)
 	# ctx is the shared context handed to every painter (recipe + renderer + palette + geometry)
@@ -155,6 +158,14 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	head_frame["dy"] = float(tr["head_dy"])
 	head_frame["pivot"] = Vector2(chin.x, chin.y - 6.0)
 	var body_xf: String = "rotate(%.2f %.1f %.1f)" % [float(tr["body_tilt"]), CANVAS_W * 0.5, CANVAS_H]
+	if acc_only:
+		# only the accessory, on a clear canvas, for laying over a painted hair style
+		r.transform = head_xf
+		r.crisp_res = EDGE_RES_FRONT_HAIR
+		r.rng.seed = seed_base + 9
+		hair._accessory(ctx)
+		r.transform = ""
+		return r.rasterize(scale)
 	r.transform = head_xf
 	r.crisp_res = EDGE_RES_BACK_HAIR
 	r.rng.seed = seed_base + 3
@@ -193,7 +204,19 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	var out: Image = r.rasterize(scale)
 	if not custom.is_empty():
 		_blit_custom_hair(out, custom, scale)
+		if chief:
+			# the feather, headband or crown goes over the painted hair, as it does over the built-in styles
+			var acc: Image = render_accessory(appearance, era, expression, chief, source, scale)
+			out.blend_rect(acc, Rect2i(0, 0, acc.get_width(), acc.get_height()), Vector2i.ZERO)
 	return out
+
+
+## The head accessory of the figure alone (clear background), at the same size and place as in [method render].
+func render_accessory(appearance: Dictionary, era: int, expression: String, chief: bool, source: Object, scale: float = 1.0) -> Image:
+	accessory_only = true
+	var img: Image = render(appearance, era, expression, chief, source, scale)
+	accessory_only = false
+	return img
 
 
 ## The face outline of geometry [param g] as a frame: {"cx", "cy", "hw"} in portrait units.
@@ -211,7 +234,7 @@ static func _frame_of(g: Dictionary) -> Dictionary:
 ## (drawn at [param scale] pixels per unit): the painting's face rows are put on the face outline
 ## and turned and moved with the head, like the layers of the built-in hair.
 func _blit_custom_hair(out: Image, doc: Dictionary, scale: float) -> void:
-	var front: Image = CustomHair.front_image(doc)
+	var front: Image = CustomHair.view_image(doc, "front")
 	if front == null:
 		return
 	var k: float = CustomHair.FACE_RX / float(head_frame["hw"])      # cells per portrait unit

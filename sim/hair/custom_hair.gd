@@ -81,7 +81,8 @@ static func id_of(front: Image) -> String:
 static func make(front: Image, views: Dictionary, plan: Dictionary, by: String, seed_n: int) -> Dictionary:
 	var vs: Dictionary = {}
 	for k in views:
-		if k != "front":
+		# the front view is the painting itself, unless the generator added something to it (a topknot)
+		if k != "front" or (views[k] as Image).get_data() != front.get_data():
 			vs[str(k)] = encode_png(views[k] as Image)
 	return {"v": VERSION, "id": id_of(front), "front": encode_png(front), "views": vs, "plan": plan.duplicate(true),
 		"by": by, "seed": seed_n}
@@ -111,13 +112,14 @@ static func front_image(doc: Dictionary) -> Image:
 
 
 ## View [param view] ("front", "d42", "side", "d138", "back") of [param doc] (cached), or null when the
-## style has no such readable view. The caller rebuilds missing views with HairSynth.ensure_views.
+## style has no such readable view ("front" is the painting unless a topknot was added to it). The caller rebuilds missing views with HairSynth.ensure_views.
 static func view_image(doc: Dictionary, view: String) -> Image:
-	if view == "front":
-		return front_image(doc)
 	var vs: Variant = doc.get("views", {})
 	if not (vs is Dictionary) or not (vs as Dictionary).has(view):
-		return null
+		return front_image(doc) if view == "front" else null
+	if view == "front":
+		var shown: Image = _cached(doc, view, str((vs as Dictionary)[view]))
+		return shown if shown != null else front_image(doc)
 	return _cached(doc, view, str((vs as Dictionary)[view]))
 
 

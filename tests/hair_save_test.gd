@@ -26,6 +26,6 @@ func _ready() -> void:
 	var ok_load = GameManager.load_from_path(path)
 	print("load result: ", ok_load, " custom id restored: ", CustomHair.of(GameManager.player_appearance).get("id", "") == doc["id"])
 	var heir: Dictionary = GameManager.ensure_heir()
-	print("heir has painted hair: ", (heir["appearance"] as Dictionary).has("custom_hair"))
+	print("heir keeps painted hair: ", CustomHair.of(heir["appearance"] as Dictionary).get("id", "") == doc["id"])
 	DirAccess.remove_absolute(path)
 	get_tree().quit(0)

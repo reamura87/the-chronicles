@@ -75,6 +75,11 @@ static func generate(front: Image, plan: Dictionary, seed_n: int) -> Dictionary:
 	var model: Dictionary = _model(fr, pl, seed_n)
 	var occ: Cloud = _occluders()
 	var out: Dictionary = {"front": fr}
+	if str(pl["tie"]) == "topknot" and not (model["tie"] as Cloud).p.is_empty():
+		# a topknot also shows from the front, above the painting
+		var knot: Image = _render_view(model["tie"], occ, 0.0)
+		knot.blend_rect(fr, Rect2i(0, 0, CustomHair.W, CustomHair.H), Vector2i.ZERO)
+		out["front"] = knot
 	for id in VIEWS:
 		out[id] = _render_view(model["hair"], occ, deg_to_rad(float(CustomHair.VIEW_YAW[id])))
 	return out
@@ -156,8 +161,12 @@ static func _model(fr: Image, plan: Dictionary, seed_n: int) -> Dictionary:
 		hem_noise.append(rng.next_float())
 	_front_shell(cloud, fr, reach)
 	_back_shell(cloud, fr, reach, row_col, plan, top_y, streak, hem_noise)
-	_tie(cloud, plan, row_col, reach, top_y)
-	return {"hair": cloud}
+	var tie := Cloud.new()
+	_tie(tie, plan, row_col, reach, top_y)
+	cloud.p.append_array(tie.p)
+	cloud.n.append_array(tie.n)
+	cloud.c.append_array(tie.c)
+	return {"hair": cloud, "tie": tie}
 
 
 ## Rows with no painted pixel take the colour of the nearest row that has one.
@@ -255,6 +264,8 @@ static func _front_shell(cloud: Cloud, fr: Image, reach: PackedFloat32Array) -> 
 ## The unseen half: the back of the head, the curtain behind the neck, with a ragged hem.
 static func _back_shell(cloud: Cloud, fr: Image, reach: PackedFloat32Array, row_col: Array[Color], plan: Dictionary, top_y: int, streak: PackedFloat32Array, hem_noise: PackedFloat32Array) -> void:
 	var back_len: float = float(plan["back_len"])
+	var parting: String = str(plan["parting"])
+	var part_x: float = 0.0 if parting == "center" else -3.5
 	var curtain: bool = bool(plan["curtain"])
 	var shade: float = float(plan["shade"])
 	var streaks: float = float(plan["streaks"])
@@ -278,7 +289,10 @@ static func _back_shell(cloud: Cloud, fr: Image, reach: PackedFloat32Array, row_
 						continue
 					var z: float = -d * cos(ph)
 					var nrm: Vector3 = Vector3(x / (r * r), 0.0, z / (d * d)).normalized()
-					cloud.add(Vector3(x, y, z), Vector3(0, 0, 1), _back_color(fr, base, x, y, shade, streaks, streak, cx))
+					var col: Color = _back_color(fr, base, x, y, shade, streaks, streak, cx)
+					if parting != "none" and y < float(top_y) + 14.0 and absf(x - part_x) < 0.8:
+						col = Color(col.r * 0.5, col.g * 0.5, col.b * 0.5, 1.0)   # the parting: a dark line over the crown
+					cloud.add(Vector3(x, y, z), Vector3(0, 0, 1), col)
 			elif curtain:
 				var depth: float = (NECK_R if y < BODY_TOP else BODY_B) + 1.6
 				var rr: float = maxf(r, 9.5)

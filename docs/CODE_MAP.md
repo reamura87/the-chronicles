@@ -62,7 +62,7 @@ validates them; every script reads content through it (`Rulesets.rules()`, `.rac
 | A main-menu option | — | `scenes/ui/MainMenu.gd` |
 | A sound or music | — | `autoload/AudioManager.gd` |
 | Lighting, shadows, post effects | — | `autoload/WorldGraphicsFX.gd` |
-| A hair style the player paints (canvas, tools, how the sides are made, the AI helper) | `look["custom_hair"]` in the world file | painter: `scenes/ui/hair/hair_paint_editor.gd`; sides: `sim/hair/hair_synth.gd`, `hair_plan.gd`; storage: `sim/hair/custom_hair.gd`; drawn in `autoload/pixel_art/pa_hm_face.gd` (`_hm_custom_hair`) and `scenes/ui/portrait/character_composer.gd` (`_blit_custom_hair`); optional AI plan: `scenes/ui/hair/hair_ai_remote.gd` |
+| A hair style the player paints (canvas, tools, how the sides are made, the AI helper) | `look["custom_hair"]` in the world file | painter: `scenes/ui/hair/hair_paint_editor.gd`; sides: `sim/hair/hair_synth.gd`, `hair_plan.gd`; storage: `sim/hair/custom_hair.gd`; drawn in `autoload/pixel_art/pa_hm_face.gd` (`_hm_custom_hair`) and `scenes/ui/portrait/character_composer.gd` (`_blit_custom_hair`); optional AI plan: `scenes/ui/hair/hair_ai_remote.gd`; shelf of saved styles: `scenes/ui/hair/hair_library.gd` |
 | A portrait feature (face, hair, clothes) | `data/portrait/expressions.json` | `scenes/ui/portrait/*` |
 | A world sprite (person, tree, item, icon) | — | `autoload/PixelArtFactory.gd` |
 | Touch controls | — | `autoload/MobileTouchControls.gd` |

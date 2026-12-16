@@ -28,7 +28,7 @@ const PROMPT: String = "This is a hand-painted FRONT view of a game character's 
 	+ "Propose how the unseen back and sides should be built. Answer with ONE JSON object and nothing else: " \
 	+ "{\"back_len\": number 26-78 (canvas row where the hair behind the head ends; the chin is row 50, shoulders row 52), " \
 	+ "\"curtain\": true if hair hangs behind the neck and shoulders, \"volume\": 0-1, " \
-	+ "\"tie\": \"none\" or \"ponytail\" or \"topknot\", \"tie_len\": 4-26, \"streaks\": 0-1, \"shade\": 0-0.4, " \
+	+ "\"tie\": \"none\" or \"ponytail\" or \"topknot\", \"tie_len\": 4-26, \"parting\": \"none\" or \"center\" or \"side\", \"streaks\": 0-1, \"shade\": 0-0.4, " \
 	+ "\"notes\": short Indonesian sentence describing the style}."
 
 

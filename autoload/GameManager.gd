@@ -1477,7 +1477,7 @@ func ensure_heir() -> Dictionary:
 	var look: Dictionary = player_appearance.duplicate(true)
 	var race: Dictionary = Rulesets.race_of(look)
 	look["hair_index"] = rng.randi_range(0, (race["hair"] as Array).size() - 1)
-	look.erase("custom_hair")   # the heir's hair is their own: a painted style belongs to the chief who made it
+	# the heir keeps the painted hair style ("custom_hair" stays in the copied look)
 	var female: bool = str(look.get("gender", "male")) == "female"
 	var names: Array[String] = race_names(race, female)
 	var new_name: String = names[rng.randi_range(0, names.size() - 1)]

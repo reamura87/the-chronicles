@@ -699,6 +699,7 @@ func _hm_hair_strand(img: Image, c: Dictionary, cxc: float, cyc: float, crx: flo
 func _hm_hair_front(img: Image, c: Dictionary) -> void:
 	if not (c["custom_hair"] as Dictionary).is_empty():
 		_hm_custom_hair(img, c)
+		_hm_head_accessory(img, c, bool(c["chief"]))   # the chief's feather, headband or crown goes over the painted hair
 		return
 	var female: bool = c["female"]
 	var hair_style: int = c["hair_style"]

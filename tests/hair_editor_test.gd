@@ -29,6 +29,21 @@ func _ready() -> void:
 	check("painter produces a valid style", CustomHair.is_valid(ed._doc) and ed._doc["by"] == "local")
 	check("preview page is shown", ed._page_preview.visible and not ed._page_paint.visible)
 	check("preview sprites are filled", ed._prev_sprites[2].texture != null and ed._prev_portrait.texture != null)
+	check("controls show the plan", ed._c_tie.selected == 0 and ed._c_part.selected == 0)
+	ed._c_tie.selected = 1
+	ed._on_plan_edit()
+	check("editing the plan marks it manual", ed._by == "manual" and ed._plan["tie"] == "ponytail")
+	ed._regen_timer.stop()
+	ed._rebuild()
+	check("rebuilt style keeps the edit", ed._doc["plan"]["tie"] == "ponytail" and ed._doc["by"] == "manual")
+	ed._lib_name.text = "uji editor"
+	ed._on_lib_save()
+	check("style goes onto the shelf", HairLibrary.load_style("uji editor").get("id", "") == ed._doc["id"])
+	ed._refresh_library()
+	ed._lib_pick.select(ed._lib_pick.item_count - 1)
+	ed._on_lib_open()
+	check("opening from the shelf shows the preview", ed._page_preview.visible)
+	HairLibrary.remove("uji editor")
 	var shot: Image = ed._prev_portrait.texture.get_image()
 	shot.save_png("/tmp/shots/editor_portrait.png")
 	ed._doc = ed._doc
