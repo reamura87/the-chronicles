@@ -707,6 +707,15 @@ func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: 
 				var vib: float = sin(TAU * 4.8 * t) * 2.2
 				var ph: float = TAU * (freq + vib) * t
 				val = (sin(ph) * 0.72 + sin(ph * 2.0) * 0.16 + sin(ph * 3.0) * 0.06) * env
+			"bone_flute_drone":
+				# A single, steady breath tone: almost no vibrato, with a slow natural swell.
+				var drone_attack: float = minf(1.0, t / 1.8)
+				var drone_release: float = minf(1.0, (dur_sec - t) / 1.8)
+				var drone_breath: float = 0.985 + 0.015 * sin(TAU * 0.11 * t)
+				var drone_env: float = drone_attack * drone_release * drone_breath
+				var drone_vibrato: float = sin(TAU * 0.16 * t) * 0.22
+				var drone_phase: float = TAU * (freq + drone_vibrato) * t
+				val = (sin(drone_phase) * 0.82 + sin(drone_phase * 2.0) * 0.13 + sin(drone_phase * 3.0) * 0.035) * drone_env
 			"wood_marimba":
 				var env_m: float = minf(1.0, t * 90.0) * exp(-t * 5.2)
 				var ph_m: float = TAU * freq * t
@@ -854,40 +863,22 @@ func _synthesize_menu_bgm() -> AudioStreamWAV:
 
 	return _pack_pcm16_loop(buf, true)
 
-## Paleolithic theme: breath-led bone flute, low earth drone and sparse hand-made percussion.
+## Paleolithic theme: one long mountain-flute call, held steady and carried across an open valley.
 func _synthesize_era0_stone_age_bgm() -> AudioStreamWAV:
 	var dur: float = 28.0
 	var buf := PackedFloat32Array()
 	buf.resize(int(dur * float(MIX_RATE)))
 
-	# A dark, open drone that shifts slowly rather than repeating a chord progression.
-	_mix_note(buf, 0.0, 13.5, 55.00, 0.060, "pad")
-	_mix_note(buf, 0.0, 12.0, 82.41, 0.035, "pad")
-	_mix_note(buf, 10.5, 12.5, 58.27, 0.052, "pad")
-	_mix_note(buf, 10.5, 12.0, 87.31, 0.032, "pad")
-	_mix_note(buf, 21.0, 7.0, 49.00, 0.048, "pad")
-	_mix_note(buf, 21.0, 7.0, 73.42, 0.030, "pad")
+	# A very quiet earth-tone bed supports the flute without creating a rhythmic pulse.
+	_mix_note(buf, 0.0, 28.0, 73.42, 0.022, "pad")
+	_mix_note(buf, 0.0, 28.0, 110.00, 0.012, "pad")
 
-	# Irregular low impacts: the rhythm feels like distant communal activity, not a drum loop.
-	var drum_hits: Array[Array] = [
-		[0.65, 0.55, 48.0, 0.055], [3.9, 0.42, 61.0, 0.032],
-		[7.2, 0.62, 43.0, 0.060], [10.0, 0.40, 54.0, 0.030],
-		[14.7, 0.58, 46.0, 0.052], [18.6, 0.45, 64.0, 0.028],
-		[22.4, 0.62, 41.0, 0.055], [26.1, 0.42, 58.0, 0.026]
-	]
-	for hit in drum_hits:
-		_mix_note(buf, float(hit[0]), float(hit[1]), float(hit[2]), float(hit[3]), "tribal_drum")
+	# One sustained call: almost the same pitch for the whole phrase, like a distant
+	# bone flute blown from a high ridge. No short phrases, percussion or melodic runs.
+	_mix_note(buf, 1.0, 25.0, 293.66, 0.145, "bone_flute_drone")
 
-	# Pentatonic, non-symmetrical flute phrases with generous silence between breaths.
-	var flute_phrases: Array[Array] = [
-		[1.4, 3.6, 293.66], [6.0, 2.7, 261.63], [9.4, 4.0, 349.23],
-		[15.0, 3.2, 329.63], [19.2, 2.8, 261.63], [23.0, 4.0, 293.66]
-	]
-	for phrase in flute_phrases:
-		_mix_note(buf, float(phrase[0]), float(phrase[1]), float(phrase[2]), 0.125, "bone_flute")
-
-	# Long cave reflections give the flute a natural, distant tail.
-	_apply_cave_reverb(buf, 0.52, 0.43, 0.76)
+	# Wide, delayed reflections suggest an open mountain valley rather than a small cave.
+	_apply_cave_reverb(buf, 0.68, 0.72, 0.86)
 	return _pack_pcm16_loop(buf, true)
 
 func _synthesize_era1_neolithic_bgm() -> AudioStreamWAV:
