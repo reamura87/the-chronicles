@@ -111,6 +111,8 @@ func _hm_render(dir_name: String, pose: Dictionary, era_in: int, look: Dictionar
 	for k in pal.keys():
 		c[k] = pal[k]
 	c["era_real"] = era_in
+	# a hair style the player painted (empty when the look has none), see sim/hair/custom_hair.gd
+	c["custom_hair"] = _hm_custom_doc(look)
 	c["job"] = str(look.get("job", ""))
 	if c["job"] != "":
 		_hm_job_palette(c)

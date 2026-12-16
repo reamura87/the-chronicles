@@ -450,10 +450,92 @@ func _hm_face(img: Image, c: Dictionary) -> void:
 			_hm_capsule(img, Vector2(mx, yh + 5.3), Vector2(mx, yh + 5.8), 0.15, 0.15, wr_mat)
 
 # ------------------------------------------------------------------------------
+# HAND-PAINTED HAIR  (look["custom_hair"], see sim/hair/custom_hair.gd)
+# ------------------------------------------------------------------------------
+## Rig units per cell of a painted hair style, for a head of the male width; the face is 26 cells wide.
+const HM_CUSTOM_K: float = 0.3615
+## The female head is this much narrower than the male one (4.4 / 4.7), so a painted style is drawn smaller on it.
+const HM_CUSTOM_FEMALE: float = 0.936
+## Rig units the face centre row of the painting sits below the head's centre [c.yh].
+const HM_CUSTOM_DY: float = 0.2
+
+## Painted styles by "<id>|<length of the front text>" with every view readable (built once, HairSynth.ensure_views).
+var _custom_docs: Dictionary = {}
+
+## The painted hair style in [param look] with all its views, or an empty Dictionary when the look has none.
+func _hm_custom_doc(look: Dictionary) -> Dictionary:
+	if not look.has("custom_hair"):
+		return {}
+	var doc: Dictionary = CustomHair.of(look)
+	if doc.is_empty():
+		return doc
+	var key: String = "%s|%d" % [str(doc.get("id", "")), str(doc.get("front", "")).length()]
+	if not _custom_docs.has(key):
+		_custom_docs[key] = HairSynth.ensure_views(doc)
+	return _custom_docs[key]
+
+## Draws the painted hair style [c["custom_hair"]] as one flat layer over the head: the view that
+## suits the body's turn (front, front diagonal, side, back diagonal, back), placed on the head
+## centre and scaled to the head's width. Replaces the built-in hair back and front.
+func _hm_custom_hair(img: Image, c: Dictionary) -> void:
+	var doc: Dictionary = c["custom_hair"]
+	var view: Image = CustomHair.view_image(doc, CustomHair.nearest_view(clampf(rad_to_deg(float(c["psi"])), 0.0, 180.0)))
+	if view == null:
+		return
+	var k: float = HM_CUSTOM_K * (HM_CUSTOM_FEMALE if bool(c["female"]) else 1.0)
+	var cxh: float = c["cxh"]
+	var yh: float = float(c["yh"]) + HM_CUSTOM_DY
+	var s: float = float(_ss * _sk)
+	var wi: int = img.get_width()
+	var he: int = img.get_height()
+	var px0: int = maxi(0, int(floor((cxh - CustomHair.FACE_CX * k - _ox) * s)))
+	var px1: int = mini(wi, int(ceil((cxh + (float(CustomHair.W) - CustomHair.FACE_CX) * k - _ox) * s)))
+	var py0: int = maxi(0, int(floor((yh - CustomHair.FACE_CY * k - _oy) * s)))
+	var py1: int = mini(he, int(ceil((yh + (float(CustomHair.H) - CustomHair.FACE_CY) * k - _oy) * s)))
+	for py in range(py0, py1):
+		var v: float = (((float(py) + 0.5) / s + _oy) - yh) / k + CustomHair.FACE_CY - 0.5
+		for px in range(px0, px1):
+			var u: float = (((float(px) + 0.5) / s + _ox) - cxh) / k + CustomHair.FACE_CX - 0.5
+			var col: Color = _hm_sample_hair(view, u, v)
+			if col.a >= 0.5:
+				img.set_pixel(px, py, Color(col.r, col.g, col.b, 1.0))
+
+## Bilinear sample of [param view] at cell centre ([param u], [param v]), weighting colours by alpha so
+## the edge of the hair does not pick up the empty cells' black. Returns alpha 0 outside the hair.
+func _hm_sample_hair(view: Image, u: float, v: float) -> Color:
+	var iu: int = int(floor(u))
+	var iv: int = int(floor(v))
+	var fu: float = u - float(iu)
+	var fv: float = v - float(iv)
+	var r: float = 0.0
+	var g: float = 0.0
+	var b: float = 0.0
+	var a: float = 0.0
+	for j in range(2):
+		for i in range(2):
+			var xx: int = iu + i
+			var yy: int = iv + j
+			if xx < 0 or yy < 0 or xx >= CustomHair.W or yy >= CustomHair.H:
+				continue
+			var w: float = (fu if i == 1 else 1.0 - fu) * (fv if j == 1 else 1.0 - fv)
+			var t: Color = view.get_pixel(xx, yy)
+			if t.a < 0.5:
+				continue
+			r += t.r * w
+			g += t.g * w
+			b += t.b * w
+			a += w
+	if a <= 0.0:
+		return Color(0, 0, 0, 0)
+	return Color(r / a, g / a, b / a, a)
+
+# ------------------------------------------------------------------------------
 # HAIR  (hair_style: 0 wild long, 1 ancient ponytail, 2 spiky, 3 crew cut, 4 tribal braids)
 # ------------------------------------------------------------------------------
 ## Draws the hair that sits behind the head and body (long styles, braids, ponytail base).
 func _hm_hair_back(img: Image, c: Dictionary) -> void:
+	if not (c["custom_hair"] as Dictionary).is_empty():
+		return   # a painted style is one layer, drawn in _hm_hair_front
 	var female: bool = c["female"]
 	var hair_style: int = c["hair_style"]
 	var bob: float = c["bob"]
@@ -615,6 +697,9 @@ func _hm_hair_strand(img: Image, c: Dictionary, cxc: float, cyc: float, crx: flo
 ## Draws the front hair: cap, fringe, side strands, grey temples and the signature feature of each
 ## style.
 func _hm_hair_front(img: Image, c: Dictionary) -> void:
+	if not (c["custom_hair"] as Dictionary).is_empty():
+		_hm_custom_hair(img, c)
+		return
 	var female: bool = c["female"]
 	var hair_style: int = c["hair_style"]
 	var chief: bool = c["chief"]

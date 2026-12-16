@@ -76,6 +76,10 @@ var name_tag: Label
 var skin_buttons: Array[Button] = []
 ## The hair colour swatch buttons.
 var hair_buttons: Array[Button] = []
+## Says whether the hair is a built-in style or one the player painted.
+var hair_custom_lbl: Label
+## The open hair painter, or null.
+var _hair_painter: HairPaintEditor
 
 ## Tab button: New World.
 var tab_btn_new: Button
@@ -585,6 +589,24 @@ func _build_new_world_tab() -> Control:
 	_apply_race()
 
 	style_value_lbl = _add_cycle_selector(form, "Hair Style", "hair_style")
+	var paint_row := _form_row(form, "Custom Hair")
+	var btn_paint := Button.new()
+	btn_paint.text = "🖌 Lukis Rambut Sendiri"
+	btn_paint.tooltip_text = "Lukis bagian depan rambut; sisi belakang dan samping dibuat otomatis"
+	btn_paint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_paint.custom_minimum_size = Vector2(0, 30)
+	UIStyle.style_button(btn_paint, "secondary", 12, true)
+	btn_paint.pressed.connect(_open_hair_painter)
+	paint_row.add_child(btn_paint)
+	var btn_unpaint := Button.new()
+	btn_unpaint.text = "✕"
+	btn_unpaint.tooltip_text = "Pakai gaya rambut bawaan lagi"
+	btn_unpaint.custom_minimum_size = Vector2(30, 30)
+	UIStyle.style_button(btn_unpaint, "secondary", 12, true)
+	btn_unpaint.pressed.connect(_clear_custom_hair)
+	paint_row.add_child(btn_unpaint)
+	hair_custom_lbl = UIStyle.make_label("", 10, UIStyle.MUTED)
+	form.add_child(hair_custom_lbl)
 	face_value_lbl = _add_cycle_selector(form, "Face", "face_shape")
 	outfit_value_lbl = _add_cycle_selector(form, "Outfit", "outfit_index")
 
@@ -875,6 +897,8 @@ func _cycle_option(key: String, step: int) -> void:
 		race_idx = posmod(race_idx + step, Rulesets.races().size())
 		_apply_race()
 	else:
+		if key == "hair_style":
+			selected_appearance.erase("custom_hair")   # picking a built-in style replaces a painted one
 		_set_option(key, _option_idx(key) + step)
 	_update_character_preview()
 
@@ -887,6 +911,7 @@ func _rotate_preview(step: int) -> void:
 
 ## Picks a random option for every appearance key.
 func _randomize_appearance() -> void:
+	selected_appearance.erase("custom_hair")
 	for key in ["skin_index", "hair_index", "hair_style", "face_shape", "outfit_index"]:
 		_set_option(key, randi() % _options(key).size())
 	_refresh_swatch_borders()
@@ -945,12 +970,41 @@ func _update_character_preview() -> void:
 		))
 	if dir_lbl:
 		dir_lbl.text = DIR_LABELS[preview_dir_idx]
+	var painted: bool = not CustomHair.of(selected_appearance).is_empty()
 	if style_value_lbl:
-		style_value_lbl.text = str(_options("hair_style")[_option_idx("hair_style")]["name"])
+		style_value_lbl.text = "Lukisan sendiri" if painted else str(_options("hair_style")[_option_idx("hair_style")]["name"])
+	if hair_custom_lbl:
+		hair_custom_lbl.text = "Rambut lukisanmu dipakai (tersimpan di berkas dunia)." if painted else ""
 	if face_value_lbl:
 		face_value_lbl.text = str(_options("face_shape")[_option_idx("face_shape")]["name"])
 	if outfit_value_lbl:
 		outfit_value_lbl.text = str(_options("outfit_index")[_option_idx("outfit_index")]["name"])
+
+
+## Opens the hair painter over the menu for the look being built.
+func _open_hair_painter() -> void:
+	if _hair_painter != null:
+		return
+	var swatches: Array[Color] = []
+	for e in _options("hair_index"):
+		swatches.append(Color(str(e["hex"])))
+	_hair_painter = HairPaintEditor.new()
+	add_child(_hair_painter)
+	_hair_painter.setup(selected_appearance, swatches, CustomHair.of(selected_appearance))
+	_hair_painter.saved.connect(_on_hair_saved)
+	_hair_painter.tree_exited.connect(func() -> void: _hair_painter = null)
+
+
+## The painter finished: the painted style becomes part of the appearance (and so of the world file).
+func _on_hair_saved(doc: Dictionary) -> void:
+	selected_appearance["custom_hair"] = doc
+	_update_character_preview()
+
+
+## Goes back to the built-in hair style.
+func _clear_custom_hair() -> void:
+	selected_appearance.erase("custom_hair")
+	_update_character_preview()
 
 
 ## The world seed from the seed box: a number as is, other text hashed, empty = random.

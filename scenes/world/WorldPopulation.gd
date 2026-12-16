@@ -212,6 +212,7 @@ func _add_home(home: Dictionary, player: Dictionary) -> void:
 	var v: Dictionary = _add_village({"region": Vector2i(-1, -1), "tile": home["tile"], "pos": home["pos"],
 		"biome": home["biome"]})
 	var look: Dictionary = (player.get("look", {}) as Dictionary).duplicate(true)
+	look.erase("custom_hair")   # the painted hair is kept once, in the player entry (and the save), not again in the character
 	var pc: Dictionary = _new_character(str(player.get("name", "")), str(look.get("gender", "male")),
 		-int(player.get("age", 20)), v, look)
 	pc["race"] = str(Rulesets.race_of(look)["id"])

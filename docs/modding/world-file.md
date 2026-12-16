@@ -174,6 +174,33 @@ terms and colonising become possible.
 - The layout has a `"format"` number (now 1); a game refuses a newer format.
 - The code: `scenes/world/WorldFile.gd`.
 
+## Hand-painted hair (`player.look.custom_hair`)
+
+The player may paint the front of their hair in the character screen. The style is stored
+once, inside the player's look (`player.look.custom_hair`; not copied into the character
+entry). It is plain JSON, so it needs no image file next to the save:
+
+```json
+"custom_hair": {
+  "v": 1, "id": "1f3a9c0e5b7d2a44", "by": "local", "seed": 7,
+  "front": "<base64 PNG, 64x80 RGBA>",
+  "views": {"d42": "<base64 PNG>", "side": "...", "d138": "...", "back": "..."},
+  "plan": {"back_len": 71, "curtain": true, "volume": 0.35, "tie": "none", "tie_len": 12,
+           "streaks": 0.5, "shade": 0.2, "notes": ""}
+}
+```
+
+- `front` is what the player painted (cells over the face outline, see `sim/hair/custom_hair.gd`).
+  `views` are the sides made from it (`HairSynth`), kept so the look never changes between runs.
+  `plan` says how they were made. `by` is `"local"` (image maths, no AI) or `"ai"` (an AI
+  proposed the plan; the pixels are still made by code).
+- Views that are missing or damaged are rebuilt from `front` and `plan`. A style that cannot be
+  read at all is dropped on load and the built-in `hair_style` is used. A save without
+  `custom_hair` (every older save) loads and looks as before.
+- The heir does not inherit a painted style.
+- `by: "ai"` only appears when the player switched the online helper on
+  (`[hair_ai]` in `user://settings.cfg`); the game never needs it.
+
 ## Old saves
 
 - `.dat` saves (before 2026-12-09) still load: the slot shows them until it is saved

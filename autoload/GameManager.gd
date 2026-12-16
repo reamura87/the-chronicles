@@ -1029,7 +1029,7 @@ func load_from_path(path: String) -> bool:
 	world_seed = int(data.get("world_seed", 20260513))
 	Rulesets.prepare_world(world_seed)
 	player_name = data.get("player_name", "Village Chief")
-	player_appearance = Rulesets.look_from_ids(data.get("player_appearance", { "skin_index": 1, "hair_index": 0, "hair_style": 2, "face_shape": 0, "outfit_index": 0 }))
+	player_appearance = CustomHair.clean_look(Rulesets.look_from_ids(data.get("player_appearance", { "skin_index": 1, "hair_index": 0, "hair_style": 2, "face_shape": 0, "outfit_index": 0 })))
 	current_era = int(data.get("current_era", 0))
 	# Merge over defaults so older saves (without unique resources) gain the new keys at 0
 	resources = _default_resources()
@@ -1477,6 +1477,7 @@ func ensure_heir() -> Dictionary:
 	var look: Dictionary = player_appearance.duplicate(true)
 	var race: Dictionary = Rulesets.race_of(look)
 	look["hair_index"] = rng.randi_range(0, (race["hair"] as Array).size() - 1)
+	look.erase("custom_hair")   # the heir's hair is their own: a painted style belongs to the chief who made it
 	var female: bool = str(look.get("gender", "male")) == "female"
 	var names: Array[String] = race_names(race, female)
 	var new_name: String = names[rng.randi_range(0, names.size() - 1)]

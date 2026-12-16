@@ -74,6 +74,10 @@ var face: FaceRenderer = FaceRenderer.new()
 var hair: HairRenderer = HairRenderer.new()
 ## Painter of cape, figure and garment.
 var clothing: ClothingRenderer = ClothingRenderer.new()
+## Where the head sat in the last [method render], in portrait units: {"cx", "cy", "hw"} (centre
+## of the face outline and its half width), "roll" (degrees), "dy" (head offset) and "pivot".
+## The hair painter (scenes/ui/hair) lines its canvas up with this frame.
+var head_frame: Dictionary = {}
 
 
 ## The appearance resolved with the sprite's rules (PixelArtFactory._hm_render):
@@ -113,6 +117,9 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	var rec: Dictionary = resolve_recipe(appearance, era, source)
 	# stable per villager: all random asymmetry derives from this
 	var seed_base: int = appearance_seed(appearance)
+	# a hair style the player painted replaces the built-in hair; "bald" draws none (the painter's backdrop)
+	var custom: Dictionary = CustomHair.of(appearance)
+	var own_hair: bool = not custom.is_empty() or bool(appearance.get("bald", false))
 	# -> organic_path_renderer.gd: the canvas all layers draw into
 	var r: OrganicPathRenderer = OrganicPathRenderer.new(CANVAS_W, CANVAS_H, seed_base)
 	# ctx is the shared context handed to every painter (recipe + renderer + palette + geometry)
@@ -143,12 +150,17 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	var tr: Dictionary = ctx["traits"]
 	var chin: Vector2 = ctx["g"]["chin"]
 	var head_xf: String = "translate(0 %.2f) rotate(%.2f %.1f %.1f)" % [float(tr["head_dy"]), float(tr["roll"]), chin.x, chin.y - 6.0]
+	head_frame = _frame_of(ctx["g"])
+	head_frame["roll"] = float(tr["roll"])
+	head_frame["dy"] = float(tr["head_dy"])
+	head_frame["pivot"] = Vector2(chin.x, chin.y - 6.0)
 	var body_xf: String = "rotate(%.2f %.1f %.1f)" % [float(tr["body_tilt"]), CANVAS_W * 0.5, CANVAS_H]
 	r.transform = head_xf
 	r.crisp_res = EDGE_RES_BACK_HAIR
 	r.rng.seed = seed_base + 3
 	# paint order back to front: back hair (head transform), cape, figure, garment, blood, ears, face, front hair
-	hair.draw_back(ctx)
+	if not own_hair:
+		hair.draw_back(ctx)
 	r.transform = body_xf
 	r.crisp_res = EDGE_RES_BODY
 	r.rng.seed = seed_base + 4
@@ -172,12 +184,83 @@ func render(appearance: Dictionary, era: int, expression: String, chief: bool, s
 	r.crisp_res = EDGE_RES_FRONT_HAIR
 	r.rng.seed = seed_base + 9
 	# -> hair_renderer.gd: crown cap, bangs and accessories over the face
-	hair.draw_front(ctx)
+	if not own_hair:
+		hair.draw_front(ctx)
 	r.crisp_res = 1.0
 	r.transform = ""
 	# one warm / cool light over the whole figure, then rasterize
 	_global_light(r)
-	return r.rasterize(scale)
+	var out: Image = r.rasterize(scale)
+	if not custom.is_empty():
+		_blit_custom_hair(out, custom, scale)
+	return out
+
+
+## The face outline of geometry [param g] as a frame: {"cx", "cy", "hw"} in portrait units.
+static func _frame_of(g: Dictionary) -> Dictionary:
+	var pts: PackedVector2Array = g["pts"]
+	var lo: Vector2 = pts[0]
+	var hi: Vector2 = pts[0]
+	for p in pts:
+		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
+		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
+	return {"cx": (lo.x + hi.x) * 0.5, "cy": (lo.y + hi.y) * 0.5, "hw": (hi.x - lo.x) * 0.5}
+
+
+## Lays the painted hair style [param doc] (its front painting) over the finished portrait [param out]
+## (drawn at [param scale] pixels per unit): the painting's face rows are put on the face outline
+## and turned and moved with the head, like the layers of the built-in hair.
+func _blit_custom_hair(out: Image, doc: Dictionary, scale: float) -> void:
+	var front: Image = CustomHair.front_image(doc)
+	if front == null:
+		return
+	var k: float = CustomHair.FACE_RX / float(head_frame["hw"])      # cells per portrait unit
+	var roll: float = deg_to_rad(float(head_frame["roll"]))
+	var dy: float = float(head_frame["dy"])
+	var pivot: Vector2 = head_frame["pivot"]
+	var cs: float = cos(-roll)
+	var sn: float = sin(-roll)
+	# bounds of the painting in portrait units, grown for the turn of the head
+	var half_w: float = CustomHair.FACE_CX / k + 12.0
+	var x0: int = maxi(0, int(floor((float(head_frame["cx"]) - half_w * 1.3) * scale)))
+	var x1: int = mini(out.get_width(), int(ceil((float(head_frame["cx"]) + half_w * 1.3) * scale)))
+	var y1: int = out.get_height()
+	for py in range(0, y1):
+		for px in range(x0, x1):
+			# output pixel -> portrait unit -> undo the head's move and turn -> painting cell
+			var q: Vector2 = Vector2((float(px) + 0.5) / scale, (float(py) + 0.5) / scale - dy) - pivot
+			var l: Vector2 = Vector2(q.x * cs - q.y * sn, q.x * sn + q.y * cs) + pivot
+			var u: float = CustomHair.FACE_CX + (l.x - float(head_frame["cx"])) * k - 0.5
+			var v: float = CustomHair.FACE_CY + (l.y - float(head_frame["cy"])) * k - 0.5
+			if u < -1.0 or v < -1.0 or u >= float(CustomHair.W) or v >= float(CustomHair.H):
+				continue
+			var iu: int = int(floor(u))
+			var iv: int = int(floor(v))
+			var fu: float = u - float(iu)
+			var fv: float = v - float(iv)
+			var r: float = 0.0
+			var g: float = 0.0
+			var b: float = 0.0
+			var a: float = 0.0
+			for j in range(2):
+				for i in range(2):
+					var xx: int = iu + i
+					var yy: int = iv + j
+					if xx < 0 or yy < 0 or xx >= CustomHair.W or yy >= CustomHair.H:
+						continue
+					var t: Color = front.get_pixel(xx, yy)
+					if t.a < 0.5:
+						continue
+					var w: float = (fu if i == 1 else 1.0 - fu) * (fv if j == 1 else 1.0 - fv)
+					r += t.r * w
+					g += t.g * w
+					b += t.b * w
+					a += w
+			if a <= 0.0:
+				continue
+			var dst: Color = out.get_pixel(px, py)
+			var src := Color(r / a, g / a, b / a, 1.0)
+			out.set_pixel(px, py, Color(lerpf(dst.r, src.r, a), lerpf(dst.g, src.g, a), lerpf(dst.b, src.b, a), maxf(dst.a, a)))
 
 
 ## One light over the whole figure: warm from the upper left, cool shade to the lower
@@ -196,6 +279,8 @@ static func appearance_seed(appearance: Dictionary) -> int:
 	keys.sort()
 	var s: String = ""
 	for k in keys:
+		if k == "custom_hair" or k == "bald":
+			continue   # painted hair and the bald backdrop must not change the face
 		s += "%s=%s;" % [str(k), str(appearance[k])]
 	return hash(s)
 
