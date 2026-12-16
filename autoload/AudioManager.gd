@@ -1,8 +1,8 @@
 extends Node
-## Procedural, era-adaptive audio: every sound is synthesised in code at 22050 Hz mono (no audio files needed) and
-## cached. Music is a 12-era soundtrack (one track per era, Stone Age to the Contemporary age) plus a menu theme; effects use resonant filters, modal synthesis (wood, stone,
-## metal) and formant voices for animals. Files in res://audio/ win over synthesis: bgm_<key>.ogg|mp3|wav, amb_water.*
-## and sfx_<name>_e<era>.wav|ogg. [M] mutes everything.
+## Procedural, era-adaptive audio: every sound is synthesised in GDScript at 22050 Hz and cached.
+## Music is a 12-era soundtrack (one track per era, Stone Age to the Contemporary age) plus a menu theme;
+## effects use resonant filters, modal synthesis (wood, stone, metal) and formant voices for animals.
+## No external audio assets are loaded. [M] mutes everything.
 ##
 ## Runs as: autoload "AudioManager" (project.godot), also in group "audio_manager" so scenes find it without the global name.
 ## Uses: GameManager (current_era, resources, is_dead and the signals era_upgraded, resources_changed, player_died,
@@ -86,7 +86,7 @@ var _bgm_player_a: AudioStreamPlayer
 var _bgm_player_b: AudioStreamPlayer
 ## True when player A is the one currently carrying the music.
 var _active_bgm_is_a: bool = true
-## Key of the track playing ("menu", "era_0".."era_6"); "" before the first.
+## Key of the track playing ("menu", "era_0".."era_11"); "" before the first.
 var _current_bgm_key: String = ""
 ## Music tracks building on worker threads: key -> WorkerThreadPool task id.
 var _bgm_tasks: Dictionary = {}
@@ -176,17 +176,9 @@ func _setup_audio_players() -> void:
 		add_child(p)
 		_sfx_pool.append(p)
 
-## Loads res://audio/amb_water.* if present, otherwise synthesises the water loop.
+## Builds the water ambience loop entirely from procedural audio.
 func _init_water_ambience() -> void:
-	var stream: AudioStream = null
-	for ext in ["ogg", "mp3", "wav"]:
-		var custom_path: String = "res://audio/amb_water.%s" % ext
-		if ResourceLoader.exists(custom_path):
-			stream = load(custom_path) as AudioStream
-			break
-	if not stream:
-		stream = _synthesize_water_ambient_loop()
-	_water_player.stream = stream
+	_water_player.stream = _synthesize_water_ambient_loop()
 
 ## -> GameManager.gd: connects era, resource, death, respawn, home and NPC-talk signals to sounds (each checked with has_signal).
 func _connect_game_signals() -> void:
@@ -384,15 +376,9 @@ func _apply_volume_levels() -> void:
 
 ## Crossfades (1.15 s) to the music for [param track_key] ("menu", "era_0".."era_6"); does nothing if it is already playing.
 func play_bgm(track_key: String) -> void:
-	print("[BGM DEBUG] Requested track: ", track_key)
-	print("[BGM DEBUG] Current track: ", _current_bgm_key)
-	print("[BGM DEBUG] Cached: ", _bgm_cache.has(track_key))
-
 	if _current_bgm_key == track_key:
-		print("[BGM DEBUG] Skipped: same track")
 		return
 
-	# Lanjutkan kode aslinya...
 	_current_bgm_key = track_key
 	# the next era's music is built ahead in the background, ready for the era-up
 	if track_key.begins_with("era_"):
@@ -400,8 +386,6 @@ func play_bgm(track_key: String) -> void:
 		if nxt <= MUSIC_LAST_ERA:
 			_build_bgm_async.call_deferred("era_%d" % nxt)
 	var stream: AudioStream = _bgm_cache.get(track_key, null)
-	if stream == null:
-		stream = _custom_bgm(track_key)
 	if stream == null:
 		# not built yet: the music playing now goes on until it is ready (_on_bgm_built)
 		_build_bgm_async(track_key)
@@ -535,34 +519,18 @@ func _on_any_ui_button_pressed() -> void:
 
 # ---- Music and water-ambience generators (synthesised, 22050 Hz mono) ----
 ## Returns the music stream for [param track_key]: a custom file from res://audio/ if present, otherwise a synthesised track (cached).
+## Returns the cached procedural music stream, building it when needed.
 func _get_or_build_bgm(track_key: String) -> AudioStream:
 	if _bgm_cache.has(track_key):
 		return _bgm_cache[track_key]
-	var custom: AudioStream = _custom_bgm(track_key)
-	if custom != null:
-		return custom
 	var stream: AudioStreamWAV = _synthesize_bgm(track_key)
 	_bgm_cache[track_key] = stream
 	return stream
 
-## Loads (and caches) res://audio/bgm_<key>.ogg|mp3|wav when the game ships one; null otherwise.
-func _custom_bgm(track_key: String) -> AudioStream:
-	for ext in ["ogg", "mp3", "wav"]:
-		var custom_path: String = "res://audio/bgm_%s.%s" % [track_key, ext]
-		if ResourceLoader.exists(custom_path):
-			var loaded := load(custom_path) as AudioStream
-			if loaded:
-				_bgm_cache[track_key] = loaded
-				return loaded
-	return null
 
-## Builds track [param track_key] on a worker thread (a long track takes a second or two to
-## synthesise, which would freeze the game); [method _on_bgm_built] caches it and, when it
-## is still the track wanted, fades it in. Does nothing when it is cached or already building.
+
 func _build_bgm_async(track_key: String) -> void:
 	if _bgm_cache.has(track_key) or _bgm_tasks.has(track_key):
-		return
-	if _custom_bgm(track_key) != null:
 		return
 	_bgm_tasks[track_key] = WorkerThreadPool.add_task(func() -> void:
 		var built: AudioStreamWAV = _synthesize_bgm(track_key)
@@ -732,7 +700,10 @@ func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: 
 
 		match inst:
 			"bone_flute":
-				var env: float = sin(minf(1.0, norm * 4.5) * PI * 0.5) * pow(1.0 - norm, 0.65)
+				var attack: float = minf(1.0, norm * 7.0)
+				var release: float = minf(1.0, (1.0 - norm) * 5.0)
+				var breath: float = 0.96 + 0.04 * sin(TAU * 0.32 * t)
+				var env: float = attack * release * breath
 				var vib: float = sin(TAU * 4.8 * t) * 2.2
 				var ph: float = TAU * (freq + vib) * t
 				val = (sin(ph) * 0.72 + sin(ph * 2.0) * 0.16 + sin(ph * 3.0) * 0.06) * env
@@ -848,96 +819,77 @@ func _mix_note(buf: PackedFloat32Array, start_sec: float, dur_sec: float, freq: 
 		buf[i % size] += val * amp
 
 ## 12.8 s menu theme: slow pad chords with a bone-flute melody.
+## Main menu theme: a spacious, contemplative ambient score with slow strings and sparse harp.
 func _synthesize_menu_bgm() -> AudioStreamWAV:
-	var dur: float = 12.8
+	var dur: float = 28.0
 	var buf := PackedFloat32Array()
 	buf.resize(int(dur * float(MIX_RATE)))
 
-	var chords: Array[Array] = [
-		[146.83, 220.00, 293.66],
-		[164.81, 246.94, 329.63],
-		[185.00, 220.00, 369.99],
-		[146.83, 220.00, 329.63]
+	# Broad, slowly changing harmonic bed. The long overlaps avoid a chord-by-chord feel.
+	var beds: Array[Array] = [
+		[0.0, 8.0, 73.42], [0.0, 8.0, 110.00], [0.0, 8.0, 146.83],
+		[7.0, 8.0, 65.41], [7.0, 8.0, 98.00], [7.0, 8.0, 130.81],
+		[14.0, 8.0, 73.42], [14.0, 8.0, 110.00], [14.0, 8.0, 164.81],
+		[21.0, 7.0, 58.27], [21.0, 7.0, 87.31], [21.0, 7.0, 146.83]
 	]
-	for c_idx in range(4):
-		var t0: float = float(c_idx) * 3.2
-		for f in chords[c_idx]:
-			_mix_note(buf, t0, 3.2, float(f), 0.10, "pad")
+	for bed in beds:
+		_mix_note(buf, float(bed[0]), float(bed[1]), float(bed[2]), 0.075, "strings")
 
-	var melody: Array[Array] = [
-		[0.0, 1.2, 440.00], [1.6, 1.2, 493.88], [3.2, 1.4, 587.33], [4.8, 1.2, 493.88],
-		[6.4, 1.2, 440.00], [8.0, 1.2, 369.99], [9.6, 1.6, 329.63], [11.2, 1.4, 293.66]
+	# A gentle, widely spaced harp motif; no regular beat or bright game-like arpeggio.
+	var motif: Array[Array] = [
+		[1.2, 2.8, 293.66], [4.8, 2.4, 440.00], [8.7, 3.0, 349.23],
+		[12.2, 2.5, 261.63], [15.8, 3.0, 392.00], [19.6, 2.5, 329.63],
+		[23.0, 3.8, 293.66]
 	]
-	for n in melody:
-		_mix_note(buf, float(n[0]), float(n[1]), float(n[2]), 0.15, "bone_flute")
+	for note in motif:
+		_mix_note(buf, float(note[0]), float(note[1]), float(note[2]), 0.105, "harp")
+
+	# Very soft high harmonic accents, like distant light rather than bells.
+	var accents: Array[Array] = [
+		[3.4, 1.8, 587.33], [10.5, 2.0, 523.25],
+		[17.7, 1.8, 659.25], [25.4, 1.8, 440.00]
+	]
+	for accent in accents:
+		_mix_note(buf, float(accent[0]), float(accent[1]), float(accent[2]), 0.025, "bell")
 
 	return _pack_pcm16_loop(buf, true)
 
-
-## Paleolithic theme: ancient hollow flute, long echoing melodies,
-## deep atmospheric drone and distant tribal heartbeat.
-
+## Paleolithic theme: breath-led bone flute, low earth drone and sparse hand-made percussion.
 func _synthesize_era0_stone_age_bgm() -> AudioStreamWAV:
-	print("[DEBUG] NEW PALEOLITHIC MUSIC FUNCTION CALLED")
-
-	var dur: float = 24.0
+	var dur: float = 28.0
 	var buf := PackedFloat32Array()
 	buf.resize(int(dur * float(MIX_RATE)))
 
-	# Irregular, soft prehistoric percussion.
-	var drums := [
-		[0.3, 0.42, 48.0, 0.075],
-		[2.7, 0.30, 61.0, 0.045],
-		[5.9, 0.48, 45.0, 0.080],
-		[7.1, 0.25, 72.0, 0.035],
-		[11.8, 0.42, 53.0, 0.065],
-		[16.2, 0.34, 66.0, 0.045],
-		[19.7, 0.50, 43.0, 0.075],
-		[22.8, 0.30, 58.0, 0.035]
+	# A dark, open drone that shifts slowly rather than repeating a chord progression.
+	_mix_note(buf, 0.0, 13.5, 55.00, 0.060, "pad")
+	_mix_note(buf, 0.0, 12.0, 82.41, 0.035, "pad")
+	_mix_note(buf, 10.5, 12.5, 58.27, 0.052, "pad")
+	_mix_note(buf, 10.5, 12.0, 87.31, 0.032, "pad")
+	_mix_note(buf, 21.0, 7.0, 49.00, 0.048, "pad")
+	_mix_note(buf, 21.0, 7.0, 73.42, 0.030, "pad")
+
+	# Irregular low impacts: the rhythm feels like distant communal activity, not a drum loop.
+	var drum_hits: Array[Array] = [
+		[0.65, 0.55, 48.0, 0.055], [3.9, 0.42, 61.0, 0.032],
+		[7.2, 0.62, 43.0, 0.060], [10.0, 0.40, 54.0, 0.030],
+		[14.7, 0.58, 46.0, 0.052], [18.6, 0.45, 64.0, 0.028],
+		[22.4, 0.62, 41.0, 0.055], [26.1, 0.42, 58.0, 0.026]
 	]
+	for hit in drum_hits:
+		_mix_note(buf, float(hit[0]), float(hit[1]), float(hit[2]), float(hit[3]), "tribal_drum")
 
-	for d in drums:
-		_mix_note(buf, float(d[0]), float(d[1]),
-			float(d[2]), float(d[3]), "tribal_drum")
-
-	# Evolving low atmospheric tones.
-	_mix_note(buf, 0.0, 7.5, 65.41, 0.045, "pad")
-	_mix_note(buf, 5.0, 8.0, 73.42, 0.035, "pad")
-	_mix_note(buf, 12.0, 6.5, 58.27, 0.040, "pad")
-	_mix_note(buf, 17.0, 7.0, 69.30, 0.035, "pad")
-
-	# Free-flowing bone flute melody.
-	# Uneven note lengths and pauses create a less predictable phrase.
-	var flute_notes: Array[Array] = [
-		[1.1, 2.8, 293.66],
-		[4.6, 1.7, 261.63],
-		[7.0, 3.2, 329.63],
-		[11.1, 1.4, 392.00],
-		[13.2, 3.5, 349.23],
-		[17.5, 2.1, 311.13],
-		[20.4, 2.8, 261.63],
-		[23.0, 0.7, 293.66]
+	# Pentatonic, non-symmetrical flute phrases with generous silence between breaths.
+	var flute_phrases: Array[Array] = [
+		[1.4, 3.6, 293.66], [6.0, 2.7, 261.63], [9.4, 4.0, 349.23],
+		[15.0, 3.2, 329.63], [19.2, 2.8, 261.63], [23.0, 4.0, 293.66]
 	]
+	for phrase in flute_phrases:
+		_mix_note(buf, float(phrase[0]), float(phrase[1]), float(phrase[2]), 0.125, "bone_flute")
 
-	for fn in flute_notes:
-		_mix_note(
-			buf,
-			float(fn[0]),
-			float(fn[1]),
-			float(fn[2]),
-			0.115,
-			"bone_flute"
-		)
-
-	# Natural cave ambience.
-	_apply_cave_reverb(buf, 0.46, 0.38, 0.72)
-
+	# Long cave reflections give the flute a natural, distant tail.
+	_apply_cave_reverb(buf, 0.52, 0.43, 0.76)
 	return _pack_pcm16_loop(buf, true)
 
-
-
-
-## Neolithic theme: wood-marimba ostinato, soft drum and a bamboo-flute melody.
 func _synthesize_era1_neolithic_bgm() -> AudioStreamWAV:
 	var dur: float = 12.0
 	var buf := PackedFloat32Array()
@@ -1265,24 +1217,16 @@ func _process_prebuild_queue() -> void:
 	_get_or_build_sfx(str(item[0]), int(item[1]))
 
 ## Returns the stream for [param sfx_name] in [param era]: res://audio/sfx_<name>_e<era>.wav|ogg if present, otherwise synthesised (cached).
+## Returns the cached procedural effect stream for [param sfx_name] in [param era].
 func _get_or_build_sfx(sfx_name: String, era: int) -> AudioStream:
 	var cache_key: String = "%s_e%d" % [sfx_name, era]
 	if _sfx_cache.has(cache_key):
 		return _sfx_cache[cache_key]
 
-	for ext in ["wav", "ogg"]:
-		var custom_path: String = "res://audio/sfx_%s.%s" % [cache_key, ext]
-		if ResourceLoader.exists(custom_path):
-			var loaded := load(custom_path) as AudioStream
-			if loaded:
-				_sfx_cache[cache_key] = loaded
-				return loaded
-
 	var stream: AudioStreamWAV = _synthesize_era_sfx(sfx_name, era)
 	_sfx_cache[cache_key] = stream
 	return stream
 
-## Synthesises [param sfx_name] for [param era_in] (clamped 0..3) into a buffer with a deterministic seed, by dispatching to the _sfx_* functions. Animal sounds are low-passed at FAUNA_LOWPASS_HZ.
 func _synthesize_era_sfx(sfx_name: String, era_in: int) -> AudioStreamWAV:
 	var era: int = clampi(era_in, 0, 3)
 	var rng := RandomNumberGenerator.new()
