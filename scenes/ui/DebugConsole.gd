@@ -1,10 +1,13 @@
 extends CanvasLayer
-## Developer console for checking the map: the backtick key (`) opens a one-line text box, and the
-## command "debug-fly" switches the chief's debug flight on or off. While flying, an overlay shows the
-## tile coordinates, chunk, biome and speed so biomes and coastlines can be checked quickly.
+## Developer console: the backtick key (`) opens a one-line text box. Commands:
+##   debug-fly                          switches the chief's debug flight on or off. While flying, an overlay shows the
+##                                      tile coordinates, chunk, biome and speed so biomes and coastlines can be checked.
+##   NPC id=91023 get affection = 100   sets how much that person likes the player (0..100). The id is a character id
+##                                      ("chr_091023" or just 91023) or a villager npc_id.
 ##
 ## Runs as: child node "DebugConsole" of the player (Chief.gd creates it in _ready, so it exists only in the world).
-## Uses: Chief.gd (toggle_debug_fly, is_debug_fly, debug_fly_speed), the world manager (group "world_manager",
+## Uses: Chief.gd (toggle_debug_fly, is_debug_fly, debug_fly_speed), GameManager.gd (affection, living_villagers, population),
+##       PlayerAffection.gd (key_of, store), VillagerNPC.gd (relationship), the world manager (group "world_manager",
 ##       get_biome_at), WorldGen.gd (wrap_tile, wrap_chunk, lat_of_tile), UIStyle.gd (palette).
 ## Used by: Chief.gd (is_open stops the movement keys from moving the chief while a command is typed).
 ## Add here: new console commands (see _run_command), more rows in the fly overlay.
@@ -14,6 +17,8 @@ extends CanvasLayer
 const TOGGLE_KEY: Key = KEY_QUOTELEFT
 ## Command that toggles the debug flight.
 const CMD_FLY: String = "debug-fly"
+## Pattern of the affection command (matched on the lower-cased line): "npc id=<id> get affection = <number>".
+const AFFECTION_PATTERN: String = "^npc\\s+id\\s*=\\s*(\\S+)\\s+get\\s+affection\\s*=\\s*(-?\\d+)$"
 ## Seconds between refreshes of the overlay text (the biome lookup does not need to run every frame).
 const OVERLAY_REFRESH: float = 0.1
 ## Seconds a feedback message stays on screen.
@@ -32,6 +37,7 @@ var is_open: bool = false
 
 ## The chief this console belongs to (set by [method setup]).
 var _player: Node2D = null
+var _affection_re: RegEx = RegEx.create_from_string(AFFECTION_PATTERN)
 var _input_panel: PanelContainer
 var _line: LineEdit
 var _overlay_panel: PanelContainer
@@ -121,7 +127,33 @@ func _run_command(raw: String) -> void:
 		CMD_FLY:
 			_show_toast(str(_player.call("toggle_debug_fly")))
 		_:
-			_show_toast("Perintah tidak dikenal: %s" % cmd)
+			var m: RegExMatch = _affection_re.search(cmd)
+			if m != null:
+				_show_toast(_set_affection(m.get_string(1), int(m.get_string(2))))
+			else:
+				_show_toast("Perintah tidak dikenal: %s" % cmd)
+
+
+## Sets the affection of the person named by [param id_text] to [param value] (clamped to 0..100) and returns a message.
+## A person standing in the world is changed through the villager node; one that is not loaded (but exists in the
+## world population) gets the value stored, and it applies when they appear.
+func _set_affection(id_text: String, value: int) -> String:
+	var v: int = clampi(value, 0, 100)
+	var wanted: Array[String] = [id_text]
+	if id_text.is_valid_int():
+		wanted.append("chr_%06d" % int(id_text))
+	for npc in GameManager.living_villagers():
+		var node: Node = npc as Node
+		if node != null and (wanted.has(PlayerAffection.key_of(node)) or wanted.has(str(node.get("npc_id")))):
+			node.set("relationship", v)
+			node.call("_refresh_nameplate")
+			return "Afeksi %s = %d" % [str(node.get("npc_name")), v]
+	if GameManager.population != null:
+		for key in wanted:
+			if not GameManager.population.character(key).is_empty():
+				GameManager.affection.store(key, v)
+				return "Afeksi %s = %d (belum dimuat di dunia, nilai disimpan)" % [key, v]
+	return "NPC dengan id %s tidak ditemukan" % id_text
 
 
 # ============================== PER-FRAME ==============================
