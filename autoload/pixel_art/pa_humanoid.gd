@@ -88,7 +88,7 @@ func _hm_render(dir_name: String, pose: Dictionary, era_in: int, look: Dictionar
 	var sh_hw: float = 5.7 if female else 7.0
 	var leg_x: float = 2.8 if female else 2.6
 	var lean: float = ps * 0.7 * walk + pc * 0.35 * sa * walk
-	var hair_style: int = int(look.get("hair_style", 0)) % 5
+	var hair_style: int = int(look.get("hair_style", 0)) % HM_HAIR_STYLES
 	var gait: float = absf(sa) * walk
 	var features: int = clampi(int(look.get("features", 0)), 0, 5)
 	# Face group (features) and hair texture, -> _hm_feature_params

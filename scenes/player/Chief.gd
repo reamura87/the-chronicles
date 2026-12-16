@@ -12,6 +12,20 @@ extends CharacterBody2D
 ## Walking speed in px/s.
 const MOVE_SPEED: float = 138.0
 
+# ---- Debug flight (typed as "debug-fly" in the console, see DebugConsole.gd) ----
+## Debug flight speed in px/s (100 tiles/s: a map of 32000 tiles is crossed in about five minutes).
+const DEBUG_FLY_SPEED: float = 1600.0
+## Multiplier while Shift is held (400 tiles/s; chunk loading is the limit, not the speed).
+const DEBUG_FLY_BOOST: float = 4.0
+## Multiplier while Ctrl is held, for looking at a coastline or a biome border closely.
+const DEBUG_FLY_SLOW: float = 0.15
+## How far (tiles) to look for a free spot when debug flight ends on top of water, cliff or a building.
+const DEBUG_LAND_RADIUS_TILES: int = 64
+## Radius (px) of the free-space probe used to find that spot (a little wider than the 5-10 px collider).
+const DEBUG_LAND_PROBE_RADIUS: float = 8.0
+## The console script (command box and fly overlay), created in _ready().
+const DebugConsoleScript := preload("res://scenes/ui/DebugConsole.gd")
+
 # ---- Survival / tech integration ----
 ## Multiplier from weapon damage to damage dealt to animal HP (bare hands = 1 x scale).
 const WEAPON_DAMAGE_SCALE: float = 2.0
@@ -55,6 +69,13 @@ var _work_kind: String = ""
 var _work_marker: Sprite2D = null
 ## Cycle order of the G key: "" (normal swing), "ditch", "mound", "field", "sapling".
 const WORK_ORDER: Array[String] = ["", "ditch", "mound", "field", "sapling"]
+
+## True while debug flight is on: no collision, very fast, invulnerable (see [method toggle_debug_fly]).
+var _debug_fly: bool = false
+## Camera smoothing as it was before debug flight, restored when flight ends.
+var _debug_cam_smoothing: bool = true
+## The debug console node (command box, fly overlay).
+var _debug_console: DebugConsoleScript = null
 
 ## Textures built by PixelArtFactory, shared by all instances, keyed by direction/step/action/era/appearance/held item.
 static var _chief_tex_cache: Dictionary = {}
@@ -113,6 +134,12 @@ func _ready() -> void:
 		cam.position_smoothing_speed = 8.0
 		add_child(cam)
 	cam.make_current()
+
+	# Debug console: the backtick key opens a command box ("debug-fly").
+	_debug_console = DebugConsoleScript.new()
+	_debug_console.name = "DebugConsole"
+	add_child(_debug_console)
+	_debug_console.setup(self)
 
 	# Initial sprite, then drop starter branches/pebbles after 1.5 s (when chunks are loaded).
 	_update_visual()
@@ -298,8 +325,22 @@ func _physics_process(delta: float) -> void:
 	if input_dir.length() > 1.0:
 		input_dir = input_dir.normalized()
 
-	velocity = input_dir * MOVE_SPEED
-	move_and_slide()
+	# The movement letters are text while a console command is typed.
+	if _debug_console != null and _debug_console.is_open:
+		input_dir = Vector2.ZERO
+
+	if _debug_fly:
+		# Debug flight: the position is set directly, so walls, water and cliffs do not stop the chief.
+		var speed_mult: float = 1.0
+		if Input.is_key_pressed(KEY_SHIFT):
+			speed_mult = DEBUG_FLY_BOOST
+		elif Input.is_key_pressed(KEY_CTRL):
+			speed_mult = DEBUG_FLY_SLOW
+		velocity = input_dir * DEBUG_FLY_SPEED * speed_mult
+		global_position += velocity * delta
+	else:
+		velocity = input_dir * MOVE_SPEED
+		move_and_slide()
 
 	# Face the movement direction and advance the walk cycle every 0.16 s; footsteps on steps 1 and 3.
 	if velocity.length() > 5.0:
@@ -308,7 +349,7 @@ func _physics_process(delta: float) -> void:
 		if _anim_timer >= 0.16:
 			_anim_timer = 0.0
 			step_phase = (step_phase % 4) + 1
-			if step_phase == 1 or step_phase == 3:
+			if (step_phase == 1 or step_phase == 3) and not _debug_fly:
 				_play_footstep_sfx()
 	else:
 		step_phase = 0
@@ -839,7 +880,7 @@ func _spawn_arrow_fx(dir: Vector2) -> void:
 
 ## Called by Fauna.gd / VillagerNPC.gd when something hits the chief: [param amount] is damage, [param source_pos] the global position of the attacker (knockback direction). Ignored while dead or invulnerable (0.65 s).
 func take_damage(amount: int, source_pos: Vector2) -> void:
-	if GameManager.is_dead or _invuln_timer > 0.0:
+	if GameManager.is_dead or _invuln_timer > 0.0 or _debug_fly:
 		return
 	_invuln_timer = 0.65
 	_hurt_flash_timer = 0.22
@@ -909,3 +950,83 @@ func reset_elevation() -> void:
 	if sprite:
 		sprite.position.y = 0.0
 	z_index = 0
+
+
+# ============================== DEBUG FLIGHT ==============================
+## True while debug flight is on.
+func is_debug_fly() -> bool:
+	return _debug_fly
+
+## Current debug flight speed in px/s (0 when standing still or not flying); shown in the fly overlay.
+func debug_fly_speed() -> float:
+	return velocity.length() if _debug_fly else 0.0
+
+## Turns debug flight on or off and returns a message for the player (Indonesian).
+## On: no collision, [constant DEBUG_FLY_SPEED] px/s (Shift faster, Ctrl slower), invulnerable, camera without smoothing
+## (it would lag behind a chief this fast). Off: the chief lands where it is, or on the nearest free spot when it is
+## over water, a cliff or a building; if none is near, flight stays on so the chief is never stuck inside the terrain.
+func toggle_debug_fly() -> String:
+	var cam := get_node_or_null("Camera2D") as Camera2D
+	if not _debug_fly:
+		_debug_fly = true
+		if cam != null:
+			_debug_cam_smoothing = cam.position_smoothing_enabled
+			cam.position_smoothing_enabled = false
+		return "Debug-fly AKTIF: WASD / panah untuk terbang, Shift = sangat cepat, Ctrl = pelan"
+	var landing: Vector2 = _debug_find_landing()
+	if not landing.is_finite():
+		return "Tidak bisa mendarat: tidak ada tempat kosong dalam %d tile. Terbang ke daratan dulu, lalu ketik debug-fly lagi." % DEBUG_LAND_RADIUS_TILES
+	_debug_fly = false
+	velocity = Vector2.ZERO
+	var moved: bool = landing.distance_to(global_position) > 1.0
+	if moved:
+		global_position = landing
+	reset_elevation()
+	if cam != null:
+		cam.position_smoothing_enabled = _debug_cam_smoothing
+		if moved:
+			cam.reset_smoothing()
+	if moved:
+		var wm := get_tree().get_first_node_in_group("world_manager")
+		if is_instance_valid(wm) and wm.has_method("_update_chunks_around"):
+			wm._update_chunks_around(global_position)
+		return "Debug-fly nonaktif: karakter dipindah ke tempat kosong terdekat"
+	return "Debug-fly nonaktif"
+
+## Where the chief can stand now: the current position when it is free, else the nearest free tile centre within
+## DEBUG_LAND_RADIUS_TILES (searched in square rings). Returns [constant Vector2.INF] when there is none.
+func _debug_find_landing() -> Vector2:
+	if _debug_spot_free(global_position):
+		return global_position
+	var origin := Vector2i(int(floor(global_position.x / 16.0)), int(floor(global_position.y / 16.0)))
+	for r in range(1, DEBUG_LAND_RADIUS_TILES + 1):
+		var best: Vector2 = Vector2.INF
+		var best_d: float = INF
+		for dy in range(-r, r + 1):
+			var xs: Array[int] = []
+			if absi(dy) == r:
+				for dx in range(-r, r + 1):
+					xs.append(dx)
+			else:
+				xs.append(-r)
+				xs.append(r)
+			for dx in xs:
+				var p := Vector2(float(origin.x + dx) * 16.0 + 8.0, float(origin.y + dy) * 16.0 + 8.0)
+				var d: float = p.distance_squared_to(global_position)
+				if d < best_d and _debug_spot_free(p):
+					best = p
+					best_d = d
+		if best.is_finite():
+			return best
+	return Vector2.INF
+
+## True when a circle of DEBUG_LAND_PROBE_RADIUS px at [param p] touches no solid body (terrain, building, ...).
+func _debug_spot_free(p: Vector2) -> bool:
+	var probe := CircleShape2D.new()
+	probe.radius = DEBUG_LAND_PROBE_RADIUS
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = probe
+	q.transform = Transform2D(0.0, p)
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	return get_world_2d().direct_space_state.intersect_shape(q, 1).is_empty()

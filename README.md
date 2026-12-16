@@ -57,7 +57,7 @@ new clients on it: 3D, VR, or something no one has built yet.
 3. Press **F5**, then pick a world (*Ancient World* or *Student in the Modern City*) in the menu.
 
 Controls: WASD move · Space/F/click act · E talk · C crafting · T technology · B build ·
-H eat · F3 coordinates · Esc menu.
+H eat · F3 coordinates · Esc menu · `` ` `` debug console (type `debug-fly` for free flight to check biomes).
 
 ## Contribute
 
